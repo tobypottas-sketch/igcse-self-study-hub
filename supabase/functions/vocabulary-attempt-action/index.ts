@@ -392,7 +392,9 @@ Deno.serve(async (req: Request) => {
         unitRecentErrorPattern = nextErrorPattern(unitRow?.recent_error_pattern, marked, evidence);
         const previousDetail = unitDetail(unitRow);
         const pathwayProgress = previousDetail.pathwayProgress && typeof previousDetail.pathwayProgress === 'object' ? previousDetail.pathwayProgress : {};
-        if (input.pathwayId) {
+        // Challenge evidence is recorded separately and must not manufacture
+        // standard stage credit or premature reward/reporting eligibility.
+        if (input.pathwayId && !input.adaptiveChallengeId) {
           const previousPathway = pathwayProgress[input.pathwayId] ?? freshPathwayProgress();
           const questionIdentity = input.contentSource === 'item'
             ? attemptId
@@ -420,7 +422,7 @@ Deno.serve(async (req: Request) => {
           unscaffoldedProductions:nextUnit.unscaffoldedProductions,
           recentErrorCount:nextUnit.recentErrorCount,
           recoveryCount:nextUnit.recoveryCount,
-          pathwayProgress:input.pathwayId ? { ...pathwayProgress, [input.pathwayId]:nextPathwayProgress } : pathwayProgress
+          pathwayProgress:input.pathwayId && !input.adaptiveChallengeId ? { ...pathwayProgress, [input.pathwayId]:nextPathwayProgress } : pathwayProgress
         };
       }
 
