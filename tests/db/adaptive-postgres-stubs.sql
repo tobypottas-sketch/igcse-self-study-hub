@@ -14,7 +14,10 @@ alter table public.activity_events
  add column attempt_id uuid,
  add column activity_id text,
  add column score integer,
- add column max_score integer;
+ add column max_score integer,
+ add column skill text,
+ add column mode text,
+ add column strong boolean;
 create unique index activity_events_attempt_id_unique on public.activity_events(attempt_id)
 where attempt_id is not null;
 -- synthetic pilot members, independent of existing Unit 1 scenarios
