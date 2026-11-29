@@ -15,7 +15,8 @@ function validMemberSet(actual,expected) {
     &&actual.every(id=>typeof id==='string'&&expected.includes(id));
 }
 export function classifySetCompletion({
-  standardSet=null,adaptiveCompletion=null,challenge=null,currentMembership=[]
+  standardSet=null,adaptiveCompletion=null,challenge=null,currentMembership=[],
+  expectedUnitNumber=null,expectedPathwayId=null,expectedSetNumber=null
 }={}) {
   // A verified standard Maintain is completion of the original route, but
   // alone does not retrospectively assert independent first-response mastery.
@@ -27,6 +28,11 @@ export function classifySetCompletion({
     && adaptiveCompletion?.unit_number===4
     && ['meaning','context'].includes(adaptiveCompletion?.pathway_id)
     && adaptiveCompletion?.route_version===1
+    // The caller may provide the Set being assessed; evidence from a different
+    // Set or pathway must never satisfy that requested learning objective.
+    && (expectedUnitNumber==null || adaptiveCompletion.unit_number===Number(expectedUnitNumber))
+    && (expectedPathwayId==null || adaptiveCompletion.pathway_id===expectedPathwayId)
+    && (expectedSetNumber==null || adaptiveCompletion.set_number===Number(expectedSetNumber))
     && validMemberSet(adaptiveCompletion?.membership_snapshot,currentMembership)
     && (!challenge||challenge.status==='completed_verified');
   if(accelerated)return {
