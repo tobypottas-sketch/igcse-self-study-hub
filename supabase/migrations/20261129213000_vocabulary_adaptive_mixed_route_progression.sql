@@ -63,7 +63,13 @@ begin
       -- creating any artificial standard stage records.
       select candidate.set_number into v_next
       from generate_series(1,12) candidate(set_number)
-      where not exists (
+      where (
+        select count(*)=10 and count(distinct m.occurrence_id)=10
+        from public.vocabulary_set_members m
+        where m.unit_number=p_unit_number and m.pathway_id=p_pathway_id
+          and m.set_number=candidate.set_number
+      )
+      and not exists (
         select 1 from public.vocabulary_pathway_sets s
         where s.student_id=v_student and s.unit_number=p_unit_number
           and s.pathway_id=p_pathway_id and s.set_number=candidate.set_number
