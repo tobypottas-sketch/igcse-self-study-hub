@@ -24,7 +24,8 @@ done
 for migration in \
   20261129210000_vocabulary_adaptive_guarded_foundation \
   20261129211000_vocabulary_adaptive_atomic_runtime \
-  20261129212000_vocabulary_adaptive_disable_and_content_guard; do
+  20261129212000_vocabulary_adaptive_disable_and_content_guard \
+  20261129213000_vocabulary_adaptive_mixed_route_progression; do
   "${PSQL[@]}" -f "supabase/migrations/$migration.sql"
 done
 "${PSQL[@]}" -f tests/db/adaptive-v3-2b.scenario.sql
