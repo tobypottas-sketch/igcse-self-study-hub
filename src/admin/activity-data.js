@@ -114,6 +114,14 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
+  const loadAdaptive=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
+    .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
+    .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
+    {label:'scoped verified accelerated completions'}).catch(error=>{
+      if(['PGRST205','42P01'].includes(error?.code))return [];
+      throw error;
+    });
+  const adaptiveRequest=loadAdaptive();
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
   const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
@@ -163,7 +171,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
     const globalMastery=normalizeGlobal(rows),unitMastery=normalizeUnit(rows);
     const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit });
+    const adaptiveCompletions=await adaptiveRequest;
+    const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit, adaptiveCompletions });
     const byId = new Map(status.map(row => [row.studentId,row.pendingNumbers]));
     // A student enrolled in more than one of my classes still earns each merit only once.
     const uniqueStudents=[...new Map(students.map(s=>[s.id,s])).values()];
@@ -200,19 +209,20 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
-    const [detailRows,coverageByUnit,mr]=await Promise.all([
+    const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
       loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
       loadReportingCoverage(client,normalizedOccurrences),
-      loadMissions()
+      loadMissions(),adaptiveRequest
     ]);
     if(mr.error)throw mr.error;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit});
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions});
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
   if(coverageResult.error)throw coverageResult.error;
   const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value});
+    const adaptiveCompletions=await adaptiveRequest;
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
 
