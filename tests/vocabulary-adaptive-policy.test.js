@@ -5,7 +5,7 @@ const members=Array.from({length:10},(_,i)=>'word'+i);
 function fixture(stage='recall',pathway='meaning') {
  const family={meaning:{recall:'type_word_from_definition',mastery:'gloss_in_context_type'},context:{recall:'type_missing_word',mastery:'type_in_passage'}}[pathway][stage];
  const assignments=members.map((targetId,i)=>({targetId,questionId:'q'+i,family}));
- return {unit:4,pathway,stage,members,assignments,priorRecallVerified:stage==='mastery',attempts:assignments.map((q,i)=>({...q,sequence:i+1,correct:true,typed:true,assisted:false,retry:false,revealed:false,hinted:false,servedStage:stage}))};
+ return {unit:4,pathway,stage,members:[...members],assignments,priorRecallVerified:stage==='mastery',attempts:assignments.map((q,i)=>({...q,sequence:i+1,correct:true,typed:true,assisted:false,retry:false,revealed:false,hinted:false,servedStage:stage}))};
 }
 test('clean first-response typed challenges pass for both pilot pathways',()=>{
  for(const p of ['meaning','context']){assert.equal(evaluate(fixture('recall',p)),'challenge-mastery');assert.equal(evaluate(fixture('mastery',p)),'verified-completion');}
