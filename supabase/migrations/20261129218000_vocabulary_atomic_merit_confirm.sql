@@ -109,7 +109,9 @@ begin
  if current_setting('transaction_isolation') <> 'read committed' then
    raise exception 'Read committed isolation required' using errcode='25001';
  end if;
- perform pg_advisory_xact_lock(hashtextextended('vocabulary_merit:'||p_student::text,0));
+ if not pg_try_advisory_xact_lock(hashtextextended('vocabulary_merit:'||p_student::text,0)) then
+   raise exception 'Merit confirmation is already in progress' using errcode='55P03';
+ end if;
  -- No waiting behind classroom writes; caller can retry a lock conflict.
  -- The locks are acquired ONLY for the short proof-recheck/insert transaction.
  lock table public.profiles,public.student_class_memberships,public.classes,
