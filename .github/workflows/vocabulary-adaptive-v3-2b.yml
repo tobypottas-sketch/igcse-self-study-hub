@@ -17,8 +17,9 @@ on:
       - 'src/reporting/vocabulary.js'
       - 'src/vocabulary/student-progress.js'
       - 'src/vocabulary/completion-classification.js'
+      - 'src/vocabulary/adaptive-current-membership.js'
       - 'tests/vocabulary-adaptive-completion-classification.test.js'
-      - 'tests/vocabulary-student-progress.test.js tests/vocabulary-adaptive-completion-classification.test.js'
+      - 'tests/vocabulary-student-progress.test.js'
       - 'src/views/student-progress.js'
       - 'supabase/functions/vocabulary-reward-wallet-sync/**'
       - 'tests/activity-checker.test.js'
@@ -56,7 +57,7 @@ jobs:
         with:
           node-version: '22'
       - name: Adaptive evaluation and curated prompt tests
-        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
+        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-adaptive-completion-classification.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
       - name: Existing authoritative marking and persistence regressions
         run: node --test tests/vocabulary-attempt-validation.test.js tests/vocabulary-attempt-commit-integrity.test.js tests/vocabulary-concurrent-mastery-commit.test.js tests/vocabulary-context-marking.test.js
       - name: Disposable PostgreSQL adaptive schema and settlement scenarios
