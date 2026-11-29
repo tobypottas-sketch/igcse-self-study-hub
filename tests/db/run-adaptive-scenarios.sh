@@ -28,3 +28,6 @@ for migration in \
   "${PSQL[@]}" -f "supabase/migrations/$migration.sql"
 done
 "${PSQL[@]}" -f tests/db/adaptive-v3-2b.scenario.sql
+
+"${PSQL[@]}" -f tests/db/adaptive-concurrency.setup.sql
+bash tests/db/adaptive-concurrency.sh "$DB"
