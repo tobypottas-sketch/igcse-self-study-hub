@@ -1,4 +1,5 @@
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js';
+import {classifySetCompletion} from '../vocabulary/completion-classification.js';
 export const PATHS={meaning:'Meaning',context:'Context',word_families:'Word Families',paraphrasing:'Paraphrasing',precision_use:'Precision & Use',spelling_recall:'Spelling & Recall'};
 export function summarizeChecker(ids,members,sets,missions,period,adaptiveCompletions=[]){
  const counts={};
@@ -16,13 +17,19 @@ export function summarizeChecker(ids,members,sets,missions,period,adaptiveComple
     && new Set(r.membership_snapshot).size===10
     && r.membership_snapshot.every(occ=>members.some(m=>m.pathway_id===p
       && m.set_number===r.set_number&&m.occurrence_id===occ)));
-  const dates=Array.from({length:n},(_,i)=>{
+  const setProgress=Array.from({length:n},(_,i)=>{
     const setNumber=i+1;
     const standard=rows.find(r=>r.set_number===setNumber&&r.status==='maintain');
     const accelerated=verified.find(r=>r.set_number===setNumber);
-    const date=standard?.completed_at??accelerated?.verified_at;
-    return date?Date.parse(date):NaN;
+    const membership=members.filter(m=>m.pathway_id===p&&m.set_number===setNumber)
+      .map(m=>m.occurrence_id);
+    const classification=classifySetCompletion({
+      standardSet:standard,adaptiveCompletion:accelerated,currentMembership:membership
+    });
+    const date=classification.completed?(standard?.completed_at??accelerated?.verified_at):null;
+    return {setNumber,classification,date:date?Date.parse(date):NaN};
   });
+  const dates=setProgress.map(row=>row.date);
   const done=n>0&&dates.every(Number.isFinite)?Math.max(...dates):NaN;
   const activity=missions.some(r=>r.student_id===id&&r.pathway_id===p&&inside(Date.parse(r.completed_at)))||dates.some(inside);
   const verifiedAcceleratedSets=verified.filter(r=>r.set_number>=1&&r.set_number<=n).length;
@@ -30,7 +37,8 @@ export function summarizeChecker(ids,members,sets,missions,period,adaptiveComple
   const actualMissions=missions.filter(r=>r.student_id===id&&r.pathway_id===p).length;
   return [p,{status:!n?'Unavailable':inside(done)?'Complete':done<period.start?'Previously completed':activity?'Incomplete':'No recorded activity',
    completedAt:Number.isFinite(done)&&done<=Math.min(period.asOf,period.end-1)?done:null,
-   verifiedAcceleratedSets,standardMaintainSets,actualMissions}];
+   verifiedAcceleratedSets,standardMaintainSets,actualMissions,
+   setCompletionClasses:setProgress.map(row=>({setNumber:row.setNumber,kind:row.classification.kind}))}];
  }))}));
 }
 export async function loadChecker(client,ids,unit,period){
