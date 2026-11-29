@@ -62,8 +62,8 @@ test('answer leakage and repeated answer occurrences prevent acceleration',async
  assert.equal((await buildAdaptiveMaterial({...x,pathway:'meaning'})).reason,'definition_leaks_answer');
  const y=contentFixture();
  y.contexts.find(c=>c.context_id.endsWith('_gap_1')).prompt_text='voyage0 is also called voyage0';
- assert.equal((await buildAdaptiveMaterial({...y,pathway:'context'})).eligible,true,
-   'Another distinct clean first gap may still be used if available');
+ assert.equal((await buildAdaptiveMaterial({...y,pathway:'context'})).eligible,false,
+   'One clean passage cannot serve as both Recall and Mastery');
 });
 test('any failed partial answer disqualifies even before ten responses',()=>{
  const members=Array.from({length:10},(_,i)=>'target'+i);
