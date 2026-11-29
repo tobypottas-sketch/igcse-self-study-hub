@@ -29,8 +29,10 @@ test('concurrent identical bulk imports share one Edge Function request', async 
   const [firstResult, secondResult] = await Promise.all([first, second]);
   assert.deepEqual(secondResult, firstResult);
 
-  await bulkProvisionStudents(client, 'class-1', rows);
+  const later = bulkProvisionStudents(client, 'class-1', rows);
   assert.equal(calls.length, 2, 'a later intentional import should not be permanently cached');
+  resolveInvoke({ data:{ created:[], failed:[] }, error:null });
+  await later;
 });
 
 test('bulk student provisioning uses bounded concurrency while preserving result order', async () => {

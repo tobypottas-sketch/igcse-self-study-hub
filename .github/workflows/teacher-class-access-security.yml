@@ -50,6 +50,9 @@ on:
       - "src/vocabulary/teacher-password-manager.js"
       - "tests/admin-class-assignment-roles.test.js"
       - ".github/workflows/teacher-class-access-security.yml"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   authorization-regression:
     runs-on: ubuntu-latest

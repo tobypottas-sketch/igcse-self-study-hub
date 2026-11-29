@@ -55,8 +55,9 @@ test('generator: deltaSql is deterministic, replaces only changed Sets, and neve
   assert.equal(deltaSql(), deltaSql());
   const changed = changedSets().map(c => c.key);
   assert.ok(changed.length > 0 && changed.every(key => key.includes('word_families')));
+  const current = membershipRows();
   for (const row of baselineRows().filter(r => !changed.includes(`${r.unit}|${r.pathway}|${r.set}`) && r.pathway !== 'word_families')) {
-    assert.ok(membershipRows().some(r => r.unit === row.unit && r.pathway === row.pathway && r.set === row.set && r.position === row.position && r.occurrenceId === row.occurrenceId), `${row.pathway} Set ${row.set} drifted from the seed`);
+    assert.ok(current.some(r => r.unit === row.unit && r.pathway === row.pathway && r.set === row.set && r.position === row.position && r.occurrenceId === row.occurrenceId), `${row.pathway} Set ${row.set} drifted from the seed`);
   }
 });
 

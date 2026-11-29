@@ -11,6 +11,9 @@ on:
       - 'assets/vocabulary/delivery/units/unit-10.*'
       - '.github/workflows/unit10-visual-pr.yml'
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   chromium-unit-10:
     runs-on: ubuntu-24.04
