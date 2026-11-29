@@ -55,6 +55,6 @@ test('home and Unit screens use the same verified adaptive completion evidence',
  }
  const home = progressSnapshot({occurrences,adaptiveCompletions:[evidence('meaning')]});
  const unit = progressSnapshot({occurrences,adaptiveCompletions:[evidence('meaning')]});
- assert.equal(unit.units[4].masteredPathwayCount,home.units[4].masteredPathwayCount);
+ assert.equal(unit.units[4].masteredPathways,home.units[4].masteredPathways);
  assert.deepEqual(computeXp({missions:[],snapshot:unit}),computeXp({missions:[],snapshot:home}));
 });
