@@ -44,3 +44,17 @@ test('two pilot pathways can both qualify while incomplete and unsupported evide
  const drift=progressSnapshot({occurrences,adaptiveCompletions:[{...evidence('meaning'),membership_snapshot:occurrences.slice(1).map(x=>x.occurrence_id).concat('retired')}]});
  assert.equal(drift.masteredPathwayCount,0);
 });
+
+test('home and Unit screens use the same verified adaptive completion evidence', async () => {
+ const {readFile} = await import('node:fs/promises');
+ const app = await readFile(new URL('../src/vocabulary/app.js',import.meta.url),'utf8');
+ const calls = [...app.matchAll(/progressSnapshot\(\{([\s\S]*?)\}\)/g)].map(match=>match[1]);
+ assert.ok(calls.length >= 3, 'all app-level progress snapshot consumers are covered');
+ for (const call of calls) {
+   assert.match(call,/adaptiveCompletions\s*:/,'every snapshot must receive authoritative adaptive evidence');
+ }
+ const home = progressSnapshot({occurrences,adaptiveCompletions:[evidence('meaning')]});
+ const unit = progressSnapshot({occurrences,adaptiveCompletions:[evidence('meaning')]});
+ assert.equal(unit.units[4].masteredPathwayCount,home.units[4].masteredPathwayCount);
+ assert.deepEqual(computeXp({missions:[],snapshot:unit}),computeXp({missions:[],snapshot:home}));
+});
