@@ -160,9 +160,10 @@ Deno.serve(async (request:Request) => {
       }
       challenge={
         challenge_id:issued.challenge_id,stage:issued.stage,status:issued.status,
-        route_version:issued.route_version,expires_at:null
+        route_version:issued.route_version,expires_at:null,assistance_used:false
       };
     }
+    if(!challenge)throw new Error('Adaptive challenge unavailable after issuance');
     const {data:assigned,error:assignmentError}=await admin.from('vocabulary_adaptive_assignments')
       .select('question_id,stage,position,occurrence_id,question_family,context_id,prompt_fingerprint')
       .eq('challenge_id',challenge.challenge_id).eq('stage',challenge.stage).order('position');
