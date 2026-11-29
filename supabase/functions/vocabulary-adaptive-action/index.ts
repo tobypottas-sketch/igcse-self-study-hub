@@ -1,0 +1,151 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
+import { buildAdaptiveMaterial } from '../_shared/vocabulary-adaptive-material.js';
+
+const cors = {
+  'Access-Control-Allow-Origin':'*',
+  'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods':'POST, OPTIONS'
+};
+const json = (body:unknown,status=200) => Response.json(body,{status,headers:cors});
+function key(name:string) {
+  const raw = Deno.env.get(name);
+  if (!raw) throw new Error('Missing credentials');
+  const values = JSON.parse(raw);
+  const result = values.default ?? Object.values(values)[0];
+  if (typeof result !== 'string' || !result) throw new Error('Invalid credentials');
+  return result;
+}
+function validSet(value:unknown) {
+  return Number.isInteger(value) && Number(value)>=1 && Number(value)<=12;
+}
+Deno.serve(async (request:Request) => {
+  if (request.method==='OPTIONS') return new Response(null,{status:204,headers:cors});
+  if (request.method!=='POST') return json({error:'Method not allowed'},405);
+  try {
+    const authorization=request.headers.get('Authorization');
+    if (!authorization) return json({error:'Authentication required'},401);
+    const url=Deno.env.get('SUPABASE_URL');
+    if (!url) throw new Error('Missing Supabase URL');
+    const caller=createClient(url,key('SUPABASE_PUBLISHABLE_KEYS'),
+      {global:{headers:{Authorization:authorization}},auth:{autoRefreshToken:false,persistSession:false}});
+    const {data:auth,error:authError}=await caller.auth.getUser();
+    if (authError || !auth.user) return json({error:'Invalid session'},401);
+    const admin=createClient(url,key('SUPABASE_SECRET_KEYS'),
+      {auth:{autoRefreshToken:false,persistSession:false}});
+    const {data:profile,error:profileError}=await admin.from('profiles')
+      .select('role,active').eq('id',auth.user.id).single();
+    if (profileError || profile?.role!=='student' || !profile.active)
+      return json({error:'Active student profile required'},403);
+
+    const data=await request.json();
+    const action=data?.action;
+    const pathway=data?.pathway;
+    const setNumber=data?.setNumber;
+    if (!['start','resume','status','settle'].includes(action)
+        || !['meaning','context'].includes(pathway) || !validSet(setNumber))
+      return json({error:'Invalid adaptive request'},400);
+    const studentId=auth.user.id;
+    const {data:existing,error:existingError}=await admin.from('vocabulary_adaptive_challenges')
+      .select('challenge_id,stage,status,route_version,expires_at')
+      .eq('student_id',studentId).eq('unit_number',4).eq('pathway_id',pathway)
+      .eq('set_number',setNumber).maybeSingle();
+    if (existingError) throw new Error('Unable to load challenge');
+
+    if (action==='settle') {
+      if (!existing || data.challengeId!==existing.challenge_id)
+        return json({error:'No matching challenge'},404);
+      const {data:out,error}=await admin.rpc('settle_vocabulary_adaptive_challenge',
+        {p_student:studentId,p_challenge:existing.challenge_id});
+      if (error) throw new Error('Challenge settlement failed');
+      return json({ok:true,...out});
+    }
+    if (action==='status') return json({
+      ok:true,eligible:Boolean(existing),challengeId:existing?.challenge_id ?? null,
+      status:existing?.status ?? 'standard',stage:existing?.stage ?? null
+    });
+
+    const {data:pilot,error:pilotError}=await admin.from('vocabulary_adaptive_pilot')
+      .select('enabled,route_version').eq('unit_number',4).eq('pathway_id',pathway).single();
+    if (pilotError || !pilot?.enabled || pilot.route_version!==1)
+      return json({ok:true,eligible:false,route:'standard',reason:'pilot_disabled'});
+
+    if (existing && !['open','recall_verified'].includes(existing.status))
+      return json({ok:true,eligible:false,route:'standard',reason:existing.status});
+    if (existing && Date.parse(existing.expires_at) <= Date.now())
+      return json({ok:true,eligible:false,route:'standard',reason:'challenge_expired'});
+
+    const {data:memberRows,error:memberError}=await admin.from('vocabulary_set_members')
+      .select('occurrence_id,position').eq('unit_number',4).eq('pathway_id',pathway)
+      .eq('set_number',setNumber).order('position');
+    if (memberError) throw new Error('Unable to load membership');
+    const members=(memberRows??[]).map(m=>m.occurrence_id);
+    if (members.length!==10 || new Set(members).size!==10)
+      return json({ok:true,eligible:false,route:'standard',reason:'incomplete_membership'});
+
+    const {data:occurrences,error:occurrenceError}=await admin.from('vocabulary_unit_occurrences')
+      .select('occurrence_id,vocabulary_id,sense_id,unit_number,status,active')
+      .in('occurrence_id',members).eq('unit_number',4).eq('status','live').eq('active',true);
+    if (occurrenceError || occurrences?.length!==10)
+      return json({ok:true,eligible:false,route:'standard',reason:'unavailable_targets'});
+    const itemIds=[...new Set(occurrences.map(o=>o.vocabulary_id))];
+    const [itemResult,contextResult]=await Promise.all([
+      admin.from('vocabulary_items').select('vocabulary_id,term,senses,status')
+        .in('vocabulary_id',itemIds).eq('status','live'),
+      admin.from('vocabulary_contexts')
+        .select('context_id,occurrence_id,context_type,prompt_text,accepted_answers,status')
+        .in('occurrence_id',members).eq('status','live')
+    ]);
+    if (itemResult.error || contextResult.error) throw new Error('Unable to verify curated content');
+    const material=await buildAdaptiveMaterial({
+      pathway,members,occurrences,items:itemResult.data??[],contexts:contextResult.data??[]
+    });
+    if (!material.eligible) return json({ok:true,eligible:false,route:'standard',reason:material.reason});
+
+    if (!existing && action==='resume')
+      return json({ok:true,eligible:false,route:'standard',reason:'no_challenge'});
+    let challenge=existing;
+    if (!challenge) {
+      const {data:issued,error}=await admin.rpc('issue_vocabulary_adaptive_challenge',{
+        p_student:studentId,p_pathway:pathway,p_set_number:setNumber,p_questions:material.assignments
+      });
+      if (error) {
+        // This includes ineligible existing standard sets. Never silently create
+        // a fallback challenge or bypass the locked eligibility checks.
+        return json({ok:true,eligible:false,route:'standard',reason:'issuance_not_eligible'});
+      }
+      challenge={
+        challenge_id:issued.challenge_id,stage:issued.stage,status:issued.status,
+        route_version:issued.route_version,expires_at:null
+      };
+    }
+    const {data:assigned,error:assignmentError}=await admin.from('vocabulary_adaptive_assignments')
+      .select('question_id,stage,position,occurrence_id,question_family,context_id,prompt_fingerprint')
+      .eq('challenge_id',challenge.challenge_id).eq('stage',challenge.stage).order('position');
+    if (assignmentError || assigned?.length!==10)
+      throw new Error('Challenge assignments not available');
+
+    // Revalidate every prompt against the persisted issue-time digest.
+    // If curated content changes, do NOT reconstruct a different challenge.
+    const stageMaterial=material.assignments.filter(a=>a.stage===challenge.stage);
+    const safePrompts=[];
+    for (const assignment of assigned) {
+      const expected=stageMaterial.find(a=>a.position===assignment.position
+        && a.occurrence_id===assignment.occurrence_id
+        && a.question_family===assignment.question_family
+        && a.context_id===assignment.context_id
+        && a.prompt_fingerprint===assignment.prompt_fingerprint);
+      const prompt=material.prompts.find(p=>p.stage===challenge.stage
+        && p.position===assignment.position && p.occurrenceId===assignment.occurrence_id);
+      if (!expected || !prompt)
+        return json({ok:true,eligible:false,route:'standard',reason:'curated_content_changed'},409);
+      safePrompts.push({...prompt,questionId:assignment.question_id});
+    }
+    return json({ok:true,eligible:true,route:'accelerated',
+      challengeId:challenge.challenge_id,stage:challenge.stage,
+      routeVersion:challenge.route_version,questions:safePrompts});
+  } catch(error) {
+    console.error('vocabulary-adaptive-action error',
+      error instanceof Error ? error.message : 'Unexpected error');
+    return json({error:'Unable to process adaptive challenge'},500);
+  }
+});
