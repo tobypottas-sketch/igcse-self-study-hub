@@ -73,7 +73,8 @@ begin
      'outcome',case when s<=p_correct_count then 'correct' else 'try_again' end,
      'attempt_number',1,'retry_used',false,'support_level','none',
      'adaptive_challenge_id',p_challenge,'adaptive_question_id',a.question_id,
-     'adaptive_content_source',a.content_source,'adaptive_content_id',v_id)));
+     'adaptive_content_source',a.content_source,'adaptive_content_id',v_id,
+     'adaptive_answer_digest',repeat('a',64))));
  end loop;
 end $$;
 
@@ -109,7 +110,8 @@ begin
        'unit_number',4,'occurrence_id',a.occurrence_id,'question_type',a.question_family,
        'outcome','correct','adaptive_challenge_id',a.challenge_id,
        'adaptive_question_id',a.question_id,'adaptive_content_source',a.content_source,
-       'adaptive_content_id','item:vocab_t1:t1_1'));
+       'adaptive_content_id','item:vocab_t1:t1_1',
+       'adaptive_answer_digest',repeat('b',64)));
    insert into outcomes values ('direct event cannot mint adaptive qualification',false);
  exception when others then
    insert into outcomes values ('direct event cannot mint adaptive qualification',
@@ -128,7 +130,8 @@ begin
      'metadata',jsonb_build_object('unit_number',4,'occurrence_id','u4_t1',
        'question_type','type_word_from_definition','outcome','correct',
        'adaptive_challenge_id',v_id,'adaptive_question_id',gen_random_uuid(),
-       'adaptive_content_source','item','adaptive_content_id','item:vocab_t1:t1_1')));
+       'adaptive_content_source','item','adaptive_content_id','item:vocab_t1:t1_1',
+       'adaptive_answer_digest',repeat('c',64))));
    insert into outcomes values ('forged question rejected atomically',false);
  exception when others then
    insert into outcomes values ('forged question rejected atomically',true);
@@ -219,7 +222,8 @@ select public.commit_vocabulary_attempt(jsonb_build_object(
  'metadata',jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
  'question_type',a.question_family,'outcome','correct','attempt_number',2,
  'adaptive_challenge_id',a.challenge_id,'adaptive_question_id',a.question_id,
- 'adaptive_content_source',a.content_source,'adaptive_content_id',a.context_id)))
+ 'adaptive_content_source',a.content_source,'adaptive_content_id',a.context_id,
+  'adaptive_answer_digest',repeat('d',64))))
 from public.vocabulary_adaptive_assignments a where a.challenge_id=(select id from repeated)
  and a.stage='recall' and a.position=1;
 insert into outcomes select 'retry blocks accelerated qualification',
