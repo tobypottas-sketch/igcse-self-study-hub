@@ -85,7 +85,7 @@ export async function loadVocabularyTeacherClassList(client,profile) {
 
 export const ACTIVITY_WINDOW_DAYS = 90;
 
-async function optional(work) {
+export async function optionalLegacyVocabularyRead(work) {
   try { return await work(); } catch (error) {
     // Legacy installations may not have the awards/missions tables. Permission,
     // transport and query failures must never masquerade as zero eligibility.
@@ -126,8 +126,8 @@ export async function loadVocabularyTeacherData(client, { now = new Date(), prof
     fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_global_mastery').select('student_id, vocabulary_id, status, strand_evidence, recent_error_pattern, updated_at', { count:'exact' }).in('student_id', ids).order('student_id').order('vocabulary_id'), { label:'vocabulary mastery' }),
     fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_unit_mastery').select('student_id, occurrence_id, status, recent_error_pattern, contextual_evidence', { count:'exact' }).in('student_id', ids).order('student_id').order('occurrence_id'), { label:'vocabulary pathway progress' }),
     fetchAllRowsForIds(studentIds, ids => client.from('activity_events').select('id, user_id, occurred_at, event_type, metadata', { count:'exact' }).eq('app_key','vocabulary_paraphrase').in('user_id', ids).gte('occurred_at', since).order('occurred_at',{ ascending:false }).order('id'), { label:'vocabulary activity' }),
-    optional(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_merit_awards').select('student_id, merit_number', { count:'exact' }).in('student_id', ids).order('student_id').order('merit_number'), { label:'merit awards' })),
-    optional(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_missions').select('mission_id, student_id, completed_at, mission_kind, unit_number, pathway_id, pathway_stage, set_number, outcome', { count:'exact' }).in('student_id', ids).order('completed_at',{ ascending:false }).order('mission_id'), { label:'vocabulary missions' })),
+    optionalLegacyVocabularyRead(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_merit_awards').select('student_id, merit_number', { count:'exact' }).in('student_id', ids).order('student_id').order('merit_number'), { label:'merit awards' })),
+    optionalLegacyVocabularyRead(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_missions').select('mission_id, student_id, completed_at, mission_kind, unit_number, pathway_id, pathway_stage, set_number, outcome', { count:'exact' }).in('student_id', ids).order('completed_at',{ ascending:false }).order('mission_id'), { label:'vocabulary missions' })),
     // Older deployments have no adaptive evidence view. Only missing-schema is
     // an allowed fallback; authorization and other errors must be surfaced.
     (async () => {
