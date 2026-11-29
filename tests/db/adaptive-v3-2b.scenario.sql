@@ -174,6 +174,13 @@ begin
      sqlerrm like '%different content%');
  end;
  begin
+   perform public.commit_vocabulary_attempt(jsonb_set(payload,'{metadata,adaptive_answer_digest}',to_jsonb(repeat('f',64))));
+   insert into outcomes values ('different typed response cannot reuse attempt ID',false);
+ exception when others then
+   insert into outcomes values ('different typed response cannot reuse attempt ID',
+     sqlerrm like '%different content%');
+ end;
+ begin
    perform public.commit_vocabulary_attempt(jsonb_set(payload,'{metadata,adaptive_question_id}',
      to_jsonb(gen_random_uuid()::text)));
    insert into outcomes values ('changed question cannot reuse attempt ID',false);
