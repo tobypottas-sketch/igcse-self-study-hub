@@ -24,7 +24,8 @@ export function summarizeChecker(ids,members,sets,missions,period,adaptiveComple
     const membership=members.filter(m=>m.pathway_id===p&&m.set_number===setNumber)
       .map(m=>m.occurrence_id);
     const classification=classifySetCompletion({
-      standardSet:standard,adaptiveCompletion:accelerated,currentMembership:membership
+      standardSet:standard,adaptiveCompletion:accelerated,currentMembership:membership,
+      expectedUnitNumber:unitFromMembers,expectedPathwayId:p,expectedSetNumber:setNumber
     });
     const date=classification.completed?(standard?.completed_at??accelerated?.verified_at):null;
     return {setNumber,classification,date:date?Date.parse(date):NaN};
@@ -32,7 +33,8 @@ export function summarizeChecker(ids,members,sets,missions,period,adaptiveComple
   const dates=setProgress.map(row=>row.date);
   const done=n>0&&dates.every(Number.isFinite)?Math.max(...dates):NaN;
   const activity=missions.some(r=>r.student_id===id&&r.pathway_id===p&&inside(Date.parse(r.completed_at)))||dates.some(inside);
-  const verifiedAcceleratedSets=verified.filter(r=>r.set_number>=1&&r.set_number<=n).length;
+  const verifiedAcceleratedSets=new Set(verified.filter(r=>r.set_number>=1&&r.set_number<=n)
+    .map(r=>r.set_number)).size;
   const standardMaintainSets=rows.filter(r=>r.status==='maintain'&&r.set_number>=1&&r.set_number<=n).length;
   const actualMissions=missions.filter(r=>r.student_id===id&&r.pathway_id===p).length;
   return [p,{status:!n?'Unavailable':inside(done)?'Complete':done<period.start?'Previously completed':activity?'Incomplete':'No recorded activity',
