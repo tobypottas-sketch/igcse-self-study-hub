@@ -155,14 +155,6 @@ function renderStudentDetail(student) {
 function renderActivity(model) {
   const scope=model.activityScope==='all'&&model.profile?.role==='admin'?'all':'mine';
   const scopeControls=model.profile?.role==='admin'? `<div class="admin-actions" role="group" aria-label="Merit review scope"><button type="button" class="button admin-button" data-action="activity-scope-mine" aria-pressed="${scope==='mine'}">My classes</button><button type="button" class="button admin-button" data-action="activity-scope-all" aria-pressed="${scope==='all'}">All classes</button></div>`:'';
-  if (model.meritReview) {
-    const snapshot=model.reviewSnapshot;
-    const summary=snapshot?escapeHtml(snapshot.pendingMerits)+' pending merit'+(snapshot.pendingMerits===1?'':'s'):'Checking pending merits';
-    const header=`<div class="admin-list-header"><div><p class="eyebrow">Student activity · ${scope==='all'?'All classes':'My classes'}</p><h2>Review merits</h2><p class="muted">${snapshot?summary:model.reviewLoading?'Checking pending merits…':'Pending merits unavailable'}</p></div><div class="admin-actions"><button type="button" class="button admin-button" data-action="activity-review-refresh">Refresh</button><button type="button" class="button admin-button" data-action="activity-full-report">Student Activity</button></div></div>`;
-    const cards=snapshot?.students.map(student=>`<section class="admin-card activity-card"><h3>${escapeHtml(student.displayName)}</h3><p class="activity-quiet">${escapeHtml(student.className)}</p><p>${escapeHtml(student.pendingMerits)} pending · ${student.pendingMeritNumbers.map(n=>'Merit '+escapeHtml(n)).join(', ')}</p><button type="button" class="button admin-button button--primary" data-action="activity-review-student" data-student-id="${escapeHtml(student.studentId)}">Review &amp; award</button></section>`).join('');
-    const state=snapshot?'No new merits waiting.':model.reviewLoading?'Checking pending merits…':'Open Student Activity or refresh to check merits.';
-    return `${notice(model)}${scopeControls}${header}${snapshot&&model.reviewLoading?'<p class="activity-quiet" role="status">Refreshing…</p>':''}${cards||`<p class="activity-quiet" role="status">${state}</p>`}`;
-  }
   if (model.activityLoading) return '<div class="notice" role="status" aria-live="polite">Loading student activity and merits…</div>';
   if (!model.activityDashboard) return scopeControls+notice({ notice:'Student Activity could not be loaded. Reopen Activity to retry.' });
   const dashboard = model.activityDashboard;
