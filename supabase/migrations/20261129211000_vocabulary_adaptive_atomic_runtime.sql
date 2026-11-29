@@ -77,8 +77,20 @@ begin
       where s.student_id=p_student and s.unit_number=4 and s.pathway_id=p_pathway
         and s.set_number=previous.set_number and s.status='maintain')
      and not exists (select 1 from public.vocabulary_adaptive_completions a
+      join public.vocabulary_adaptive_challenges c on c.challenge_id=a.challenge_id
+        and c.student_id=a.student_id and c.unit_number=a.unit_number
+        and c.pathway_id=a.pathway_id and c.set_number=a.set_number
       where a.student_id=p_student and a.unit_number=4 and a.pathway_id=p_pathway
-        and a.set_number=previous.set_number)
+        and a.set_number=previous.set_number and a.classification='verified_accelerated'
+        and c.status='completed_verified' and cardinality(c.membership_snapshot)=10
+        and (select count(*)=10 and count(distinct m.occurrence_id)=10
+             from public.vocabulary_set_members m
+             where m.unit_number=a.unit_number and m.pathway_id=a.pathway_id
+               and m.set_number=a.set_number)
+        and array(select m.occurrence_id from public.vocabulary_set_members m
+                  where m.unit_number=a.unit_number and m.pathway_id=a.pathway_id
+                    and m.set_number=a.set_number order by m.occurrence_id)
+          = array(select member from unnest(c.membership_snapshot) member order by member))
  ) then raise exception 'Previous Set has not been completed'; end if;
  if exists (select 1 from public.vocabulary_mission_starts
    where student_id=p_student and unit_number=4 and pathway_id=p_pathway
