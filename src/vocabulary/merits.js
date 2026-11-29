@@ -1,4 +1,6 @@
-import { buildUnitPathwayStates } from './pathway-view-model.js';
+import { isWordPathwayMastered } from './pathway-view-model.js';
+import { VOCABULARY_PATHWAYS } from './pathway-model.js';
+import { registeredPathwayCoverage } from './pathway-coverage-store.js';
 
 export const DEFAULT_PATHWAYS_PER_MERIT = 2;
 export const MIN_PATHWAYS_PER_MERIT = 1;
@@ -15,20 +17,40 @@ export function normalisePathwaysPerMerit(value) {
   return parsed;
 }
 
-export function countMasteredPathways({ occurrences = [], unitMastery = {}, globalMastery = {}, coverageByUnit } = {}) {
+// Compile once per roster, not once per student. Preserve the canonical view
+// model's explicit coverage, registered coverage fallback and empty-path rule.
+export function compileMeritTargets(occurrences = [], coverageByUnit) {
   const byUnit = new Map();
   for (const occurrence of occurrences) {
     const unit = unitNumberOf(occurrence);
     if (unit == null) continue;
     if (!byUnit.has(unit)) byUnit.set(unit, []);
-    byUnit.get(unit).push(occurrence);
+    byUnit.get(unit).push(occurrence.occurrenceId ?? occurrence.occurrence_id);
   }
+  const targets = [];
+  for (const [unit, ids] of byUnit) {
+    const coverage = coverageByUnit?.[unit] ?? registeredPathwayCoverage(unit) ?? {};
+    for (const {id:pathwayId} of VOCABULARY_PATHWAYS) {
+      const row = coverage[pathwayId];
+      if (row?.available === false) continue;
+      const allowed = Array.isArray(row?.occurrenceIds) ? new Set(row.occurrenceIds.map(String)) : null;
+      const served = allowed ? ids.filter(id => allowed.has(String(id))) : ids;
+      if (served.length) targets.push({pathwayId,ids:served});
+    }
+  }
+  return targets;
+}
+
+function countCompiledMastery(targets, unitMastery) {
   let completed = 0;
-  for (const [unitNumber, unitOccurrences] of byUnit) {
-    const states = buildUnitPathwayStates({ occurrences:unitOccurrences, unitMastery, globalMastery, coverageByPathway:coverageByUnit?.[unitNumber] });
-    for (const state of Object.values(states)) if (state?.available !== false && state?.mastered === true) completed += 1;
+  for (const {pathwayId,ids} of targets) {
+    if (ids.every(id => isWordPathwayMastered(unitMastery?.[id],pathwayId))) completed++;
   }
   return completed;
+}
+
+export function countMasteredPathways({ occurrences = [], unitMastery = {}, coverageByUnit } = {}) {
+  return countCompiledMastery(compileMeritTargets(occurrences,coverageByUnit),unitMastery);
 }
 
 export function meritProgress(completedPathways, pathwaysPerMerit = DEFAULT_PATHWAYS_PER_MERIT, awarded = 0) {
@@ -55,12 +77,22 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
     awardedByStudent.get(id).add(Number(award.meritNumber ?? award.merit_number));
   }
 
+  const targets = compileMeritTargets(occurrences,coverageByUnit);
+  const unitByStudent = new Map(), missionsByStudent = new Map();
+  for (const row of unitMastery) {
+    if (!unitByStudent.has(row.studentId)) unitByStudent.set(row.studentId,Object.create(null));
+    unitByStudent.get(row.studentId)[row.occurrenceId] = row;
+  }
+  for (const row of missions) {
+    const id = row.studentId ?? row.student_id;
+    if (!missionsByStudent.has(id)) missionsByStudent.set(id,[]);
+    missionsByStudent.get(id).push(row);
+  }
   return students.map(student => {
-    const unit = Object.fromEntries(unitMastery.filter(row => row.studentId === student.id).map(row => [row.occurrenceId, row]));
-    const global = Object.fromEntries(globalMastery.filter(row => row.studentId === student.id).map(row => [row.vocabularyId, row]));
-    const completedPathways = countMasteredPathways({ occurrences, unitMastery:unit, globalMastery:global, coverageByUnit });
+    const studentMissions = missionsByStudent.get(student.id) ?? [];
+    const completedPathways = countCompiledMastery(targets,unitByStudent.get(student.id));
     const pathwaysPerMerit = normalisePathwaysPerMerit(student.meritPathwaysRequired ?? student.merit_pathways_required);
-    const missionStatus=missionMeritProgress(missions.filter(r=>(r.studentId??r.student_id)===student.id),completedPathways);
+    const missionStatus=missionMeritProgress(studentMissions,completedPathways);
     const eligibleByProgress = missionStatus.eligibleByProgress;
     const done = awardedByStudent.get(student.id) ?? new Set();
     const highestAwarded = done.size ? Math.max(...done) : 0;
@@ -80,7 +112,7 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
       awarded:done.size,
       pendingNumbers,
       nextMeritNumber,
-      pathwaysToNext:missionMeritProgress(missions.filter(r=>(r.studentId??r.student_id)===student.id),completedPathways,highestAwarded).toNext
+      pathwaysToNext:Math.max(1,FIRST_MERIT_MISSIONS+(Math.max(1,earned+1-completedPathways)-1)*MISSIONS_PER_MERIT-missionStatus.passedMissions)
     };
   });
 }

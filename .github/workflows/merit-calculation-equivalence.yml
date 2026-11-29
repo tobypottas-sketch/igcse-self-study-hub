@@ -1,0 +1,19 @@
+name: Merit calculation equivalence
+on:
+  pull_request:
+    paths:
+      - 'src/vocabulary/merits.js'
+      - 'src/vocabulary/pathway-view-model.js'
+      - 'tests/fast-merit-calculation.test.mjs'
+  push:
+    branches: ['fix/merit-calculation-fast']
+jobs:
+  equivalence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/fast-merit-calculation.test.mjs tests/mission-merit-policy.test.mjs tests/home-merit-alert.test.js
