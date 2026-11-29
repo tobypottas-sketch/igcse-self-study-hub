@@ -1,5 +1,6 @@
 import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js';
 import { plannerContent } from './data.js';
+import { filterCurrentVerifiedAdaptiveEvidence } from './adaptive-current-membership.js';
 
 const SAFE_ACTIVITY_METADATA = new Set([
   'unit_number','strand','question_type','attempt_number','outcome','retry_used','recovery',
@@ -144,7 +145,16 @@ export async function loadVocabularyTeacherData(client, { now = new Date(), prof
       }
     })()
   ]);
-  return normalizeTeacherVocabularyData({ profiles, memberships:scopedMemberships, classes:scopedClasses, items, occurrences, mastery, unitMastery, activity, awards, missions, adaptiveCompletions });
+  // Teacher reward/reporting inputs must not credit a retired or substituted Set.
+  // Read once per roster (not per student), only if there is adaptive evidence.
+  const currentAdaptiveCompletions = adaptiveCompletions.length
+    ? filterCurrentVerifiedAdaptiveEvidence(adaptiveCompletions,
+        await fetchAllRows(()=>client.from('vocabulary_set_members')
+          .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'})
+          .eq('unit_number',4).order('pathway_id').order('set_number').order('occurrence_id'),
+          {label:'published adaptive Set membership'}))
+    : [];
+  return normalizeTeacherVocabularyData({ profiles, memberships:scopedMemberships, classes:scopedClasses, items, occurrences, mastery, unitMastery, activity, awards, missions, adaptiveCompletions:currentAdaptiveCompletions });
 }
 
 // One unit's live content, read completely (paged, stable order) so the readiness evaluator sees exactly what a student sees.
