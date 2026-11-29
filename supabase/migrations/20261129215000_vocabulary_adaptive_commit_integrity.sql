@@ -478,15 +478,8 @@ alter table public.activity_events add constraint activity_events_metadata_priva
         and metadata->>'adaptive_question_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         and metadata->>'adaptive_content_source' in ('item','context','unit_activity')
         and length(metadata->>'adaptive_content_id') between 1 and 160
-        and metadata->>'adaptive_answer_digest' ~ '^[0-9a-f]{64}
+        and metadata->>'adaptive_answer_digest' ~ '^[0-9a-f]{64}$'
       )
     )
   else private.activity_metadata_is_safe(metadata) end
 ) not valid;
-
-
-      )
-    )
-  else private.activity_metadata_is_safe(metadata) end
-) not valid;
-
