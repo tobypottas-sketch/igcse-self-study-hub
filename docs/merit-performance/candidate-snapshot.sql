@@ -87,7 +87,8 @@ begin
   raise exception 'Merit review access denied' using errcode='42501';
  end if;
  select jsonb_build_object('state','ready','version',s.version,'coverage',s.coverage,
-   'inputs',public.merit_review_inputs(p_all,null,false))
+   'inputs',public.merit_review_inputs(p_all,null,false) || jsonb_build_object('occurrences',
+   coalesce((select jsonb_agg(jsonb_build_object('occurrence_id',o.occurrence_id,'unit_number',o.unit_number,'vocabulary_id',o.vocabulary_id)) from public.vocabulary_unit_occurrences o where o.active and o.status='live'),'[]')))
  into result from public.merit_catalogue_snapshot s join public.merit_catalogue_revision r on r.singleton=s.singleton and r.revision=s.revision
  where s.singleton and s.version='canonical-readiness-v1';
  return coalesce(result,jsonb_build_object('state','stale'));
