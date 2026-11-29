@@ -390,6 +390,8 @@ insert into outcomes select 'missing prerequisite creates no Set progression',
     and unit_number=4 and pathway_id='meaning');
 
 select * from outcomes order by label;
-do $begin assert not exists(select 1 from outcomes where ok is distinct from true),
- 'Adaptive SQL scenario failed';end$$;
+do $assert_all$ begin
+ assert not exists(select 1 from outcomes where ok is distinct from true),
+   'Adaptive SQL scenario failed';
+end $assert_all$;
 rollback;
