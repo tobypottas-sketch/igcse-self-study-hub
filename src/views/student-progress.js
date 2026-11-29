@@ -95,7 +95,7 @@ function progressBar(done,total,label,description='learning coverage'){
  const percent=total>0?100*done/total:null;
  return '<div class="sp-mastery-bar" role="img" aria-label="'+attr(label+': '+(percent==null?'Unavailable':Number(done.toFixed(1))+' of '+total+' '+description))+'"><span style="width:'+(percent??0)+'%"></span></div>';
 }
-function unitProgress(u){
+export function unitProgress(u){
  const paths=Object.entries(progressPathways),known=paths.filter(([key])=>measured(u.pathways?.[key]));
  const done=known.reduce((n,[key])=>n+(u.pathways[key].learningWordStages??u.pathways[key].completedWordStages),0);
  const total=known.reduce((n,[key])=>n+u.pathways[key].totalWordStages,0);
