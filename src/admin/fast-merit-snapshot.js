@@ -1,5 +1,7 @@
 import {buildMeritStatus} from '../vocabulary/merits.js?v=merit-fast-v1';
 import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js';
+import {filterCurrentVerifiedAdaptiveEvidence} from '../vocabulary/adaptive-current-membership.js';
+import {fetchAllRows} from '../vocabulary/teacher-paging.js';
 
 // Homepage notifier fast path. Stale coverage or a missing RPC uses the legacy
 // loader; authorization and other failures are never masked.
@@ -17,9 +19,10 @@ export async function loadFastMeritSnapshot(client,{all=false,fallback}={}){
   const input=data.inputs;
   if(!input||!['students','missions','mastery','awards','occurrences'].every(k=>Array.isArray(input[k]))||!Number.isInteger(input.assignedClassCount))throw Error('Incomplete merit inputs');
   if(!validateMeritCoverageSnapshot({version:data.version,units:data.coverage},input.occurrences))throw Error('Invalid merit coverage');
+  if(input.adaptiveCompletions!=null&&!Array.isArray(input.adaptiveCompletions))throw Error('Invalid adaptive merit inputs');
   const students=input.students.map(s=>({id:s.id,displayName:s.display_name,className:s.class_name,meritPathwaysRequired:s.merit_pathways_required}));
   const occurrences=input.occurrences.map(o=>({occurrenceId:o.occurrence_id,unitNumber:o.unit_number,vocabularyId:o.vocabulary_id}));
-  const status=buildMeritStatus({students,occurrences,unitMastery:input.mastery,missions:input.missions,awards:input.awards,coverageByUnit:data.coverage});
+  const status=buildMeritStatus({students,occurrences,unitMastery:input.mastery,missions:input.missions,awards:input.awards,coverageByUnit:data.coverage,adaptiveCompletions:input.adaptiveCompletions??[]});
   const alerts=status.filter(s=>s.pendingNumbers.length).map(s=>({studentId:s.studentId,displayName:s.displayName,className:students.find(t=>t.id===s.studentId)?.className,pendingMerits:s.pendingNumbers.length,pendingMeritNumbers:s.pendingNumbers}));
   return {students:alerts,pendingMerits:alerts.reduce((n,s)=>n+s.pendingMerits,0),assignedClassCount:input.assignedClassCount};
 }
