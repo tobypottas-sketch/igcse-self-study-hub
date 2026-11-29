@@ -5,12 +5,16 @@ export async function saveVocabularyMerits(client, actorId, studentId, meritNumb
   if(!numbers.length)return;
   if(!actorId || !studentId || !numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=1000))
     throw new Error('Invalid merit request');
-  const {data,error}=await client.functions.invoke('vocabulary-merit-atomic',{
-    body:{studentId,meritNumbers:numbers}
-  });
-  if(error)throw new Error('Secure merit confirmation unavailable; no local award was recorded');
-  if(data?.ok!==true ||
-     !Array.isArray(data.recorded) ||
-     numbers.some(n=>!data.recorded.includes(n)))
-    throw new Error(data?.error??'Merit eligibility changed; refresh the review');
+  // A backlog can exceed ten merits. Keep each server request bounded and
+  // preserve the possibility of retrying an already-confirmed earlier batch.
+  for (let start=0;start<numbers.length;start+=10) {
+    const batch=numbers.slice(start,start+10);
+    const {data,error}=await client.functions.invoke('vocabulary-merit-atomic',{
+      body:{studentId,meritNumbers:batch}
+    });
+    if(error)throw new Error('Secure merit confirmation unavailable; refresh the review');
+    if(data?.ok!==true || !Array.isArray(data.recorded) ||
+       batch.some(n=>!data.recorded.includes(n)))
+      throw new Error(data?.error??'Merit eligibility changed; refresh the review');
+  }
 }
