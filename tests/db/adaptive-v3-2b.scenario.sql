@@ -148,6 +148,37 @@ do $$begin
 end $$;
 
 select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'recall',10);
+-- Replaying a committed attempt is idempotent only for the SAME payload.
+-- A different answer or question with the same ID is a hard rejection.
+do $declare e record; payload jsonb; outcome jsonb;
+begin
+ select attempt_id,user_id,activity_id,score,max_score,metadata into e
+ from public.activity_events
+ where user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+   and metadata->>'adaptive_challenge_id'=(select id::text from issued)
+ order by activity_id limit 1;
+ payload:=jsonb_build_object('student_id',e.user_id,'attempt_id',e.attempt_id,
+   'update_mastery',false,'app_key','vocabulary_paraphrase','event_type','question_attempt',
+   'activity_id',e.activity_id,'score',e.score,'max_score',e.max_score,'metadata',e.metadata);
+ outcome:=public.commit_vocabulary_attempt(payload);
+ insert into outcomes values ('identical attempt ID is safe idempotent replay',
+   outcome->>'duplicate'='true');
+ begin
+   perform public.commit_vocabulary_attempt(jsonb_set(payload,'{metadata,outcome}','"try_again"'));
+   insert into outcomes values ('changed outcome cannot reuse attempt ID',false);
+ exception when others then
+   insert into outcomes values ('changed outcome cannot reuse attempt ID',
+     sqlerrm like '%different content%');
+ end;
+ begin
+   perform public.commit_vocabulary_attempt(jsonb_set(payload,'{metadata,adaptive_question_id}',
+     to_jsonb(gen_random_uuid()::text)));
+   insert into outcomes values ('changed question cannot reuse attempt ID',false);
+ exception when others then
+   insert into outcomes values ('changed question cannot reuse attempt ID',
+     sqlerrm like '%different content%');
+ end;
+end $;
 insert into outcomes select 'recall qualifies exactly ten first correct responses',
  (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'recall')->>'status')='recall_verified' from issued;
 -- An obsolete Recall request must return its original result, even after Mastery
