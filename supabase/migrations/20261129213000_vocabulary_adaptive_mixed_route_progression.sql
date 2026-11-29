@@ -1,0 +1,154 @@
+-- V3.2c: keep legacy standard mission RPC signature and response.
+-- Count authoritative adaptive completions when selecting the next standard Set.
+create or replace function public.start_vocabulary_mission(
+  p_unit_number integer,
+  p_mission_kind text,
+  p_pathway_id text default null,
+  p_pathway_stage text default null,
+  p_mission_phase text default 'stage',
+  p_new boolean default false,
+  p_set_progression boolean default false,
+  p_set_number integer default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_student uuid := (select auth.uid());
+  v_row public.vocabulary_mission_starts;
+  v_set public.vocabulary_pathway_sets;
+  v_resumed boolean := false;
+  v_progress boolean := coalesce(p_set_progression, false) and p_mission_kind = 'pathway';
+  v_stage text := p_pathway_stage;
+  v_phase text := coalesce(p_mission_phase, 'stage');
+  v_next integer;
+begin
+  if v_student is null then
+    raise exception 'Sign in to start a mission';
+  end if;
+  if p_unit_number is null or p_unit_number < 1 or p_unit_number > 20 then
+    raise exception 'Invalid unit number';
+  end if;
+  if p_mission_kind not in ('pathway','mixed') then
+    raise exception 'Invalid mission kind';
+  end if;
+  if v_phase not in ('stage','consolidate','recovery') then
+    raise exception 'Invalid mission phase';
+  end if;
+  if p_set_number is not null and (p_set_number < 1 or p_set_number > 12) then
+    raise exception 'Invalid Set number';
+  end if;
+  if p_mission_kind = 'pathway' and p_pathway_id is null then
+    raise exception 'A pathway mission needs a pathway';
+  end if;
+  if p_mission_kind = 'pathway' and not v_progress and p_pathway_stage is null then
+    raise exception 'A pathway mission needs a pathway and a stage';
+  end if;
+  if p_mission_kind = 'mixed' and (p_pathway_id is not null or p_pathway_stage is not null) then
+    raise exception 'A mixed mission has no pathway or stage';
+  end if;
+
+  -- Serialise starts for one student so two tabs cannot both mint "the" open mission.
+  perform pg_advisory_xact_lock(hashtextextended('vocabulary_mission_start:' || v_student::text, 0));
+
+  if v_progress then
+    -- The server decides the Set, the stage and the phase. The caller's stage and phase are ignored.
+    select * into v_set from public.vocabulary_pathway_sets
+    where student_id = v_student and unit_number = p_unit_number and pathway_id = p_pathway_id and status = 'active'
+    order by set_number limit 1;
+    if not found then
+      -- Both completion routes count toward the next available set, without
+      -- creating any artificial standard stage records.
+      select candidate.set_number into v_next
+      from generate_series(1,12) candidate(set_number)
+      where not exists (
+        select 1 from public.vocabulary_pathway_sets s
+        where s.student_id=v_student and s.unit_number=p_unit_number
+          and s.pathway_id=p_pathway_id and s.set_number=candidate.set_number
+          and s.status='maintain'
+      ) and not exists (
+        select 1 from public.vocabulary_adaptive_completions a
+        where a.student_id=v_student and a.unit_number=p_unit_number
+          and a.pathway_id=p_pathway_id and a.set_number=candidate.set_number
+      )
+      order by candidate.set_number limit 1;
+      if v_next is null then raise exception 'No further Set is available'; end if;
+      if v_next > 1 and p_set_number is distinct from v_next then
+        raise exception 'No further Set is available';          -- every started Set is already in Maintain; only the very next Set may be opened
+      end if;
+      if v_next > 12 then
+        raise exception 'No further Set is available';
+      end if;
+      insert into public.vocabulary_pathway_sets (student_id, unit_number, pathway_id, set_number)
+      values (v_student, p_unit_number, p_pathway_id, v_next)
+      returning * into v_set;
+    end if;
+    v_stage := v_set.stage;
+    v_phase := case v_set.phase when 'fresh' then 'stage' else v_set.phase end;
+
+    -- A Set mission that is not exactly the Set's current step (an earlier stage, another Set, another phase) can no longer advance anything.
+    update public.vocabulary_mission_starts
+    set status = 'abandoned', ended_at = now()
+    where student_id = v_student and unit_number = p_unit_number and mission_kind = 'pathway' and pathway_id = p_pathway_id
+      and status = 'open' and set_number is not null
+      and not (set_number = v_set.set_number and pathway_stage = v_stage and set_phase = v_set.phase);
+
+    select * into v_row from public.vocabulary_mission_starts
+    where student_id = v_student and unit_number = p_unit_number and mission_kind = 'pathway' and pathway_id = p_pathway_id
+      and status = 'open' and set_number = v_set.set_number and pathway_stage = v_stage and set_phase = v_set.phase;
+  else
+    select * into v_row from public.vocabulary_mission_starts
+    where student_id = v_student and unit_number = p_unit_number and mission_kind = p_mission_kind
+      and coalesce(pathway_id, '') = coalesce(p_pathway_id, '') and coalesce(pathway_stage, '') = coalesce(p_pathway_stage, '')
+      and set_number is null and status = 'open';
+  end if;
+
+  -- A mission nobody has touched for 12 hours is stale: record_vocabulary_mission refuses missions that old, so resuming it would strand
+  -- the student's work. It is abandoned and a fresh mission is issued (same rule as an explicit NEW start).
+  if found and v_row.last_resumed_at < now() - interval '12 hours' then
+    p_new := true;
+  end if;
+
+  if found and not coalesce(p_new, false) then
+    update public.vocabulary_mission_starts set last_resumed_at = now() where mission_id = v_row.mission_id returning * into v_row;
+    v_resumed := true;                       -- same mission_id, same mission_seed
+  else
+    if found then                            -- an explicit NEW start abandons the open mission
+      update public.vocabulary_mission_starts set status = 'abandoned', ended_at = now() where mission_id = v_row.mission_id;
+    end if;
+    insert into public.vocabulary_mission_starts (student_id, unit_number, mission_kind, pathway_id, pathway_stage, mission_phase, set_number, set_phase)
+    values (v_student, p_unit_number, p_mission_kind, p_pathway_id, v_stage, v_phase,
+            case when v_progress then v_set.set_number end, case when v_progress then v_set.phase end)
+    returning * into v_row;                  -- id and seed come from the column defaults, i.e. from the server
+  end if;
+
+  return jsonb_build_object(
+    'mission_id', v_row.mission_id, 'mission_seed', v_row.mission_seed, 'resumed', v_resumed,
+    'mission_kind', v_row.mission_kind, 'pathway_id', v_row.pathway_id, 'pathway_stage', v_row.pathway_stage,
+    'mission_phase', v_row.mission_phase, 'started_at', v_row.started_at,
+    'set_number', v_row.set_number, 'set_phase', v_row.set_phase,
+    'weak_target_ids', case when v_progress then to_jsonb(v_set.weak_target_ids) else '[]'::jsonb end
+  );
+end;
+$$;
+
+revoke all on function public.start_vocabulary_mission(integer, text, text, text, text, boolean, boolean, integer) from public, anon;
+grant execute on function public.start_vocabulary_mission(integer, text, text, text, text, boolean, boolean, integer) to authenticated;
+
+
+-- Reject any direct standard set insert for an already verified accelerated set.
+create or replace function private.vocabulary_adaptive_block_legacy_set()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+ perform pg_advisory_xact_lock(hashtextextended('vocabulary_mission_start:' || new.student_id::text,0));
+ if exists (select 1 from public.vocabulary_adaptive_challenges c
+   where c.student_id=new.student_id and c.unit_number=new.unit_number
+     and c.pathway_id=new.pathway_id and c.set_number=new.set_number
+     and c.status in ('open','recall_verified','completed_verified')) then
+   raise exception 'Adaptive challenge already in progress or verified';
+ end if;
+ return new;
+end $$;
+revoke all on function private.vocabulary_adaptive_block_legacy_set() from public,anon,authenticated;
