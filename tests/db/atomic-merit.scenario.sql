@@ -16,6 +16,20 @@ begin
  if proof is null or length(proof)<>64 then
    raise exception 'Missing authoritative evidence proof';
  end if;
+ -- A curriculum substitution between review and confirmation also invalidates
+ -- the proof, even if no new student activity has been recorded.
+ update public.vocabulary_set_members
+   set occurrence_id='second_substitute'
+   where unit_number=4 and pathway_id='meaning'
+     and set_number=1 and position=10;
+ actual:=public.vocabulary_atomic_merit_confirm(actor,student,1,proof);
+ if actual->>'changed' is distinct from 'true' then
+   raise exception 'Changed curriculum membership authorised an award';
+ end if;
+ if exists(select 1 from public.vocabulary_merit_awards where student_id=student) then
+   raise exception 'Curriculum drift awarded merit';
+ end if;
+ proof:=public.vocabulary_atomic_merit_inputs(actor,student)->>'proof';
  -- Changing mission evidence invalidates the old award proof.
  insert into public.vocabulary_missions
  (student_id,unit_number,pathway_id,pathway_stage,set_number,completed_at,mission_kind,outcome)
