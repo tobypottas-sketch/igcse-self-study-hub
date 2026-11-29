@@ -1,3 +1,4 @@
+import { PATHS } from '../reporting/activity-checker.js';
 import { escapeHtml as h } from './html.js';
 import { buildClassOverview } from '../reporting/student-progress-overview.js';
 import { schoolDay, SCHOOL_TIME_ZONE, timestampOf } from '../reporting/periods.js';
@@ -118,18 +119,37 @@ function studentDetail(s,state) {
  return '<div class="sp-stats">'+stat('Recorded time · estimate',duration(s.estimatedSeconds),'Selected period')+stat('Active days',metric(s.activeDays),'Selected period')+stat('Completed activities',metric(s.completedActivities),'Selected period')+stat('Merits awarded',metric(s.awardedMerits),'Lifetime')+stat('Pending merits',metric(s.pendingMerits),'Lifetime')+'</div><section class="sp-student-mastery"><div class="sp-section-head"><div><p class="sp-kicker">Achievement · lifetime evidence</p><h2>Vocabulary progress</h2></div>'+unitSelector+'</div>'+progress+'<p class="sp-progress-caption">Progress includes partial recorded stage evidence across eligible words; mastered words remain a separate measure. The selected unit is shown. Units without contextual evidence have no recorded progress.</p></section><div class="sp-profile-grid sp-compact-profile"><section class="sp-card"><h3>Vocabulary unit checks</h3>'+(checks||'<p class="sp-muted">No recorded unit checks.</p>')+button('sp-full-student',state.fullVocabulary?'Hide full Vocabulary record':'Open full Vocabulary record','data-student-id="'+attr(s.studentId)+'" aria-expanded="'+Boolean(state.fullVocabulary)+'"')+'</section><details class="sp-card sp-recent-details"><summary>Recent learning activity <small>'+((s.recentActivity??[]).length)+' recent records</small></summary><ul class="sp-activity-list">'+(activity||'<li>No recent recorded activity.</li>')+'</ul></details></div>'+(state.fullVocabulary?fullVocabulary(s):'');
 }
 
+function checker(group,state){
+ const units=state.snapshot?.vocabUnits??[];
+ const unit=state.checkerUnit??String(units[0]?.unitNumber??1);
+ const selected=state.checkerPaths??[];
+ const target=Number(state.checkerTarget??2);
+ const keys=selected.length?selected:Object.keys(PATHS);
+ const required=selected.length||target;
+ const rows=state.checkerRows??[];
+ const ready=state.checkerKey===JSON.stringify([group.classId,unit,state.period?.start,state.period?.end]);
+ const results=ready?group.students.map(s=>{
+ const row=rows.find(r=>r.id===s.studentId);
+ const cells=keys.map(k=>row?.paths[k]?.status??'Unavailable');
+ const count=cells.filter(x=>x==='Complete').length;
+ const status=count>=required?'Complete':cells.includes('Unavailable')?'Unavailable':cells.includes('Incomplete')||count?'Incomplete':cells.includes('Previously completed')?'Previously completed':'No recorded activity';
+ return {s,cells,count,status};
+ }):[];
+ return '<section class="sp-card"><h2>Activity Checker</h2><p>Uses the reporting dates above (China time). Completion means all required sets reached Maintain, based on current set membership.</p><div class="sp-tools"><label>Unit <select data-sp-checker-unit>'+units.map(u=>'<option value="'+u.unitNumber+'" '+(String(u.unitNumber)===unit?'selected':'')+'>Unit '+h(u.unitNumber)+' · '+h(u.unitTitle??'')+'</option>').join('')+'</select></label><label>Any pathways required <select data-sp-checker-target>'+[1,2,3,4,5,6].map(n=>'<option '+(n===target?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div><p>Select specific pathways instead (optional):</p><div class="sp-tools">'+Object.entries(PATHS).map(([k,l])=>'<label><input type="checkbox" data-sp-checker-path value="'+k+'" '+(selected.includes(k)?'checked':'')+'> '+h(l)+'</label>').join('')+'</div>'+button('sp-checker-run','Check activity')+(state.checkerLoading?'<p role="status">Checking activity…</p>':'')+(state.checkerError?'<p role="alert">'+h(state.checkerError)+'</p>':'')+(ready?'<p><strong>'+results.filter(r=>r.status==='Complete').length+' / '+results.length+' complete</strong></p><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Student</th>'+keys.map(k=>'<th>'+h(PATHS[k])+'</th>').join('')+'<th>Completed</th><th>Status</th></tr></thead><tbody>'+results.map(r=>'<tr><td>'+h(r.s.displayName)+'</td>'+r.cells.map(c=>'<td>'+h(c)+'</td>').join('')+'<td>'+r.count+' / '+required+'</td><td><strong>'+h(r.status)+'</strong></td></tr>').join('')+'</tbody></table></div>':'')+'</section>';
+}
+
 export function renderStudentProgress(root,state,{resultsOnly=false}={}) {
  const model=buildClassOverview(state.snapshot);
  const group=model.classes.find(c=>c.classId===state.classId);
  const totals=model.totals;
  const selected=group?.students.find(s=>s.studentId===state.studentId);
- const tabs=['overview','students','learning'];
+ const tabs=['overview','students','learning','checker'];
  let body='';
  if(state.awaitingDates) body='<p role="status">Choose your dates and select Apply dates.</p>';
  else if(state.loading&&!model.available) body='<p role="status">Loading student progress…</p>';
  else if(!model.available) body='<p role="alert">Student progress is unavailable.</p>'+button('sp-refresh','Try again');
  else if(selected) body=studentDetail(selected,state);
- else if(group) body=kpis(group)+'<div class="sp-tabs">'+tabs.map(t=>button('sp-tab',({overview:'Overview',students:'Students',learning:'Learning areas'})[t],'data-tab="'+t+'" aria-pressed="'+(state.tab===t)+'"')).join('')+'</div>'+(state.tab==='students'?table(group,state):state.tab==='learning'?modules(group):analyticsTrend(group,state.period)+classInsights(group)+'<section class="sp-detail-side"><h2>Student comparison</h2><p class="sp-muted">Select a student to open their existing detailed progress record.</p>'+table(group,state)+'</section>');
+ else if(group) body=kpis(group)+'<div class="sp-tabs">'+tabs.map(t=>button('sp-tab',({overview:'Overview',students:'Students',learning:'Learning areas',checker:'Activity Checker'})[t],'data-tab="'+t+'" aria-pressed="'+(state.tab===t)+'"')).join('')+'</div>'+(state.tab==='checker'?checker(group,state):state.tab==='students'?table(group,state):state.tab==='learning'?modules(group):analyticsTrend(group,state.period)+classInsights(group)+'<section class="sp-detail-side"><h2>Student comparison</h2><p class="sp-muted">Select a student to open their existing detailed progress record.</p>'+table(group,state)+'</section>');
  else body=kpis(totals)+cohortTrend(model,state.period)+classRanking(model)+'<div class="sp-section-head"><div><p class="sp-kicker">Class overview</p><h2>My classes <span>'+totals.classes+'</span></h2></div><span class="sp-muted">'+totals.enrolled+' enrolled students</span></div><div class="sp-grid">'+model.classes.map(c=>card(c,state.period)).join('')+'</div>'+(!model.classes.length?'<p>No authorised active classes.</p>':'');
  const status=state.refreshing?'<div class="sp-load-status" role="status"><i></i> Refreshing… showing the previous snapshot.</div>':state.snapshot?.detailsPending?'<div class="sp-load-status" role="status"><i></i> Usage ready · loading mastery and pending merits…</div>':'';
  const results=status+(state.error?'<p role="alert">'+h(state.error)+'</p>':'')+(model.preview?'<p>Illustrative preview data</p>':'')+body;

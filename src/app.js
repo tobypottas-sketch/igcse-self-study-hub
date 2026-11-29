@@ -1,3 +1,4 @@
+import { loadChecker } from './reporting/activity-checker.js';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
 import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
@@ -453,7 +454,23 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
       if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
       if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
-      if (action==='sp-tab' && ['overview','students','learning'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab,studentId:null,fullVocabulary:false,inactiveOnly:false};drawProgress();return;}
+      if(action==='sp-checker-run'){
+        const classId=progressState.classId, period=progressState.period, actor=currentState.profile.id;
+        const unit=progressState.checkerUnit??String(progressState.snapshot?.vocabUnits?.[0]?.unitNumber??1);
+        if(!period||!classId||progressState.checkerLoading)return;
+        const ids=progressState.snapshot.students.filter(s=>s.classId===classId).map(s=>s.studentId);
+        const key=JSON.stringify([classId,unit,period.start,period.end]);
+        const token={};
+        progressState={...progressState,checkerUnit:unit,checkerToken:token,checkerLoading:true,checkerKey:null,checkerError:null};drawProgress();
+        try{
+          const rows=await loadChecker(client,ids,Number(unit),period);
+          if(currentState.view==='student-progress'&&staffProgress()&&currentState.profile.id===actor&&progressState?.checkerToken===token){progressState={...progressState,checkerRows:rows,checkerKey:key,checkerLoading:false};drawProgress();}
+        }catch{
+          if(currentState.view==='student-progress'&&staffProgress()&&currentState.profile.id===actor&&progressState?.checkerToken===token){progressState={...progressState,checkerLoading:false,checkerError:'Activity evidence unavailable. Please try again.'};drawProgress();}
+        }
+        return;
+      }
+      if (action==='sp-tab' && ['overview','students','learning','checker'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab,studentId:null,fullVocabulary:false,inactiveOnly:false};drawProgress();return;}
       if (['sp-insight-time','sp-insight-inactive','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',sort:action==='sp-insight-time'?'time':'name'};drawProgress();return;}
       if (action==='sp-toggle-merits') {progressState={...progressState,inactiveOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
@@ -765,6 +782,12 @@ export async function bootApp(clientOverride = null) {
   root.addEventListener('change', async event => {
     if (currentState.view==='student-progress' && staffProgress() && progressState) {
       const target=event.target;
+      if(target?.matches?.('[data-sp-checker-unit], [data-sp-checker-target], [data-sp-checker-path]')){
+        if(target.matches('[data-sp-checker-unit]'))progressState={...progressState,checkerUnit:target.value,checkerKey:null,checkerToken:null,checkerLoading:false,checkerError:null};
+        else if(target.matches('[data-sp-checker-target]'))progressState={...progressState,checkerTarget:target.value,checkerPaths:[]};
+        else {const paths=new Set(progressState.checkerPaths??[]);if(target.checked)paths.add(target.value);else paths.delete(target.value);progressState={...progressState,checkerPaths:[...paths]};}
+        drawProgress();return;
+      }
       if(target?.matches?.('[data-sp-vocab-unit]')){progressState={...progressState,vocabUnit:target.value};drawProgress();return;}
       if (target?.matches?.('[data-sp-period]')) {
         progressState={...progressState,kind:target.value,error:null};
