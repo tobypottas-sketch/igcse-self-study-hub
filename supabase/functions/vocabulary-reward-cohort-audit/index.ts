@@ -73,8 +73,8 @@ Deno.serve(async req=>{
    const masterUnit=index(byUnit.get(id)||[],'occurrence_id');
    const masterGlobal=index(byGlobal.get(id)||[],'vocabulary_id');
    for(const [number,rows] of units){
-    const provisional=progressSnapshot({occurrences:rows,unitMastery:masterUnit,globalMastery:masterGlobal,
-      adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any).units[number];
+    const provisional=(progressSnapshot({occurrences:rows,unitMastery:masterUnit,globalMastery:masterGlobal,
+      adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any) as any).units[number];
     if(!(provisional?.releasedComplete||provisional?.unitMastered))continue;
     registerPathwayCoverage(Number(number),coverageFromServerSetMembers(memberByUnit.get(number)||[],rows));
    }
