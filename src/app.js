@@ -64,6 +64,7 @@ export async function bootApp(clientOverride = null) {
   let activityGeneration = 0;
   let progressGeneration = 0;
   let progressState = null;
+  let progressCache = null;
   let progressReturn = false;
   const staffProgress = () => ['admin','teacher'].includes(currentState.profile?.role) && currentState.profile.active === true && !currentState.profile.must_change_password;
   const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) renderStudentProgress(root,progressState,options); };
@@ -86,10 +87,12 @@ export async function bootApp(clientOverride = null) {
         return true;
       }});
       if(!isCurrent()||!snapshot)return;
+      progressCache={actor,role:currentState.profile.role,key:periodKey,period,snapshot,savedAt:Date.now()};
       progressState={...progressState,period,snapshot,snapshotKey:periodKey,refreshing:false,loading:false}; drawProgress();
     } catch(error) {
       if(!isCurrent())return;
       // Fail closed on any access error, and never present stale data as refreshed.
+      progressCache=null;
       progressState={...progressState,snapshot:null,snapshotKey:null,refreshing:false,loading:false}; drawProgress();
     }
   };
@@ -99,6 +102,10 @@ export async function bootApp(clientOverride = null) {
     progressReturn=false;
     const today=schoolDay(Date.now());
     progressState={kind:'thisWeek',from:today,to:today,classId:null,tab:'overview',search:'',sort:'name',meritsOnly:false};
+    const key=JSON.stringify(['thisWeek',null,null,today]);
+    if(progressCache?.actor===currentState.profile.id && progressCache.role===currentState.profile.role && progressCache.key===key && Date.now()-progressCache.savedAt<30000){
+      progressState={...progressState,snapshot:progressCache.snapshot,snapshotKey:key,period:progressCache.period};
+    }
     currentState={...currentState,view:'student-progress'};
     await loadProgress();
   };
@@ -201,6 +208,7 @@ export async function bootApp(clientOverride = null) {
         // A revoked session or permission error must not leave old student names visible.
         if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status) || error?.message==='Unable to verify assigned classes.') {
           meritSnapshot = null;
+          progressCache = null;
           activityLoadPromise = null;
           activityGeneration++;
           if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
@@ -231,6 +239,7 @@ export async function bootApp(clientOverride = null) {
   globalThis.addEventListener?.('focus',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      progressCache=null;
       activityGeneration++;
       progressGeneration++; progressState=null; progressReturn=false;
       activityLoadPromise = null;
@@ -296,6 +305,7 @@ export async function bootApp(clientOverride = null) {
     progressGeneration++; progressState=null; progressReturn=false;
     assessorController?.dispose(); assessorController = null;
     currentState = await loadAppState(client);
+    if(currentState.view!=='home'||currentState.profile?.id!==progressCache?.actor||currentState.profile?.role!==progressCache?.role||currentState.profile?.active===false)progressCache=null;
     if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
     if (currentState.view === 'change-password') { stopMerits(); renderChangePassword(root, currentState.profile); return; }
     if (currentState.view === 'home') {
@@ -492,7 +502,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
