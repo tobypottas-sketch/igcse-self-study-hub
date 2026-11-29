@@ -60,7 +60,7 @@ Deno.serve(async req=>{
     try{return await selectAll(()=>admin.from('vocabulary_verified_adaptive_evidence')
       .select('student_id,unit_number,pathway_id,set_number,route_version,classification,membership_snapshot',{count:'exact'})
       .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),'verified adaptive evidence');}
-    catch(error){if(['PGRST205','42P01'].includes((error as {code?:string})?.code))return [];throw error;}
+    catch(error){if(['PGRST205','42P01'].includes((error as {code?:string})?.code ?? ''))return [];throw error;}
    })()
   ]);
   const byGlobal=group(global,'student_id'),byUnit=group(unit,'student_id'),byMission=group(missions,'student_id');
@@ -86,7 +86,7 @@ Deno.serve(async req=>{
    const chinaResult=xp(studentMissions,snapshot,'Asia/Shanghai');
    const utcResult=xp(studentMissions,snapshot,'UTC');
    const china=chinaResult.total;
-   if(china!==utcResult.total || Object.keys(chinaResult.parts).some(key=>chinaResult.parts[key]!==utcResult.parts[key]))summary.timeZoneSensitive++;
+   if(china!==utcResult.total || (Object.keys(chinaResult.parts) as Array<keyof typeof chinaResult.parts>).some(key=>chinaResult.parts[key]!==utcResult.parts[key]))summary.timeZoneSensitive++;
    if(china===0)summary.zeroXp++;
    if(!studentMissions.length && china>0)summary.withoutMissionsWithXp++;
    for(const key of Object.keys(summary.components) as (keyof typeof summary.components)[])summary.components[key]+=chinaResult.parts[key];
