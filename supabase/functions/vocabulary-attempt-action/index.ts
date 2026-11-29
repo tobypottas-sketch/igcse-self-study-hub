@@ -348,7 +348,7 @@ Deno.serve(async (req: Request) => {
     const shouldUpdateTargetMastery = input.contentSource === 'item' || input.contentSource === 'context' || primaryEvidenceTargetId === occurrence.vocabulary_id;
     const now = new Date();
     const attemptId = input.attemptId ?? crypto.randomUUID();
-    const metadata = buildStoredAttemptMetadata({
+    const metadata: Record<string, unknown> = buildStoredAttemptMetadata({
       unitNumber:occurrence.unit_number, strand, questionType:input.questionType,
       firstAttempt:input.firstAttempt, retryUsed:input.retryUsed, recoveredLater:input.recoveredLater,
       correct:marked.correct, misconceptionCategory:marked.misconceptionCategory,
