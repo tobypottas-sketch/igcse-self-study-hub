@@ -1,0 +1,179 @@
+-- V3.2b synthetic scenario (never run against production). Executed on disposable Postgres.
+begin;
+insert into public.profiles(id) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+create temp table outcomes(label text,ok boolean);
+grant all on outcomes to authenticated,service_role;
+
+create function pg_temp.material(p_pathway text) returns jsonb language sql stable as $$
+ select jsonb_agg(jsonb_build_object(
+  'stage',st,'position',m.position,'occurrence_id',m.occurrence_id,
+  'question_family',case
+    when p_pathway='meaning' and st='recall' then 'type_word_from_definition'
+    when p_pathway='meaning' and st='mastery' then 'gloss_in_context_type'
+    when st='recall' then 'type_missing_word' else 'type_in_passage' end,
+  'content_source',case when p_pathway='meaning' and st='recall' then 'item' else 'context' end,
+  'context_id',case
+    when p_pathway='meaning' and st='mastery' then m.occurrence_id||'_meaning'
+    when p_pathway='context' and st='recall' then m.occurrence_id||'_gap_1'
+    when p_pathway='context' and st='mastery' then m.occurrence_id||'_gap_2'
+    else null end,
+  'activity_content_id',null,
+  'prompt_fingerprint',md5(p_pathway||st||m.occurrence_id)
+ ) order by st,m.position)
+ from public.vocabulary_set_members m
+ cross join unnest(array['recall','mastery']) st
+ where m.unit_number=4 and m.pathway_id=p_pathway and m.set_number=1;
+$$;
+
+create function pg_temp.issue(p_student uuid,p_pathway text) returns uuid
+language plpgsql as $$
+declare j jsonb;
+begin
+ perform set_config('request.jwt.claim.role','service_role',true);
+ execute 'set local role service_role';
+ j:=public.issue_vocabulary_adaptive_challenge(p_student,p_pathway,1,pg_temp.material(p_pathway));
+ execute 'reset role';
+ return (j->>'challenge_id')::uuid;
+end $$;
+
+create function pg_temp.settle(p_student uuid,p_challenge uuid) returns jsonb
+language plpgsql as $$
+declare j jsonb;
+begin
+ perform set_config('request.jwt.claim.role','service_role',true);
+ execute 'set local role service_role';
+ j:=public.settle_vocabulary_adaptive_challenge(p_student,p_challenge);
+ execute 'reset role';
+ return j;
+end $$;
+
+create function pg_temp.answer_stage(p_student uuid,p_challenge uuid,p_stage text,p_correct_count int default 10)
+returns void language plpgsql as $$
+declare a record; s integer := 0; v_id text;
+begin
+ for a in select * from public.vocabulary_adaptive_assignments
+   where challenge_id=p_challenge and stage=p_stage order by position
+ loop
+  s:=s+1;
+  v_id:=case when a.content_source='context' then a.context_id
+    else 'item:vocab_t'||a.position||':t'||a.position||'_1' end;
+  insert into public.activity_events
+  (user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
+  values(p_student,'vocabulary_paraphrase','question_attempt',gen_random_uuid(),
+    a.occurrence_id||':'||v_id||':'||a.question_family,
+    case when s<=p_correct_count then 1 else 0 end,1,
+    jsonb_build_object(
+     'unit_number',4,'occurrence_id',a.occurrence_id,'question_type',a.question_family,
+     'outcome',case when s<=p_correct_count then 'correct' else 'try_again' end,
+     'attempt_number',1,'retry_used',false,'support_level','none',
+     'adaptive_challenge_id',p_challenge,'adaptive_question_id',a.question_id,
+     'adaptive_content_source',a.content_source,'adaptive_content_id',v_id));
+ end loop;
+end $$;
+
+-- Disabled-by-default route: a service caller still cannot issue a challenge.
+do $$
+begin
+ begin
+   perform pg_temp.issue('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','meaning');
+   insert into outcomes values ('disabled pilot rejects issuance',false);
+ exception when others then
+   insert into outcomes values ('disabled pilot rejects issuance',sqlerrm like '%disabled%');
+ end;
+end $$;
+update public.vocabulary_adaptive_pilot set enabled=true;
+
+create temp table issued as select pg_temp.issue('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','meaning') id;
+insert into outcomes select 'meaning issued 20 unique stage assignments',
+ (select count(*)=20 from public.vocabulary_adaptive_assignments where challenge_id=issued.id)
+ and (select count(distinct question_id)=20 from public.vocabulary_adaptive_assignments where challenge_id=issued.id) from issued;
+insert into outcomes select 'repeat issue resumes original identity',
+ pg_temp.issue('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','meaning')=issued.id from issued;
+
+-- Reject forged question IDs inside the SAME transaction as event insertion.
+do $$ declare v_id uuid := (select id from issued);
+begin
+ begin
+   insert into public.activity_events(user_id,app_key,event_type,attempt_id,score,max_score,metadata)
+   values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','vocabulary_paraphrase','question_attempt',
+     gen_random_uuid(),1,1,jsonb_build_object(
+     'unit_number',4,'occurrence_id','u4_t1','question_type','type_word_from_definition',
+     'outcome','correct','adaptive_challenge_id',v_id,'adaptive_question_id',gen_random_uuid(),
+     'adaptive_content_source','item','adaptive_content_id','item:vocab_t1:t1_1'));
+   insert into outcomes values ('forged question rejected atomically',false);
+ exception when others then
+   insert into outcomes values ('forged question rejected atomically',true);
+ end;
+end $$;
+insert into outcomes select 'forged event did not persist',
+ count(*)=0 from public.activity_events where user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+do $$begin
+  begin
+   insert into public.vocabulary_pathway_sets(student_id,unit_number,pathway_id,set_number)
+   values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',4,'meaning',1);
+   insert into outcomes values ('legacy set cannot bypass open challenge',false);
+  exception when others then
+   insert into outcomes values ('legacy set cannot bypass open challenge',true);
+  end;
+end $$;
+
+select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'recall',10);
+insert into outcomes select 'recall qualifies exactly ten first correct responses',
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'status')='recall_verified' from issued;
+insert into outcomes select 'recall qualification advances only challenge stage',
+ status='recall_verified' and stage='mastery' and
+ not exists (select 1 from public.vocabulary_adaptive_completions) from public.vocabulary_adaptive_challenges
+ where challenge_id=(select id from issued);
+select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'mastery',10);
+insert into outcomes select 'mastery records separate verified accelerated completion',
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'status')='completed_verified' from issued;
+insert into outcomes select 'exactly one completion and no fabricated standard stages',
+ (select count(*)=1 from public.vocabulary_adaptive_completions where challenge_id=issued.id)
+ and not exists(select 1 from public.vocabulary_pathway_sets where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+ from issued;
+insert into outcomes select 'completion settlement is idempotent',
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'duplicate')='true' from issued;
+
+create temp table wrong as select pg_temp.issue('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','context') id;
+select pg_temp.answer_stage('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',(select id from wrong),'recall',9);
+insert into outcomes select 'one incorrect answer triggers supported fallback',
+ (pg_temp.settle('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',id)->>'status')='supported' from wrong;
+insert into public.vocabulary_pathway_sets(student_id,unit_number,pathway_id,set_number)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',4,'context',1);
+insert into outcomes select 'supported learner can resume ordinary standard set',
+ count(*)=1 from public.vocabulary_pathway_sets where student_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+create temp table repeated as select pg_temp.issue('cccccccc-cccc-4ccc-8ccc-cccccccccccc','context') id;
+select pg_temp.answer_stage('cccccccc-cccc-4ccc-8ccc-cccccccccccc',(select id from repeated),'recall',10);
+insert into public.activity_events(user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
+select 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+ 'vocabulary_paraphrase','question_attempt',gen_random_uuid(),'repeat',1,1,
+ jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
+ 'question_type',a.question_family,'outcome','correct','attempt_number',2,
+ 'adaptive_challenge_id',a.challenge_id,'adaptive_question_id',a.question_id,
+ 'adaptive_content_source',a.content_source,
+ 'adaptive_content_id',a.context_id)
+from public.vocabulary_adaptive_assignments a where a.challenge_id=(select id from repeated)
+and a.stage='recall' and a.position=1;
+insert into outcomes select 'retry blocks accelerated qualification',
+ (pg_temp.settle('cccccccc-cccc-4ccc-8ccc-cccccccccccc',id)->>'status')='supported' from repeated;
+
+create temp table disabled as select pg_temp.issue('dddddddd-dddd-4ddd-8ddd-dddddddddddd','meaning') id;
+update public.vocabulary_adaptive_pilot set enabled=false where pathway_id='meaning';
+insert into outcomes select 'pilot disable safely closes active challenge',
+ status='disabled' and settled_at is not null from public.vocabulary_adaptive_challenges
+ where challenge_id=(select id from disabled);
+insert into public.vocabulary_pathway_sets(student_id,unit_number,pathway_id,set_number)
+values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',4,'meaning',1);
+insert into outcomes select 'disabled learner resumes standard learning',
+ count(*)=1 from public.vocabulary_pathway_sets where student_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+select * from outcomes order by label;
+do $$begin assert not exists(select 1 from outcomes where ok is distinct from true),
+ 'Adaptive SQL scenario failed';end$$;
+rollback;
