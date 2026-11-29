@@ -89,15 +89,30 @@ function withPracticeCoverage(coverage, rawContent) {
   return coverage;
 }
 
+// Read only canonical, RLS-scoped verified adaptive completions.
+// Older live deployments have not installed the pilot schema yet.
+export async function loadVerifiedAdaptiveCompletions(client) {
+  const {data,error}=await client.from('vocabulary_verified_adaptive_evidence')
+    .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot')
+    .eq('unit_number',4).order('pathway_id').order('set_number');
+  if(error) {
+    if(['PGRST205','42P01'].includes(error.code))return [];
+    throw new Error('Unable to load verified adaptive mastery evidence: '+(error.code??'query_failed'));
+  }
+  return data??[];
+}
+
 export async function loadVocabularyDashboard(client, options = {}) {
   const occurrencesResult = await client.from('vocabulary_unit_occurrences').select('occurrence_id, vocabulary_id, unit_number, unit_title, set_number, position_in_unit, sense_id, status').eq('status','live').eq('active',true).order('unit_number').order('position_in_unit');
   const occurrences = assertNoError(occurrencesResult, 'Unable to load vocabulary units.');
-  if (options.preview === true) return { occurrences, global:[], unit:[] };
-  const [globalResult, unitResult] = await Promise.all([
+  if (options.preview === true) return { occurrences, global:[], unit:[], adaptiveCompletions:[] };
+  const [globalResult, unitResult, adaptiveCompletions] = await Promise.all([
     client.from('vocabulary_global_mastery').select('vocabulary_id, status, review_due_at, recent_error_pattern, strand_evidence'),
-    client.from('vocabulary_unit_mastery').select('occurrence_id, status, recent_error_pattern, contextual_evidence')
+    client.from('vocabulary_unit_mastery').select('occurrence_id, status, recent_error_pattern, contextual_evidence'),
+    loadVerifiedAdaptiveCompletions(client)
   ]);
-  return { occurrences, global:assertNoError(globalResult, 'Unable to load vocabulary mastery.'), unit:assertNoError(unitResult, 'Unable to load unit mastery.') };
+  return { occurrences, global:assertNoError(globalResult, 'Unable to load vocabulary mastery.'),
+    unit:assertNoError(unitResult, 'Unable to load unit mastery.'), adaptiveCompletions };
 }
 
 export async function loadVocabularyUnit(client, unitNumber, options = {}) {
