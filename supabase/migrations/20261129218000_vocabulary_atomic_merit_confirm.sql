@@ -5,7 +5,7 @@ revoke insert on public.vocabulary_merit_awards from authenticated;
 
 create or replace function public.vocabulary_atomic_merit_inputs(
   p_actor uuid, p_student uuid
-) returns jsonb language plpgsql stable security invoker
+) returns jsonb language plpgsql stable security definer
 set search_path = '' as $$
 declare v_actor_role text; v_data jsonb;
 begin
@@ -95,7 +95,7 @@ grant execute on function public.vocabulary_atomic_merit_inputs(uuid,uuid)
 
 create or replace function public.vocabulary_atomic_merit_confirm(
  p_actor uuid,p_student uuid,p_number integer,p_proof text
-) returns jsonb language plpgsql volatile security invoker
+) returns jsonb language plpgsql volatile security definer
 set search_path = '' as $$
 declare v_current text; v_highest integer; v_recorded boolean;
 begin
