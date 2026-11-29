@@ -21,7 +21,7 @@ export function classifySetCompletion({
   // alone does not retrospectively assert independent first-response mastery.
   if(standardSet?.status==='maintain')return {
     kind:COMPLETION.STANDARD,completed:true,masteryVerified:false,
-    completedStandardStages:5,actualMissionCount:null
+    completedStandardStages:null,actualMissionCount:null
   };
   const accelerated=adaptiveCompletion?.classification==='verified_accelerated'
     && adaptiveCompletion?.unit_number===4
