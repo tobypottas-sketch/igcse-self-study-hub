@@ -75,7 +75,8 @@ test('server errors, partial confirmations and eligibility changes refuse local 
 test('candidate migration restricts direct writes and rechecks database proof in a transaction',async()=>{
  const sql=await readFile(new URL('../supabase/migrations/20261129218000_vocabulary_atomic_merit_confirm.sql',import.meta.url),'utf8');
  assert.match(sql,/revoke insert on public\.vocabulary_merit_awards from authenticated/);
- assert.match(sql,/pg_advisory_xact_lock/);
+ assert.match(sql,/pg_try_advisory_xact_lock/);
+ assert.match(sql,/Merit confirmation is already in progress/);
  assert.match(sql,/share mode nowait/);
  assert.match(sql,/v_current is distinct from p_proof/);
  assert.match(sql,/auth\.role\(\)/);
