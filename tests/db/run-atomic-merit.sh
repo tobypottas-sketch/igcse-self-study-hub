@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Disposable PostgreSQL only. No Supabase credentials or student data.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+DB="vocab_atomic_merit_$$"
+createdb "$DB"
+trap 'dropdb --if-exists "$DB"' EXIT
+PSQL=(psql -X -q -v ON_ERROR_STOP=1 -d "$DB")
+"${PSQL[@]}" -f tests/merit-snapshot-db-fixture.sql
+"${PSQL[@]}" -f tests/db/atomic-merit.fixture.sql
+"${PSQL[@]}" -f supabase/migrations/20261129218000_vocabulary_atomic_merit_confirm.sql
+"${PSQL[@]}" -f tests/db/atomic-merit.scenario.sql
