@@ -1,4 +1,25 @@
 -- V3.2c: keep legacy standard mission RPC signature and response.
+-- Historical verified challenge evidence survives curriculum edits, but it only
+-- satisfies the currently published Set when its immutable target list matches
+-- the complete current membership exactly.
+create or replace function private.vocabulary_adaptive_membership_is_current(p_challenge uuid)
+returns boolean language sql stable security definer set search_path='' as $
+ select coalesce((
+   select cardinality(c.membership_snapshot)=10
+     and (select count(*)=10 and count(distinct m.occurrence_id)=10
+          from public.vocabulary_set_members m
+          where m.unit_number=c.unit_number and m.pathway_id=c.pathway_id
+            and m.set_number=c.set_number)
+     and array(select m.occurrence_id from public.vocabulary_set_members m
+               where m.unit_number=c.unit_number and m.pathway_id=c.pathway_id
+                 and m.set_number=c.set_number order by m.occurrence_id)
+         = array(select x from unnest(c.membership_snapshot) as x order by x)
+   from public.vocabulary_adaptive_challenges c where c.challenge_id=p_challenge
+ ),false);
+$;
+revoke all on function private.vocabulary_adaptive_membership_is_current(uuid)
+ from public,anon,authenticated;
+
 -- Count authoritative adaptive completions when selecting the next standard Set.
 create or replace function public.start_vocabulary_mission(
   p_unit_number integer,
@@ -90,6 +111,8 @@ begin
         select 1 from public.vocabulary_adaptive_completions a
         where a.student_id=v_student and a.unit_number=p_unit_number
           and a.pathway_id=p_pathway_id and a.set_number=candidate.set_number
+          and a.classification='verified_accelerated'
+          and private.vocabulary_adaptive_membership_is_current(a.challenge_id)
       )
       order by candidate.set_number limit 1;
       if v_next is null then raise exception 'No further Set is available'; end if;
@@ -170,7 +193,9 @@ begin
  if exists (select 1 from public.vocabulary_adaptive_challenges c
    where c.student_id=new.student_id and c.unit_number=new.unit_number
      and c.pathway_id=new.pathway_id and c.set_number=new.set_number
-     and c.status in ('open','recall_verified','completed_verified')) then
+     and (c.status in ('open','recall_verified') or
+       (c.status='completed_verified' and
+        private.vocabulary_adaptive_membership_is_current(c.challenge_id)))) then
    raise exception 'Adaptive challenge already in progress or verified';
  end if;
  return new;
