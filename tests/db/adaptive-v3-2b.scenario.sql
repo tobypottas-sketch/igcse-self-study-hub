@@ -31,11 +31,12 @@ $$;
 
 create function pg_temp.issue(p_student uuid,p_pathway text) returns uuid
 language plpgsql as $$
-declare j jsonb;
+declare j jsonb; v_questions jsonb;
 begin
+ v_questions:=pg_temp.material(p_pathway);
  perform set_config('request.jwt.claim.role','service_role',true);
  execute 'set local role service_role';
- j:=public.issue_vocabulary_adaptive_challenge(p_student,p_pathway,1,pg_temp.material(p_pathway));
+ j:=public.issue_vocabulary_adaptive_challenge(p_student,p_pathway,1,v_questions);
  execute 'reset role';
  return (j->>'challenge_id')::uuid;
 end $$;
