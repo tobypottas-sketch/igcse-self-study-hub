@@ -19,7 +19,8 @@ create table public.vocabulary_set_members(
  unit_number int,pathway_id text,set_number int,position int,occurrence_id text
 );
 grant select on public.vocabulary_adaptive_challenges,
-  public.vocabulary_adaptive_completions,public.vocabulary_set_members to service_role;
+  public.vocabulary_adaptive_completions,public.vocabulary_set_members
+  to authenticated,service_role;
 grant insert on public.vocabulary_merit_awards to service_role;
 insert into public.vocabulary_missions
  (student_id,unit_number,pathway_id,pathway_stage,set_number,completed_at,mission_kind,outcome)
