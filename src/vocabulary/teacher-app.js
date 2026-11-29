@@ -158,12 +158,15 @@ async function awardMerit(target) {
   target.textContent = 'Saving…';
   try {
     await saveVocabularyMerits(teacherState.client, teacherState.profile.id, studentId, row.pendingNumbers);
-    classData.awards = [...(classData.awards ?? []), ...row.pendingNumbers.map(meritNumber => ({ studentId, meritNumber }))];
+    // Reload recorded awards from the database, never invent local entries.
     void openClass(classData.id).catch(showError);
   } catch (error) {
     target.disabled = false;
     target.textContent = original;
     target.insertAdjacentHTML('afterend', `<small class="notice">${escapeHtml(error instanceof Error ? error.message : 'Unable to save this merit.')}</small>`);
+    // A partial server commit may have succeeded before an eligibility change.
+    // Reconcile the class rather than keeping stale pending-number buttons.
+    void openClass(classData.id).catch(showError);
   }
 }
 
