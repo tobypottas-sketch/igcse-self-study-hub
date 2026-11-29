@@ -34,6 +34,15 @@ Verified accelerated mastery participates in Set/pathway mastery coverage and ex
 
 **Policy gate:** Whether a successful adaptive Recall and Mastery challenge should each earn a *mission-equivalent* reward is not yet settled. Do not mint five fictitious mission rewards. This must be decided against established school economic policy before public activation. Until then actual stage/missions remain actual and the verified mastery bonus is the only proven equivalent.
 
+
+### Exact current Set membership and XP consumers (branch implementation)
+
+`src/vocabulary/adaptive-current-membership.js` implements a shared fail-closed comparison: Unit 4, approved Meaning/Context pathway, route version 1, correct Set number, ten distinct immutable snapshot targets and **exactly ten identical current published Set members** (order-independent). Missing, additional, retired and substituted words invalidate current accelerated *credit*; the immutable historical evidence is not deleted.
+
+The comparison is now applied before adaptive evidence is passed into the student homepage/Unit progress model (`src/vocabulary/data.js`), teacher learning and merit inputs (`src/vocabulary/teacher-data.js`), the server wallet synchroniser, the per-student XP audit and the admin cohort XP audit. The Activity Checker also binds classification to expected Unit/pathway/Set and deduplicates verified Set totals. A failed membership query propagates rather than quietly assigning a positive mastery bonus.
+
+The XP engine remains `computeXp` in `engagement-model.js`; the server callers do not accept client-supplied reward totals. Standard missions and stages remain actual, not fictitious accelerated missions. The existing wallet high-water and spend-preservation rules still apply. These branch changes need final-HEAD Node and Deno checks plus synthetic end-to-end proof before release; they do not resolve atomic merit award confirmation.
+
 ## PR #747 compatibility — mandatory before combining changes
 
 PR #747 is a separate, unmerged `merit-review` Edge Function. Its `review.js` currently calls `buildMeritStatus` without `adaptiveCompletions`; therefore the future merge MUST:
