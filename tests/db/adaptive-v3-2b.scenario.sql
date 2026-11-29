@@ -216,6 +216,16 @@ insert into outcomes select 'fallback preserves failed Mastery attempts',
  and question_id in (select question_id from public.vocabulary_adaptive_assignments
   where challenge_id=(select id from mastery_failed) and stage='mastery');
 
+-- A verified accelerated Set must never be re-opened as a standard Set.
+insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
+select 4,'meaning',2,i,'u4_next'||i from generate_series(1,10) i;
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+create temp table mixed_next as
+select public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,2) j;
+insert into outcomes select 'accelerated Set 1 followed by standard Set 2',
+ j->>'set_number'='2' and j->>'pathway_stage'='recognise' from mixed_next;
+insert into outcomes select 'mixed route creates no phantom standard Set 1',
+ not exists(select 1 from public.vocabulary_pathway_sets where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and unit_number=4 and pathway_id='meaning' and set_number=1);
 select * from outcomes order by label;
 do $$begin assert not exists(select 1 from outcomes where ok is distinct from true),
  'Adaptive SQL scenario failed';end$$;
