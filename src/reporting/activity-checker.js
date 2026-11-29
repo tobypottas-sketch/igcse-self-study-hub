@@ -11,7 +11,11 @@ export function summarizeChecker(ids,members,sets,missions,period,adaptiveComple
  return ids.map(id=>({id,paths:Object.fromEntries(Object.keys(PATHS).map(p=>{
   const n=counts[p], rows=sets.filter(r=>r.student_id===id&&r.pathway_id===p);
   const verified=adaptiveCompletions.filter(r=>r.student_id===id&&r.pathway_id===p
-    && r.unit_number===unitFromMembers && r.classification==='verified_accelerated'&&r.route_version===1);
+    && r.unit_number===unitFromMembers && r.classification==='verified_accelerated'&&r.route_version===1
+    && Array.isArray(r.membership_snapshot)&&r.membership_snapshot.length===10
+    && new Set(r.membership_snapshot).size===10
+    && r.membership_snapshot.every(occ=>members.some(m=>m.pathway_id===p
+      && m.set_number===r.set_number&&m.occurrence_id===occ)));
   const dates=Array.from({length:n},(_,i)=>{
     const setNumber=i+1;
     const standard=rows.find(r=>r.set_number===setNumber&&r.status==='maintain');
@@ -38,7 +42,7 @@ export async function loadChecker(client,ids,unit,period){
    if(unit!==4)return [];
    try {
      return await fetchAllRowsForIds(ids,b=>client.from('vocabulary_verified_adaptive_evidence')
-       .select('student_id,unit_number,pathway_id,set_number,classification,route_version,verified_at',{count:'exact'})
+       .select('student_id,unit_number,pathway_id,set_number,classification,route_version,verified_at,membership_snapshot',{count:'exact'})
        .in('student_id',b).eq('unit_number',unit).order('student_id').order('pathway_id').order('set_number'),
        {label:'activity checker adaptive completions'});
    } catch(error) {
