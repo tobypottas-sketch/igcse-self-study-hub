@@ -54,8 +54,10 @@ Deno.serve(async (request:Request) => {
     if (action==='settle') {
       if (!existing || data.challengeId!==existing.challenge_id)
         return json({error:'No matching challenge'},404);
+      if (!['recall','mastery'].includes(data.stage))
+        return json({error:'Expected settlement stage required'},400);
       const {data:out,error}=await admin.rpc('settle_vocabulary_adaptive_challenge',
-        {p_student:studentId,p_challenge:existing.challenge_id});
+        {p_student:studentId,p_challenge:existing.challenge_id,p_expected_stage:data.stage});
       if (error) throw new Error('Challenge settlement failed');
       return json({ok:true,...out});
     }
@@ -75,7 +77,7 @@ Deno.serve(async (request:Request) => {
       // Persistent expiry must release the legacy standard-route guard; merely
       // reporting an expired open challenge would strand the student.
       const {error:expiryError}=await admin.rpc('settle_vocabulary_adaptive_challenge',{
-        p_student:studentId,p_challenge:existing.challenge_id
+        p_student:studentId,p_challenge:existing.challenge_id,p_expected_stage:existing.stage
       });
       if (expiryError) throw new Error('Unable to settle expired challenge');
       return json({ok:true,eligible:false,route:'standard',reason:'challenge_expired'});
