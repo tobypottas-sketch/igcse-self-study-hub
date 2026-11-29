@@ -345,8 +345,9 @@ insert into outcomes select 'assisted challenge never grants verified completion
 insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
 select 4,'meaning',2,i,'u4_next'||i from generate_series(1,10) i;
 select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+-- Legacy clients supply no next-Set hint; the server must select the first incomplete Set.
 create temp table mixed_next as
-select public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,2) j;
+select public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,null) j;
 insert into outcomes select 'accelerated Set 1 followed by standard Set 2',
  j->>'set_number'='2' and j->>'pathway_stage'='recognise' from mixed_next;
 insert into outcomes select 'mixed route creates no phantom standard Set 1',
