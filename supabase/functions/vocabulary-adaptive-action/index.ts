@@ -65,10 +65,15 @@ Deno.serve(async (request:Request) => {
         return json({error:'No matching challenge'},404);
       if (!['recall','mastery'].includes(data.stage))
         return json({error:'Expected settlement stage required'},400);
-      const {data:out,error}=await admin.rpc('settle_vocabulary_adaptive_challenge',
-        {p_student:studentId,p_challenge:existing.challenge_id,p_expected_stage:data.stage});
-      if (error) throw new Error('Challenge settlement failed');
-      return json({ok:true,...out});
+      // Terminal replays are idempotent and cannot award another completion.
+      if (!['open','recall_verified'].includes(existing.status)) {
+        const {data:out,error}=await admin.rpc('settle_vocabulary_adaptive_challenge',{
+          p_student:studentId,p_challenge:existing.challenge_id,p_expected_stage:data.stage
+        });
+        if(error)throw new Error('Terminal settlement replay failed');
+        return json({ok:true,...out,remainingQuestionCount:0,
+          nextAction:out.status==='completed_verified'?'set_completed':'resume_standard'});
+      }
     }
     if (action==='status') return json({
       ok:true,eligible:Boolean(existing),challengeId:existing?.challenge_id ?? null,
@@ -120,7 +125,7 @@ Deno.serve(async (request:Request) => {
     if (!material.eligible || !material.assignments || !material.prompts)
       return await safeFallback('invalid_material');
 
-    if (!existing && action==='resume')
+    if (!existing && ['resume','settle'].includes(action))
       return json({ok:true,eligible:false,route:'standard',reason:'no_challenge'});
     let challenge=existing;
     if (!challenge) {
@@ -158,6 +163,18 @@ Deno.serve(async (request:Request) => {
       if (!expected || !prompt)
         return await safeFallback('curated_content_changed',409);
       safePrompts.push({...prompt,questionId:assignment.question_id});
+    }
+    if (action==='settle') {
+      // Material hashes above must match the exact issued immutable assignment
+      // before either Recall or Mastery can qualify. No per-question extra reads.
+      const {data:out,error}=await admin.rpc('settle_vocabulary_adaptive_challenge',{
+        p_student:studentId,p_challenge:existing!.challenge_id,p_expected_stage:data.stage
+      });
+      if(error)throw new Error('Challenge settlement failed');
+      return json({ok:true,...out,
+        nextAction:out.status==='completed_verified'?'set_completed':
+          out.status==='recall_verified'?'start_mastery':
+          out.incomplete?'continue_challenge':'resume_standard'});
     }
     // Resume from authoritative persisted attempts, never browser memory.
     // Return the complete assignment identities, plus only unanswered prompts.
