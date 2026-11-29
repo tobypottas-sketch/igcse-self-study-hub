@@ -12,4 +12,5 @@ PSQL=(psql -X -q -v ON_ERROR_STOP=1 -d "$DB")
 "${PSQL[@]}" -f supabase/migrations/20261129218000_vocabulary_atomic_merit_confirm.sql
 "${PSQL[@]}" -f supabase/migrations/20261129219000_vocabulary_merit_fast_scoped_inputs.sql
 "${PSQL[@]}" -f tests/db/atomic-merit-read.scenario.sql
+bash tests/db/atomic-merit-concurrency.sh "$DB"
 "${PSQL[@]}" -f tests/db/atomic-merit.scenario.sql
