@@ -167,6 +167,10 @@ begin
   on conflict (attempt_id) where attempt_id is not null do nothing
   returning id into v_event_id;
 
+  -- Do not leak the RPC's transaction-local marker to unrelated statements
+  -- sharing a transaction (notably disposable SQL regression sessions).
+  perform set_config('app.vocabulary_authoritative_commit','',true);
+
   if v_event_id is null then
     perform private.vocabulary_adaptive_assert_retry(v_attempt_id,p_payload);
     return jsonb_build_object('committed', false, 'duplicate', true, 'conflict', false);
