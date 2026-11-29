@@ -116,7 +116,10 @@ alter table public.vocabulary_adaptive_completions enable row level security;
 revoke all on public.vocabulary_adaptive_completions from public,anon,authenticated;
 grant select on public.vocabulary_adaptive_completions to authenticated;
 create policy vocabulary_adaptive_completion_owner_read on public.vocabulary_adaptive_completions
-for select to authenticated using (student_id = (select auth.uid()));
+for select to authenticated using (student_id = (select auth.uid())
+ or (select private.current_role()) = 'admin'::public.user_role
+ or ((select private.current_role()) = 'teacher'::public.user_role
+     and (select private.teacher_can_access_student(student_id))));
 
 -- Protective barrier: until the authoritative commit path has been extended to
 -- atomically append attempts, no public or service-role API may manufacture a completion.
