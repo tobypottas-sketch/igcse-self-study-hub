@@ -1,6 +1,7 @@
 import { escapeHtml } from '../views/html.js';
 import { fetchAllRows } from './teacher-paging.js';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
+import { verifiedAdaptiveTargets } from './merits.js';
 
 // Read-only and student-scoped. Counting answered attempts includes retries, which are labelled as attempts.
 // Exact HEAD counts avoid the PostgREST 1,000-row cap; active seconds are paged and summed.
@@ -48,14 +49,20 @@ export function summariseVocabularyProgress({dashboard={},missions=[],engagement
   const rows=dashboard.global ?? [];
   const wordsMastered=rows.filter(row=>row.status==='mastered').length;
   const unitRows=Object.fromEntries((dashboard.unit??[]).map(row=>[row.occurrence_id,row]));
-  const pathwayCount=Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway=>[pathway.id,{label:pathway.label,cleared:0,total:0,wordsProgressing:0,wordCount:0}]));
+  const occurrenceIds=new Set((dashboard.occurrences??[]).map(o=>o.occurrence_id));
+  const verified=verifiedAdaptiveTargets((dashboard.adaptiveCompletions??[]).filter(row=>
+    Array.isArray(row.membership_snapshot)&&row.membership_snapshot.length===10 &&
+    row.membership_snapshot.every(id=>occurrenceIds.has(id))));
+  const pathwayCount=Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway=>[pathway.id,{label:pathway.label,cleared:0,total:0,wordsProgressing:0,wordCount:0,verifiedAcceleratedWords:0}]));
   for(const occurrence of dashboard.occurrences??[]) {
     for(const pathway of VOCABULARY_PATHWAYS){
       const cleared=persistedCompletions(unitRows[occurrence.occurrence_id],pathway.id);
       pathwayCount[pathway.id].total+=5;
       pathwayCount[pathway.id].wordCount+=1;
       pathwayCount[pathway.id].cleared+=cleared;
-      if(cleared>0) pathwayCount[pathway.id].wordsProgressing+=1;
+      const isAccelerated=verified.get(JSON.stringify([Number(occurrence.unit_number),pathway.id]))?.has(occurrence.occurrence_id)===true;
+      if(isAccelerated)pathwayCount[pathway.id].verifiedAcceleratedWords+=1;
+      if(cleared>0 || isAccelerated) pathwayCount[pathway.id].wordsProgressing+=1;
     }
   }
   const completedMissions=missions.length;
