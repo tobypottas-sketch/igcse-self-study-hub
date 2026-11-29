@@ -60,10 +60,17 @@ export function verifiedAdaptiveTargets(rows=[]) {
 }
 
 function countCompiledMastery(targets, unitMastery, adaptiveRows=[]) {
-  const adaptive=verifiedAdaptiveTargets(adaptiveRows);
   let completed = 0;
   for (const {unit,pathwayId,ids} of targets) {
-    const verified=adaptive.get(JSON.stringify([unit,pathwayId]));
+    // Reject the ENTIRE retired/changed Set rather than partially crediting
+    // surviving vocabulary targets against a different current catalogue.
+    const available=new Set(ids.map(String));
+    const matching=adaptiveRows.filter(row=>row.unit_number===unit &&
+      row.pathway_id===pathwayId &&
+      Array.isArray(row.membership_snapshot) &&
+      row.membership_snapshot.length===10 &&
+      row.membership_snapshot.every(id=>available.has(String(id))));
+    const verified=verifiedAdaptiveTargets(matching).get(JSON.stringify([unit,pathwayId]));
     if (ids.every(id => isWordPathwayMastered(unitMastery?.[id],pathwayId)||verified?.has(id))) completed++;
   }
   return completed;
