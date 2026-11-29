@@ -370,6 +370,25 @@ insert into outcomes select 'no unpublished Set 3 row',
   where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   and unit_number=4 and pathway_id='meaning' and set_number=3);
 
+-- Changed published membership cannot silently skip missing prerequisite targets.
+insert into public.profiles(id) values ('66666666-6666-4666-8666-666666666666');
+delete from public.vocabulary_set_members
+where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;
+select set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',true);
+do $prerequisite_guard$ begin
+ begin
+   perform public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,2);
+   insert into outcomes values ('incomplete prerequisite cannot skip to Set 2',false);
+ exception when others then
+   insert into outcomes values ('incomplete prerequisite cannot skip to Set 2',
+     sqlerrm like '%No further Set is available%');
+ end;
+end $prerequisite_guard$;
+insert into outcomes select 'missing prerequisite creates no Set progression',
+ not exists(select 1 from public.vocabulary_pathway_sets
+  where student_id='66666666-6666-4666-8666-666666666666'
+    and unit_number=4 and pathway_id='meaning');
+
 select * from outcomes order by label;
 do $begin assert not exists(select 1 from outcomes where ok is distinct from true),
  'Adaptive SQL scenario failed';end$$;
