@@ -81,7 +81,9 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.evaluate(()=>window.progressFixture.holdDetails());
         await page.getByRole('button',{name:'Student Progress',exact:true}).click();
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor();
-        await page.locator('.sp-ranking-table').waitFor();
+        await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).waitFor();
+        assert.equal(await page.locator('.sp-ranking-table').count(),0);
+        await page.locator('.sp-grid').getByRole('button',{name:'Empty assigned class'}).waitFor();
         await page.evaluate(()=>window.progressFixture.releaseDetails());
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
         await page.locator('.sp-grid').getByRole('button',{name:'Empty assigned class'}).click();
