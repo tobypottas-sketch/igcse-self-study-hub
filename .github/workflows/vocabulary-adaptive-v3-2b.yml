@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: '22'
       - name: Adaptive evaluation and curated prompt tests
-        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js
+        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js
       - name: Existing authoritative marking and persistence regressions
         run: node --test tests/vocabulary-attempt-validation.test.js tests/vocabulary-attempt-commit-integrity.test.js tests/vocabulary-concurrent-mastery-commit.test.js tests/vocabulary-context-marking.test.js
       - name: Disposable PostgreSQL adaptive schema and settlement scenarios
