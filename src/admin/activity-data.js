@@ -107,7 +107,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     className:row.class_name,
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
-  const missionsRequest=fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
+  const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
+  const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
   const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
   const scopedIds=new Set(students.map(s=>s.id));
@@ -189,11 +190,12 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
-    const [detailRows,coverageByUnit]=await Promise.all([
+    const [detailRows,coverageByUnit,mr]=await Promise.all([
       loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
-      loadReportingCoverage(client,normalizedOccurrences)
+      loadReportingCoverage(client,normalizedOccurrences),
+      loadMissions()
     ]);
-    const mr=await missionsRequest;if(mr.error)throw mr.error;
+    if(mr.error)throw mr.error;
     const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit});
     return {...dashboard,classes:classList,vocabUnits};
   }
