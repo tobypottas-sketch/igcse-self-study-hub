@@ -2,6 +2,11 @@ name: Runtime Smoke
 on:
   push:
     branches: [main, 'fix/**']
+  pull_request:
+    paths:
+      - 'src/vocabulary/**'
+      - 'supabase/functions/vocabulary-merit-atomic/**'
+      - '.github/workflows/runtime-smoke.yml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
