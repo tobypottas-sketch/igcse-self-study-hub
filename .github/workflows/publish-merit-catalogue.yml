@@ -1,0 +1,23 @@
+name: Merit catalogue candidate (no credentials)
+on:
+  push:
+    branches: ['fix/merit-integrated-read']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/merit-release-candidate.test.mjs tests/merit-integrated-read.test.mjs tests/merit-coverage-snapshot.test.mjs
+      - run: node scripts/build-merit-release-candidate.mjs merit-candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merit-coverage-candidate
+          path: merit-candidate.json
+          retention-days: 3
