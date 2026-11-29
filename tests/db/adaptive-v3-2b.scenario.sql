@@ -351,7 +351,26 @@ insert into outcomes select 'accelerated Set 1 followed by standard Set 2',
  j->>'set_number'='2' and j->>'pathway_stage'='recognise' from mixed_next;
 insert into outcomes select 'mixed route creates no phantom standard Set 1',
  not exists(select 1 from public.vocabulary_pathway_sets where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and unit_number=4 and pathway_id='meaning' and set_number=1);
+-- Reaching the final published Set must never create an empty phantom Set.
+update public.vocabulary_pathway_sets
+set stage='mastery',phase='stage',status='maintain',completed_at=now()
+where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  and unit_number=4 and pathway_id='meaning' and set_number=2;
+do $final_set$ begin
+ begin
+   perform public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,3);
+   insert into outcomes values ('final published Set blocks phantom Set 3',false);
+ exception when others then
+   insert into outcomes values ('final published Set blocks phantom Set 3',
+     sqlerrm like '%No further Set is available%');
+ end;
+end $final_set$;
+insert into outcomes select 'no unpublished Set 3 row',
+ not exists(select 1 from public.vocabulary_pathway_sets
+  where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  and unit_number=4 and pathway_id='meaning' and set_number=3);
+
 select * from outcomes order by label;
-do $$begin assert not exists(select 1 from outcomes where ok is distinct from true),
+do $begin assert not exists(select 1 from outcomes where ok is distinct from true),
  'Adaptive SQL scenario failed';end$$;
 rollback;
