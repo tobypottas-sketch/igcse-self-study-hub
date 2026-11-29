@@ -1,7 +1,7 @@
 // Build only challenges that can be marked by the existing authoritative engine.
 // Pure content checks; no student information and NO answers in issued prompts.
 import { glossInContextMarking, typeInPassageMarking } from './vocabulary-stage-marking.js';
-import { masteryPassageList } from './vocabulary-typed-forms.js';
+import { masteryPassageList, glossBlank } from './vocabulary-typed-forms.js';
 
 const text = x => String(x ?? '').trim();
 const norm = x => text(x).toLocaleLowerCase('en');
@@ -66,7 +66,8 @@ export async function buildAdaptiveMaterial({pathway,members,occurrences,items,c
       for (const row of available) {
         const marking = glossInContextMarking({item,sense,contextRow:row});
         const authored = (sense.masteryContexts ?? []).find(c => c.contextId===row.context_id);
-        const prompt = text(authored?.text);
+        const blank = glossBlank({item,sense,masteryContext:authored});
+        const prompt = blank ? `${blank.gloss}\n${blank.sourceText}` : '';
         if (marking?.acceptedAnswers?.length && prompt
             && !marking.acceptedAnswers.some(answer => contains(prompt,answer))) {
           mastery = {stage:'mastery',question_family:'gloss_in_context_type',
@@ -91,7 +92,7 @@ export async function buildAdaptiveMaterial({pathway,members,occurrences,items,c
         if (row.context_id===recall?.context_id) continue;
         const passage = passages.find(p => p.contextId===row.context_id);
         const marking = typeInPassageMarking({item,sense,contextRow:row});
-        const prompt = text(passage?.text);
+        const prompt = text(passage?.sourceText);
         if (marking?.acceptedAnswers?.length === 1 && prompt.includes('____')
             && !contains(prompt,term) && !marking.acceptedAnswers.some(a => contains(prompt,a))) {
           mastery = {stage:'mastery',question_family:'type_in_passage',content_source:'context',
