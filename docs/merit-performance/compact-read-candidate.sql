@@ -1,3 +1,4 @@
+-- NOT DEPLOYED. Optional payload reduction kept for reference; do not apply without approval.
 -- Compact merit read: same scope, revision check and inputs as before, but each
 -- mastery row keeps only the fields read by isWordPathwayMastered (completedStages,
 -- completed_stages, stages.<id>.completed). Read-only; no learning-table changes.
