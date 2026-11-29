@@ -172,3 +172,35 @@ join public.vocabulary_adaptive_challenges c on c.challenge_id=a.challenge_id
 where c.status='completed_verified' and a.classification='verified_accelerated';
 revoke all on public.vocabulary_verified_adaptive_evidence from public,anon,authenticated;
 grant select on public.vocabulary_verified_adaptive_evidence to authenticated,service_role;
+
+-- Integrate with existing snapshot only when its dependency is installed.
+DO $install$ BEGIN
+IF to_regprocedure('public.read_fast_merit_inputs(boolean)') IS NOT NULL THEN
+EXECUTE $definition$
+create or replace function public.read_fast_merit_inputs(p_all boolean default false) returns jsonb
+language plpgsql stable security invoker set search_path='' as $$
+declare actor_role text; result jsonb;
+begin
+ select p.role::text into actor_role from public.profiles p where p.id=auth.uid() and p.active and not p.must_change_password;
+ if actor_role is null or actor_role not in ('teacher','admin') or p_all is null or (p_all and actor_role<>'admin') then
+  raise exception 'Merit review access denied' using errcode='42501';
+ end if;
+ select jsonb_build_object('state','ready','version',s.version,'coverage',s.coverage,
+   'inputs',public.merit_review_inputs(p_all,null,false) || jsonb_build_object('occurrences',
+   coalesce((select jsonb_agg(jsonb_build_object('occurrence_id',o.occurrence_id,'unit_number',o.unit_number,'vocabulary_id',o.vocabulary_id)) from public.vocabulary_unit_occurrences o where o.active and o.status='live'),'[]')))
+ into result from public.merit_catalogue_snapshot s join public.merit_catalogue_revision r on r.singleton=s.singleton and r.revision=s.revision
+ where s.singleton and s.version='canonical-readiness-v1';
+ if result is not null then
+  result := jsonb_set(result,'{inputs,adaptiveCompletions}',
+    coalesce((select jsonb_agg(to_jsonb(a) order by a.student_id,a.pathway_id,a.set_number)
+      from public.vocabulary_verified_adaptive_evidence a
+      where exists(select 1 from jsonb_array_elements(result->'inputs'->'students') s
+         where s->>'id'=a.student_id::text)),'[]'::jsonb),true);
+ end if;
+ return coalesce(result,jsonb_build_object('state','stale'));
+end;
+$$;
+
+$definition$;
+END IF;
+END $install$;
