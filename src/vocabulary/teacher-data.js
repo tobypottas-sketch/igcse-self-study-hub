@@ -86,7 +86,12 @@ export async function loadVocabularyTeacherClassList(client,profile) {
 export const ACTIVITY_WINDOW_DAYS = 90;
 
 async function optional(work) {
-  try { return await work(); } catch { return null; }
+  try { return await work(); } catch (error) {
+    // Legacy installations may not have the awards/missions tables. Permission,
+    // transport and query failures must never masquerade as zero eligibility.
+    if (['PGRST205','42P01'].includes(error?.code)) return null;
+    throw error;
+  }
 }
 
 // Everything is read in complete 1,000-row pages. Learning evidence (mastery) and engagement (missions, attempts) are read by
