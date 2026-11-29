@@ -22,6 +22,8 @@ on:
       - 'tests/vocabulary-student-progress.test.js'
       - 'src/views/student-progress.js'
       - 'supabase/functions/vocabulary-reward-wallet-sync/**'
+      - 'supabase/functions/vocabulary-reward-xp-audit/**'
+      - 'supabase/functions/vocabulary-reward-cohort-audit/**'
       - 'tests/activity-checker.test.js'
       - 'tests/vocabulary-adaptive-*.test.js'
       - 'tests/db/adaptive-*'
@@ -66,4 +68,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Deno type-check both challenge and attempt functions
-        run: deno check --node-modules-dir=auto supabase/functions/vocabulary-adaptive-action/index.ts supabase/functions/vocabulary-attempt-action/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/vocabulary-adaptive-action/index.ts supabase/functions/vocabulary-attempt-action/index.ts supabase/functions/vocabulary-reward-wallet-sync/index.ts supabase/functions/vocabulary-reward-xp-audit/index.ts supabase/functions/vocabulary-reward-cohort-audit/index.ts
