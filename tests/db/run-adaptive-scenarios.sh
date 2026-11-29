@@ -27,7 +27,8 @@ for migration in \
   20261129212000_vocabulary_adaptive_disable_and_content_guard \
   20261129213000_vocabulary_adaptive_mixed_route_progression \
   20261129214000_vocabulary_adaptive_stage_bound_settlement \
-  20261129215000_vocabulary_adaptive_commit_integrity; do
+  20261129215000_vocabulary_adaptive_commit_integrity \
+  20261129216000_vocabulary_adaptive_safe_content_fallback; do
   "${PSQL[@]}" -f "supabase/migrations/$migration.sql"
 done
 "${PSQL[@]}" -f tests/db/adaptive-v3-2b.scenario.sql
