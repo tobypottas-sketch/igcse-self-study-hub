@@ -1,4 +1,5 @@
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
+import { filterCurrentVerifiedAdaptiveEvidence } from './adaptive-current-membership.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from './pathway-model.js';
 import { evaluateTargetForPathwayStage } from './pathway-planner.js';
 import { withContentMemo } from './session-targets.js';
@@ -99,7 +100,15 @@ export async function loadVerifiedAdaptiveCompletions(client) {
     if(['PGRST205','42P01'].includes(error.code))return [];
     throw new Error('Unable to load verified adaptive mastery evidence: '+(error.code??'query_failed'));
   }
-  return data??[];
+  if (!(data??[]).length) return [];
+  // One bounded, published Set read per dashboard, never per-question calls.
+  // A historical completion with changed membership stays recorded but cannot
+  // count toward current XP, mastery, homework or progress.
+  const {data:members,error:membershipError}=await client.from('vocabulary_set_members')
+    .select('unit_number,pathway_id,set_number,occurrence_id')
+    .eq('unit_number',4).order('pathway_id').order('set_number');
+  if (membershipError) throw new Error('Unable to validate current adaptive Set membership: '+(membershipError.code??'query_failed'));
+  return filterCurrentVerifiedAdaptiveEvidence(data??[],members??[]);
 }
 
 export async function loadVocabularyDashboard(client, options = {}) {
