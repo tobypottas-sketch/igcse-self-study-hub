@@ -7,14 +7,13 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-read-v1';
-import { loadMeritAlert, isMeritAccessError } from './admin/merit-alert-read.js?v=1';
+import { loadTeacherActivityData, markMeritAwarded } from './admin/activity-data.js';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=home-merits-20261128-r2';
-import { renderAdmin } from './views/admin.js?v=merit-read-v1';
+import { renderAdmin } from './views/admin.js';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
@@ -169,18 +168,12 @@ export async function bootApp(clientOverride = null) {
     meritFirstLoad = true;
     if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; }
   };
-  // Phase A deliberately exposes only the read action. Awards still use Student Activity.
-  const readMerits = (scope = 'mine') => shouldUsePreviewFixture()
-    ? loadTeacherActivityData(client,{meritOnly:true,assignedActorId:scope==='mine'?currentState.profile.id:null})
-    : loadMeritAlert(client,scope);
-  const isQuickReview = scope => currentState.view==='admin' && currentState.section==='activity'
-    && currentState.meritReview===true && currentState.activityScope===scope;
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
     const generation = meritGeneration;
     const account = currentState.profile.id;
-    const request = readMerits('mine')
+    const request = loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account})
       .then(snapshot => {
         if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
         const previous = meritSnapshot;
@@ -193,11 +186,6 @@ export async function bootApp(clientOverride = null) {
             void loadProgress();
           }
         }
-        if (isQuickReview('mine')) {
-          const repaint = changed || currentState.reviewLoading || currentState.notice || !currentState.reviewSnapshot;
-          currentState={...currentState,reviewSnapshot:snapshot,reviewLoading:false,notice:''};
-          if(repaint) renderAdmin(root,currentState);
-        }
         if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:snapshot};
         if (currentState.view === 'home') {
           if (changed || meritFirstLoad) updateHomeMerits(root,currentState.profile,snapshot,{autoOpen:meritFirstLoad});
@@ -207,19 +195,14 @@ export async function bootApp(clientOverride = null) {
       .catch(error => {
         if (generation !== meritGeneration) return;
         // A revoked session or permission error must not leave old student names visible.
-        if (!isMeritAccessError(error) && isQuickReview('mine')) {
-          currentState={...currentState,reviewSnapshot:null,reviewLoading:false,notice:'Could not refresh pending merits. Try again or open Student Activity.'};
-          renderAdmin(root,currentState);
-        }
-        if (isMeritAccessError(error)) {
+        if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status) || error?.message==='Unable to verify assigned classes.') {
           meritSnapshot = null;
-          if(cachedHomeState) cachedHomeState={...cachedHomeState,meritSnapshot:null,activityDashboard:null};
           activityLoadPromise = null;
           activityGeneration++;
           if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
           if (currentState.view === 'student-progress') { progressGeneration++; if(progressState){progressState={...progressState,snapshot:null,loading:false};drawProgress();} }
           if (currentState.view === 'admin' && currentState.section === 'activity') {
-            currentState = { ...currentState, activityDashboard:null, reviewSnapshot:null,reviewLoading:false,notice:'Activity access is unavailable.' };
+            currentState = { ...currentState, activityDashboard:null, notice:'Activity access is unavailable.' };
             renderAdmin(root,currentState);
           }
           syncMeritMount();
@@ -256,34 +239,13 @@ export async function bootApp(clientOverride = null) {
       }
     }
   });
-  const openQuickReview = async (scope = 'mine') => {
-    if(!eligibleForMerits() || (scope==='all' && currentState.profile.role!=='admin')) return;
-    const generation=++activityGeneration, actor=currentState.profile.id;
-    progressGeneration++; progressReturn=false;
-    root.querySelector('[data-merit-dialog]')?.close();
-    currentState={...currentState,view:'admin',section:'activity',activityScope:scope,
-      meritReview:true,reviewReturn:false,reviewSnapshot:scope==='mine'&&meritAccount===actor?meritSnapshot:null,
-      reviewLoading:true,selectedStudentId:null,activityDashboard:null,activityLoading:false,notice:''};
-    renderAdmin(root,currentState);
-    if(scope==='mine') { await refreshMerits({immediate:true}); return; }
-    const isCurrent=()=>generation===activityGeneration && currentState.profile?.id===actor && isQuickReview(scope);
-    try {
-      const snapshot=await readMerits('all');
-      if(isCurrent()) currentState={...currentState,reviewSnapshot:snapshot,reviewLoading:false};
-    } catch(error) {
-      if(isCurrent()) currentState={...currentState,reviewSnapshot:null,reviewLoading:false,notice:isMeritAccessError(error)?'Merit access is unavailable.':'Could not refresh pending merits. Try again.'};
-    }
-    if(isCurrent()) renderAdmin(root,currentState);
-  };
   meritMount?.addEventListener('click',async event => {
-    const target=event.target?.closest?.('[data-action="activity"]');
-    if (!target || !eligibleForMerits()) return;
+    if (!event.target?.closest?.('[data-action="activity"]') || !eligibleForMerits()) return;
     meritMount.querySelector('[data-merit-dialog]')?.close();
     assessorController?.dispose(); assessorController = null;
-    if(target.dataset.reviewMode==='classes') {
-      activityListState=newActivityListState();
-      await renderActivitySection({selectedStudentId:null,notice:'',activityScope:'mine'},true);
-    } else await openQuickReview();
+    activityListState = newActivityListState();
+    activityListState.state='merits';
+    await renderActivitySection({selectedStudentId:null,notice:'',activityScope:'mine'},true);
   });
 
   const invalidateAdminBackgroundRefreshes = () => { adminRefreshGeneration += 1; };
@@ -337,8 +299,8 @@ export async function bootApp(clientOverride = null) {
       cachedHomeState = { ...currentState };
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
-      startMerits();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
+      startMerits();
       return;
     }
     stopMerits();
@@ -353,7 +315,7 @@ export async function bootApp(clientOverride = null) {
     const isCurrent = () => generation === activityGeneration && currentState.profile?.id === actor && currentState.view==='admin' && currentState.section==='activity';
     root.querySelector('[data-merit-dialog]')?.close();
     progressGeneration++;
-    currentState={...currentState,reviewReturn:false,...extras,view:'admin',section:'activity',activityScope:scope,meritReview:false,reviewSnapshot:null,reviewLoading:false,activityDashboard:null,activityLoading:true};
+    currentState={...currentState,...extras,view:'admin',section:'activity',activityScope:scope,activityDashboard:null,activityLoading:true};
     renderAdmin(root,currentState);
     try {
       const activityDashboard = await preloadActivityData(refresh,scope);
@@ -522,28 +484,8 @@ export async function bootApp(clientOverride = null) {
     else if (action === 'cancel-change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && !currentState.profile.must_change_password) await renderCurrentState();
     }
-    else if (action === 'activity') {
-      if(target.dataset.reviewMode!=='classes') await openQuickReview();
-      else { activityListState=newActivityListState(); await renderActivitySection({selectedStudentId:null,notice:'',activityScope:'mine'},true); }
-    }
-    else if (action === 'activity-review-refresh' && currentState.meritReview) await openQuickReview(currentState.activityScope);
-    else if (action === 'activity-full-report' && currentState.meritReview) {
-      activityListState=newActivityListState();
-      await renderActivitySection({selectedStudentId:null,notice:''},true);
-    }
-    else if (action === 'activity-review-student' && currentState.meritReview) {
-      const studentId=target.dataset.studentId;
-      if(!eligibleForMerits() || !currentState.reviewSnapshot?.students.some(s=>s.studentId===studentId))return;
-      activityListState=newActivityListState();
-      activityListState.state='merits';
-      await renderActivitySection({selectedStudentId:studentId,notice:'',reviewReturn:true},true);
-    }
-    else if (action === 'activity-scope-mine' || action === 'activity-scope-all') {
-      if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return;
-      const scope=action==='activity-scope-all'?'all':'mine';
-      if(currentState.meritReview) await openQuickReview(scope);
-      else {activityListState=newActivityListState();activityListState.state='merits';await renderActivitySection({selectedStudentId:null,notice:'',activityScope:scope},true);}
-    }
+    else if (action === 'activity') { activityListState=newActivityListState(); activityListState.state=target.dataset.reviewMode==='classes'?'all':'merits'; await renderActivitySection({ selectedStudentId:null, notice:'', activityScope:'mine' },true); }
+    else if (action === 'activity-scope-mine' || action === 'activity-scope-all') { if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return; activityListState=newActivityListState(); activityListState.state='merits'; await renderActivitySection({selectedStudentId:null,notice:'',activityScope:action==='activity-scope-all'?'all':'mine'},true); }
     else if (action === 'admin') await renderAdminSection('accounts', { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     else if (action === 'admin-back') {
       activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;
@@ -563,7 +505,6 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, selectedStudentId:studentId, notice:'' };
       renderAdmin(root,currentState);
     } else if (action === 'activity-back') {
-      if(currentState.reviewReturn) { await openQuickReview(currentState.activityScope); return; }
       if(progressReturn && progressState && staffProgress()){progressReturn=false;currentState={...currentState,view:'student-progress'};await loadProgress();return;}
       currentState = { ...currentState, selectedStudentId:null, notice:'' };
       renderAdmin(root,currentState);
@@ -574,7 +515,7 @@ export async function bootApp(clientOverride = null) {
     } else if (action === 'activity-award-merit') {
       const studentId = target?.dataset?.studentId;
       const meritNumber = Number(target?.dataset?.meritNumber);
-      if (currentState.meritReview || !studentId || !Number.isInteger(meritNumber) || target.disabled) return;
+      if (!studentId || !Number.isInteger(meritNumber) || target.disabled) return;
       await runButtonAction(target, async () => {
         try {
           await markMeritAwarded(client,studentId,meritNumber);
@@ -590,7 +531,7 @@ export async function bootApp(clientOverride = null) {
             syncMeritMount();
           }
           void refreshMerits({immediate:true});
-          await renderActivitySection({ selectedStudentId:studentId, notice:`Merit ${meritNumber} marked awarded.`,reviewReturn:currentState.reviewReturn===true },true);
+          await renderActivitySection({ selectedStudentId:studentId, notice:`Merit ${meritNumber} marked awarded.` },true);
         } catch (error) {
           currentState = { ...currentState, notice:error instanceof Error ? error.message : 'Unable to mark merit awarded.' };
           renderAdmin(root,currentState);
