@@ -1,7 +1,7 @@
 // Candidate V3.2c non-production endpoint. All writes must be based on
 // fresh server-scoped evidence and same-transaction PostgreSQL revalidation.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
-import {evaluateAtomicMeritInputs,isAtomicMeritAwardEligible} from '../../../src/vocabulary/merit-atomic-evaluation.js';
+import {evaluateAtomicMeritInputs,isAtomicMeritAwardEligible,wasAtomicMeritAlreadyRecorded} from '../../../src/vocabulary/merit-atomic-evaluation.js';
 
 const headers={
   'Access-Control-Allow-Origin':'*',
@@ -41,6 +41,13 @@ Deno.serve(async(request)=>{
         });
         if(inputError)throw inputError;
         const reviewed=evaluateAtomicMeritInputs(inputs,payload.studentId);
+        // A client retry after a partial network failure may include an award
+        // the server already committed. Preserve it; never reinsert a gap.
+        if(wasAtomicMeritAlreadyRecorded(inputs,payload.studentId,number)) {
+          recorded.push(number);
+          confirmed=true;
+          break;
+        }
         if(!isAtomicMeritAwardEligible(reviewed,number)) {
           return json({error:'Merit eligibility changed; refresh the review before awarding',
             recorded,changed:true},409);
