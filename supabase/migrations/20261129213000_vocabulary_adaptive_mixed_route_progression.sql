@@ -158,3 +158,17 @@ begin
  return new;
 end $$;
 revoke all on function private.vocabulary_adaptive_block_legacy_set() from public,anon,authenticated;
+
+-- Scoped read surface: preserve the issue-time membership, not the mutable catalogue.
+create or replace view public.vocabulary_verified_adaptive_evidence
+with (security_invoker=true) as
+select a.student_id,a.unit_number,a.pathway_id,a.set_number,a.route_version,
+ a.classification,a.verified_at,a.challenge_id,c.membership_snapshot
+from public.vocabulary_adaptive_completions a
+join public.vocabulary_adaptive_challenges c on c.challenge_id=a.challenge_id
+ and c.student_id=a.student_id and c.unit_number=a.unit_number
+ and c.pathway_id=a.pathway_id and c.set_number=a.set_number
+ and c.route_version=a.route_version
+where c.status='completed_verified' and a.classification='verified_accelerated';
+revoke all on public.vocabulary_verified_adaptive_evidence from public,anon,authenticated;
+grant select on public.vocabulary_verified_adaptive_evidence to authenticated,service_role;
