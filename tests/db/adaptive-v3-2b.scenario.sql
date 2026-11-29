@@ -277,6 +277,27 @@ insert into outcomes select 'fallback preserves failed Mastery attempts',
  and question_id in (select question_id from public.vocabulary_adaptive_assignments
   where challenge_id=(select id from mastery_failed) and stage='mastery');
 
+-- Content invalidation releases an open challenge without erasing prior attempts.
+insert into public.profiles(id) values ('77777777-7777-4777-8777-777777777777');
+create temp table content_changed as
+ select pg_temp.issue('77777777-7777-4777-8777-777777777777','context') id;
+select pg_temp.answer_stage('77777777-7777-4777-8777-777777777777',(select id from content_changed),'recall',10);
+insert into outcomes select 'content invalidation safely releases blocked standard route',
+ (public.abandon_vocabulary_adaptive_challenge(
+  '77777777-7777-4777-8777-777777777777',id,'curated_content_changed')->>'status')='supported'
+ from content_changed;
+insert into outcomes select 'content fallback preserves committed first-response evidence',
+ count(*)=10 from public.vocabulary_adaptive_attempts
+ where challenge_id=(select id from content_changed);
+insert into public.vocabulary_pathway_sets(student_id,unit_number,pathway_id,set_number)
+ values('77777777-7777-4777-8777-777777777777',4,'context',1);
+insert into outcomes select 'content-invalidated student can resume standard learning',
+ count(*)=1 from public.vocabulary_pathway_sets
+ where student_id='77777777-7777-4777-8777-777777777777';
+insert into outcomes select 'content fallback cannot mint accelerated completion',
+ not exists (select 1 from public.vocabulary_adaptive_completions
+ where challenge_id=(select id from content_changed));
+
 -- A verified accelerated Set must never be re-opened as a standard Set.
 insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
 select 4,'meaning',2,i,'u4_next'||i from generate_series(1,10) i;
