@@ -116,8 +116,8 @@ begin
       )
       order by candidate.set_number limit 1;
       if v_next is null then raise exception 'No further Set is available'; end if;
-      if v_next > 1 and p_set_number is distinct from v_next then
-        raise exception 'No further Set is available';          -- every started Set is already in Maintain; only the very next Set may be opened
+      if p_set_number is not null and p_set_number is distinct from v_next then
+        raise exception 'No further Set is available';          -- never honour a requested Set beyond the server's first incomplete Set
       end if;
       if v_next > 12 then
         raise exception 'No further Set is available';
