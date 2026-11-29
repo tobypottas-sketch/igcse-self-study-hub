@@ -39,3 +39,14 @@ test('homework: standard Set completion does not auto-fulfil independent mastery
  assert.equal(satisfiesLearningRequirement(row,{type:'pathway_mastery'}),false);
  assert.equal(satisfiesLearningRequirement(row,{type:'specific_stage',stage:'apply'}),false);
 });
+
+test('verified accelerated evidence cannot be reused for a different Set or pathway',()=>{
+ assert.equal(classify({expectedUnitNumber:4,expectedPathwayId:'meaning',expectedSetNumber:1}).completed,true);
+ for(const options of [
+   {expectedUnitNumber:5},
+   {expectedPathwayId:'context'},
+   {expectedSetNumber:2}
+ ])assert.equal(classify(options).completed,false);
+ assert.equal(classify({adaptiveCompletion:{...evidence,set_number:2},expectedSetNumber:1}).completed,false);
+ assert.equal(classify({adaptiveCompletion:{...evidence,pathway_id:'context'},expectedPathwayId:'meaning'}).completed,false);
+});
