@@ -408,6 +408,29 @@ insert into outcomes select 'historical verified challenge remains recorded',
   where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     and unit_number=4 and pathway_id='meaning' and set_number=1 and status='active');
 
+-- A retired historical accelerated prerequisite must not unlock a higher
+-- accelerated Set until current curriculum mastery is independently restored.
+insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
+select 4,'context',2,i,'u4_context_next'||i from generate_series(1,10) i;
+update public.vocabulary_set_members set occurrence_id='u4_changed_context'
+where unit_number=4 and pathway_id='context' and set_number=1 and position=10;
+do $stale_prior$ begin
+ execute 'set local role service_role';
+ begin
+   perform public.issue_vocabulary_adaptive_challenge(
+     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','context',2,'[]'::jsonb);
+   insert into outcomes values ('changed accelerated prerequisite blocks future Set',false);
+ exception when others then
+   insert into outcomes values ('changed accelerated prerequisite blocks future Set',
+     sqlerrm like '%Previous Set has not been completed%');
+ end;
+ execute 'reset role';
+end $stale_prior$;
+insert into outcomes select 'stale prerequisite creates no higher challenge',
+ not exists(select 1 from public.vocabulary_adaptive_challenges
+   where student_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+     and pathway_id='context' and set_number=2);
+
 select * from outcomes order by label;
 do $assert_all$ begin
  assert not exists(select 1 from outcomes where ok is distinct from true),
