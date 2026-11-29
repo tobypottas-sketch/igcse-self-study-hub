@@ -1,0 +1,52 @@
+name: Vocabulary Adaptive V3.2b QA
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*vocabulary_adaptive*.sql'
+      - 'supabase/functions/_shared/vocabulary-adaptive-*.js'
+      - 'supabase/functions/vocabulary-adaptive-action/**'
+      - 'supabase/functions/vocabulary-attempt-action/**'
+      - 'tests/vocabulary-adaptive-*.test.js'
+      - 'tests/db/adaptive-*'
+      - 'tests/db/run-adaptive-scenarios.sh'
+      - '.github/workflows/vocabulary-adaptive-v3-2b.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Adaptive evaluation and curated prompt tests
+        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js
+      - name: Existing authoritative marking and persistence regressions
+        run: node --test tests/vocabulary-attempt-validation.test.js tests/vocabulary-attempt-commit-integrity.test.js tests/vocabulary-concurrent-mastery-commit.test.js tests/vocabulary-context-marking.test.js
+      - name: Disposable PostgreSQL adaptive schema and settlement scenarios
+        run: bash tests/db/run-adaptive-scenarios.sh
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Deno type-check both challenge and attempt functions
+        run: deno check --node-modules-dir=auto supabase/functions/vocabulary-adaptive-action/index.ts supabase/functions/vocabulary-attempt-action/index.ts
