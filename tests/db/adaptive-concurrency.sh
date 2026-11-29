@@ -63,7 +63,8 @@ select public.commit_vocabulary_attempt(jsonb_build_object(
   'adaptive_challenge_id',a.challenge_id,
   'adaptive_question_id',a.question_id,
   'adaptive_content_source',a.content_source,
-  'adaptive_content_id',a.context_id)))
+  'adaptive_content_id',a.context_id,
+   'adaptive_answer_digest',repeat('e',64))))
 from public.vocabulary_adaptive_assignments a
 where a.challenge_id='$id_a'::uuid and a.stage='recall' and a.position=1;
 commit;
