@@ -18,7 +18,8 @@ begin
  if not found then raise exception 'Challenge not found'; end if;
  -- A retried Recall settlement must never settle Mastery, even when Mastery
  -- attempts have since arrived. Return the committed Recall outcome instead.
- if p_expected_stage='recall' and v_challenge.status='recall_verified' and v_challenge.stage='mastery' then
+ if p_expected_stage='recall' and v_challenge.stage='mastery'
+   and v_challenge.status in ('recall_verified','completed_verified') then
    return jsonb_build_object('status','recall_verified','stage','mastery','duplicate',true);
  end if;
  if v_challenge.stage <> p_expected_stage then
