@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/*vocabulary_adaptive*.sql'
+      - 'supabase/migrations/*vocabulary_atomic_merit*.sql'
       - 'supabase/functions/_shared/vocabulary-adaptive-*.js'
       - 'supabase/functions/vocabulary-adaptive-action/**'
       - 'supabase/functions/vocabulary-attempt-action/**'
@@ -18,6 +19,9 @@ on:
       - 'src/vocabulary/student-progress.js'
       - 'src/vocabulary/completion-classification.js'
       - 'src/vocabulary/adaptive-current-membership.js'
+      - 'src/vocabulary/merit-atomic-evaluation.js'
+      - 'src/vocabulary/merit-awards.js'
+      - 'supabase/functions/vocabulary-merit-atomic/**'
       - 'tests/vocabulary-adaptive-completion-classification.test.js'
       - 'tests/vocabulary-student-progress.test.js'
       - 'src/views/student-progress.js'
@@ -59,7 +63,7 @@ jobs:
         with:
           node-version: '22'
       - name: Adaptive evaluation and curated prompt tests
-        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/vocabulary-adaptive-current-dashboard.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-adaptive-completion-classification.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
+        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/vocabulary-adaptive-current-dashboard.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-adaptive-completion-classification.test.js tests/vocabulary-merit-atomic-evaluation.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
       - name: Existing authoritative marking and persistence regressions
         run: node --test tests/vocabulary-attempt-validation.test.js tests/vocabulary-attempt-commit-integrity.test.js tests/vocabulary-concurrent-mastery-commit.test.js tests/vocabulary-context-marking.test.js
       - name: Disposable PostgreSQL adaptive schema and settlement scenarios
@@ -68,4 +72,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Deno type-check both challenge and attempt functions
-        run: deno check --node-modules-dir=auto supabase/functions/vocabulary-adaptive-action/index.ts supabase/functions/vocabulary-attempt-action/index.ts supabase/functions/vocabulary-reward-wallet-sync/index.ts supabase/functions/vocabulary-reward-xp-audit/index.ts supabase/functions/vocabulary-reward-cohort-audit/index.ts
+        run: deno check --node-modules-dir=auto supabase/functions/vocabulary-adaptive-action/index.ts supabase/functions/vocabulary-attempt-action/index.ts supabase/functions/vocabulary-reward-wallet-sync/index.ts supabase/functions/vocabulary-reward-xp-audit/index.ts supabase/functions/vocabulary-reward-cohort-audit/index.ts supabase/functions/vocabulary-merit-atomic/index.ts
