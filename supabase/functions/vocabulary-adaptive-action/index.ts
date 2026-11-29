@@ -71,8 +71,15 @@ Deno.serve(async (request:Request) => {
 
     if (existing && !['open','recall_verified'].includes(existing.status))
       return json({ok:true,eligible:false,route:'standard',reason:existing.status});
-    if (existing && Date.parse(existing.expires_at) <= Date.now())
+    if (existing && Date.parse(existing.expires_at) <= Date.now()) {
+      // Persistent expiry must release the legacy standard-route guard; merely
+      // reporting an expired open challenge would strand the student.
+      const {error:expiryError}=await admin.rpc('settle_vocabulary_adaptive_challenge',{
+        p_student:studentId,p_challenge:existing.challenge_id
+      });
+      if (expiryError) throw new Error('Unable to settle expired challenge');
       return json({ok:true,eligible:false,route:'standard',reason:'challenge_expired'});
+    }
 
     const {data:memberRows,error:memberError}=await admin.from('vocabulary_set_members')
       .select('occurrence_id,position').eq('unit_number',4).eq('pathway_id',pathway)
