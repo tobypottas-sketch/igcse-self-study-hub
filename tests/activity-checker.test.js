@@ -26,3 +26,13 @@ test('accelerated Set and standard Set form one real completed pathway without p
  const failed=adaptive.map(row=>({...row,classification:'supported'}));
  assert.equal(summarizeChecker(['a'],members,standard,[],period,failed)[0].paths.meaning.status,'Incomplete');
 });
+
+test('duplicate verified evidence does not inflate Activity Checker Set counts',()=>{
+ const members=Array.from({length:10},(_,i)=>({unit_number:4,pathway_id:'meaning',set_number:1,occurrence_id:'u'+i}));
+ const item={student_id:'a',unit_number:4,pathway_id:'meaning',set_number:1,classification:'verified_accelerated',
+  route_version:1,verified_at:'2026-11-28T10:00:00+08:00',membership_snapshot:members.map(x=>x.occurrence_id)};
+ const period={start:Date.parse('2026-11-27T00:00:00+08:00'),end:Date.parse('2026-11-30T00:00:00+08:00'),asOf:Date.parse('2026-11-29T20:00:00+08:00')};
+ const [student]=summarizeChecker(['a'],members,[],[],period,[item,item]);
+ assert.equal(student.paths.meaning.verifiedAcceleratedSets,1);
+ assert.equal(student.paths.meaning.status,'Complete');
+});
