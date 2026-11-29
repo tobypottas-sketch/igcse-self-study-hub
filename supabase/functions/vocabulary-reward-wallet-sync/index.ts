@@ -6,6 +6,7 @@ import { buildUnitPathwayStates } from '../../../src/vocabulary/pathway-view-mod
 import { clearPathwayCoverage, registerPathwayCoverage } from '../../../src/vocabulary/pathway-coverage-store.js';
 import { coverageFromServerSetMembers } from '../_shared/vocabulary-pathway-sets.js';
 import { fetchAllRows } from '../../../src/vocabulary/teacher-paging.js';
+import { filterCurrentVerifiedAdaptiveEvidence } from '../../../src/vocabulary/adaptive-current-membership.js';
 
 const CORS = {
   'Access-Control-Allow-Origin':'*',
@@ -87,6 +88,10 @@ Deno.serve(async request => {
       })()
     ]);
 
+    // Award current XP only for complete verified Sets whose immutable membership
+    // exactly matches the current published Unit/pathway/Set membership.
+    const currentAdaptiveCompletions = filterCurrentVerifiedAdaptiveEvidence(adaptiveCompletions,membership);
+
     // Supabase Edge isolates are reused: clear module-level registered coverage
     // on every invocation so one student's audit cannot see another request's
     // cached unit coverage. Coverage is public curriculum data, not student data.
@@ -105,7 +110,7 @@ Deno.serve(async request => {
     // published sets for all units here can change XP/mastery totals.
     for (const [unit,rows] of byUnit) {
       const provisional=calculateProgress({
-        occurrences:rows,unitMastery,globalMastery,adaptiveCompletions
+        occurrences:rows,unitMastery,globalMastery,adaptiveCompletions:currentAdaptiveCompletions
       }).units[unit];
       if(!(provisional?.releasedComplete||provisional?.unitMastered))continue;
       const members=membership.filter(row=>Number(row.unit_number)===unit);
@@ -115,7 +120,7 @@ Deno.serve(async request => {
       occurrences,
       unitMastery,
       globalMastery,
-      adaptiveCompletions
+      adaptiveCompletions:currentAdaptiveCompletions
     });
     // Compute solely from server-side mission/mastery records; never trust caller XP.
     const calculated=calculateXp({missions,snapshot,timeZone:'Asia/Shanghai'});
