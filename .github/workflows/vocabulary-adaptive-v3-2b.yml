@@ -4,6 +4,7 @@ on:
     paths:
       - 'supabase/migrations/*vocabulary_adaptive*.sql'
       - 'supabase/migrations/*vocabulary_atomic_merit*.sql'
+      - 'supabase/migrations/*vocabulary_merit_fast_scoped*.sql'
       - 'supabase/functions/vocabulary-merit-atomic/**'
       - 'src/vocabulary/merit-atomic-evaluation.js'
       - 'src/vocabulary/merit-awards.js'
