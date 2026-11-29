@@ -125,8 +125,9 @@ Deno.serve(async request => {
     // Compute solely from server-side mission/mastery records; never trust caller XP.
     const calculated=calculateXp({missions,snapshot,timeZone:'Asia/Shanghai'});
     const total=calculated.total;
-    if(!Number.isSafeInteger(total)||total<0 || !Object.values(calculated.parts).every(value=>Number.isSafeInteger(value)&&value>=0)
-       || Object.values(calculated.parts).reduce((sum,value)=>sum+value,0)!==total)
+    const partValues=Object.values(calculated.parts as Record<string,number>);
+    if(!Number.isSafeInteger(total)||total<0 || !partValues.every(value=>Number.isSafeInteger(value)&&value>=0)
+       || partValues.reduce((sum,value)=>sum+value,0)!==total)
       throw new Error('Canonical XP did not reconcile');
     if(body.action==='preview')
       return response({ok:true,readOnly:true,verifiedLifetimeXp:total,parts:calculated.parts,calendarTimezone:'Asia/Shanghai'});
