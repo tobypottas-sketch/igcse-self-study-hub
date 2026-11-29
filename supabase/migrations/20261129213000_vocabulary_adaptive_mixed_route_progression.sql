@@ -143,6 +143,12 @@ create or replace function private.vocabulary_adaptive_block_legacy_set()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
  perform pg_advisory_xact_lock(hashtextextended('vocabulary_mission_start:' || new.student_id::text,0));
+ -- Release stale challenges before standard fallback; retain all attempt evidence.
+ update public.vocabulary_adaptive_challenges
+ set status='expired', settled_at=now(), updated_at=now()
+ where student_id=new.student_id and unit_number=new.unit_number
+   and pathway_id=new.pathway_id and set_number=new.set_number
+   and status in ('open','recall_verified') and expires_at<=now();
  if exists (select 1 from public.vocabulary_adaptive_challenges c
    where c.student_id=new.student_id and c.unit_number=new.unit_number
      and c.pathway_id=new.pathway_id and c.set_number=new.set_number
