@@ -26,7 +26,13 @@ export function summarizeUnitChecks(rows, asOf) {
 }
 
 export function reportUnitPathways(occurrences, unitMastery, globalMastery, coverageByUnit, adaptiveCompletions=[]) {
-  const verified=verifiedAdaptiveTargets(adaptiveCompletions);
+  // Only accept a completion whose entire immutable Set still matches the
+  // current published membership; never credit 9/10 words after content drift.
+  const verified=verifiedAdaptiveTargets(adaptiveCompletions.filter(row=>
+    row?.unit_number===4 && Array.isArray(row.membership_snapshot) &&
+    row.membership_snapshot.length===10 && new Set(row.membership_snapshot).size===10 &&
+    row.membership_snapshot.every(id=>occurrences.some(o=>
+      o.unitNumber===4 && o.occurrenceId===id))));
   const byUnit = new Map();
   for (const row of occurrences) {
     if (!byUnit.has(row.unitNumber)) byUnit.set(row.unitNumber, []);
@@ -66,7 +72,14 @@ export function reportUnitPathways(occurrences, unitMastery, globalMastery, cove
         p.completedWordStages=recorded.reduce((n,x)=>n+x.count,0);
         p.totalWordStages=eligible.length*5;
         p.learningWordStages=recorded.reduce((n,x)=>n+x.count+x.partial,0);
-        const accelerated=verified.get(JSON.stringify([Number(unitNumber),key]));
+        const completeMembership=new Set(eligible.map(({word})=>word.occurrenceId));
+        const validRows=adaptiveCompletions.filter(row=>row.unit_number===Number(unitNumber)
+          && row.pathway_id===key && row.classification==='verified_accelerated'
+          && row.route_version===1 && Array.isArray(row.membership_snapshot)
+          && row.membership_snapshot.length===10 &&
+          new Set(row.membership_snapshot).size===10 &&
+          row.membership_snapshot.every(id=>completeMembership.has(id)));
+        const accelerated=verifiedAdaptiveTargets(validRows).get(JSON.stringify([Number(unitNumber),key]));
         // Mastered-word coverage is a distinct measured outcome, not five
         // fabricated stage completions for each accelerated target.
         p.masteredWords=eligible.filter(({word})=>
@@ -74,13 +87,7 @@ export function reportUnitPathways(occurrences, unitMastery, globalMastery, cove
           accelerated?.has(word.occurrenceId)).length;
         p.serviceableWords=eligible.length;
         p.mastered=p.masteredWords===eligible.length&&eligible.length>0;
-        const verifiedSets=adaptiveCompletions.filter(row=>
-          row.unit_number===Number(unitNumber) && row.pathway_id===key &&
-          row.classification==='verified_accelerated' && row.route_version===1 &&
-          Array.isArray(row.membership_snapshot) &&
-          row.membership_snapshot.length===10 &&
-          new Set(row.membership_snapshot).size===10 &&
-          row.membership_snapshot.every(id=>eligible.some(({word})=>word.occurrenceId===id)));
+        const verifiedSets=validRows;
         p.verifiedAcceleratedSets=new Set(verifiedSets.map(row=>row.set_number)).size;
         p.completionRoute=p.verifiedAcceleratedSets?'accelerated_or_mixed':'standard';
 
