@@ -68,9 +68,9 @@ begin
             where m.unit_number=a.unit_number and m.pathway_id=a.pathway_id
               and m.set_number=a.set_number)
            = (select array_agg(member order by member)
-              from unnest(c.membership_snapshot) as member)
+              from unnest(c.membership_snapshot) as words(member))
        and (select count(distinct member)
-            from unnest(c.membership_snapshot) as member)=10
+            from unnest(c.membership_snapshot) as words(member))=10
    ),'[]'::jsonb)
  ) into v_inputs;
  return v_inputs;
@@ -86,6 +86,20 @@ create or replace function public.read_fast_merit_inputs(p_all boolean default f
 returns jsonb language plpgsql stable security invoker set search_path='' as $$
 declare v_result jsonb; v_inputs jsonb;
 begin
+ -- Do not read large roster evidence for an invalidated coverage snapshot.
+ if not exists(select 1 from public.merit_catalogue_snapshot s
+   join public.merit_catalogue_revision r
+     on r.singleton=s.singleton and r.revision=s.revision
+   where s.singleton and s.version='canonical-readiness-v1') then
+   -- Still check staff authorisation before returning stale status.
+   perform 1 from public.profiles p where p.id=auth.uid() and p.active
+     and not p.must_change_password and p.role in ('teacher','admin')
+     and (not p_all or p.role='admin');
+   if not found or p_all is null then
+     raise exception 'Merit review access denied' using errcode='42501';
+   end if;
+   return jsonb_build_object('state','stale');
+ end if;
  v_inputs:=public.vocabulary_merit_scoped_inputs_v3(p_all);
  select jsonb_build_object(
    'state','ready','version',s.version,'coverage',s.coverage,
