@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateAtomicMeritInputs,isAtomicMeritAwardEligible} from '../src/vocabulary/merit-atomic-evaluation.js';
+import {evaluateAtomicMeritInputs,isAtomicMeritAwardEligible,wasAtomicMeritAlreadyRecorded} from '../src/vocabulary/merit-atomic-evaluation.js';
 import {saveVocabularyMerits} from '../src/vocabulary/merit-awards.js';
 import {readFile} from 'node:fs/promises';
 
@@ -80,4 +80,44 @@ test('candidate migration restricts direct writes and rechecks database proof in
  assert.match(sql,/share mode nowait/);
  assert.match(sql,/v_current is distinct from p_proof/);
  assert.match(sql,/auth\.role\(\)/);
+});
+
+test('already committed merit retry is recognised without crediting another learner or a gap',()=>{
+ const inputs={awards:[{student_id:student,merit_number:1},{student_id:'other',merit_number:2}]};
+ assert.equal(wasAtomicMeritAlreadyRecorded(inputs,student,1),true);
+ assert.equal(wasAtomicMeritAlreadyRecorded(inputs,student,2),false);
+ assert.equal(wasAtomicMeritAlreadyRecorded(inputs,'other',1),false);
+ assert.equal(wasAtomicMeritAlreadyRecorded(inputs,student,1.5),false);
+});
+
+test('large teacher merit backlog is processed in bounded server-confirmed batches',async()=>{
+ const batches=[];
+ const client={
+   from(){throw Error('Legacy upsert forbidden');},
+   functions:{invoke:async(_endpoint,{body})=>{
+     batches.push(body.meritNumbers);
+     return {data:{ok:true,recorded:body.meritNumbers},error:null};
+   }}
+ };
+ await saveVocabularyMerits(client,'teacher',student,Array.from({length:23},(_,i)=>23-i));
+ assert.deepEqual(batches,[
+   Array.from({length:10},(_,i)=>i+1),
+   Array.from({length:10},(_,i)=>i+11),
+   [21,22,23]
+ ]);
+});
+
+test('partial batch failure fails closed; teacher can safely retry server-recorded history',async()=>{
+ const recorded=new Set();let calls=0;
+ const client={functions:{invoke:async(_endpoint,{body})=>{
+   calls++;
+   if(calls===2)return {data:{ok:false,error:'Merit eligibility changed',recorded:[]},error:null};
+   for(const n of body.meritNumbers)recorded.add(n);
+   return {data:{ok:true,recorded:body.meritNumbers},error:null};
+ }}};
+ const request=Array.from({length:12},(_,i)=>i+1);
+ await assert.rejects(saveVocabularyMerits(client,'teacher',student,request),/eligibility changed/);
+ assert.equal(recorded.size,10);
+ await saveVocabularyMerits(client,'teacher',student,request);
+ assert.equal(recorded.size,12);
 });
