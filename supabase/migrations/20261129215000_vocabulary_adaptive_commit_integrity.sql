@@ -289,7 +289,9 @@ begin
  if current_setting('app.vocabulary_authoritative_commit',true) is distinct from 'adaptive' then
    raise exception 'Adaptive evidence requires authoritative commit RPC';
  end if;
- if new.metadata->>'adaptive_answer_digest' !~ '^[0-9a-f]{64}
+ if coalesce(new.metadata->>'adaptive_answer_digest','') !~ '^[0-9a-f]{64}$' then
+   raise exception 'Adaptive response digest required';
+ end if;
  v_question := (new.metadata->>'adaptive_question_id')::uuid;
  v_challenge_id := (new.metadata->>'adaptive_challenge_id')::uuid;
  perform pg_advisory_xact_lock(hashtextextended('vocabulary_mission_start:' || new.user_id::text,0));
@@ -336,8 +338,6 @@ begin
    new.metadata->>'adaptive_answer_digest');
  return null;
 end $$;
-
-
 
 -- Reinstall the issuer with a post-assignment, order-independent material check.
 create or replace function public.issue_vocabulary_adaptive_challenge(
