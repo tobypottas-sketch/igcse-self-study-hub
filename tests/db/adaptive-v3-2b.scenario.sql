@@ -62,17 +62,18 @@ begin
   s:=s+1;
   v_id:=case when a.content_source='context' then a.context_id
     else 'item:vocab_t'||a.position||':t'||a.position||'_1' end;
-  insert into public.activity_events
-  (user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
-  values(p_student,'vocabulary_paraphrase','question_attempt',gen_random_uuid(),
-    a.occurrence_id||':'||v_id||':'||a.question_family,
-    case when s<=p_correct_count then 1 else 0 end,1,
-    jsonb_build_object(
+  perform public.commit_vocabulary_attempt(jsonb_build_object(
+    'student_id',p_student,'attempt_id',gen_random_uuid(),
+    'update_mastery',false,'app_key','vocabulary_paraphrase',
+    'event_type','question_attempt',
+    'activity_id',a.occurrence_id||':'||v_id||':'||a.question_family,
+    'score',case when s<=p_correct_count then 1 else 0 end,'max_score',1,
+    'metadata',jsonb_build_object(
      'unit_number',4,'occurrence_id',a.occurrence_id,'question_type',a.question_family,
      'outcome',case when s<=p_correct_count then 'correct' else 'try_again' end,
      'attempt_number',1,'retry_used',false,'support_level','none',
      'adaptive_challenge_id',p_challenge,'adaptive_question_id',a.question_id,
-     'adaptive_content_source',a.content_source,'adaptive_content_id',v_id));
+     'adaptive_content_source',a.content_source,'adaptive_content_id',v_id)));
  end loop;
 end $$;
 
@@ -95,16 +96,39 @@ insert into outcomes select 'meaning issued 20 unique stage assignments',
 insert into outcomes select 'repeat issue resumes original identity',
  pg_temp.issue('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','meaning')=issued.id from issued;
 
+-- A direct service-role insertion (without the authoritative RPC marker)
+-- must never manufacture qualification evidence, even with valid assignment IDs.
+do $declare a record;
+begin
+ select * into a from public.vocabulary_adaptive_assignments
+ where challenge_id=(select id from issued) and stage='recall' and position=1;
+ begin
+   insert into public.activity_events(user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
+   values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','vocabulary_paraphrase','question_attempt',
+     gen_random_uuid(),'direct',1,1,jsonb_build_object(
+       'unit_number',4,'occurrence_id',a.occurrence_id,'question_type',a.question_family,
+       'outcome','correct','adaptive_challenge_id',a.challenge_id,
+       'adaptive_question_id',a.question_id,'adaptive_content_source',a.content_source,
+       'adaptive_content_id','item:vocab_t1:t1_1'));
+   insert into outcomes values ('direct event cannot mint adaptive qualification',false);
+ exception when others then
+   insert into outcomes values ('direct event cannot mint adaptive qualification',
+      sqlerrm like '%authoritative commit%');
+ end;
+end$;
+
 -- Reject forged question IDs inside the SAME transaction as event insertion.
 do $$ declare v_id uuid := (select id from issued);
 begin
  begin
-   insert into public.activity_events(user_id,app_key,event_type,attempt_id,score,max_score,metadata)
-   values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','vocabulary_paraphrase','question_attempt',
-     gen_random_uuid(),1,1,jsonb_build_object(
-     'unit_number',4,'occurrence_id','u4_t1','question_type','type_word_from_definition',
-     'outcome','correct','adaptive_challenge_id',v_id,'adaptive_question_id',gen_random_uuid(),
-     'adaptive_content_source','item','adaptive_content_id','item:vocab_t1:t1_1'));
+   perform public.commit_vocabulary_attempt(jsonb_build_object(
+     'student_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','attempt_id',gen_random_uuid(),
+     'update_mastery',false,'app_key','vocabulary_paraphrase',
+     'event_type','question_attempt','activity_id','forged', 'score',1,'max_score',1,
+     'metadata',jsonb_build_object('unit_number',4,'occurrence_id','u4_t1',
+       'question_type','type_word_from_definition','outcome','correct',
+       'adaptive_challenge_id',v_id,'adaptive_question_id',gen_random_uuid(),
+       'adaptive_content_source','item','adaptive_content_id','item:vocab_t1:t1_1')));
    insert into outcomes values ('forged question rejected atomically',false);
  exception when others then
    insert into outcomes values ('forged question rejected atomically',true);
@@ -156,16 +180,17 @@ insert into outcomes select 'supported learner can resume ordinary standard set'
 
 create temp table repeated as select pg_temp.issue('cccccccc-cccc-4ccc-8ccc-cccccccccccc','context') id;
 select pg_temp.answer_stage('cccccccc-cccc-4ccc-8ccc-cccccccccccc',(select id from repeated),'recall',10);
-insert into public.activity_events(user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
-select 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
- 'vocabulary_paraphrase','question_attempt',gen_random_uuid(),'repeat',1,1,
- jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
+select public.commit_vocabulary_attempt(jsonb_build_object(
+ 'student_id','cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+ 'attempt_id',gen_random_uuid(),'update_mastery',false,
+ 'app_key','vocabulary_paraphrase','event_type','question_attempt',
+ 'activity_id','repeat','score',1,'max_score',1,
+ 'metadata',jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
  'question_type',a.question_family,'outcome','correct','attempt_number',2,
  'adaptive_challenge_id',a.challenge_id,'adaptive_question_id',a.question_id,
- 'adaptive_content_source',a.content_source,
- 'adaptive_content_id',a.context_id)
+ 'adaptive_content_source',a.content_source,'adaptive_content_id',a.context_id)))
 from public.vocabulary_adaptive_assignments a where a.challenge_id=(select id from repeated)
-and a.stage='recall' and a.position=1;
+ and a.stage='recall' and a.position=1;
 insert into outcomes select 'retry blocks accelerated qualification',
  (pg_temp.settle('cccccccc-cccc-4ccc-8ccc-cccccccccccc',id,'recall')->>'status')='supported' from repeated;
 
