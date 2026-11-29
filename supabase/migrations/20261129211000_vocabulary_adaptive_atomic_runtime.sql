@@ -43,7 +43,7 @@ declare
  v_context text;
  v_activity text;
 begin
- if (select auth.role()) <> 'service_role' then raise exception 'Service role required'; end if;
+ if (select auth.role()) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  if p_student is null or p_pathway not in ('meaning','context') or p_set_number not between 1 and 12 then
    raise exception 'Invalid adaptive pilot coordinates';
  end if;
@@ -63,10 +63,23 @@ begin
    where unit_number=4 and pathway_id=p_pathway and route_version=1 and enabled=true) then
    raise exception 'Adaptive pilot is disabled';
  end if;
+ -- Existing/active/completed Sets never become retrospectively accelerated.
  if exists (select 1 from public.vocabulary_pathway_sets
-   where student_id=p_student and unit_number=4 and pathway_id=p_pathway) then
+   where student_id=p_student and unit_number=4 and pathway_id=p_pathway
+     and set_number=p_set_number) then
    raise exception 'Only unopened sets are eligible';
  end if;
+ -- A later Set must follow completion of every preceding Set. Prior standard
+ -- Maintain does not prove verified mastery, but it does prove progression.
+ if exists (
+   select 1 from generate_series(1,p_set_number-1) previous(set_number)
+   where not exists (select 1 from public.vocabulary_pathway_sets s
+      where s.student_id=p_student and s.unit_number=4 and s.pathway_id=p_pathway
+        and s.set_number=previous.set_number and s.status='maintain')
+     and not exists (select 1 from public.vocabulary_adaptive_completions a
+      where a.student_id=p_student and a.unit_number=4 and a.pathway_id=p_pathway
+        and a.set_number=previous.set_number)
+ ) then raise exception 'Previous Set has not been completed'; end if;
  if exists (select 1 from public.vocabulary_mission_starts
    where student_id=p_student and unit_number=4 and pathway_id=p_pathway
      and set_number=p_set_number) then
