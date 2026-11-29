@@ -364,6 +364,14 @@ Deno.serve(async (req: Request) => {
       metadata.adaptive_content_source = input.contentSource;
       metadata.adaptive_content_id = input.contentSource === 'context' ? input.contextId
         : (input.contentSource === 'unit_activity' ? input.activityContentId : evidenceContentId);
+      // Stable retry proof: the authoritative server hashes the actual typed
+      // response, never a browser-provided digest. Different answers using the
+      // same attempt identity must not return a new calculation.
+      const signature=[input.adaptiveChallengeId,input.adaptiveQuestionId,attemptId,
+        String(input.rawAnswer??'').trim().toLocaleLowerCase('en')].join(':');
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
+      metadata.adaptive_answer_digest=[...new Uint8Array(bytes)]
+        .map(value=>value.toString(16).padStart(2,'0')).join('');
     }
 
     let nextGlobal: any = null;
