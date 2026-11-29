@@ -1,7 +1,7 @@
 -- Disposable PostgreSQL-only scaffolding for V3.2b SQL integration tests.
 -- NEVER apply to Supabase production.
 alter table public.profiles add column active boolean not null default true;
-create function auth.role() returns text language sql stable as $$select current_role::text$$;
+create function auth.role() returns text language sql stable as $$select nullif(current_setting('request.jwt.claim.role',true),'')$$;
 create function private.vocabulary_activity_metadata_is_safe(jsonb)
 returns boolean language sql immutable as $$select true$$;
 create table public.vocabulary_unit_occurrences(
