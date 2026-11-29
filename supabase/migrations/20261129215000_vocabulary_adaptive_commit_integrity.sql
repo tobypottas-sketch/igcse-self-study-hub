@@ -336,3 +336,127 @@ begin
 end $$;
 
 
+
+-- Reinstall the issuer with a post-assignment, order-independent material check.
+create or replace function public.issue_vocabulary_adaptive_challenge(
+ p_student uuid, p_pathway text, p_set_number integer, p_questions jsonb
+) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+ v_challenge public.vocabulary_adaptive_challenges;
+ v_members text[];
+ v_new uuid;
+ v_item jsonb;
+ v_stage text;
+ v_family text;
+ v_source text;
+ v_content text;
+ v_occ text;
+ v_prompt text;
+ v_position integer;
+ v_context text;
+ v_activity text;
+begin
+ if (select auth.role()) is distinct from 'service_role' then raise exception 'Service role required'; end if;
+ if p_student is null or p_pathway not in ('meaning','context') or p_set_number not between 1 and 12 then
+   raise exception 'Invalid adaptive pilot coordinates';
+ end if;
+ perform pg_advisory_xact_lock(hashtextextended('vocabulary_mission_start:' || p_student::text,0));
+ select * into v_challenge from public.vocabulary_adaptive_challenges
+ where student_id = p_student and unit_number = 4 and pathway_id = p_pathway and set_number = p_set_number
+ for update;
+ if found then
+   -- NEVER mint another challenge for a previously attempted set, even if abandoned.
+   return jsonb_build_object('challenge_id',v_challenge.challenge_id,'status',v_challenge.status,
+    'stage',v_challenge.stage,'resumed',true,'route_version',v_challenge.route_version);
+ end if;
+ if not exists (select 1 from public.profiles where id=p_student and active=true) then
+   raise exception 'Active student profile required';
+ end if;
+ if not exists (select 1 from public.vocabulary_adaptive_pilot
+   where unit_number=4 and pathway_id=p_pathway and route_version=1 and enabled=true) then
+   raise exception 'Adaptive pilot is disabled';
+ end if;
+ -- Existing/active/completed Sets never become retrospectively accelerated.
+ if exists (select 1 from public.vocabulary_pathway_sets
+   where student_id=p_student and unit_number=4 and pathway_id=p_pathway
+     and set_number=p_set_number) then
+   raise exception 'Only unopened sets are eligible';
+ end if;
+ -- A later Set must follow completion of every preceding Set. Prior standard
+ -- Maintain does not prove verified mastery, but it does prove progression.
+ if exists (
+   select 1 from generate_series(1,p_set_number-1) previous(set_number)
+   where not exists (select 1 from public.vocabulary_pathway_sets s
+      where s.student_id=p_student and s.unit_number=4 and s.pathway_id=p_pathway
+        and s.set_number=previous.set_number and s.status='maintain')
+     and not exists (select 1 from public.vocabulary_adaptive_completions a
+      where a.student_id=p_student and a.unit_number=4 and a.pathway_id=p_pathway
+        and a.set_number=previous.set_number)
+ ) then raise exception 'Previous Set has not been completed'; end if;
+ if exists (select 1 from public.vocabulary_mission_starts
+   where student_id=p_student and unit_number=4 and pathway_id=p_pathway
+     and set_number=p_set_number) then
+   raise exception 'Standard mission already started';
+ end if;
+ select array_agg(m.occurrence_id order by m.position) into v_members
+ from public.vocabulary_set_members m
+ where m.unit_number=4 and m.pathway_id=p_pathway and m.set_number=p_set_number;
+ if cardinality(v_members) is distinct from 10 then raise exception 'Expected ten members'; end if;
+ if jsonb_typeof(p_questions) is distinct from 'array' or jsonb_array_length(p_questions) <> 20 then
+   raise exception 'Expected 20 pre-vetted question assignments';
+ end if;
+ insert into public.vocabulary_adaptive_challenges(student_id,unit_number,pathway_id,set_number,route_version,membership_snapshot)
+ values(p_student,4,p_pathway,p_set_number,1,v_members)
+ returning * into v_challenge;
+ for v_item in select value from jsonb_array_elements(p_questions)
+ loop
+   v_stage := v_item->>'stage'; v_occ := v_item->>'occurrence_id';
+   v_family := v_item->>'question_family'; v_source := v_item->>'content_source';
+   v_context := nullif(v_item->>'context_id','');
+   v_activity := nullif(v_item->>'activity_content_id','');
+   v_prompt := v_item->>'prompt_fingerprint';
+   v_position := (v_item->>'position')::integer;
+   if v_stage not in ('recall','mastery') or v_occ <> all(v_members) then
+     raise exception 'Invalid stage or target';
+   end if;
+   if v_family is distinct from (case
+       when p_pathway='meaning' and v_stage='recall' then 'type_word_from_definition'
+       when p_pathway='meaning' and v_stage='mastery' then 'gloss_in_context_type'
+       when p_pathway='context' and v_stage='recall' then 'type_missing_word'
+       else 'type_in_passage' end) then raise exception 'Unexpected question family'; end if;
+   if (p_pathway='meaning' and v_stage='recall' and (v_source <> 'item' or v_context is not null))
+       or (v_stage='mastery' and (v_source <> 'context' or v_context is null))
+       or (p_pathway='context' and v_stage='recall' and (v_source <> 'context' or v_context is null))
+       then raise exception 'Unsupported assignment source'; end if;
+   if not exists (select 1 from public.vocabulary_unit_occurrences o
+     where o.occurrence_id=v_occ and o.unit_number=4 and o.active=true and o.status='live') then
+     raise exception 'Assignment target not live';
+   end if;
+   if v_source='context' and not exists (select 1 from public.vocabulary_contexts c
+     where c.context_id=v_context and c.occurrence_id=v_occ and c.status='live'
+       and ((v_family='type_in_passage' and c.context_type='gap_fill')
+         or (v_family='type_missing_word' and c.context_type in ('gap_fill','production_context','paraphrase_context'))
+         or (v_family='gloss_in_context_type' and c.context_type in ('meaning_context','paraphrase_context')))) then
+       raise exception 'Assignment context not eligible';
+   end if;
+   if v_stage='mastery' and exists (select 1 from public.vocabulary_adaptive_assignments a
+     where a.challenge_id=v_challenge.challenge_id and a.stage='recall'
+       and a.occurrence_id=v_occ and a.context_id is not distinct from v_context) then
+      raise exception 'Recall and Mastery must use different prompts';
+   end if;
+   insert into public.vocabulary_adaptive_assignments
+      (challenge_id,stage,position,occurrence_id,question_family,content_source,context_id,activity_content_id,prompt_fingerprint)
+   values(v_challenge.challenge_id,v_stage,v_position,v_occ,v_family,v_source,v_context,v_activity,v_prompt);
+ end loop;
+ if (select count(*) from public.vocabulary_adaptive_assignments a where a.challenge_id=v_challenge.challenge_id) <> 20
+   or (select count(distinct a.occurrence_id) from public.vocabulary_adaptive_assignments a
+       where a.challenge_id=v_challenge.challenge_id and a.stage='recall') <> 10
+   or (select count(distinct a.occurrence_id) from public.vocabulary_adaptive_assignments a
+       where a.challenge_id=v_challenge.challenge_id and a.stage='mastery') <> 10 then
+   raise exception 'Incomplete challenge assignment';
+ end if;
+ perform private.vocabulary_adaptive_assert_distinct_assignments(v_challenge.challenge_id);
+ return jsonb_build_object('challenge_id',v_challenge.challenge_id,'status','open','stage','recall',
+   'route_version',1,'resumed',false);
+end $$;
