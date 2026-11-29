@@ -40,5 +40,5 @@ test('student progress and teacher merit use exactly the same authorised evidenc
  assert.equal(student.unitPathways[0].pathways.meaning.mastered,true);
  assert.equal(student.passedMissions,0);
  assert.equal(student.eligibleMerits,1);
- assert.equal(student.completedActivities,0);
+ assert.equal(student.completedActivities,null); // no sufficient activity history; never invent a completed activity
 });
