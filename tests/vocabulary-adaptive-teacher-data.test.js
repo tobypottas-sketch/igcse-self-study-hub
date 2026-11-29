@@ -31,3 +31,12 @@ test('supported and invalid accelerated labels never appear as verified evidence
   });
   assert.equal(data.classes[0].adaptiveCompletions.length,1);
 });
+
+test('missing legacy merit tables are optional, but authorisation failures are not',async()=>{
+  const {optionalLegacyVocabularyRead}=await import('../src/vocabulary/teacher-data.js');
+  assert.equal(await optionalLegacyVocabularyRead(async()=>{throw Object.assign(new Error('missing table'),{code:'42P01'});}),null);
+  assert.equal(await optionalLegacyVocabularyRead(async()=>{throw Object.assign(new Error('missing schema'),{code:'PGRST205'});}),null);
+  await assert.rejects(optionalLegacyVocabularyRead(async()=>{throw Object.assign(new Error('permission denied'),{code:'42501'});}),/permission denied/);
+  await assert.rejects(optionalLegacyVocabularyRead(async()=>{throw new Error('network unavailable');}),/network unavailable/);
+  assert.deepEqual(await optionalLegacyVocabularyRead(async()=>[{merit_number:1}]),[{merit_number:1}]);
+});
