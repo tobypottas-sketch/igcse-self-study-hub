@@ -140,7 +140,7 @@ export function renderStudentVocabularyProgress(root, {summary,displayName='',pr
     '<header class="vocab-topbar"><button type="button" class="vocab-back vocab-back--chip" data-action="progress-back-home">← All units</button>'+
     '<span class="vocab-topbar__course">Cambridge IGCSE ESL 0511</span></header>'+
     '<section class="vocab-journey-hero"><p class="vocab-kicker">YOUR LEARNING DASHBOARD</p>'+
-    '<h1>Vocabulary <em>Journey</em></h1><p>Your progress, practice and achievements.</p>'+
+    '<h1 aria-label="My Vocabulary Journey">Vocabulary <em>Journey</em></h1><p>Your progress, practice and achievements.</p>'+
     (!preview&&displayName?'<p class="vocab-journey-learner">'+escapeHtml(displayName)+'</p>':'')+
     '</section>'+
     (preview?'<p class="vocab-journey-note"><strong>DEMONSTRATION DATA</strong> — All figures on this screen are fictional examples for staff review, not any student’s results.</p>':'')+
