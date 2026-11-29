@@ -421,6 +421,7 @@ do $stale_prior$ begin
      'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','context',2,'[]'::jsonb);
    insert into outcomes values ('changed accelerated prerequisite blocks future Set',false);
  exception when others then
+   raise notice 'Changed prerequisite rejection: SQLSTATE %, reason %', sqlstate, sqlerrm;
    insert into outcomes values ('changed accelerated prerequisite blocks future Set',
      sqlerrm like '%Previous Set has not been completed%');
  end;
