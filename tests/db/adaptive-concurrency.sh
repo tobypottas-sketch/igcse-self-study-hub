@@ -52,17 +52,18 @@ local attempt_id="$1"
 cat <<SQL
 begin;
 select set_config('request.jwt.claim.role','service_role',true);
-insert into public.activity_events
-(user_id,app_key,event_type,attempt_id,activity_id,score,max_score,metadata)
-select '$STUDENT'::uuid,'vocabulary_paraphrase','question_attempt',
- '$attempt_id'::uuid,'concurrent-proof',1,1,
- jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
- 'question_type',a.question_family,'outcome','correct',
- 'attempt_number',1,'support_level','none','retry_used',false,
- 'adaptive_challenge_id',a.challenge_id,
- 'adaptive_question_id',a.question_id,
- 'adaptive_content_source',a.content_source,
- 'adaptive_content_id',a.context_id)
+select public.commit_vocabulary_attempt(jsonb_build_object(
+ 'student_id','$STUDENT'::uuid,'attempt_id','$attempt_id'::uuid,
+ 'update_mastery',false,'app_key','vocabulary_paraphrase',
+ 'event_type','question_attempt','activity_id','concurrent-proof',
+ 'score',1,'max_score',1,
+ 'metadata',jsonb_build_object('unit_number',4,'occurrence_id',a.occurrence_id,
+  'question_type',a.question_family,'outcome','correct',
+  'attempt_number',1,'support_level','none','retry_used',false,
+  'adaptive_challenge_id',a.challenge_id,
+  'adaptive_question_id',a.question_id,
+  'adaptive_content_source',a.content_source,
+  'adaptive_content_id',a.context_id)))
 from public.vocabulary_adaptive_assignments a
 where a.challenge_id='$id_a'::uuid and a.stage='recall' and a.position=1;
 commit;
