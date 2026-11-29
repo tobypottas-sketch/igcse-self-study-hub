@@ -73,7 +73,7 @@ The following changes are committed on the draft implementation branch only. The
 
 **Synthetic evidence:** `tests/vocabulary-atomic-merit.test.js` and `tests/vocabulary-merit-atomic-evaluation.test.js` check read/write boundaries, actual mission counting, invalid proof and changed membership. `tests/db/run-atomic-merit.sh` exercises the real candidate SQL functions against disposable PostgreSQL using `tests/db/atomic-merit.*.sql`, including stale mission evidence, out-of-class access, transfer after proof, high-water marks and idempotent replay. A previous QA run passed these isolated Node and SQL stages, but failed the subsequently repaired Deno cohort-audit type check. This is **not** hosted verification, and all final-head checks must still pass.
 
-**Performance:** Read input is limited to the requested student but deliberately includes the live curriculum catalogue for canonical readiness. Catalogue is not cached during award confirmation. The transaction uses NOWAIT locks and must return retryable contention rather than waiting behind classroom learning. Synthetic lock-contention timing and live submission coexistence have not yet been measured; this is a release gate.
+**Performance:** Read input is limited to the requested student but includes the live curriculum catalogue. No catalogue cache authorises permanent awards. Transactions use fail-fast per-student advisory locks and NOWAIT table locks. A disposable PostgreSQL two-session test held a mission-write transaction for two seconds; the contended merit confirmation failed closed in 41 ms, without writing an award (Actions run 46320099500). This demonstrates rejection of a pre-existing writer, not the maximum delay for a new classroom writer arriving after an award's table locks. Hosted teacher latency, peak-load contention and real submission coexistence remain release gates.
 
 **PR #747:** The legacy `merit-review` endpoint must not remain an alternate award writer when these changes are released. Its stale-cache award eligibility and missing adaptive inputs require an explicit reconciliation/retirement plan. PR #747 remains untouched and unmerged. The new RPC names are separate; that does not alone establish compatibility.
 
@@ -81,6 +81,14 @@ The following changes are committed on the draft implementation branch only. The
 
 **Economic policy boundary:** Until a separate explicit school policy decision, verified accelerated mastery contributes only the established pathway-mastery reward. Actual Recall/Mastery challenge responses are retained as evidence but not fabricated as five standard mission passes or rewarded as hypothetical mission equivalents.
 
+
+## Cross-Set and changed-curriculum safety (branch implementation)
+
+- The authoritative standard mission-start RPC validates exactly ten distinct published members and a contiguous published Set ladder. The final Set cannot spawn an unpublished Set.
+- The final challenge-issue RPC override also checks that every preceding accelerated completion still matches the exact current ten-word membership. Historical evidence with retired targets cannot unlock subsequent accelerated Sets.
+- If a previously verified Set has substituted targets, its immutable completion remains recorded while the changed Set can reopen as real standard learning. It must be re-demonstrated before current mastery counts.
+- The disposable PostgreSQL adaptive scenarios verify final Set handling, incomplete prerequisites, changed-current-membership re-entry, and refusal of a stale accelerated prerequisite.
+- Adaptive QA with migrations, marking, merit proof scenarios and Deno checks passed on commit 0745b242 (Actions run 46320895866). Any later commit requires final-HEAD checks.
 
 ## Non-production verification
 
