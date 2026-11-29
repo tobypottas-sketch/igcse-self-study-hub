@@ -81,9 +81,9 @@ begin
  where challenge_id='$id_a'::uuid;
  assert n=2, 'Two concurrent distinct attempts must be preserved';
  perform set_config('request.jwt.claim.role','service_role',true);
- j:=public.settle_vocabulary_adaptive_challenge('$STUDENT'::uuid,'$id_a'::uuid);
+ j:=public.settle_vocabulary_adaptive_challenge('$STUDENT'::uuid,'$id_a'::uuid,'recall');
  assert j->>'status'='supported', 'Duplicate question evidence must force supported route';
- j:=public.settle_vocabulary_adaptive_challenge('$STUDENT'::uuid,'$id_a'::uuid);
+ j:=public.settle_vocabulary_adaptive_challenge('$STUDENT'::uuid,'$id_a'::uuid,'recall');
  assert j->>'duplicate'='true', 'Settlement must be idempotent';
 end \$\$;
 SQL
