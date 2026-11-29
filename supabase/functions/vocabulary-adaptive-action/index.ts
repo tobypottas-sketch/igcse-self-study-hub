@@ -106,7 +106,8 @@ Deno.serve(async (request:Request) => {
     const material=await buildAdaptiveMaterial({
       pathway,members,occurrences,items:itemResult.data??[],contexts:contextResult.data??[]
     });
-    if (!material.eligible) return json({ok:true,eligible:false,route:'standard',reason:material.reason});
+    if (!material.eligible || !material.assignments || !material.prompts)
+      return json({ok:true,eligible:false,route:'standard',reason:material.reason ?? 'invalid_material'});
 
     if (!existing && action==='resume')
       return json({ok:true,eligible:false,route:'standard',reason:'no_challenge'});
