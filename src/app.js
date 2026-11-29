@@ -83,7 +83,8 @@ export async function bootApp(clientOverride = null) {
     try {
       const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,onRosterReady:roster=>{
         if(!isCurrent())return false;
-        // Keep the previous full snapshot only until fresh authorised roster arrives.
+        // During refresh retain the existing snapshot until usage is ready.
+        if(retained)return true;
         progressState={...progressState,period,snapshot:roster,snapshotKey:periodKey,refreshing:false,loading:true};drawProgress();
         return true;
       },onUsageReady:usage=>{
