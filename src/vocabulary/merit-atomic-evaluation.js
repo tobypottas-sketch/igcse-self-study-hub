@@ -48,3 +48,9 @@ export function isAtomicMeritAwardEligible(evaluated, number) {
   return Number.isInteger(number) && number>=1 && number<=1000 &&
     evaluated?.student?.pendingNumbers?.includes(number)===true;
 }
+
+export function wasAtomicMeritAlreadyRecorded(inputs,studentId,number) {
+  return Number.isInteger(number) && number>=1 && number<=1000 &&
+    Array.isArray(inputs?.awards) && inputs.awards.some(row=>
+      row.student_id===studentId && Number(row.merit_number)===number);
+}
