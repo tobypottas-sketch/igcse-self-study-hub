@@ -107,3 +107,23 @@ test('celebratory recognition markup retains live counts and accessible actions'
 test('staff home separates classroom tools from learning library without exposing them to students',()=>{const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};const profile={id:'staff',display_name:'Teacher',role:'teacher',active:true};renderHome(root,profile,apps,{pendingMerits:0,students:[]});assert.match(root.innerHTML,/shell--staff-home/);assert.match(root.innerHTML,/Your classroom/);assert.match(root.innerHTML,/Explore learning apps/);assert.match(root.innerHTML,/data-action="writing-assessor"/);assert.doesNotMatch(root.innerHTML,/data-action="admin"/);renderHome(root,{...profile,role:'student'},apps);assert.doesNotMatch(root.innerHTML,/home-workspace-tile/);assert.match(root.innerHTML,/Choose a skill/);});
 
 test('compact staff header shows assigned class count and personal merits without duplicate banner',()=>{const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};const profile={id:'staff',display_name:'Teacher',role:'admin',active:true};renderHome(root,profile,apps,{assignedClassCount:4,pendingMerits:12,students:[]});assert.match(root.innerHTML,/data-home-classroom/);assert.match(root.innerHTML,/<strong>4<\/strong><small>My classes/);assert.match(root.innerHTML,/<strong>12<\/strong><small>Pending merits/);assert.match(root.innerHTML,/home-account-menu/);assert.doesNotMatch(root.innerHTML,/data-merit-banner|Your activity is linked securely/);renderHome(root,profile,apps,null);assert.match(root.innerHTML,/<strong>—<\/strong><small>Pending merits/);renderHome(root,{...profile,role:'student'},apps);assert.doesNotMatch(root.innerHTML,/data-home-classroom|home-account-menu/);assert.match(root.innerHTML,/Your activity is linked securely/);});
+
+test('merit popup groups classes naturally and sorts students with class subtotals', () => {
+  const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+  const profile={id:'staff',display_name:'Teacher',role:'teacher',active:true};
+  const student=(studentId,displayName,className,n)=>({studentId,displayName,className,pendingMerits:n,pendingMeritNumbers:Array.from({length:n},(_,i)=>i+1)});
+  renderHome(root,profile,apps,{pendingMerits:7,students:[
+    student('1','Zara','G9 ESL 4',2),student('2','Chris','G11 ESL 2',1),
+    student('3','Amina','G9 ESL 4',3),student('4','Ben','G9 ESL 10',1),
+    student('5','No merits','G9 ESL 4',0)
+  ]});
+  const list=root.innerHTML.match(/<ul class="merit-dialog__list">([\s\S]*?)<\/ul>/)[1];
+  assert.match(list,/G9 ESL 4<\/strong><span>5 merits<\/span>/);
+  assert.match(list,/G11 ESL 2<\/strong><span>1 merit<\/span>/);
+  assert.ok(list.indexOf('G9 ESL 4')<list.indexOf('Amina'));
+  assert.ok(list.indexOf('Amina')<list.indexOf('Zara'));
+  assert.ok(list.indexOf('Zara')<list.indexOf('G9 ESL 10'));
+  assert.ok(list.indexOf('G9 ESL 10')<list.indexOf('G11 ESL 2'));
+  assert.equal(list.match(/G9 ESL 4/g).length,1);
+  assert.doesNotMatch(list,/No merits/);
+});
