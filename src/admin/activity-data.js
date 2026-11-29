@@ -6,6 +6,7 @@ import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js';
 import { saveVocabularyMerits } from '../vocabulary/merit-awards.js';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js';
 
 const previewAwarded = new Set();
 
@@ -233,5 +234,20 @@ export async function markMeritAwarded(client, studentId, meritNumber) {
   }
   const { data:userData, error:userError } = await client.auth.getUser();
   if (userError || !userData?.user?.id) throw userError ?? new Error('Authentication required.');
-  await saveVocabularyMerits(client, userData.user.id, studentId, [Number(meritNumber)]);
+  const merit=Number(meritNumber);
+  if(!Number.isInteger(merit)||merit<1||merit>1000)throw new Error('Invalid merit award');
+  const {data:actor,error:actorError}=await client.from('profiles')
+    .select('role,active,must_change_password').eq('id',userData.user.id).single();
+  if(actorError||!actor?.active||actor.must_change_password||!['teacher','admin'].includes(actor.role))
+    throw new Error('Staff award access required');
+  const all=actor.role==='admin';
+  // Re-read the current authorised progress and catalogue revision rather
+  // than trusting the 30-second homepage notification or a cached UI row.
+  const snapshot=await loadFastMeritSnapshot(client,{
+    all,fallback:()=>loadTeacherActivityData(client,{meritOnly:true,
+      assignedActorId:all?null:userData.user.id})
+  });
+  const pending=snapshot.students?.find(row=>row.studentId===studentId)?.pendingMeritNumbers??[];
+  if(!pending.includes(merit))throw new Error('This merit is no longer eligible; refresh the review');
+  await saveVocabularyMerits(client,userData.user.id,studentId,[merit]);
 }
