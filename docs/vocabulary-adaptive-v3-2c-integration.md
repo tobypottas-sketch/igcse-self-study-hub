@@ -43,6 +43,18 @@ PR #747 is a separate, unmerged `merit-review` Edge Function. Its `review.js` cu
 4. Re-run combined regression / concurrent award tests and measure lock interaction with real mission submissions before deployment.
 Do **not** merge PR #747 to resolve this dependency. The existing legacy client award preflight is not itself an atomic server-side eligibility guarantee and remains a release gate.
 
+
+## V3.2c incremental implementation record (30 November 2026)
+
+The following changes are committed on the draft implementation branch only. They do not constitute approval to activate the pilot:
+
+- The Unit-screen `progressSnapshot` now receives `state.dashboard.adaptiveCompletions`, matching the homepage and unit-readiness callers. `tests/vocabulary-adaptive-xp.test.js` asserts that all app snapshot calls retain adaptive inputs and verifies the derived XP model.
+- Teacher read fallbacks for legacy merit-award and mission tables now accept only known missing-schema error codes (`PGRST205` / `42P01`). Permission, network and unexpected query failures propagate rather than masquerading as zero merits. Synthetic tests exercise these outcomes.
+- The canonical `classifySetCompletion` helper now supports explicit expected Unit/pathway/Set identity. Evidence from another Set/pathway fails when the caller supplies the expected identity. This adds a defensive boundary; current consumers must supply the context, and authoritative server Set membership validation remains essential.
+- All modified paths require current-HEAD CI verification; a green run on a prior commit is not final release evidence.
+
+**Still blocked:** A server-atomic fresh-eligibility merit-award confirmation path, combined PR #747 compatibility, independently reconciled wallet/XP and reporting integration, comprehensive real-RPC isolated end-to-end journeys and hosted pilot verification. The mission-equivalent award policy is unresolved. None of these may be represented as complete merely because the existing adaptive QA suite is green.
+
 ## Non-production verification
 
 Run all workflows on the final PR #767 head. In particular, `Vocabulary Adaptive V3.2b QA` exercises real disposable PostgreSQL migration and attempt-commit RPC scenarios, concurrent starts/attempts, isolated data tests, marking and Deno type-checking. Do not equate prior-head green workflows to final-head success. Also run teacher scoped access, merit equivalent calculation/integrated read, Rewards Shop wallet tests, Diagnostic exposure guard, Student Progress tests and Activity Checker.
