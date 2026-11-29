@@ -1,10 +1,14 @@
-import {buildMeritStatus} from '../vocabulary/merits.js';
+import {buildMeritStatus} from '../vocabulary/merits.js?v=merit-fast-v1';
 import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js';
 
-// Candidate only: not wired into the live homepage.
+// Homepage notifier fast path. Stale coverage or a missing RPC uses the legacy
+// loader; authorization and other failures are never masked.
 export async function loadFastMeritSnapshot(client,{all=false,fallback}={}){
   const {data,error}=await client.rpc('read_fast_merit_inputs',{p_all:all});
-  if(error)throw error; // Never mask an authorization failure.
+  if(error){
+    if(error.code==='PGRST202'&&typeof fallback==='function')return fallback();
+    throw error; // Never mask an authorization failure.
+  }
   if(data?.state==='stale'){
     if(typeof fallback!=='function')throw Error('Merit coverage is stale');
     return fallback();

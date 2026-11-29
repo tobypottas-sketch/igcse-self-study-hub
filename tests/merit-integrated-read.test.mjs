@@ -24,3 +24,18 @@ test('ready read preserves mission count, award high-water and assigned scope',a
  input.awards=[{student_id:'a',merit_number:1}];
  assert.equal((await loadFastMeritSnapshot(client)).pendingMerits,0);
 });
+test('missing read RPC falls back; other errors propagate without fallback',async()=>{
+ let calls=0;const fallback=()=>{calls++;return 'legacy'};
+ assert.equal(await loadFastMeritSnapshot({rpc:async()=>({error:{code:'PGRST202'}})},{fallback}),'legacy');
+ await assert.rejects(loadFastMeritSnapshot({rpc:async()=>({error:{code:'PGRST301',message:'jwt'}})},{fallback}));
+ await assert.rejects(loadFastMeritSnapshot({rpc:async()=>({data:{state:'ready',version:'canonical-readiness-v0',coverage:{},inputs:{students:[],missions:[],mastery:[],awards:[],occurrences:[],assignedClassCount:0}}})},{fallback}),/Invalid merit coverage/);
+ assert.equal(calls,1);
+});
+test('homepage notifier uses the scoped fast read with legacy fallback and cache-busted modules',async()=>{
+ const fs=await import('node:fs');
+ const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+ assert.match(app,/import \{ loadFastMeritSnapshot \} from '\.\/admin\/fast-merit-snapshot\.js\?v=merit-fast-v1'/);
+ assert.match(app,/loadFastMeritSnapshot\(client,\{all:false,fallback:legacyMerits\}\)/);
+ assert.match(fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),/src\/app\.js\?v=merit-fast-v1/);
+ assert.match(fs.readFileSync(new URL('../src/vocabulary/merits.js',import.meta.url),'utf8'),/pathway-view-model\.js\?v=merit-fast-v1/);
+});

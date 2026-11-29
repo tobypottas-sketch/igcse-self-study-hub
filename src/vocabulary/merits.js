@@ -1,4 +1,4 @@
-import { isWordPathwayMastered } from './pathway-view-model.js';
+import { isWordPathwayMastered } from './pathway-view-model.js?v=merit-fast-v1';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { registeredPathwayCoverage } from './pathway-coverage-store.js';
 

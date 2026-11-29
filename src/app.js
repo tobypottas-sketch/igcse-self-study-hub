@@ -7,7 +7,8 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded } from './admin/activity-data.js';
+import { loadTeacherActivityData, markMeritAwarded, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-fast-v1';
+import { loadFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-fast-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
@@ -173,7 +174,9 @@ export async function bootApp(clientOverride = null) {
     if (meritRequest) return meritRequest;
     const generation = meritGeneration;
     const account = currentState.profile.id;
-    const request = loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account})
+    const legacyMerits = () => loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account});
+    // One scoped read of precomputed coverage; stale coverage never decides eligibility.
+    const request = (shouldUsePreviewFixture() ? legacyMerits() : loadFastMeritSnapshot(client,{all:false,fallback:legacyMerits}))
       .then(snapshot => {
         if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
         const previous = meritSnapshot;

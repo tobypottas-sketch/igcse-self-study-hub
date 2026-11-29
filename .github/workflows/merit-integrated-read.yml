@@ -6,6 +6,8 @@ on:
       - 'docs/merit-performance/**'
       - 'scripts/publish-merit-coverage.mjs'
       - 'src/admin/fast-merit-snapshot.js'
+      - 'src/app.js'
+      - 'supabase/migrations/20261129*'
       - 'tests/merit-*'
   push:
     branches: ['fix/merit-integrated-read']
@@ -28,7 +30,7 @@ jobs:
           node-version: 22
       - run: node --test tests/merit-integrated-read.test.mjs tests/fast-merit-calculation.test.mjs tests/merit-coverage-snapshot.test.mjs tests/mission-merit-policy.test.mjs
       - run: |
-          psql -v ON_ERROR_STOP=1 -f tests/merit-snapshot-db-fixture.sql -f tests/merit-snapshot-db-read-dependency.sql -f docs/merit-performance/candidate-snapshot.sql -f tests/merit-snapshot-db-checks.sql
+          psql -v ON_ERROR_STOP=1 -f tests/merit-snapshot-db-fixture.sql -f tests/merit-snapshot-db-read-dependency.sql -f docs/merit-performance/candidate-snapshot.sql -f supabase/migrations/20261129090000_merit_fast_read_compact.sql -f tests/merit-snapshot-db-checks.sql -f tests/merit-snapshot-db-compact-checks.sql
         env:
           PGHOST: localhost
           PGPORT: 5432

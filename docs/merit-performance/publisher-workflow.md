@@ -1,18 +1,30 @@
-# Credential-free candidate build
+# Merit coverage publication and refresh
 
-No GitHub repository secret or production service-role key is needed. The branch
-push workflow builds a candidate from the checked-in released vocabulary using
-the canonical readiness evaluator. It uploads only coverage and a fingerprint
-of the normalized planner input; no student evidence or credentials.
+Coverage is computed offline; student mission submissions never trigger it.
+Catalogue edits (insert/update/delete/truncate on `vocabulary_items`,
+`vocabulary_unit_occurrences`, `vocabulary_contexts`, `vocabulary_unit_activities`)
+rotate `merit_catalogue_revision`. The homepage then gets `state:'stale'` and
+uses the legacy loader until a new snapshot is published. Stale coverage never
+decides eligibility.
 
-A candidate is NOT a live snapshot. At the trusted publication boundary,
-export the live catalogue and revision together, check the fingerprint, validate
-all target IDs, and recompute coverage using verifyLiveCandidate. Reject any
-mismatch; never assign the live revision to unchecked release content. Use the
-existing service-only revision-checked publish RPC for the final write. The
-privileged runner for that final step remains to be established; do not weaken
-permissions or publish an unverified artifact to compensate.
+## Refresh after a unit release or catalogue edit
 
-The candidate workflow runs on branch pushes without default-branch registration.
-No production database calls are made by GitHub Actions. No production migration
-or homepage activation is included in this change.
+Run from a trusted machine (never the browser, never a GitHub secret):
+
+1. Export: `select public.export_merit_catalogue()` as `postgres`/`service_role`
+   (revision and catalogue come from one statement).
+2. Verify: `verifyLiveCandidate(candidate, export)` from
+   `scripts/build-merit-release-candidate.mjs`. It checks the planner fingerprint,
+   validates every unit/pathway/occurrence ID, and recomputes coverage with the
+   canonical readiness evaluator. If the fingerprint differs (live content is not
+   the released repo content), compute coverage from the export with
+   `buildMeritCoverageSnapshot` + `validateMeritCoverageSnapshot`; never edit
+   live content to make it match.
+3. Publish: `select public.publish_merit_catalogue(<export revision>,'canonical-readiness-v1',<units>)`
+   as `service_role`. `false` means the catalogue changed meanwhile: export again.
+   `scripts/publish-merit-coverage.mjs` does steps 1-3 with `SUPABASE_URL` and a
+   server-only `SUPABASE_SERVICE_ROLE_KEY`.
+4. Confirm: `select s.revision = r.revision from merit_catalogue_snapshot s, merit_catalogue_revision r` is true.
+
+The branch workflow builds a credential-free candidate artifact; it is not
+authoritative until step 2 passes against a live export.
