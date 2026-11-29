@@ -47,6 +47,9 @@ on:
       - '.github/workflows/ngsl-single-baseline.yml'
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   single-baseline:
     runs-on: ubuntu-latest

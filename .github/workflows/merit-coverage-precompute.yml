@@ -9,6 +9,9 @@ on:
       - 'src/vocabulary/pathway-*.js'
   push:
     branches: ['fix/merit-coverage-precompute']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   coverage:
     runs-on: ubuntu-24.04

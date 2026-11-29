@@ -7,6 +7,9 @@ on:
       - 'tests/fast-merit-calculation.test.mjs'
   push:
     branches: ['fix/merit-calculation-fast']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   equivalence:
     runs-on: ubuntu-24.04
