@@ -663,7 +663,7 @@ function renderCurrentUnit() {
     : { mastered:summary?.mastered ?? 0, total:summary?.total ?? 50, needsAnotherLook:summary?.needsAnotherLook ?? 0, reviewDue:summary?.reviewDue ?? 0, stages:summary?.stages ?? {} };
   const pathwayStates = setPathwayStates(occurrences);
   // Only meaningful once the unit's readiness is known (its content has loaded); until then no completion claim is made.
-  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery }).units?.[state.currentUnitNumber] ?? null : null;
+  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery, adaptiveCompletions:state.dashboard?.adaptiveCompletions ?? [] }).units?.[state.currentUnitNumber] ?? null : null;
   renderVocabularyUnit(root, { unitNumber:state.currentUnitNumber, unitTitle:state.currentUnitTitle, progress, pathwayStates, contentReady:Boolean(state.content), completion }); decoratePreview();
 }
 // A cold unit open renders the unit screen exactly once, after its content and mastery have loaded. While it
