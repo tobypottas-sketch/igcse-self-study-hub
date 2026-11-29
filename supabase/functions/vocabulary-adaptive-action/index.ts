@@ -150,9 +150,25 @@ Deno.serve(async (request:Request) => {
         return json({ok:true,eligible:false,route:'standard',reason:'curated_content_changed'},409);
       safePrompts.push({...prompt,questionId:assignment.question_id});
     }
+    // Resume from authoritative persisted attempts, never browser memory.
+    // Return the complete assignment identities, plus only unanswered prompts.
+    // A repeated answer is intentionally not counted as another first response.
+    const {data:attemptRows,error:attemptError}=await admin.from('vocabulary_adaptive_attempts')
+      .select('question_id,attempt_id,correct,assisted,recorded_at')
+      .eq('challenge_id',challenge.challenge_id);
+    if (attemptError) throw new Error('Unable to load committed adaptive attempts');
+    const committedAttempts=(attemptRows??[]).map(a=>({
+      questionId:a.question_id,attemptId:a.attempt_id,correct:a.correct,
+      assisted:a.assisted,recordedAt:a.recorded_at
+    }));
+    const attemptedIds=new Set(committedAttempts.map(a=>a.questionId));
     return json({ok:true,eligible:true,route:'accelerated',
       challengeId:challenge.challenge_id,stage:challenge.stage,
-      routeVersion:challenge.route_version,questions:safePrompts});
+      routeVersion:challenge.route_version,
+      assignedQuestionCount:safePrompts.length,
+      committedAttempts,
+      remainingQuestionCount:safePrompts.filter(p=>!attemptedIds.has(p.questionId)).length,
+      questions:safePrompts.filter(p=>!attemptedIds.has(p.questionId))});
   } catch(error) {
     console.error('vocabulary-adaptive-action error',
       error instanceof Error ? error.message : 'Unexpected error');
