@@ -174,6 +174,48 @@ values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',4,'meaning',1);
 insert into outcomes select 'disabled learner resumes standard learning',
  count(*)=1 from public.vocabulary_pathway_sets where student_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
+-- Both pathways must succeed independently. A clean Recall does not imply
+-- a clean Mastery: one incorrect transfer response must fall back safely.
+insert into public.profiles(id) values
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff'),
+ ('99999999-9999-4999-8999-999999999999');
+update public.vocabulary_adaptive_pilot set enabled=true where pathway_id='meaning';
+create temp table context_success as
+ select pg_temp.issue('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','context') id;
+select pg_temp.answer_stage('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success),'recall',10);
+select pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success));
+select pg_temp.answer_stage('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success),'mastery',10);
+insert into outcomes select 'Context clean Recall and Mastery verifies once',
+ (pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',id)->>'status')='completed_verified'
+ from context_success;
+create temp table mastery_failed as
+ select pg_temp.issue('ffffffff-ffff-4fff-8fff-ffffffffffff','meaning') id;
+select pg_temp.answer_stage('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed),'recall',10);
+select pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed));
+select pg_temp.answer_stage('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed),'mastery',9);
+insert into outcomes select 'failed Mastery keeps Recall evidence but falls back',
+ (pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',id)->>'status')='supported'
+ and not exists (select 1 from public.vocabulary_adaptive_completions where challenge_id=id)
+ from mastery_failed;
+create temp table expired as
+ select pg_temp.issue('99999999-9999-4999-8999-999999999999','meaning') id;
+update public.vocabulary_adaptive_challenges
+set issued_at=now()-interval '2 hours',expires_at=now()-interval '1 hour'
+where challenge_id=(select id from expired);
+insert into outcomes select 'stale challenge expires permanently',
+ (pg_temp.settle('99999999-9999-4999-8999-999999999999',id)->>'status')='expired'
+ from expired;
+insert into outcomes select 'expiry cannot reset challenge identity',
+ (select challenge_id from public.vocabulary_adaptive_challenges
+  where student_id='99999999-9999-4999-8999-999999999999' and pathway_id='meaning')
+  =pg_temp.issue('99999999-9999-4999-8999-999999999999','meaning') from expired;
+insert into outcomes select 'fallback preserves failed Mastery attempts',
+ count(*)=10 from public.vocabulary_adaptive_attempts
+ where challenge_id=(select id from mastery_failed)
+ and question_id in (select question_id from public.vocabulary_adaptive_assignments
+  where challenge_id=(select id from mastery_failed) and stage='mastery');
+
 select * from outcomes order by label;
 do $$begin assert not exists(select 1 from outcomes where ok is distinct from true),
  'Adaptive SQL scenario failed';end$$;
