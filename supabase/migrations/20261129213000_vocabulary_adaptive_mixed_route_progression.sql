@@ -69,6 +69,18 @@ begin
         where m.unit_number=p_unit_number and m.pathway_id=p_pathway_id
           and m.set_number=candidate.set_number
       )
+      -- Published Sets must form an uninterrupted 1..N ladder. Never skip a
+      -- missing or partially published prerequisite when the catalogue changes.
+      and not exists (
+        select 1 from generate_series(1,candidate.set_number-1) prior(number)
+        where not (
+          select count(*)=10 and count(distinct previous.occurrence_id)=10
+          from public.vocabulary_set_members previous
+          where previous.unit_number=p_unit_number
+            and previous.pathway_id=p_pathway_id
+            and previous.set_number=prior.number
+        )
+      )
       and not exists (
         select 1 from public.vocabulary_pathway_sets s
         where s.student_id=v_student and s.unit_number=p_unit_number
