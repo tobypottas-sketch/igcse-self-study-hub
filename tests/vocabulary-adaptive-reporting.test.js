@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reportUnitPathways} from '../src/reporting/vocabulary.js';
 import {buildActivityDashboard} from '../src/admin/activity-model.js';
+import {unitProgress} from '../src/views/student-progress.js';
 
 const members=Array.from({length:10},(_,i)=>'u4_word_'+i);
 const occurrences=members.map((occurrenceId,i)=>({occurrenceId,vocabularyId:'vocab_'+i,unitNumber:4,unitTitle:'Transport'}));
@@ -41,4 +42,14 @@ test('student progress and teacher merit use exactly the same authorised evidenc
  assert.equal(student.passedMissions,0);
  assert.equal(student.eligibleMerits,1);
  assert.equal(student.completedActivities,null); // no sufficient activity history; never invent a completed activity
+});
+
+test('Student Progress displays 100% verified coverage with zero fabricated stage completion',()=>{
+ const units=reportUnitPathways(occurrences,[],[],coverage,[completion]);
+ const html=unitProgress(units[0]);
+ assert.match(html,/100%/);
+ assert.match(html,/10 \/ 10 vocabulary targets mastered/);
+ assert.match(html,/0 \/ 50 actual recorded stage-equivalents/);
+ assert.match(html,/verified accelerated Sets, with skipped stages excluded/);
+ assert.doesNotMatch(html,/50 \/ 50 actual recorded stage/);
 });
