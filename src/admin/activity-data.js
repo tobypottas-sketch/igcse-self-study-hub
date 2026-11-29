@@ -1,5 +1,6 @@
 import { buildActivityDashboard } from './activity-model.js';
 import { buildMeritStatus } from '../vocabulary/merits.js';
+import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js';
 import { reportingPeriod } from '../reporting/periods.js';
@@ -115,13 +116,23 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
-  const loadAdaptive=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
-    .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
-    .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
-    {label:'scoped verified accelerated completions'}).catch(error=>{
-      if(['PGRST205','42P01'].includes(error?.code))return [];
-      throw error;
-    });
+  const loadAdaptive=async()=>{
+    const evidence=await fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
+      .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
+      .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
+      {label:'scoped verified accelerated completions'}).catch(error=>{
+        if(['PGRST205','42P01'].includes(error?.code))return [];
+        throw error;
+      });
+    if(!evidence.length)return [];
+    // Never let a current merit notification or teacher report count a retired
+    // Set. One bounded shared catalogue query, not one query per learner.
+    const members=await fetchAllRows(()=>client.from('vocabulary_set_members')
+      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'})
+      .eq('unit_number',4).order('pathway_id').order('set_number').order('occurrence_id'),
+      {label:'published adaptive membership'});
+    return filterCurrentVerifiedAdaptiveEvidence(evidence,members);
+  };
   const adaptiveRequest=loadAdaptive();
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
