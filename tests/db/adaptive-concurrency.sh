@@ -34,10 +34,10 @@ SQL
 b=$!
 wait "$a"
 wait "$b"
-id_a="$(grep -E '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' "$FIRST" | tail -1)"
+id_a="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' "$FIRST" | tail -1 || true)"
 id_b="$(grep -E '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' "$SECOND" | tail -1)"
 if [[ -z "$id_a" || "$id_a" != "$id_b" ]]; then
- echo 'Concurrent starts issued different identities' >&2; exit 1
+ echo 'Concurrent starts issued different identities' >&2; echo 'First response:' >&2; cat "$FIRST" >&2; echo 'Second response:' >&2; cat "$SECOND" >&2; exit 1
 fi
 count="$(psql -X -q -At -v ON_ERROR_STOP=1 -d "$DB" -c "
  select count(*) from public.vocabulary_adaptive_challenges
