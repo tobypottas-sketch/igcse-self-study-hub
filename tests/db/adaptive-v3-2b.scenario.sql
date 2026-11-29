@@ -389,6 +389,24 @@ insert into outcomes select 'missing prerequisite creates no Set progression',
   where student_id='66666666-6666-4666-8666-666666666666'
     and unit_number=4 and pathway_id='meaning');
 
+-- Replacing a verified target makes historical accelerated completion stale.
+-- The original verified challenge remains auditable, while the learner may
+-- complete the newly published Set through real standard missions.
+insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
+values(4,'meaning',1,10,'u4_substituted_target');
+select set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+create temp table revised_curriculum as
+select public.start_vocabulary_mission(4,'pathway','meaning','recognise','stage',false,true,1) j;
+insert into outcomes select 'changed verified Set can reopen as standard learning',
+ j->>'set_number'='1' and j->>'pathway_stage'='recognise' from revised_curriculum;
+insert into outcomes select 'historical verified challenge remains recorded',
+ exists(select 1 from public.vocabulary_adaptive_completions
+  where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and unit_number=4 and pathway_id='meaning' and set_number=1)
+ and exists(select 1 from public.vocabulary_pathway_sets
+  where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    and unit_number=4 and pathway_id='meaning' and set_number=1 and status='active');
+
 select * from outcomes order by label;
 do $assert_all$ begin
  assert not exists(select 1 from outcomes where ok is distinct from true),
