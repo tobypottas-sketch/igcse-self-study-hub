@@ -256,6 +256,27 @@ $$;
 revoke all on function public.commit_vocabulary_attempt(jsonb) from public, anon, authenticated;
 grant execute on function public.commit_vocabulary_attempt(jsonb) to service_role;
 
+-- Verify assigned Recall/Mastery material after BOTH assignment sets exist.
+-- This avoids dependence on the order in which the issuer inserted stages.
+create or replace function private.vocabulary_adaptive_assert_distinct_assignments(p_challenge uuid)
+returns void language plpgsql security definer set search_path = '' as $distinct$
+begin
+ if exists (
+   select 1 from public.vocabulary_adaptive_assignments r
+   join public.vocabulary_adaptive_assignments m
+     on m.challenge_id=r.challenge_id and m.occurrence_id=r.occurrence_id
+     and m.stage='mastery'
+   where r.challenge_id=p_challenge and r.stage='recall'
+     and (
+       r.prompt_fingerprint=m.prompt_fingerprint
+       or (r.content_source='context' and m.content_source='context'
+           and r.context_id=m.context_id)
+     )
+ ) then
+   raise exception 'Recall/Mastery assignment collision';
+ end if;
+end $distinct$;
+revoke all on function private.vocabulary_adaptive_assert_distinct_assignments(uuid) from public,anon,authenticated;
 create or replace function private.vocabulary_adaptive_record_committed_attempt()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare v_challenge public.vocabulary_adaptive_challenges;
