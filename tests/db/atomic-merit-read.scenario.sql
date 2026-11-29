@@ -1,5 +1,6 @@
 -- Independent V3.2c merit snapshot dependency, scope and exact Set tests.
 -- The fixture contains two classes: teacher sees only the first, admin both.
+set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
 do $$
 declare v jsonb; student uuid:='00000000-0000-0000-0000-000000000003';
@@ -21,6 +22,7 @@ begin
  end if;
 end $$;
 reset request.jwt.claim.sub;
+reset role;
 
 insert into public.vocabulary_set_members
  (unit_number,pathway_id,set_number,position,occurrence_id)
@@ -39,6 +41,7 @@ insert into public.merit_catalogue_snapshot(singleton,revision,version,coverage)
  select true,r.revision,'canonical-readiness-v1','{}'::jsonb
  from public.merit_catalogue_revision r where r.singleton;
 
+set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
 do $$
 declare v jsonb;
@@ -50,11 +53,13 @@ begin
  end if;
 end $$;
 reset request.jwt.claim.sub;
+reset role;
 
 -- A substituted word MUST invalidate the existing verification in the next read.
 update public.vocabulary_set_members set occurrence_id='substitute'
  where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;
 
+set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
 do $$
 declare v jsonb;
@@ -69,8 +74,10 @@ begin
  end if;
 end $$;
 reset request.jwt.claim.sub;
+reset role;
 
 -- An administrator retains all-class scope; no teacher leakage.
+set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
 do $$
 declare v jsonb;
@@ -81,3 +88,21 @@ begin
  end if;
 end $$;
 reset request.jwt.claim.sub;
+reset role;
+
+-- Verify that the secure route cannot be bypassed by direct authenticated SQL.
+do $$
+begin
+ if has_table_privilege('authenticated',
+   'public.vocabulary_merit_awards','INSERT') then
+   raise exception 'Authenticated role may bypass atomic merit confirmation';
+ end if;
+ if has_function_privilege('authenticated',
+   'public.vocabulary_atomic_merit_confirm(uuid,uuid,integer,text)','EXECUTE') then
+   raise exception 'Authenticated role can call privileged award RPC';
+ end if;
+ if has_function_privilege('anon',
+   'public.vocabulary_atomic_merit_inputs(uuid,uuid)','EXECUTE') then
+   raise exception 'Anonymous role can read privileged award evidence';
+ end if;
+end $$;
