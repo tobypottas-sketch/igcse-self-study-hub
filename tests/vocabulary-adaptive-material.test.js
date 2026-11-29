@@ -84,8 +84,8 @@ test('actual released Unit 4 sets have a server-markable challenge or explicitly
   })),
   items:unit4.items.map(i=>({vocabulary_id:i.vocabularyId,term:i.term,senses:i.senses})),
   contexts:unit4.contexts.map(x=>({
-   context_id:x.contextId,occurrence_id:x.occurrenceId,context_type:x.contextType,
-   prompt_text:x.promptText,accepted_answers:x.acceptedAnswers,status:x.status
+   context_id:x.contextId,occurrence_id:x.occurrenceId,context_type:x.type,
+   prompt_text:x.text,accepted_answers:x.acceptedAnswers,status:x.status
   }))
  };
  const membership=membershipRowsForUnit(4).filter(r=>['meaning','context'].includes(r.pathway));
