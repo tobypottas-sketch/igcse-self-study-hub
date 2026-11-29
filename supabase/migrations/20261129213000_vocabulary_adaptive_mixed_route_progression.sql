@@ -3,7 +3,7 @@
 -- satisfies the currently published Set when its immutable target list matches
 -- the complete current membership exactly.
 create or replace function private.vocabulary_adaptive_membership_is_current(p_challenge uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $adaptive_membership$
  select coalesce((
    select cardinality(c.membership_snapshot)=10
      and (select count(*)=10 and count(distinct m.occurrence_id)=10
@@ -16,7 +16,7 @@ returns boolean language sql stable security definer set search_path='' as $
          = array(select x from unnest(c.membership_snapshot) as x order by x)
    from public.vocabulary_adaptive_challenges c where c.challenge_id=p_challenge
  ),false);
-$;
+$adaptive_membership$;
 revoke all on function private.vocabulary_adaptive_membership_is_current(uuid)
  from public,anon,authenticated;
 
