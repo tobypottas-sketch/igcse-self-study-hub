@@ -98,7 +98,7 @@ insert into outcomes select 'repeat issue resumes original identity',
 
 -- A direct service-role insertion (without the authoritative RPC marker)
 -- must never manufacture qualification evidence, even with valid assignment IDs.
-do $declare a record;
+do $adaptive_direct$ declare a record;
 begin
  select * into a from public.vocabulary_adaptive_assignments
  where challenge_id=(select id from issued) and stage='recall' and position=1;
@@ -115,7 +115,7 @@ begin
    insert into outcomes values ('direct event cannot mint adaptive qualification',
       sqlerrm like '%authoritative commit%');
  end;
-end$;
+end $adaptive_direct$;
 
 -- Reject forged question IDs inside the SAME transaction as event insertion.
 do $$ declare v_id uuid := (select id from issued);
@@ -150,7 +150,7 @@ end $$;
 select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'recall',10);
 -- Replaying a committed attempt is idempotent only for the SAME payload.
 -- A different answer or question with the same ID is a hard rejection.
-do $declare e record; payload jsonb; outcome jsonb;
+do $adaptive_retry$ declare e record; payload jsonb; outcome jsonb;
 begin
  select attempt_id,user_id,activity_id,score,max_score,metadata into e
  from public.activity_events
@@ -178,7 +178,7 @@ begin
    insert into outcomes values ('changed question cannot reuse attempt ID',
      sqlerrm like '%different content%');
  end;
-end $;
+end $adaptive_retry$;
 insert into outcomes select 'recall qualifies exactly ten first correct responses',
  (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'recall')->>'status')='recall_verified' from issued;
 -- An obsolete Recall request must return its original result, even after Mastery
