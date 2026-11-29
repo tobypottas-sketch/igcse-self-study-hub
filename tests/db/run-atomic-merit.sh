@@ -8,5 +8,8 @@ trap 'dropdb --if-exists "$DB"' EXIT
 PSQL=(psql -X -q -v ON_ERROR_STOP=1 -d "$DB")
 "${PSQL[@]}" -f tests/merit-snapshot-db-fixture.sql
 "${PSQL[@]}" -f tests/db/atomic-merit.fixture.sql
+"${PSQL[@]}" -f supabase/migrations/20261129055059_merit_catalogue_snapshot_storage.sql
 "${PSQL[@]}" -f supabase/migrations/20261129218000_vocabulary_atomic_merit_confirm.sql
+"${PSQL[@]}" -f supabase/migrations/20261129219000_vocabulary_merit_fast_scoped_inputs.sql
+"${PSQL[@]}" -f tests/db/atomic-merit-read.scenario.sql
 "${PSQL[@]}" -f tests/db/atomic-merit.scenario.sql
