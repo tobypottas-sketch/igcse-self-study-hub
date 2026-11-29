@@ -50,6 +50,15 @@ Deno.serve(async (request:Request) => {
       .eq('student_id',studentId).eq('unit_number',4).eq('pathway_id',pathway)
       .eq('set_number',setNumber).maybeSingle();
     if (existingError) throw new Error('Unable to load challenge');
+    const safeFallback=async (reason:string,status=200) => {
+      if (existing && ['open','recall_verified'].includes(existing.status)) {
+        const {error}=await admin.rpc('abandon_vocabulary_adaptive_challenge',{
+          p_student:studentId,p_challenge:existing.challenge_id,p_reason:reason
+        });
+        if(error)throw new Error('Unable to release invalid adaptive challenge');
+      }
+      return json({ok:true,eligible:false,route:'standard',reason,nextAction:'resume_standard'},status);
+    };
 
     if (action==='settle') {
       if (!existing || data.challengeId!==existing.challenge_id)
@@ -89,13 +98,13 @@ Deno.serve(async (request:Request) => {
     if (memberError) throw new Error('Unable to load membership');
     const members=(memberRows??[]).map(m=>m.occurrence_id);
     if (members.length!==10 || new Set(members).size!==10)
-      return json({ok:true,eligible:false,route:'standard',reason:'incomplete_membership'});
+      return await safeFallback('incomplete_membership');
 
     const {data:occurrences,error:occurrenceError}=await admin.from('vocabulary_unit_occurrences')
       .select('occurrence_id,vocabulary_id,sense_id,unit_number,status,active')
       .in('occurrence_id',members).eq('unit_number',4).eq('status','live').eq('active',true);
     if (occurrenceError || occurrences?.length!==10)
-      return json({ok:true,eligible:false,route:'standard',reason:'unavailable_targets'});
+      return await safeFallback('unavailable_targets');
     const itemIds=[...new Set(occurrences.map(o=>o.vocabulary_id))];
     const [itemResult,contextResult]=await Promise.all([
       admin.from('vocabulary_items').select('vocabulary_id,term,senses,status')
@@ -109,7 +118,7 @@ Deno.serve(async (request:Request) => {
       pathway,members,occurrences,items:itemResult.data??[],contexts:contextResult.data??[]
     });
     if (!material.eligible || !material.assignments || !material.prompts)
-      return json({ok:true,eligible:false,route:'standard',reason:material.reason ?? 'invalid_material'});
+      return await safeFallback('invalid_material');
 
     if (!existing && action==='resume')
       return json({ok:true,eligible:false,route:'standard',reason:'no_challenge'});
@@ -147,7 +156,7 @@ Deno.serve(async (request:Request) => {
       const prompt=material.prompts.find(p=>p.stage===challenge.stage
         && p.position===assignment.position && p.occurrenceId===assignment.occurrence_id);
       if (!expected || !prompt)
-        return json({ok:true,eligible:false,route:'standard',reason:'curated_content_changed'},409);
+        return await safeFallback('curated_content_changed',409);
       safePrompts.push({...prompt,questionId:assignment.question_id});
     }
     // Resume from authoritative persisted attempts, never browser memory.
