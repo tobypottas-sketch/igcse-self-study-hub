@@ -5,7 +5,6 @@
 // Deploy only after the new function passes integration tests.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { computeXp, progressSnapshot } from '../../../src/vocabulary/engagement-model.js';
-import { buildUnitPathwayStates } from '../../../src/vocabulary/pathway-view-model.js';
 import { clearPathwayCoverage, registerPathwayCoverage } from '../../../src/vocabulary/pathway-coverage-store.js';
 import { coverageFromServerSetMembers } from '../_shared/vocabulary-pathway-sets.js';
 import { fetchAllRows } from '../../../src/vocabulary/teacher-paging.js';
@@ -25,11 +24,6 @@ const calculateProgress = progressSnapshot as unknown as (args:{
   occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[]
 })=>any;
 const calculateXp = computeXp as unknown as (args:{missions:any[];snapshot:unknown;timeZone?:string})=>any;
-const calculatePathwayStates = buildUnitPathwayStates as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;
-  coverageByPathway:Record<string,unknown>
-})=>Record<string,{mastered?:boolean}>;
-
 const indexBy = (rows: any[], field: string) =>
   Object.fromEntries(rows.map(row => [String(row[field]), row]));
 
@@ -112,10 +106,10 @@ Deno.serve(async request => {
     // pathway coverage unregistered. Mirror that behaviour for parity; using
     // published sets for all units here can change XP/mastery totals.
     for (const [unit,rows] of byUnit) {
-      const states=calculatePathwayStates({
-        occurrences:rows,unitMastery,globalMastery,coverageByPathway:{}
-      });
-      if(!Object.values(states).every(state=>state.mastered===true))continue;
+      const provisional=calculateProgress({
+        occurrences:rows,unitMastery,globalMastery,adaptiveCompletions
+      }).units[unit];
+      if(!(provisional?.releasedComplete||provisional?.unitMastered))continue;
       const members=membership.filter(row=>Number(row.unit_number)===unit);
       registerPathwayCoverage(unit,coverageFromServerSetMembers(members,rows));
     }
