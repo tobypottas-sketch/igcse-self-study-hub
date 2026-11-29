@@ -80,6 +80,21 @@ function renderMeritPopup(root, model, profile, autoOpen = true) {
   if (autoOpen && model.pendingMerits && model.meritAlerts.length && !seenMeritAlerts.has(key)) open();
 }
 
+function groupedMeritRows(alerts) {
+  const groups = new Map();
+  const compare = (a, b) => a.localeCompare(b, 'en', { numeric:true, sensitivity:'base' });
+  for (const student of alerts) {
+    const name = student.className || 'Unassigned class';
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(student);
+  }
+  return [...groups].sort(([a], [b]) => compare(a,b)).map(([name, students]) => {
+    const total = students.reduce((sum, student) => sum + student.meritNumbers.length, 0);
+    return `<li class="merit-dialog__class-heading"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(plural(total, 'merit'))}</span></li>` +
+      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span></li>`).join('');
+  }).join('');
+}
+
 function meritPopupMarkup(model, profile, loaded) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return '';
   const pending = model.pendingMerits > 0;
@@ -90,7 +105,7 @@ function meritPopupMarkup(model, profile, loaded) {
       <div><p class="merit-dialog__eyebrow">Student recognition</p><h2 id="merit-dialog-title">${escapeHtml(heading)}</h2></div>
     </div>
     <p class="merit-dialog__intro">${!loaded ? 'Merit information is not available yet. Open Student Activity to check.' : pending ? 'Your students have earned recognition through independent practice.' : 'No outstanding merits for your students.'}</p>
-    ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${model.meritAlerts.map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong><span>${escapeHtml(s.className)}</span></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span></li>`).join('')}</ul>` : ''}
+    ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${groupedMeritRows(model.meritAlerts)}</ul>` : ''}
     ${pending ? '<p class="merit-dialog__note">Outstanding merits remain visible until awarded.</p>' : ''}
     <div class="merit-dialog__actions"><button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
   </dialog>`;
