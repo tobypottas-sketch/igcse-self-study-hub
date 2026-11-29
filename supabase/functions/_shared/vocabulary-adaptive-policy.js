@@ -15,6 +15,7 @@ export function evaluateAdaptiveChallenge(input = {}) {
   const {unit, pathway, stage, members, assignments, attempts, priorRecallVerified = false} = input;
   if (!isAdaptivePilot(unit, pathway) || !['recall','mastery'].includes(stage)) return 'standard';
   if (stage === 'mastery' && priorRecallVerified !== true) return 'invalid';
+  if (input.routeVersion !== undefined && input.routeVersion !== ADAPTIVE_ROUTE_VERSION) return 'invalid';
   if (!Array.isArray(members) || members.length !== 10 || members.some(x => !safeId(x)) ||
       new Set(members).size !== 10) return 'invalid';
   if (!Array.isArray(assignments) || assignments.length !== 10) return 'invalid';
@@ -28,7 +29,7 @@ export function evaluateAdaptiveChallenge(input = {}) {
     assignedKeys.add(q.questionId);
   }
   if (assignedTargets.size !== 10) return 'invalid';
-  if (!Array.isArray(attempts) || attempts.length < 10) return 'incomplete';
+  if (!Array.isArray(attempts)) return 'invalid';
   const firstByQuestion = new Map();
   for (const a of attempts) {
     if (!a || !safeId(a.questionId) || !assignedKeys.has(a.questionId) ||
