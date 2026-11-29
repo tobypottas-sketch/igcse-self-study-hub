@@ -309,6 +309,38 @@ insert into outcomes select 'content fallback cannot mint accelerated completion
  not exists (select 1 from public.vocabulary_adaptive_completions
  where challenge_id=(select id from content_changed));
 
+-- Assistance is a durable server flag, not a browser-only hint.
+-- Even ten previously correct responses cannot become accelerated mastery.
+insert into public.profiles(id) values ('88888888-8888-4888-8888-888888888888');
+create temp table assisted_challenge as
+ select pg_temp.issue('88888888-8888-4888-8888-888888888888','meaning') id;
+select pg_temp.answer_stage('88888888-8888-4888-8888-888888888888',
+ (select id from assisted_challenge),'recall',10);
+do $assist_guard$ declare c uuid:=(select id from assisted_challenge);
+begin
+ begin
+   perform public.record_vocabulary_adaptive_assistance(
+     '88888888-8888-4888-8888-888888888888',c,'recall',gen_random_uuid(),'hint');
+   insert into outcomes values ('unissued question cannot report assistance',false);
+ exception when others then
+   insert into outcomes values ('unissued question cannot report assistance',
+     sqlerrm like '%not issued%');
+ end;
+end $assist_guard$;
+insert into outcomes select 'authoritative assistance flag persists',
+ (public.record_vocabulary_adaptive_assistance(
+  '88888888-8888-4888-8888-888888888888',id,'recall',null,'hint')->>'assistanceUsed')='true'
+ from assisted_challenge;
+insert into outcomes select 'correct answers with in-app help cannot accelerate',
+ (pg_temp.settle('88888888-8888-4888-8888-888888888888',id,'recall')->>'status')='supported'
+ from assisted_challenge;
+insert into outcomes select 'assisted attempt evidence is retained',
+ count(*)=10 from public.vocabulary_adaptive_attempts
+ where challenge_id=(select id from assisted_challenge);
+insert into outcomes select 'assisted challenge never grants verified completion',
+ not exists (select 1 from public.vocabulary_adaptive_completions
+ where challenge_id=(select id from assisted_challenge));
+
 -- A verified accelerated Set must never be re-opened as a standard Set.
 insert into public.vocabulary_set_members(unit_number,pathway_id,set_number,position,occurrence_id)
 select 4,'meaning',2,i,'u4_next'||i from generate_series(1,10) i;
