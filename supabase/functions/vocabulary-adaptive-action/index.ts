@@ -41,12 +41,12 @@ Deno.serve(async (request:Request) => {
     const action=data?.action;
     const pathway=data?.pathway;
     const setNumber=data?.setNumber;
-    if (!['start','resume','status','settle'].includes(action)
+    if (!['start','resume','status','settle','assist'].includes(action)
         || !['meaning','context'].includes(pathway) || !validSet(setNumber))
       return json({error:'Invalid adaptive request'},400);
     const studentId=auth.user.id;
     const {data:existing,error:existingError}=await admin.from('vocabulary_adaptive_challenges')
-      .select('challenge_id,stage,status,route_version,expires_at')
+      .select('challenge_id,stage,status,route_version,expires_at,assistance_used')
       .eq('student_id',studentId).eq('unit_number',4).eq('pathway_id',pathway)
       .eq('set_number',setNumber).maybeSingle();
     if (existingError) throw new Error('Unable to load challenge');
@@ -60,6 +60,24 @@ Deno.serve(async (request:Request) => {
       return json({ok:true,eligible:false,route:'standard',reason,nextAction:'resume_standard'},status);
     };
 
+    if (action==='assist') {
+      if(!existing||data.challengeId!==existing.challenge_id)
+        return json({error:'No matching assistance challenge'},404);
+      if(!['recall','mastery'].includes(data.stage)
+         || !['hint','reveal','retry','lower_stage_support'].includes(data.reason))
+        return json({error:'Invalid assistance request'},400);
+      const {error:assistError}=await admin.rpc('record_vocabulary_adaptive_assistance',{
+        p_student:studentId,p_challenge:existing.challenge_id,p_stage:data.stage,
+        p_question:data.questionId??null,p_reason:data.reason
+      });
+      if(assistError)throw new Error('Unable to persist challenge assistance');
+      const {data:terminal,error:terminalError}=await admin.rpc('settle_vocabulary_adaptive_challenge',{
+        p_student:studentId,p_challenge:existing.challenge_id,p_expected_stage:data.stage
+      });
+      if(terminalError)throw new Error('Unable to close assisted challenge');
+      return json({ok:true,eligible:false,route:'standard',assistanceUsed:true,
+        status:terminal.status,reason:'assisted',nextAction:'resume_standard'});
+    }
     if (action==='settle') {
       if (!existing || data.challengeId!==existing.challenge_id)
         return json({error:'No matching challenge'},404);
@@ -77,7 +95,10 @@ Deno.serve(async (request:Request) => {
     }
     if (action==='status') return json({
       ok:true,eligible:Boolean(existing),challengeId:existing?.challenge_id ?? null,
-      status:existing?.status ?? 'standard',stage:existing?.stage ?? null
+      status:existing?.status ?? 'standard',stage:existing?.stage ?? null,
+      assistanceUsed:existing?.assistance_used ?? false,
+      nextAction:!existing?'start_standard':['open','recall_verified'].includes(existing.status)
+        ?'resume_challenge':existing.status==='completed_verified'?'set_completed':'resume_standard'
     });
 
     const {data:pilot,error:pilotError}=await admin.from('vocabulary_adaptive_pilot')
