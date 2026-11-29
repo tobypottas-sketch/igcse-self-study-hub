@@ -88,17 +88,18 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, assignedActorId = null } = {}) {
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
   // Keep the original full-data path for Staff Administration and the merit notifier.
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
+  const rosterFirst=progressive && typeof onRosterReady==='function';
   const [records, [occurrences, classes]] = await Promise.all([
-    loadActivityRows(client, meritOnly, progressive?['student','unit_check','merit_award']:null), loadReportingCatalogue(client)
+    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null), loadReportingCatalogue(client)
   ]);
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
-  const rows = records ?? [];
+  let rows = records ?? [];
   const assigned = assignedActorId === null ? null : await loadAssignedClassIds(client,assignedActorId);
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
@@ -107,10 +108,19 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     className:row.class_name,
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
+  if(rosterFirst){
+    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:classes.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
+    if(onRosterReady(roster)===false)return null;
+    await new Promise(resolve=>setTimeout(resolve,0));
+  }
   const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
   const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
+  if(rosterFirst){
+    const extra=await loadActivityRows(client,false,['unit_check','merit_award']);
+    rows=[...rows,...extra];
+  }
   const scopedIds=new Set(students.map(s=>s.id));
   const normalizeGlobal = source => payloads(source,'vocabulary_global_mastery').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,

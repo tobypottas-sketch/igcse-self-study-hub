@@ -81,7 +81,13 @@ export async function bootApp(clientOverride = null) {
     const isCurrent=()=>generation===progressGeneration && currentState.view==='student-progress' && currentState.profile?.id===actor && staffProgress();
     progressState={...progressState,period:retained?progressState.period:period,snapshot:retained,loading:true,refreshing:Boolean(retained),error:null,awaitingDates:false}; drawProgress();
     try {
-      const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,onUsageReady:usage=>{
+      const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,onRosterReady:roster=>{
+        if(!isCurrent())return false;
+        // During refresh retain the existing snapshot until usage is ready.
+        if(retained)return true;
+        progressState={...progressState,period,snapshot:roster,snapshotKey:periodKey,refreshing:false,loading:true};drawProgress();
+        return true;
+      },onUsageReady:usage=>{
         if(!isCurrent())return false;
         progressState={...progressState,period,snapshot:usage,snapshotKey:periodKey,refreshing:false,loading:true}; drawProgress();
         return true;
