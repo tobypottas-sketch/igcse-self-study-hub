@@ -1,22 +1,12 @@
-name: Publish merit catalogue (controlled)
+name: Merit catalogue candidate (no credentials)
 on:
+  push:
+    branches: ['fix/merit-integrated-read']
   workflow_dispatch:
-    inputs:
-      mode:
-        description: 'Check credentials without writes, or publish the current catalogue'
-        type: choice
-        options:
-          - check
-          - publish
-        default: check
-        required: true
 permissions:
   contents: read
-concurrency:
-  group: merit-catalogue-publisher
-  cancel-in-progress: false
 jobs:
-  publisher:
+  candidate:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -24,22 +14,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Verify publisher logic
-        run: node --test tests/merit-integrated-read.test.mjs tests/merit-coverage-snapshot.test.mjs
-      - name: Check credentials or publish
-        env:
-          SUPABASE_URL: https://grjshlamooglytsajoun.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          MODE: ${{ inputs.mode }}
-        run: |
-          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "::error::SUPABASE_SERVICE_ROLE_KEY is not configured"
-            exit 1
-          fi
-          if [ "$MODE" = "publish" ]; then
-            node scripts/publish-merit-coverage.mjs
-          elif [ "$MODE" = "check" ]; then
-            node --input-type=module -e 'import {serviceRpc} from "./scripts/publish-merit-coverage.mjs"; const rpc=serviceRpc(); const data=await rpc("export_merit_catalogue",{}); if(!data?.revision||!Array.isArray(data?.catalogue?.occurrences))throw Error("Invalid catalogue export"); console.log("Authenticated catalogue export succeeded; occurrences:",data.catalogue.occurrences.length);'
-          else
-            exit 1
-          fi
+      - run: node --test tests/merit-release-candidate.test.mjs tests/merit-integrated-read.test.mjs tests/merit-coverage-snapshot.test.mjs
+      - run: node scripts/build-merit-release-candidate.mjs merit-candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merit-coverage-candidate
+          path: merit-candidate.json
+          retention-days: 3

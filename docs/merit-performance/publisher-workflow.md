@@ -1,11 +1,18 @@
-# Controlled publisher execution
+# Credential-free candidate build
 
-The workflow is manually triggered only. It never runs against production on a pull request or push. Check mode exports vocabulary metadata only and performs no writes. Publish mode calls the revision-guarded publisher and logs only the revision and unit count. Do not upload the service key as an artifact, include it in a commit, or paste it into chat.
+No GitHub repository secret or production service-role key is needed. The branch
+push workflow builds a candidate from the checked-in released vocabulary using
+the canonical readiness evaluator. It uploads only coverage and a fingerprint
+of the normalized planner input; no student evidence or credentials.
 
-GitHub requires a workflow_dispatch workflow to exist on the default branch before it can be manually dispatched. PR #757 is still a draft; the new workflow cannot be launched until a separately authorized default-branch registration or merge. No production migration or homepage change is performed by the workflow itself.
+A candidate is NOT a live snapshot. At the trusted publication boundary,
+export the live catalogue and revision together, check the fingerprint, validate
+all target IDs, and recompute coverage using verifyLiveCandidate. Reject any
+mismatch; never assign the live revision to unchecked release content. Use the
+existing service-only revision-checked publish RPC for the final write. The
+privileged runner for that final step remains to be established; do not weaken
+permissions or publish an unverified artifact to compensate.
 
-Required repository Actions secret: SUPABASE_SERVICE_ROLE_KEY. Use an existing secret if configured. The connection available to this chat cannot list or create repository secrets or dispatch arbitrary workflows. A repository maintainer can verify the secret name in Settings > Secrets and variables > Actions. Do not expose its value.
-
-Deployment order: verify credentials availability, apply reviewed additive SQL with a short lock timeout, run check mode, run publish mode, validate current snapshot and measure read-only scoped retrieval. Stop on errors; no real merit awards or changes to student submissions. The homepage remains on the legacy path until hosted verification and explicit release approval.
-
-A missing/obsolete snapshot must fall back to the existing path. A successful disposable fixture test is not proof of hosted authorization or performance. The full production RLS and payload comparison remain mandatory.
+The candidate workflow runs on branch pushes without default-branch registration.
+No production database calls are made by GitHub Actions. No production migration
+or homepage activation is included in this change.
