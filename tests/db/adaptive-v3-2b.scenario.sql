@@ -41,13 +41,13 @@ begin
  return (j->>'challenge_id')::uuid;
 end $$;
 
-create function pg_temp.settle(p_student uuid,p_challenge uuid) returns jsonb
+create function pg_temp.settle(p_student uuid,p_challenge uuid,p_stage text) returns jsonb
 language plpgsql as $$
 declare j jsonb;
 begin
  perform set_config('request.jwt.claim.role','service_role',true);
  execute 'set local role service_role';
- j:=public.settle_vocabulary_adaptive_challenge(p_student,p_challenge);
+ j:=public.settle_vocabulary_adaptive_challenge(p_student,p_challenge,p_stage);
  execute 'reset role';
  return j;
 end $$;
@@ -125,25 +125,30 @@ end $$;
 
 select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'recall',10);
 insert into outcomes select 'recall qualifies exactly ten first correct responses',
- (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'status')='recall_verified' from issued;
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'recall')->>'status')='recall_verified' from issued;
+-- An obsolete Recall request must return its original result, even after Mastery
+-- has been answered. It must not settle the new stage or write a completion.
+insert into outcomes select 'late Recall retry stays bound to Recall',
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'recall')->>'duplicate')='true'
+ from issued;
 insert into outcomes select 'recall qualification advances only challenge stage',
  status='recall_verified' and stage='mastery' and
  not exists (select 1 from public.vocabulary_adaptive_completions) from public.vocabulary_adaptive_challenges
  where challenge_id=(select id from issued);
 select pg_temp.answer_stage('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',(select id from issued),'mastery',10);
 insert into outcomes select 'mastery records separate verified accelerated completion',
- (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'status')='completed_verified' from issued;
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'mastery')->>'status')='completed_verified' from issued;
 insert into outcomes select 'exactly one completion and no fabricated standard stages',
  (select count(*)=1 from public.vocabulary_adaptive_completions where challenge_id=issued.id)
  and not exists(select 1 from public.vocabulary_pathway_sets where student_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
  from issued;
 insert into outcomes select 'completion settlement is idempotent',
- (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id)->>'duplicate')='true' from issued;
+ (pg_temp.settle('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id,'mastery')->>'duplicate')='true' from issued;
 
 create temp table wrong as select pg_temp.issue('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','context') id;
 select pg_temp.answer_stage('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',(select id from wrong),'recall',9);
 insert into outcomes select 'one incorrect answer triggers supported fallback',
- (pg_temp.settle('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',id)->>'status')='supported' from wrong;
+ (pg_temp.settle('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',id,'recall')->>'status')='supported' from wrong;
 insert into public.vocabulary_pathway_sets(student_id,unit_number,pathway_id,set_number)
 values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',4,'context',1);
 insert into outcomes select 'supported learner can resume ordinary standard set',
@@ -162,7 +167,7 @@ select 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
 from public.vocabulary_adaptive_assignments a where a.challenge_id=(select id from repeated)
 and a.stage='recall' and a.position=1;
 insert into outcomes select 'retry blocks accelerated qualification',
- (pg_temp.settle('cccccccc-cccc-4ccc-8ccc-cccccccccccc',id)->>'status')='supported' from repeated;
+ (pg_temp.settle('cccccccc-cccc-4ccc-8ccc-cccccccccccc',id,'recall')->>'status')='supported' from repeated;
 
 create temp table disabled as select pg_temp.issue('dddddddd-dddd-4ddd-8ddd-dddddddddddd','meaning') id;
 update public.vocabulary_adaptive_pilot set enabled=false where pathway_id='meaning';
@@ -184,18 +189,18 @@ update public.vocabulary_adaptive_pilot set enabled=true where pathway_id='meani
 create temp table context_success as
  select pg_temp.issue('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','context') id;
 select pg_temp.answer_stage('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success),'recall',10);
-select pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success));
+select pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success),'recall');
 select pg_temp.answer_stage('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',(select id from context_success),'mastery',10);
 insert into outcomes select 'Context clean Recall and Mastery verifies once',
- (pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',id)->>'status')='completed_verified'
+ (pg_temp.settle('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',id,'mastery')->>'status')='completed_verified'
  from context_success;
 create temp table mastery_failed as
  select pg_temp.issue('ffffffff-ffff-4fff-8fff-ffffffffffff','meaning') id;
 select pg_temp.answer_stage('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed),'recall',10);
-select pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed));
+select pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed),'recall');
 select pg_temp.answer_stage('ffffffff-ffff-4fff-8fff-ffffffffffff',(select id from mastery_failed),'mastery',9);
 insert into outcomes select 'failed Mastery keeps Recall evidence but falls back',
- (pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',id)->>'status')='supported'
+ (pg_temp.settle('ffffffff-ffff-4fff-8fff-ffffffffffff',id,'mastery')->>'status')='supported'
  and not exists (select 1 from public.vocabulary_adaptive_completions where challenge_id=id)
  from mastery_failed;
 create temp table expired as
@@ -204,7 +209,7 @@ update public.vocabulary_adaptive_challenges
 set issued_at=now()-interval '2 hours',expires_at=now()-interval '1 hour'
 where challenge_id=(select id from expired);
 insert into outcomes select 'stale challenge expires permanently',
- (pg_temp.settle('99999999-9999-4999-8999-999999999999',id)->>'status')='expired'
+ (pg_temp.settle('99999999-9999-4999-8999-999999999999',id,'recall')->>'status')='expired'
  from expired;
 insert into outcomes select 'expiry cannot reset challenge identity',
  (select challenge_id from public.vocabulary_adaptive_challenges
