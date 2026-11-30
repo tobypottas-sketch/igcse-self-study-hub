@@ -1,9 +1,9 @@
 // Unified Vocabulary arena regression checks.
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const root=path.resolve(__dirname,'..');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(import.meta.dirname, '..');
 const css=fs.readFileSync(path.join(root,'vocabulary-arena-premium.css'),'utf8');
 const html=fs.readFileSync(path.join(root,'vocabulary.html'),'utf8');
 const views=fs.readFileSync(path.join(root,'src/vocabulary/views.js'),'utf8');

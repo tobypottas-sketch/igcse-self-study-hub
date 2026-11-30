@@ -39,13 +39,16 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - name: Verify Vocabulary metadata against PostgreSQL constraints
+        if: ${{ !cancelled() }}
         env:
           PGPASSWORD: postgres
         run: |
           node scripts/verify-vocabulary-metadata-contract.mjs > /tmp/vocabulary-metadata-contract.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f /tmp/vocabulary-metadata-contract.sql
       - run: node scripts/validate-vocabulary-content.mjs
+        if: ${{ !cancelled() }}
       - name: Verify Unit 1 publish export scope
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-01.js > /tmp/unit-01.sql
