@@ -30,10 +30,12 @@ for migration in \
   20261129215000_vocabulary_adaptive_commit_integrity \
   20261129216000_vocabulary_adaptive_safe_content_fallback \
   20261129217000_vocabulary_adaptive_assistance_integrity \
-  20261129220000_vocabulary_adaptive_pilot_enrollment; do
+  20261129220000_vocabulary_adaptive_pilot_enrollment \
+  20261130110000_vocabulary_adaptive_account_deletion; do
   "${PSQL[@]}" -f "supabase/migrations/$migration.sql"
 done
 "${PSQL[@]}" -f tests/db/adaptive-v3-2b.scenario.sql
+"${PSQL[@]}" -f tests/db/adaptive-account-deletion.scenario.sql
 
 "${PSQL[@]}" -f tests/db/adaptive-concurrency.setup.sql
 bash tests/db/adaptive-concurrency.sh "$DB"

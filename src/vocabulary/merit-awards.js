@@ -25,10 +25,22 @@ export async function saveVocabularyMeritSelection(client, expectedActorId, entr
   }
   const unique = [...new Map(entries.map(entry => [JSON.stringify([entry.studentId,entry.number]),entry])).values()];
   if (!unique.length) return;
-  const {data,error} = await client.functions.invoke('vocabulary-merit-atomic',{
-    body:{expectedActorId,entries:unique}
-  });
-  if (error || data?.ok !== true || data.recordedCount !== unique.length) {
-    throw new Error('Merits could not be confirmed. Refresh and retry.');
+  // The secure endpoint accepts at most 256 learners and 1,024 merits per request.
+  const chunks = [];
+  let chunk = [], learners = new Set();
+  for (const entry of unique) {
+    if (chunk.length === 1024 || (!learners.has(entry.studentId) && learners.size === 256)) {
+      chunks.push(chunk); chunk = []; learners = new Set();
+    }
+    chunk.push(entry); learners.add(entry.studentId);
+  }
+  chunks.push(chunk);
+  for (const part of chunks) {
+    const {data,error} = await client.functions.invoke('vocabulary-merit-atomic',{
+      body:{expectedActorId,entries:part}
+    });
+    if (error || data?.ok !== true || data.recordedCount !== part.length) {
+      throw new Error('Merits could not be confirmed. Refresh and retry.');
+    }
   }
 }

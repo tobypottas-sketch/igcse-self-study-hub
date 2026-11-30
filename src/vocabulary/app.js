@@ -93,7 +93,7 @@ async function refreshSetRows() {
 const SET_ROWS_FRESH_MS = 20000;
 function markSetRowsFresh(unitNumber) { state.setRowsFresh = { unitNumber, at:Date.now() }; }
 function setRowsAreFresh() { const fresh = state.setRowsFresh; return Boolean(fresh && fresh.unitNumber === state.currentUnitNumber && Date.now() - fresh.at < SET_ROWS_FRESH_MS); }
-function wordSetStatesFor(pathwayId) { return buildWordSetStates({ occurrences:state.content?.occurrences ?? [], coverageByPathway:unitCoverage(), setRows:state.setRows })[pathwayId] ?? {}; }
+function wordSetStatesFor(pathwayId) { return buildWordSetStates({ occurrences:state.content?.occurrences ?? [], coverageByPathway:unitCoverage(), setRows:visibleSetRows() })[pathwayId] ?? {}; }
 
 function decoratePreview() {
   if (!state.preview || !root) return;
@@ -210,7 +210,9 @@ async function evaluateUnitsThatLookMastered(dashboard) {
     if (registeredPathwayCoverage(unitNumber)) continue;
     const unitProgress=progressSnapshot({occurrences:rows,unitMastery,globalMastery,
       adaptiveCompletions:dashboard.adaptiveCompletions ?? []}).units[unitNumber];
-    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered)) continue;
+    // Verified accelerated Sets need the published pathway coverage to count, matching the server XP calculation.
+    const adaptive=(dashboard.adaptiveCompletions ?? []).some(row=>Number(row.unit_number)===Number(unitNumber));
+    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered || adaptive)) continue;
     try { await loadVocabularyUnit(state.client, unitNumber, { occurrences:dashboard.occurrences }); } catch { /* readiness unknown: Unit Mastery simply waits */ }
   }
 }

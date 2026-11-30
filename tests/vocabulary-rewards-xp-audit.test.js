@@ -99,7 +99,7 @@ test('the server mirrors home and wallet adaptive-aware lazy pathway coverage',(
   assert.match(edge,/filterCurrentVerifiedAdaptiveEvidence\(adaptiveRows,membership\)/);
   assert.match(edge,/const provisional=calculateProgress\(/);
   assert.match(edge,/adaptiveCompletions/);
-  assert.match(edge,/if\(!\(provisional\?\.releasedComplete\|\|provisional\?\.unitMastered\)\)continue/);
+  assert.match(edge,/if\(!\(provisional\?\.releasedComplete\|\|provisional\?\.unitMastered\|\|adaptive\)\)continue/);
   assert.match(edge,/registerPathwayCoverage\(unit,coverageFromServerSetMembers\(members,rows\)\)/);
   assert.match(edge,/const unitMastery=indexBy\(unitRows,'occurrence_id'\)/);
   assert.match(edge,/const globalMastery=indexBy\(globalRows,'vocabulary_id'\)/);
