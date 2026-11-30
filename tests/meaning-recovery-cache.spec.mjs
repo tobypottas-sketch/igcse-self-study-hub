@@ -90,7 +90,8 @@ for (const [label, previousRelease, priorHubVersion] of [
 
     const warm = await browser.newPage();
     const before = await load(warm);
-    assert.ok(before.some(url => url.includes('foundational-activity-builder.js?v=' + (priorHubVersion || 'meaning-recognise-v1'))));
+    const priorBuilderVersion = priorHubVersion ? version : 'meaning-recognise-v1';
+    assert.ok(before.includes(directory + 'foundational-activity-builder.js?v=' + priorBuilderVersion));
     if (priorHubVersion) assert.ok(before.includes('/src/app.js?v=' + priorHubVersion));
     assert.ok(requests.some(url => url.startsWith(directory + 'question-quality-gate.js')));
     oldRelease = false;
