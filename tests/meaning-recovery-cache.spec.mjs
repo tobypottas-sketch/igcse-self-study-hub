@@ -12,7 +12,7 @@ const root = resolve(import.meta.dirname, '..');
 const directory = '/src/vocabulary/';
 const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
-const currentProduction = '194975230354d9c55e5a2c7768d2caf631d8c4f5';
+const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 function pathsAt(base) {

@@ -229,3 +229,14 @@
  .merit-dialog__list li .button { font-size:12px; padding:7px 4px; }
  .merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; padding:8px; }
 }
+
+/* Staff controls: immediate tactile feedback without changing layout. */
+.home-workspace .home-workspace-tile { touch-action: manipulation; transition: transform 100ms ease-out, box-shadow 100ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, filter 100ms ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):hover { filter: brightness(0.98); }
+}
+.home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):active { transform: translateY(2px) scale(.97); box-shadow: inset 0 2px 4px #153b4826; filter: brightness(.95); transition-duration: 45ms; }
+@media (prefers-reduced-motion: reduce) {
+  .home-workspace .home-workspace-tile { transition: none; }
+  .home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):active { transform: none; }
+}
