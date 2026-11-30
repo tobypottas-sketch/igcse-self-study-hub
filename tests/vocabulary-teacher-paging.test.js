@@ -11,7 +11,7 @@ function fakeClient(tables, { failTable = null, failAfterPages = 0, lieAboutCoun
   return { from(table) {
     const state = { table, filters:[], orders:[], count:false, from:0, to:API_CAP - 1 };
     const builder = {
-      select(_columns, options = {}) { state.count = options.count === 'exact'; return builder; },
+      select(columns, options = {}) { state.columns = columns === '*' ? null : columns.split(',').map(column => column.trim()); state.count = options.count === 'exact'; return builder; },
       eq(column, value) { state.filters.push(row => row[column] === value); return builder; },
       in(column, values) { state.filters.push(row => values.includes(row[column])); state.ids = values.length; return builder; },
       gte(column, value) { state.filters.push(row => row[column] >= value); return builder; },
@@ -21,7 +21,7 @@ function fakeClient(tables, { failTable = null, failAfterPages = 0, lieAboutCoun
         const rows = (tables[table] ?? []).filter(row => state.filters.every(test => test(row)));
         for (const [column, ascending] of [...state.orders].reverse()) rows.sort((a, b) => (a[column] < b[column] ? -1 : a[column] > b[column] ? 1 : 0) * (ascending ? 1 : -1));
         const requested = state.to - state.from + 1;
-        const page = rows.slice(state.from, state.from + Math.min(requested, API_CAP));
+        const page = rows.slice(state.from, state.from + Math.min(requested, API_CAP)).map(row => state.columns ? Object.fromEntries(state.columns.filter(column => Object.hasOwn(row, column)).map(column => [column, row[column]])) : row);
         log.push({ table, from:state.from, returned:page.length, ids:state.ids ?? 0, ordered:state.orders.map(item => item[0]) });
         const pagesOfTable = log.filter(entry => entry.table === table).length;
         if (failTable === table && pagesOfTable > failAfterPages) return Promise.resolve({ data:null, error:{ message:'boom' } }).then(resolve, reject);
@@ -34,20 +34,20 @@ function fakeClient(tables, { failTable = null, failAfterPages = 0, lieAboutCoun
 
 const NOW = new Date('2026-10-23T12:00:00Z');
 function world({ students = 30, words = 50, activityPerStudent = 110, missionsPerStudent = 42 } = {}) {
-  const studentRows = Array.from({ length:students }, (_, index) => ({ id:`s${String(index).padStart(3, '0')}`, display_name:`Student ${index}`, role:'student' }));
-  const occurrences = Array.from({ length:words }, (_, index) => ({ occurrence_id:`u1_${String(index).padStart(2, '0')}`, vocabulary_id:`vocab_${index}`, unit_number:1, unit_title:'Sports and Free Time' }));
+  const studentRows = Array.from({ length:students }, (_, index) => ({ id:`s${String(index).padStart(3, '0')}`, display_name:`Student ${index}`, role:'student', active:true }));
+  const occurrences = Array.from({ length:words }, (_, index) => ({ occurrence_id:`u1_${String(index).padStart(2, '0')}`, vocabulary_id:`vocab_${index}`, unit_number:1, unit_title:'Sports and Free Time', status:'live', active:true }));
   const day = 24 * 60 * 60 * 1000;
   const tables = {
     profiles:studentRows,
     student_class_memberships:studentRows.map(row => ({ student_id:row.id, class_id:'c1', ended_at:null })),
     classes:[{ id:'c1', class_name:'11A', active:true }],
-    vocabulary_items:occurrences.map(row => ({ vocabulary_id:row.vocabulary_id, term:row.vocabulary_id })),
+    vocabulary_items:occurrences.map(row => ({ vocabulary_id:row.vocabulary_id, term:row.vocabulary_id, status:'live' })),
     vocabulary_unit_occurrences:occurrences,
     vocabulary_global_mastery:studentRows.flatMap(student => occurrences.map(occ => ({ student_id:student.id, vocabulary_id:occ.vocabulary_id, status:'building', strand_evidence:{}, recent_error_pattern:null, updated_at:NOW.toISOString() }))),
     vocabulary_unit_mastery:studentRows.flatMap(student => occurrences.map(occ => ({ student_id:student.id, occurrence_id:occ.occurrence_id, status:'building', recent_error_pattern:null, contextual_evidence:{} }))),
     activity_events:studentRows.flatMap((student, s) => Array.from({ length:activityPerStudent }, (_, n) => ({ id:`e${s}-${n}`, user_id:student.id, app_key:'vocabulary_paraphrase', occurred_at:new Date(NOW.getTime() - (n + 1) * 60 * 60 * 1000).toISOString(), event_type:'question_attempt', metadata:{ attempt_number:1 } }))),
     vocabulary_merit_awards:[],
-    vocabulary_missions:studentRows.flatMap((student, s) => Array.from({ length:missionsPerStudent }, (_, n) => ({ mission_id:`m${s}-${n}`, student_id:student.id, completed_at:new Date(NOW.getTime() - (n + 1) * day).toISOString(), mission_kind:'pathway', unit_number:1 })))
+    vocabulary_missions:studentRows.flatMap((student, s) => Array.from({ length:missionsPerStudent }, (_, n) => ({ mission_id:`m${s}-${n}`, student_id:student.id, completed_at:new Date(NOW.getTime() - (n + 1) * day).toISOString(), mission_kind:'pathway', unit_number:1, score:9, stars:3 })))
   };
   // Old attempts outside the window must not be loaded.
   tables.activity_events.push(...studentRows.slice(0, 3).map((student, index) => ({ id:`old${index}`, user_id:student.id, app_key:'vocabulary_paraphrase', occurred_at:new Date(NOW.getTime() - (ACTIVITY_WINDOW_DAYS + 30) * day).toISOString(), event_type:'question_attempt', metadata:{} })));
@@ -117,6 +117,7 @@ test('teacher habits are computed from the complete mission history, not the fir
   const tables = world({ students:3, words:5, activityPerStudent:5, missionsPerStudent:1200 });
   const { classes } = await loadVocabularyTeacherData(fakeClient(tables), { now:NOW });
   const habits = buildPracticeHabits({ students:classes[0].students, missions:classes[0].missions, activity:classes[0].activity, now:NOW });
+  assert.equal(habits.rows.length, 3);
   for (const row of habits.rows) assert.equal(row.totalMissions, 1200);
 });
 
@@ -124,7 +125,7 @@ test('evidence and engagement are read by separate queries and never mixed', asy
   const log = [];
   const { classes } = await loadVocabularyTeacherData(fakeClient(world({ students:2, words:3, activityPerStudent:2, missionsPerStudent:2 }), { log }), { now:NOW });
   const missionKeys = Object.keys(classes[0].missions[0]).sort();
-  assert.deepEqual(missionKeys, ['completedAt', 'kind', 'studentId', 'unitNumber']);
+  assert.deepEqual(missionKeys, ['completedAt', 'completed_at', 'kind', 'mission_id', 'mission_kind', 'studentId', 'student_id', 'unitNumber', 'unit_number']);
   assert.ok(Object.keys(classes[0].mastery[0]).every(key => !/mission|completed/i.test(key)));
   assert.ok(new Set(log.map(entry => entry.table)).has('vocabulary_missions'));
 });
