@@ -293,13 +293,13 @@ function studentProgressTileLabel(count) {
 const deferredMeritUpdates = new WeakMap();
 
 // Update only notification elements. Preserve the active page, scroll and input state.
-export function updateHomeMerits(root, profile, dashboard, { autoOpen = false } = {}) {
+export function updateHomeMerits(root, profile, dashboard, { autoOpen = false, force = false } = {}) {
   const model = buildHomeModel(profile, [], dashboard);
   const bell = root.querySelector?.('[data-merit-bell]');
   const dialog = root.querySelector?.('[data-merit-dialog]');
   if (!bell || !dialog) return;
   // Never destroy a dialog while the teacher is reading it; refresh on close.
-  if (dialog.open && dashboard !== null) {
+  if (dialog.open && dashboard !== null && !force) {
     if (!deferredMeritUpdates.has(dialog)) dialog.addEventListener('close', () => {
       const latest = deferredMeritUpdates.get(dialog);
       deferredMeritUpdates.delete(dialog);
@@ -308,6 +308,8 @@ export function updateHomeMerits(root, profile, dashboard, { autoOpen = false } 
     deferredMeritUpdates.set(dialog,{profile,dashboard});
     return;
   }
+  const reopen = force && dialog.open && model.pendingMerits > 0;
+  if (force) deferredMeritUpdates.delete(dialog);
   if (dialog.open) dialog.close();
   const focused = bell === root.ownerDocument?.activeElement;
   bell.outerHTML = meritBellMarkup(model,profile);
@@ -322,15 +324,16 @@ export function updateHomeMerits(root, profile, dashboard, { autoOpen = false } 
     else label.textContent = model.pendingMerits ? `Student Progress · ${model.pendingMerits} new` : 'Student Progress';
   }
   renderMeritPopup(root,model,profile,autoOpen);
+  if (reopen) root.querySelector('[data-merit-dialog]')?.showModal();
   if (focused) root.querySelector('[data-merit-bell]')?.focus({preventScroll:true});
 }
 
-export function renderExternalMerits(mount, profile, dashboard) {
+export function renderExternalMerits(mount, profile, dashboard, {force = false} = {}) {
   if (!profile || !dashboard || !['teacher','admin'].includes(profile.role) || profile.active === false || profile.must_change_password) {
     mount.replaceChildren(); return;
   }
   const dialog = mount.querySelector('[data-merit-dialog]');
-  if (dialog?.open) {
+  if (dialog?.open && !force) {
     if (!deferredMeritUpdates.has(dialog)) dialog.addEventListener('close', () => {
       const latest = deferredMeritUpdates.get(dialog);
       deferredMeritUpdates.delete(dialog);
@@ -339,7 +342,10 @@ export function renderExternalMerits(mount, profile, dashboard) {
     deferredMeritUpdates.set(dialog,{profile,dashboard});
     return;
   }
+  const reopen = force && dialog?.open;
+  if (force && dialog) { deferredMeritUpdates.delete(dialog); if (dialog.open) dialog.close(); }
   const model = buildHomeModel(profile,[],dashboard);
   mount.innerHTML = meritBellMarkup(model,profile) + meritPopupMarkup(model,profile,true);
   renderMeritPopup(mount,model,profile,false);
+  if (reopen && model.pendingMerits) mount.querySelector('[data-merit-dialog]')?.showModal();
 }
