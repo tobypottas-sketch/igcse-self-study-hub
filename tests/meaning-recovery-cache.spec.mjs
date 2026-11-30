@@ -88,7 +88,7 @@ for (const [label, previousRelease] of [['pre-Meaning', base], ['pre-Classes', '
       const modules = new Set([...changed, 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
       for (const path of [...modules].filter(path => path.startsWith('src/'))) {
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          ['/' + path + '?v=' + (['src/app.js','src/views/home.js'].includes(path) ? 'merit-popup-clear-v1' : version)], `${label}: ${path}`);
+          ['/' + path + '?v=' + (['src/app.js','src/views/home.js'].includes(path) ? 'merit-popup-clear-all-v1' : version)], `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
