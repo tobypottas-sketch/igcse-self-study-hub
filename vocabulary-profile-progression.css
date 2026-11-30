@@ -2,7 +2,7 @@
    Live information only; empty values disappear rather than showing invented XP.
    Comes after theme styles so dark collection colour rules remain intact. */
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity{
-  grid-template-columns:100px minmax(155px,1.1fr) minmax(215px,1.3fr) 190px;
+  grid-template-columns:100px minmax(0,1.8fr) minmax(180px,1fr) 190px;
   gap:18px;
   min-height:154px;
   padding:20px 24px;
@@ -106,7 +106,7 @@
 @media(max-width:500px){
   #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity{
     grid-template-columns:72px minmax(0,1fr);
-    gap:12px;padding:14px;
+    gap:8px;padding:12px;
   }
   #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__avatar{
     width:72px;height:72px;
@@ -124,7 +124,7 @@
     grid-column:1 / -1;grid-row:3;justify-self:center;justify-items:center;
   }
   #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-art{
-    max-width:190px;
+    max-width:170px;
   }
 }
 @media print,(forced-colors:active){

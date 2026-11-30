@@ -33,8 +33,20 @@ test('partial class credential issuance clearly lists failed students outside th
   assert.match(html, /Failed Student/);
   assert.match(html, /Unable to set student password/);
   assert.match(html, /data-credential-failures/);
-  const printableGrid = html.match(/<div class="student-login-grid">([\s\S]*?)<\/div>\s*<\/section>/)?.[1] ?? '';
-  assert.doesNotMatch(printableGrid, /Failed Student/);
+  const printablePage = html.match(/<section class="student-login-page">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(printablePage);
+  assert.doesNotMatch(printablePage, /Failed Student|failed@example\.test/);
+  assert.doesNotMatch(html, /failed@example\.test/);
+});
+
+test('failure details escape student names and omit raw backend diagnostics', () => {
+  const html = renderLoginCards([], 'Class', '', [{
+    displayName:'<img src=x onerror=1>', email:'private@example.test',
+    reason:'database exception: internal_account_table'
+  }]);
+  assert.match(html, /&lt;img src=x onerror=1&gt;/);
+  assert.match(html, /Unable to finish updating the account/);
+  assert.doesNotMatch(html, /<img src=x|private@example\.test|internal_account_table/);
 });
 
 test('normal login tells students to ask their teacher instead of offering self-service reset', () => {
