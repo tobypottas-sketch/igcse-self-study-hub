@@ -92,3 +92,14 @@ test('unsupported deployed rename rolls back optimistic name and shows the backe
   assert.match(h.root.innerHTML, /Unsupported class action\./);
   assert.doesNotMatch(h.root.innerHTML, /Class name updated/);
 });
+
+test('a failed background refresh leaves the cached Classes tab usable', async t => {
+  const h = await harness(t);
+  h.staleNext();
+  await h.click('admin-set-active', { userId:'student', nextActive:'true' });
+  h.stale.resolve({ data:null, error:new Error('Background refresh failed') });
+  await flush();
+  await h.click('admin-section-classes');
+  assert.match(h.root.innerHTML, /<h3>Old class<\/h3>/);
+  assert.doesNotMatch(h.root.innerHTML, /Background refresh failed/);
+});
