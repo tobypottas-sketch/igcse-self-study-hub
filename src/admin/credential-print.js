@@ -26,7 +26,12 @@ function pageMarkup(credentials = []) {
 }
 
 export function renderLoginCards(credentials = [], className = '', _url = '', failed = []) {
-  const failures = failed.length ? `<aside class="student-login-modal__warning" data-credential-failures><strong>${failed.length} student${failed.length === 1 ? '' : 's'} could not be updated.</strong><span>Check those accounts before treating this pack as complete.</span></aside>` : '';
+  const failureRows = failed.map(({ displayName, reason }) =>
+    `<li>${escapeHtml(displayName || 'Student')}: ${escapeHtml(reason || 'Unable to issue credentials.')}</li>`
+  ).join('');
+  const failures = failed.length
+    ? `<aside class="student-login-modal__warning" data-credential-failures><strong>${credentials.length} login card${credentials.length === 1 ? '' : 's'} created; ${failed.length} student${failed.length === 1 ? '' : 's'} failed.</strong><ul>${failureRows}</ul><span>Check those accounts before treating this pack as complete.</span></aside>`
+    : '';
   return `<div class="student-login-modal" data-card-count="${credentials.length === 1 ? 'single' : 'multiple'}" data-generated-login-modal role="dialog" aria-modal="true" aria-labelledby="student-login-modal-title">
     <div class="student-login-modal__panel">
       <header class="student-login-modal__header">
