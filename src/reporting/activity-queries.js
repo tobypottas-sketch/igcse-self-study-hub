@@ -1,4 +1,4 @@
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
 
 export async function loadClassEvidence(client, students, period) {
   const start = new Date(period.start).toISOString();

@@ -151,3 +151,19 @@ test('real student figures remain exact and are never replaced by example data',
   assert.doesNotMatch(root.innerHTML,/1,248/);
   assert.match(root.innerHTML,/Learner/);
 });
+
+test('accelerated mastery shows vocabulary coverage without fictional stage completions',()=>{
+ const ids=Array.from({length:10},(_,i)=>'u4_'+i);
+ const dashboard={occurrences:ids.map(occurrence_id=>({occurrence_id,unit_number:4})),unit:[],global:[],
+ adaptiveCompletions:[{student_id:'a',unit_number:4,pathway_id:'meaning',set_number:1,
+  classification:'verified_accelerated',route_version:1,membership_snapshot:ids}]};
+ const summary=summariseVocabularyProgress({dashboard,missions:[]});
+ const meaning=summary.pathways.find(x=>x.id==='meaning');
+ assert.equal(meaning.wordsProgressing,10);
+ assert.equal(meaning.verifiedAcceleratedWords,10);
+ assert.equal(meaning.cleared,0);
+ assert.equal(summary.completedMissions,0);
+ const root={innerHTML:''};
+ renderStudentVocabularyProgress(root,{summary});
+ assert.match(root.innerHTML,/verified accelerated words/);
+});

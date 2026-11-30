@@ -1,5 +1,5 @@
 import { escapeHtml } from '../views/html.js';
-import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js';
+import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js?v=adaptive-v3-2c-v1';
 
 const APP='vocabulary_paraphrase';
 const DAY_MS=86400000;
