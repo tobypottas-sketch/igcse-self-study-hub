@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { renderLoginCards } from '../src/admin/credential-print.js';
 
 const js = fs.readFileSync(new URL('../src/admin/credential-print.js', import.meta.url), 'utf8');
 const css = fs.readFileSync(new URL('../credential-print.css', import.meta.url), 'utf8');
 
 test('login cards contain only student identity and login credentials', () => {
-  assert.match(js, /Email \/ username/);
-  assert.match(js, /Password/);
-  assert.doesNotMatch(js, /Website/);
-  assert.doesNotMatch(js, /Keep this card safe/);
-  assert.doesNotMatch(js, /Student login/);
+  const html = renderLoginCards([{ displayName:'Student Name', email:'student@example.test', temporaryPassword:'CloudRiver42' }]);
+  const card = html.match(/<article class="student-login-card">([\s\S]*?)<\/article>/)?.[1];
+  assert.ok(card);
+  assert.match(card, /Email \/ username/);
+  assert.match(card, /Password/);
+  assert.doesNotMatch(card, /Website|Keep this card safe|Student login/);
 });
 
 test('login cards live in a closable modal that is also the print source', () => {

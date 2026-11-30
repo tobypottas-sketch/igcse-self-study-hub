@@ -56,7 +56,7 @@ test('back-units action and home navigation remain unchanged',()=>{
 test('home selection screen and learning content remain intact',()=>{
  const out=homeHtml();
  assert.match(out,/vocab-topbar vocab-topbar--home/);
- assert.match(out,/Choose a unit/);
+ assert.match(out,/Choose your <span>unit<\/span>/i);
  assert.match(out,/vocab-unit-grid/);
  assert.match(out,/vocab-coursebook/);
  assert.match(out,/data-action="open-unit" data-unit="1"/);

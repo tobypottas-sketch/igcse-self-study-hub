@@ -7,14 +7,13 @@ test('printable login cards contain only the student login details needed for ha
   const html = renderLoginCards([
     { displayName:'Synthetic Student', email:'student@example.test', temporaryPassword:'TigerRiver42' }
   ], 'G9 ESL', 'https://hub.example.test/');
-  assert.match(html, /iGCSE Self-Study Hub/);
-  assert.match(html, /Synthetic Student/);
-  assert.match(html, /student@example\.test/);
-  assert.match(html, /TigerRiver42/);
-  assert.match(html, /https:\/\/hub\.example\.test\//);
-  assert.match(html, /Keep this card safe/);
-  assert.match(html, /Print class login cards/);
-  assert.doesNotMatch(html, /teacher note|admin note/i);
+  const card = html.match(/<article class="student-login-card">([\s\S]*?)<\/article>/)?.[1];
+  assert.ok(card);
+  assert.deepEqual(card.replace(/<[^>]+>/g, ' ').trim().split(/\s+/), [
+    'Synthetic', 'Student', 'Email', '/', 'username', 'student@example.test', 'Password', 'TigerRiver42'
+  ]);
+  assert.match(html, /data-action="admin-print-credentials"/);
+  assert.doesNotMatch(card, /teacher note|admin note|hub\.example\.test/i);
 });
 
 test('printable login cards escape credential text before rendering', () => {
