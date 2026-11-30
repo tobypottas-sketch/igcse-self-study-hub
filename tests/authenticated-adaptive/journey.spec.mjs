@@ -92,6 +92,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   t.after(()=>browser.close());
   async function session(name,pathway='meaning'){
     const page=await browser.newPage();
+    await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
     page.on('console', msg=>{if(msg.type()==='error')console.error(name,msg.text());});
     await page.goto(origin+'/fixture.html');
     const configure=()=>page.evaluate(async ({anon,email,password,pathway})=>{
@@ -122,7 +123,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
-  async function submit(page,name,pathway,stage,position,value){
+  async function submit(page,name,pathway,stage,position,value,beforeClick){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
     await page.getByText(new RegExp('^'+(stage==='recall'?'Recall':'Mastery')+' · '+position+' of 10')).waitFor({timeout:10000});
@@ -133,6 +134,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     const marker=pathway==='meaning'?glossInContextMarking:typeInPassageMarking;
     const answer=stage==='recall'?item.term:marker({item,sense,contextRow:assignments}).acceptedAnswers[0];
     await page.getByRole('textbox',{name:'Type your answer'}).fill(value??answer);
+    beforeClick?.();
     await page.getByRole('button',{name:'Check answer'}).click();
   }
   for(const [name,pathway,wrongStage,wrongAt] of [
@@ -146,8 +148,8 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       for(let pos=1;pos<=10;pos++){
         const interrupt=name==='interrupted'&&stage==='recall'&&pos===4;
         let committed;
-        if(interrupt)committed=new Promise(resolve=>{interruption={armed:true,resolve};});
-        await submit(page,name,pathway,stage,pos,stage===wrongStage&&pos===wrongAt?'definitely incorrect':undefined);
+        await submit(page,name,pathway,stage,pos,stage===wrongStage&&pos===wrongAt?'definitely incorrect':undefined,
+          interrupt ? () => { committed=new Promise(resolve=>{interruption={armed:true,resolve};}); } : undefined);
         sent++;
         if(stage===wrongStage&&pos===wrongAt)break;
         if(interrupt){
@@ -173,7 +175,13 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     await page.waitForFunction(x=>window.outcome===x,expected,{timeout:10000});
     const completion=await checked(admin.from('vocabulary_adaptive_completions').select('set_number').eq('student_id',profiles[name].id),'completion '+name);
     assert.equal(completion.length,wrongStage?0:1,name);
-    if(!wrongStage){
+    if(wrongStage){
+      const fallback=await checked((await authenticated(name)).rpc('start_vocabulary_mission',{
+        p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:pathway,p_pathway_stage:'recognise',
+        p_mission_phase:'stage',p_set_progression:true,p_set_number:1
+      }),'supported standard restart for '+name);
+      assert.equal(fallback.set_number,1);
+    }else{
       assert.equal(sent,20);
       await page.evaluate(()=>window.startJourney(2));
       await page.getByText(/^Recall · 1 of 10 · Set 2/).waitFor({timeout:10000});
