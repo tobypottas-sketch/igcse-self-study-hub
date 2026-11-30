@@ -2,6 +2,7 @@ name: Teacher class access security
 on:
   pull_request:
     paths:
+      - .github/workflows/vocabulary-builder-ci.yml
       - "src/reporting/**"
       - "scripts/test-student-progress-db.mjs"
       - "tests/student-progress-reporting.test.js"

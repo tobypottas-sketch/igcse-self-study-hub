@@ -20,7 +20,9 @@ test('pathway cards render icon, purpose, status, five-rung rail and CTA', () =>
   assert.match(target.innerHTML,/data-study-accent="meaning"/);
   assert.match(target.innerHTML,/data-study-icon="book"/);
   assert.match(target.innerHTML,/Understand the definition/);
-  assert.match(target.innerHTML,/Current: Match/);
+  assert.match(target.innerHTML,/CURRENT STAGE<\/small><strong class="vocab-pathway-card__status-value">Match<\/strong>/);
+  assert.match(target.innerHTML,/data-pathway-stage="match" data-state="current"/);
+  assert.match(target.innerHTML,/data-pathway-stage="recognise" data-state="complete"/);
   for (const stage of ['recognise','match','apply','recall','mastery']) assert.match(target.innerHTML,new RegExp(`data-pathway-stage="${stage}"`));
   assert.match(target.innerHTML,/Continue pathway/);
 });

@@ -66,7 +66,11 @@ test('a half-built unit is locked by readiness, with the reason and the counts',
   const report = buildReadinessReport({ readiness, publishedWords:30 });
   assert.equal(report.wordsComplete, false);
   assert.equal(report.ready, false);
-  assert.match(report.rows.find(row => row.pathwayId === 'meaning').reason, /Below the word minimum in: Recognise, Match, Apply, Recall, Mastery/);
+  const meaning = report.rows.find(row => row.pathwayId === 'meaning');
+  assert.equal(meaning.live, false);
+  for (const [stage, shortage] of [['Recognise',15], ['Match',16], ['Apply',15], ['Recall',15], ['Mastery',15]]) {
+    assert.ok(meaning.reason.includes(`${stage} needs ${shortage} more items`), meaning.reason);
+  }
 });
 
 test('each stage must pass on its own, not only the words that appear in every stage', () => {
@@ -123,10 +127,10 @@ test('the teacher readiness view makes a half-built unit obvious', () => {
   const report = buildReadinessReport({ readiness:evaluateUnitReadiness({ content:partial }), publishedWords:30 });
   const root = { innerHTML:'' };
   renderReadinessReport(root, { options:[{ unitNumber:1, unitTitle:'Sports and Free Time' }], selected:1, title:'Sports and Free Time', report });
-  assert.match(root.innerHTML, /30 of 50 words published/);
-  assert.match(root.innerHTML, /the unit is incomplete/);
+  assert.match(root.innerHTML, /data-ok="false"><strong>30 of 50<\/strong><small>words published<\/small>/);
+  assert.match(root.innerHTML, /Word publishing is incomplete/);
   assert.match(root.innerHTML, /data-readiness-pathway="meaning" data-live="false"/);
   assert.match(root.innerHTML, /data-readiness-pathway="word_families" data-live="false"/);
-  assert.match(root.innerHTML, /Authoring view, not student analytics/);
-  assert.match(root.innerHTML, /No live words yet: Units 2, 3/);
+  assert.match(root.innerHTML, /does not measure student performance/);
+  assert.match(root.innerHTML, /Units 2–20 not yet published/);
 });

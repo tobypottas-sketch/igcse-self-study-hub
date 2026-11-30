@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UNIT_OVERVIEW_THEMES, UNIT_THEMES, unitOverviewAttr } from '../src/vocabulary/unit-themes.js';
+import { renderVocabularyUnit } from '../src/vocabulary/views.js';
 import { browserAvailable, checkPageBackgrounds } from './helpers/unit-theme-harness.mjs';
 
 // Vocabulary Builder page backgrounds (decorative only): student homepage (abstract academic) and the Unit 1 and Unit 2 overviews (Sports & Free Time and Digital Life illustrations).
@@ -28,7 +29,14 @@ test('Units 1 to 10 have an overview illustration; every other overview stays pl
   assert.equal(unitOverviewAttr(1), ' data-unit-overview="sports-free-time"');
   for (const unit of [11, 12, 0, null, undefined, 'x']) assert.equal(unitOverviewAttr(unit), '', `unit ${unit}`);
   assert.equal((views.match(/unitOverviewAttr\(/g) ?? []).length, 1, 'one use in views.js');
-  assert.match(views, /<main class="vocab-shell"\$\{unitOverviewAttr\(unitNumber\)\}><header class="vocab-topbar vocab-topbar--unit">/);
+  const host = { innerHTML:'' };
+  for (const unitNumber of [1,2,3,4,5,6,7,8,9,10,11,12]) {
+    renderVocabularyUnit(host, { unitNumber, unitTitle:'Practice' });
+    const main = host.innerHTML.match(/<main[^>]+>/)?.[0] ?? '';
+    assert.ok(main.includes(`data-unit-number="${unitNumber}"`));
+    if (unitNumber <= 10) assert.ok(main.includes(unitOverviewAttr(unitNumber)));
+    else assert.doesNotMatch(main, /data-unit-overview/);
+  }
   // The activity wallpapers keep their own attribute and mapping.
   assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education' });
 });

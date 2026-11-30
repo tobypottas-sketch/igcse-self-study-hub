@@ -50,7 +50,7 @@ test('overlay has 12-row pagination, independent search/filter, pinned personal 
  assert.match(src,/state\.term=search\.value/);
  assert.match(src,/event\.key==='Escape'/);
  assert.match(src,/element\.inert=true/);
- assert.match(src,/dialog\.focus\(\)/);
+ assert.match(src,/dialog\.focus\(\{preventScroll:true\}\)/);
 });
 test('responsive overlay styles are isolated from gameplay and verified XP logic',()=>{
  const css=read('vocabulary-leaderboard-overlay.css');
@@ -61,7 +61,7 @@ test('responsive overlay styles are isolated from gameplay and verified XP logic
  assert.doesNotMatch(css,/vocab-question-card|vocab-tile|gm-option/);
  const app=read('src/vocabulary/app.js');
  assert.match(app,/vocabulary-practice-leaderboard/);
- assert.match(app,/rewards-sandbox-view\.js\?v=hero-refresh-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=player-avatars-v1/);
  const api=read('supabase/functions/vocabulary-practice-leaderboard/index.ts');
  assert.match(api,/expanded\?list\.slice\(0,1000\):list\.slice\(0,7\)/);
  assert.match(api,/ids\.length>1000/);

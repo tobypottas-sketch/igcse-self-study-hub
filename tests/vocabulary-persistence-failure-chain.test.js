@@ -12,11 +12,11 @@ test('a failed vocabulary save blocks later queued attempts from being submitted
   assert.match(app, /onBlocked:showSyncWarning/);
 });
 
-test('Next does not wait for persistence; only a blocked backlog makes it retry first', () => {
+test('Next advances while saves are in flight and retries blocked saves first', () => {
   const helper = app.match(/async function advanceToNextQuestion\(\) \{([\s\S]*?)\n\}/);
   assert.ok(helper, 'next-question helper should exist');
   assert.doesNotMatch(helper[1], /settled\(\)/, 'no wait on the save queue per question');
-  assert.match(helper[1], /attempts\(\)\.blocked && attempts\(\)\.pending >= MAX_UNSAVED_WHILE_BLOCKED && !await attempts\(\)\.retry\(\)\) return/);
+  assert.match(helper[1], /attempts\(\)\.blocked && !await attempts\(\)\.retry\(\)\) \{ renderSyncWarning\(\); return; \}/);
   assert.ok(helper[1].indexOf('retry()') < helper[1].indexOf('nextQuestion()'));
   assert.match(app, /action === 'next-question'\) advanceToNextQuestion\(\)\.catch/);
 });

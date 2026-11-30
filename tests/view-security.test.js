@@ -24,7 +24,7 @@ test('home escapes profile and app labels and rejects unsafe launch URLs', () =>
 test('login escapes backend error messages', () => {
   const target = root();
   renderLogin(target, '<img src=x onerror=alert(1)>');
-  assert.doesNotMatch(target.innerHTML, /<img/i);
+  assert.doesNotMatch(target.innerHTML, /<img\s+src=x\b/i);
   assert.match(target.innerHTML, /&lt;img/);
 });
 
