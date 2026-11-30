@@ -7,7 +7,7 @@ import { buildPracticeHabits } from '../src/vocabulary/practice-habits.js';
 const API_CAP = 1000;
 
 // A stand-in for the Data API: filters, ordering, ranges, an exact count, and the hard 1,000-row cap per request.
-function fakeClient(tables, { failTable = null, failAfterPages = 0, lieAboutCount = false, log = [] } = {}) {
+function fakeClient(tables, { failTable = null, failAfterPages = 0, errorCode = null, lieAboutCount = false, log = [] } = {}) {
   return { from(table) {
     const state = { table, filters:[], orders:[], count:false, from:0, to:API_CAP - 1 };
     const builder = {
@@ -24,7 +24,7 @@ function fakeClient(tables, { failTable = null, failAfterPages = 0, lieAboutCoun
         const page = rows.slice(state.from, state.from + Math.min(requested, API_CAP)).map(row => state.columns ? Object.fromEntries(state.columns.filter(column => Object.hasOwn(row, column)).map(column => [column, row[column]])) : row);
         log.push({ table, from:state.from, returned:page.length, ids:state.ids ?? 0, ordered:state.orders.map(item => item[0]) });
         const pagesOfTable = log.filter(entry => entry.table === table).length;
-        if (failTable === table && pagesOfTable > failAfterPages) return Promise.resolve({ data:null, error:{ message:'boom' } }).then(resolve, reject);
+        if (failTable === table && pagesOfTable > failAfterPages) return Promise.resolve({ data:null, error:{ message:'boom', code:errorCode } }).then(resolve, reject);
         return Promise.resolve({ data:page, error:null, count:state.count ? (lieAboutCount ? rows.length + 1 : rows.length) : null }).then(resolve, reject);
       }
     };
@@ -132,7 +132,7 @@ test('evidence and engagement are read by separate queries and never mixed', asy
 
 test('missing optional engagement tables do not block the rest, but a failure in evidence data does', async () => {
   const tables = world({ students:2, words:3, activityPerStudent:2, missionsPerStudent:2 });
-  const withoutMissions = await loadVocabularyTeacherData(fakeClient(tables, { failTable:'vocabulary_missions' }), { now:NOW });
+  const withoutMissions = await loadVocabularyTeacherData(fakeClient(tables, { failTable:'vocabulary_missions', errorCode:'42P01' }), { now:NOW });
   assert.equal(withoutMissions.classes[0].missionsAvailable, false);
   assert.equal(withoutMissions.classes[0].mastery.length, 6);
   await assert.rejects(loadVocabularyTeacherData(fakeClient(tables, { failTable:'vocabulary_global_mastery' }), { now:NOW }), /Unable to load vocabulary mastery/);
