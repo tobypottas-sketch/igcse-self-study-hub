@@ -22,6 +22,8 @@ jobs:
     services:
       postgres:
         image: postgres:17
+          createdb merit_popup_batch_test
+          psql -v ON_ERROR_STOP=1 -d merit_popup_batch_test -f tests/merit-popup-batch-db.test.sql
         env:
           POSTGRES_PASSWORD: test
         ports:
@@ -35,6 +37,8 @@ jobs:
       - run: node --test tests/merit-integrated-read.test.mjs tests/fast-merit-calculation.test.mjs tests/merit-coverage-snapshot.test.mjs tests/mission-merit-policy.test.mjs
       - run: |
           psql -v ON_ERROR_STOP=1 -f tests/merit-snapshot-db-fixture.sql -f tests/merit-snapshot-db-read-dependency.sql -f docs/merit-performance/candidate-snapshot.sql -f docs/merit-performance/compact-read-candidate.sql -f tests/merit-snapshot-db-checks.sql -f tests/merit-snapshot-db-compact-checks.sql
+          createdb merit_popup_batch_test
+          psql -v ON_ERROR_STOP=1 -d merit_popup_batch_test -f tests/merit-popup-batch-db.test.sql
         env:
           PGHOST: localhost
           PGPORT: 5432
