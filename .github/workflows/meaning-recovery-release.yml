@@ -2,6 +2,8 @@ name: Meaning Recovery Release
 on:
   pull_request:
     paths:
+      - index.html
+      - src/app.js
       - src/vocabulary/foundational-activity-builder.js
       - src/vocabulary/question-quality-gate.js
       - tests/meaning-recovery-cache.spec.mjs
@@ -22,3 +24,4 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install chromium
       - run: node --test tests/meaning-recognise-distractors.test.js tests/vocabulary-navigation-distractor-regression.test.js tests/vocabulary-set-wiring-regression.test.js tests/meaning-recovery-cache.spec.mjs
+      - run: node --test tests/admin-class-rename-flow.test.js tests/admin-class-assignment-data.test.js tests/admin-navigation-performance.test.mjs tests/admin-fast-destructive-actions.test.mjs tests/merit-integrated-read.test.mjs
