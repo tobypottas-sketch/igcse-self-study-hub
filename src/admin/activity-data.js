@@ -225,3 +225,18 @@ export async function markMeritAwarded(client, studentId, meritNumber) {
   if (userError || !userData?.user?.id) throw userError ?? new Error('Authentication required.');
   await saveVocabularyMerits(client, userData.user.id, studentId, [Number(meritNumber)]);
 }
+
+// Confirm only the exact displayed entries, in one RLS-protected insert request.
+export async function markMeritsAwardedBatch(client, entries, expectedActorId) {
+  const unique = [...new Map(entries.map(e => [JSON.stringify([e.studentId,e.number]),e])).values()];
+  if (!unique.length) return;
+  if (shouldUsePreviewFixture()) {
+    for (const e of unique) previewAwarded.add(`${e.studentId}:${e.number}`);
+    return;
+  }
+  const {data,error} = await client.auth.getUser();
+  if (error || !data?.user?.id || data.user.id !== expectedActorId) throw error ?? new Error('Authentication changed.');
+  const records = unique.map(e => ({student_id:e.studentId,merit_number:e.number,awarded_by:data.user.id}));
+  const result = await client.from('vocabulary_merit_awards').upsert(records,{onConflict:'student_id,merit_number',ignoreDuplicates:true});
+  if (result.error) throw result.error;
+}

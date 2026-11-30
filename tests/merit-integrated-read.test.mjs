@@ -36,6 +36,6 @@ test('homepage notifier uses the scoped fast read with legacy fallback and cache
  const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
  assert.match(app,/import \{ loadFastMeritSnapshot \} from '\.\/admin\/fast-merit-snapshot\.js\?v=meaning-recovery-v1'/);
  assert.match(app,/loadFastMeritSnapshot\(client,\{all:false,fallback:legacyMerits\}\)/);
- assert.match(fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),/src\/app\.js\?v=merit-popup-clear-all-v1/);
+ assert.match(fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),/src\/app\.js\?v=merit-popup-batch-v1/);
  assert.match(fs.readFileSync(new URL('../src/vocabulary/merits.js',import.meta.url),'utf8'),/pathway-view-model\.js\?v=merit-fast-v1/);
 });

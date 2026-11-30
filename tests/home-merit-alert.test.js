@@ -144,3 +144,17 @@ test('bulk clear displays outstanding count and is absent when caught up',()=>{
  renderHome(root,profile,apps,{pendingMerits:0,students:[]});
  assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear-all"/);
 });
+
+
+test('batch merit confirmation authenticates once, deduplicates and rejects actor changes', async()=>{
+ const {markMeritsAwardedBatch}=await import('../src/admin/activity-data.js');
+ let auth=0,writes=0,records,revoked=false;
+ const client={auth:{getUser:async()=>{auth++;return revoked ? {error:new Error('Session expired')} : {data:{user:{id:'staff'}}};}},from:table=>{assert.equal(table,'vocabulary_merit_awards');return {upsert:async(rows,options)=>{writes++;records=rows;assert.equal(options.ignoreDuplicates,true);return {error:null};}};}};
+ const entries=Array.from({length:64},(_,i)=>({studentId:'s'+(i%8),number:i+1}));
+ await markMeritsAwardedBatch(client,[...entries,entries[0]],'staff');
+ assert.equal(auth,1);assert.equal(writes,1);assert.equal(records.length,64);assert.ok(records.every(r=>r.awarded_by==='staff'));
+ await assert.rejects(markMeritsAwardedBatch(client,entries,'other'),/Authentication changed/);assert.equal(writes,1);
+ revoked=true;
+ await assert.rejects(markMeritsAwardedBatch(client,entries,'staff'),/Session expired/);
+ assert.equal(writes,1);
+});
