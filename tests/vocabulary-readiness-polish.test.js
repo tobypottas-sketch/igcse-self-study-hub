@@ -18,8 +18,8 @@ test('readiness shortage copy says exactly what the author needs to add', () => 
 });
 
 test('unit readiness returns to the previous class overview when class context exists', () => {
-  assert.match(view, /data-action=\\"teacher-back-overview\\">← Back<\\/button>/);
-  assert.doesNotMatch(view, /data-action=\\"teacher-back-classes\\">← Classes<\\/button>/);
+  assert.match(view, /data-action=\"teacher-back-overview\">← Back<\/button>/);
+  assert.doesNotMatch(view, /data-action=\"teacher-back-classes\">← Classes<\/button>/);
 });
 
 test('readiness is issue first and keeps all technical counts behind a disclosure', () => {
