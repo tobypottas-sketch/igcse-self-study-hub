@@ -1,5 +1,5 @@
 import {buildMeritStatus} from '../vocabulary/merits.js?v=merit-fast-v1';
-import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js';
+import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js?v=meaning-recovery-v1';
 
 // Homepage notifier fast path. Stale coverage or a missing RPC uses the legacy
 // loader; authorization and other failures are never masked.

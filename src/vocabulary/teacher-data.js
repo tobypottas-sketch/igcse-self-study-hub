@@ -1,5 +1,5 @@
 import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js';
-import { plannerContent } from './data.js';
+import { plannerContent } from './data.js?v=meaning-recovery-v1';
 
 const SAFE_ACTIVITY_METADATA = new Set([
   'unit_number','strand','question_type','attempt_number','outcome','retry_used','recovery',

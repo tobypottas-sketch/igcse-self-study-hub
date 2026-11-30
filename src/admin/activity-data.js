@@ -3,7 +3,7 @@ import { buildMeritStatus } from '../vocabulary/merits.js';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js';
 import { reportingPeriod } from '../reporting/periods.js';
-import { loadReportingCoverage } from '../reporting/pathway-coverage.js';
+import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=meaning-recovery-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js';
 import { saveVocabularyMerits } from '../vocabulary/merit-awards.js';
 

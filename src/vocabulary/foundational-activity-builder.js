@@ -1,4 +1,4 @@
-import { formClass } from './question-quality-gate.js';
+import { formClass } from './question-quality-gate.js?v=meaning-recovery-v1';
 import { shuffleAnswerOptions } from './answer-option-shuffle.js';
 import { activityDefinition, isActivityLive } from './activity-catalogue.js';
 import { languageBankContextForItem } from './language-bank.js';

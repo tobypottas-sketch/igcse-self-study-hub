@@ -1,6 +1,6 @@
 // Readiness of release files, for the release check and the command line. A release file is a unit's content in authoring shape;
 // it is converted to the same planner content the app builds from the database and judged by the one canonical evaluator.
-import { evaluateUnitReadiness } from '../../src/vocabulary/pathway-readiness.js';
+import { evaluateUnitReadiness } from '../../src/vocabulary/pathway-readiness.js?v=meaning-recovery-v1';
 import { buildReadinessReport } from '../../src/vocabulary/teacher-readiness.js';
 
 export function releasePlannerContent(unit) {

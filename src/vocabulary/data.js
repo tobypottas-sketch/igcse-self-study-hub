@@ -1,7 +1,7 @@
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from './pathway-model.js';
-import { evaluateTargetForPathwayStage } from './pathway-planner.js';
-import { withContentMemo } from './session-targets.js';
+import { evaluateTargetForPathwayStage } from './pathway-planner.js?v=meaning-recovery-v1';
+import { withContentMemo } from './session-targets.js?v=meaning-recovery-v1';
 import { PAGE_SIZE, fetchAllRows } from './teacher-paging.js';
 
 function assertNoError(result, message) {

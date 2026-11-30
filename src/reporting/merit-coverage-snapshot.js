@@ -1,5 +1,5 @@
-import { plannerContent } from '../vocabulary/data.js';
-import { evaluateUnitReadiness } from '../vocabulary/pathway-readiness.js';
+import { plannerContent } from '../vocabulary/data.js?v=meaning-recovery-v1';
+import { evaluateUnitReadiness } from '../vocabulary/pathway-readiness.js?v=meaning-recovery-v1';
 import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 
 // Bump when the canonical readiness rules change. The publisher additionally
