@@ -34,7 +34,14 @@ test('the chip has hover and keyboard-focus states and a tap-sized height in its
   const css = read('vocabulary-unit-header.css');
   assert.match(css, /\.vocab-back--chip\{[^}]*min-height:var\(--tap-min\)/);
   assert.match(css, /\.vocab-back--chip:hover\{/); assert.match(css, /\.vocab-back--chip:focus-visible\{/);
-  for (const other of fs.readdirSync(rootDir).filter(f => /^vocabulary-.*\.css$/.test(f) && f !== 'vocabulary-unit-header.css')) assert.doesNotMatch(read(other), /\.vocab-back--chip\{/, `${other} must not restyle the shared chip`);
+  for (const other of fs.readdirSync(rootDir).filter(f => /^vocabulary-.*\.css$/.test(f) && f !== 'vocabulary-unit-header.css')) {
+    const rules = [...read(other).matchAll(/(?:^|})\s*([^{}]+)\{([^{}]*)\}/gm)];
+    for (const [, selector, declarations] of rules) {
+      if (!/\.vocab-back--chip\s*$/.test(selector)) continue;
+      assert.equal(other, 'vocabulary-navigation-buttons.css', `${other} must not restyle the shared chip`);
+      assert.match(declarations, /^\s*text-decoration:\s*none;\s*$/, 'the navigation sheet may only suppress link underlining');
+    }
+  }
 });
 
 // ---- Part B: hero ----

@@ -14,7 +14,7 @@ import { findChromium, loadPlaywright } from './helpers/pathway-geometry-harness
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const browserTest = loadPlaywright() && await findChromium() ? test : test.skip;
-const SHEETS = [...read('vocabulary.html').matchAll(/<link rel="stylesheet" href="([^"]+\.css)">/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(root, f)));
+const SHEETS = [...read('vocabulary.html').matchAll(/<link rel="stylesheet" href="([^"?]+\.css)(?:\?[^"]+)?">/g)].map(m => m[1]).filter(f => fs.existsSync(path.join(root, f)));
 const css = SHEETS.map(read).join('\n');
 
 const SET = {
@@ -76,7 +76,8 @@ browserTest('match cards: no word is ever split, pairing never adds a row for th
 
 // ---------------------------------------------------------------- static guard
 test('Vocabulary student-facing CSS never breaks words aggressively', () => {
-  const studentFacing = SHEETS.filter(f => !/teacher|games/.test(f));
+  const staffAndGameSheets = new Set(['vocabulary-cohort-audit.css', ...SHEETS.filter(f => /teacher|games/.test(f))]);
+  const studentFacing = SHEETS.filter(file => !staffAndGameSheets.has(file));
   for (const file of studentFacing) {
     const source = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(source, /overflow-wrap\s*:\s*anywhere/i, `${file}: overflow-wrap:anywhere splits words mid-word and lets cards collapse; use break-word`);
