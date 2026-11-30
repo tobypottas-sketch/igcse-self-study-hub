@@ -74,14 +74,18 @@ for(const width of [1280,820,390])test('compact identity: actual artwork, names 
   const ax=await cdp.send('Accessibility.getFullAXTree');
   const summaryPrefix=scenario.count+' / 4 '+(scenario.mode==='sandbox'?'test equipped':'equipped')+':';
   assert.ok(ax.nodes.some(n=>n.role?.value==='StaticText'&&n.name?.value.startsWith(summaryPrefix)),'equipment details must be readable text in the accessibility tree');
-  assert.ok(m.profile.h<=(width===390?(index===3?280:220):170),'compact natural-height profile');
+  // The approved 190px title replaces the original 136px asset at a 1.82 aspect
+  // ratio. It stacks on mobile, adding up to 30px to the old height budget.
+  const titleHeightAllowance = m.title ? Math.ceil((190 - 136) / 1.82) : 0;
+  const maxHeight = width === 390 ? (index === 3 ? 280 : 220) + titleHeightAllowance : 170;
+  assert.ok(m.profile.h <= maxHeight, 'compact natural-height profile');
   assert.ok(m.real.y>=m.profile.y+m.profile.h,'real shop stays below profile');
   if(m.sandbox){
    if(width>760){assert.ok(m.real.x+m.real.w<=m.sandbox.x);assert.ok(Math.abs(m.real.y-m.sandbox.y)<2);}
    else assert.ok(m.sandbox.y>=m.real.y+m.real.h);
   }
   if(width===1280&&index<2)assert.ok(m.name.h<m.line*1.5,'ordinary desktop names use one line');
-  if(m.title)assert.ok(m.title<=145,'title illustration is reduced by at least 30%');
+  if(m.title)assert.ok(m.title<=190,'title illustration stays within the approved banner width');
   for(const a of m.art){assert.ok(a.loaded);assert.ok(a.x>=m.profile.x&&a.x+a.w<=m.profile.x+m.profile.w&&a.y>=m.profile.y&&a.y+a.h<=m.profile.y+m.profile.h,'all artwork layers fit inside card');}
   if(index===0)assert.equal(await page.locator('.vocab-student-identity__avatar').evaluate(x=>getComputedStyle(x).animationName),'none');
   if(scenario.mode==='sandbox')assert.equal(await page.locator('.vocab-student-identity__eyebrow').innerText(),'Preview');

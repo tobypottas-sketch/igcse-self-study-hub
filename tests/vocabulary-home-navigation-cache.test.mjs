@@ -21,7 +21,8 @@ test('All units paints cached Home immediately without replacing the app refresh
 });
 
 test('unit re-entry is queued while the authoritative Home refresh is pending', () => {
-  assert.match(source, /if \(!refreshPending\) return;/);
+  assert.match(source, /if \(!refreshPending \|\| !unitCard\) return;/);
+  assert.match(source, /if \(unitCard && !refreshPending\) homeScroll = Math.round\(window.scrollY\);/);
   assert.match(source, /event\.stopImmediatePropagation\(\)/);
   assert.match(source, /queuedUnit = Number\(unitCard\.dataset\.unit\)/);
   assert.match(source, /queueMicrotask\(\(\) => root\.querySelector/);

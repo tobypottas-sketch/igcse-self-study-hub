@@ -14,6 +14,14 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
+const hubVersion = 'home-merits-ci-cache-v1';
+const releaseModules = new Map([
+  ['src/app.js', hubVersion],
+  ['src/views/home.js', hubVersion],
+  ['src/admin/credential-print.js', 'credential-failure-details-v1'],
+  ['src/vocabulary/graphics-registry.js', null],
+  ['src/vocabulary/graphics-delivery.js', null]
+]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 function pathsAt(base) {
   return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
@@ -37,7 +45,8 @@ for (const [label, previousRelease, priorHubVersion] of [
   ['pre-Classes', 'c75daed884bd17aa70a614b8ff731e2af3e73f6f', version],
   ['pre-merit-popup', classesProduction, 'classes-navigation-v1'],
   ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
-  ['current production', currentProduction, 'merit-popup-batch-v1']
+  ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
+  ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion]
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -59,7 +68,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const script = path.endsWith('.js');
         res.writeHead(200, {
           'content-type': script ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',
-          'cache-control': script ? 'public, max-age=86400, immutable' : 'no-store'
+          'cache-control': script && url.search ? 'public, max-age=86400, immutable' : 'no-store'
         });
         res.end(body);
       } catch {
@@ -84,7 +93,9 @@ for (const [label, previousRelease, priorHubVersion] of [
           /import\('\.?\/(app\.js\?[^']+|teacher-app\.js\?[^']+)'\)/g
         )].map(match => directory + match[1])));
         if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
-        await Promise.all(['/' + hubEntry, '/' + router, ...routes].map(path => import(path)));
+        const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
+        const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
+        await Promise.all([...scripts, ...routes].map(path => import(path)));
         return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.pathname.startsWith('/src/'))
           .map(url => url.pathname + url.search);
@@ -102,10 +113,12 @@ for (const [label, previousRelease, priorHubVersion] of [
     const requestCount = requests.length;
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
-      const modules = new Set([...changed, 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
+      const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
       for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
+        const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
+        const expected = '/' + path + (revision ? '?v=' + revision : '');
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          ['/' + path + '?v=' + (adaptiveModules.has(path) ? adaptiveVersion : path === 'src/views/home.js' ? 'merit-popup-clear-all-v1' : version)], `${label}: ${path}`);
+          [expected], `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
@@ -113,6 +126,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
     if (previousRelease === currentProduction) {
       await exerciseMeritPopup(warm, origin);
       await exerciseAdaptiveStudent(warm, origin);
@@ -170,7 +184,7 @@ async function exerciseMeritPopup(page, origin) {
         }}};
       }
     });
-  }, '/src/app.js?v=' + adaptiveVersion);
+  }, '/src/app.js?v=' + hubVersion);
 
   const dialog = page.locator('[data-merit-dialog]');
   const clear = dialog.locator('[data-student-id="student-a"]');
