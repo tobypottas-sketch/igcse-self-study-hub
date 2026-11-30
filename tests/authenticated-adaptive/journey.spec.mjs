@@ -270,6 +270,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     pathway_stage,practice_family:'recommended',mission_size:10,score:10,stars:3,best_streak:10,
     completed_at:new Date().toISOString(),outcome:'pass'
   })));
+  // Merit evidence follows the real issuance contract: each synthetic mission is first an open server start.
+  await db('vocabulary_mission_starts',meritRows.map(({mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage})=>({
+    mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,mission_phase:'stage'
+  })));
   await db('vocabulary_missions',meritRows);
   const batch={expectedActorId:profiles.teacher.id,entries:['strong','developing'].map(name=>({studentId:profiles[name].id,number:1}))};
   const writer=spawn('psql',[process.env.DB_URL,'-XAtq','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','inherit']});
