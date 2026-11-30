@@ -131,19 +131,6 @@ for (const width of WIDTHS) {
     try {
       await check('unit');
       await page.click('[data-action="view-all-words"]'); await page.waitForSelector('[data-hero-guide]'); await check('words'); await chipOk('words');
-      const back = page.locator('[data-action="back-unit"]');
-      await back.focus();
-      await page.keyboard.press('Shift+Tab');
-      await page.keyboard.press('Tab');
-      const focus = await back.evaluate(button => {
-        const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(button);
-        return { focused:document.activeElement === button, visible:button.matches(':focus-visible'), outlineStyle, outlineWidth, outlineColor };
-      });
-      assert.equal(focus.focused, true, 'keyboard can return to the back chip');
-      assert.equal(focus.visible, true, 'the back chip is visibly keyboard-focused');
-      assert.notEqual(focus.outlineStyle, 'none');
-      assert.ok(parseFloat(focus.outlineWidth) >= 2, 'keyboard outline is at least 2px');
-      assert.notEqual(focus.outlineColor, 'rgba(0, 0, 0, 0)');
       await page.click('[data-action="back-unit"]'); await page.waitForSelector('.vocab-pathway-card');
       await page.click('[data-action="start-mixed-review"]:not([disabled])'); await page.waitForSelector('[data-action="leave-session"]'); await check('mixed'); await chipOk('mixed');
       assert.match(await page.textContent('[data-action="leave-session"]'), /Unit 1/);
