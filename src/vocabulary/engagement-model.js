@@ -4,7 +4,8 @@ import { STAR_THRESHOLDS } from './engagement-copy.js';
 import { buildUnitPathwayStates } from './pathway-view-model.js';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { registeredPathwayCoverage } from './pathway-coverage-store.js';
-import { SKILLS_PER_MERIT } from './merits.js';
+import { SKILLS_PER_MERIT, verifiedAdaptiveTargets } from './merits.js';
+import { isWordPathwayMastered } from './pathway-view-model.js';
 
 export const STREAK_MILESTONES = Object.freeze([3, 5, 8, 10]);
 const STAGE_LABEL = Object.freeze({ recognise:'Recognise', match:'Match', apply:'Apply', recall:'Recall', mastery:'Mastery' });
@@ -150,7 +151,8 @@ export function levelFor(xp) {
 //   releasedComplete: every pathway that is live is mastered, but some pathways are not live yet. Not Unit Mastery: no badge, no XP.
 //   unitMastered:     all six pathways are live AND mastered. Only this earns Unit Master and its XP bonus.
 // If another pathway goes live later, releasedComplete simply stops being true; no award ever has to be taken back.
-export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMastery = {} } = {}) {
+export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMastery = {}, adaptiveCompletions = [] } = {}) {
+  // Validate immutable membership against the current pathway targets below.
   const byUnit = new Map();
   for (const occurrence of occurrences) {
     const unit = occurrence.unitNumber ?? occurrence.unit_number;
@@ -164,12 +166,31 @@ export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMas
   for (const [unit, unitOccurrences] of byUnit.entries()) {
     const states = buildUnitPathwayStates({ occurrences:unitOccurrences, unitMastery, globalMastery });
     const available = Object.entries(states).filter(([, state]) => state?.available !== false);
+    const masteredByPathway=new Map();
     for (const [id, state] of available) {
+      // Skipped stages are NOT stage clears. Grant the existing pathway
+      // mastery reward only after every currently serviceable word has verified
+      // standard or accelerated mastery evidence.
+      const coverage=registeredPathwayCoverage(unit)?.[id];
+      const allowed=Array.isArray(coverage?.occurrenceIds)?new Set(coverage.occurrenceIds.map(String)):null;
+      const serviceable=allowed?unitOccurrences.filter(o=>allowed.has(String(o.occurrenceId??o.occurrence_id))):unitOccurrences;
+      const available=new Set(serviceable.map(o=>String(o.occurrenceId??o.occurrence_id)));
+      const matching=adaptiveCompletions.filter(row=>row.unit_number===Number(unit)
+        && row.pathway_id===id && Array.isArray(row.membership_snapshot)
+        && row.membership_snapshot.length===10
+        && row.membership_snapshot.every(occ=>available.has(String(occ))));
+      const verified=verifiedAdaptiveTargets(matching).get(JSON.stringify([Number(unit),id]));
+      const mastered=state?.mastered===true || Boolean(verified?.size&&serviceable.length&&
+        serviceable.every(o=>{
+          const occurrenceId=String(o.occurrenceId??o.occurrence_id);
+          return verified.has(occurrenceId)||isWordPathwayMastered(unitMastery?.[occurrenceId],id);
+        }));
+      masteredByPathway.set(id,mastered);
       passedStages += state?.completedStages?.length ?? 0;
-      if (state?.mastered === true) { masteredPathwayCount += 1; masteredPathways.add(id); }
+      if(mastered){masteredPathwayCount += 1; masteredPathways.add(id);}
     }
     const total = VOCABULARY_PATHWAYS.length;
-    const allLiveMastered = available.length > 0 && available.every(([, state]) => state?.mastered === true);
+    const allLiveMastered = available.length > 0 && available.every(([id]) => masteredByPathway.get(id) === true);
     // Until a unit's readiness has been evaluated we cannot know all six pathways are live, so it cannot count as fully released.
     const fullyReleased = available.length === total && registeredPathwayCoverage(unit) != null;
     const unitMastered = fullyReleased && allLiveMastered;
@@ -178,7 +199,7 @@ export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMas
       livePathways:available.length,
       totalPathways:total,
       comingSoon:total - available.length,
-      masteredPathways:available.filter(([, state]) => state?.mastered === true).length,
+      masteredPathways:available.filter(([id]) => masteredByPathway.get(id) === true).length,
       releasedComplete:allLiveMastered && !fullyReleased,
       unitMastered
     };

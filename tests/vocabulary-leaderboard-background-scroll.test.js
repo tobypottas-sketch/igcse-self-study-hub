@@ -28,7 +28,7 @@ test('modal keeps its accessible controls, and top-level overscroll is contained
  assert.match(css,/overscroll-behavior:contain/);
  const root=read('vocabulary.html');
  assert.match(root,/vocabulary-leaderboard-overlay\.css\?v=stable-modal-scroll-v2/);
- assert.match(root,/src\/vocabulary\/router\.js\?v=leaderboard-stable-v1/);
+ assert.match(root,/src\/vocabulary\/router\.js\?v=ngsl-normal-scroll-v4/);
 });
 test('server XP source and underlying purchases are unchanged',()=>{
  const source=read('src/vocabulary/app.js');

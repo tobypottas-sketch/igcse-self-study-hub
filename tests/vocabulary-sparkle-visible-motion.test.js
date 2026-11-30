@@ -1,9 +1,9 @@
 // Sparkle is an actual moving cosmetic, not a static preview with a glow.
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const root=path.resolve(__dirname,'..');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(import.meta.dirname, '..');
 const css=fs.readFileSync(path.join(root,'vocabulary-effect-shop-previews.css'),'utf8');
 const html=fs.readFileSync(path.join(root,'vocabulary.html'),'utf8');
 const shop=fs.readFileSync(path.join(root,'src/vocabulary/rewards-sandbox-view.js'),'utf8');
@@ -25,6 +25,6 @@ test('equipped Sparkle reuses motion and reduced-motion is honoured',()=>{
   assert.match(css,/animation:none!important/);
 });
 test('refreshed cache loads new CSS after equipped effects',()=>{
-  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=sparkle-visible-motion-v3/);
+  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
   assert.ok(html.indexOf('vocabulary-effects-animated.css')<html.indexOf('vocabulary-effect-shop-previews.css'));
 });

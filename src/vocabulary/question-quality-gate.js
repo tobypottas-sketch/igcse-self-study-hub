@@ -23,7 +23,7 @@ export function optionSetOf(q) {
 // Only true inflectional endings count as form signals. "focus" is not
 // plural merely because it ends in -us, while "criteria" is a plural noun.
 const IRREGULAR_PLURALS = new Set(['criteria','phenomena','children','people','men','women','teeth','feet','mice','geese']);
-const formClass = w => (
+export const formClass = w => (
   IRREGULAR_PLURALS.has(w)?'s':
   /ing$/.test(w)?'ing':
   /ed$/.test(w)?'ed':

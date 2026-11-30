@@ -89,7 +89,15 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   }
   assert.equal(available,0);
   await page.locator('#vocabularyApp.vocab-real-theme--blockverse').waitFor();
-  assert.equal(await shop.locator('.vocab-shop-hero').evaluate(el=>getComputedStyle(el).backgroundImage.includes('blockverse.png')),true);
+  const backdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(backdrop, /blockverse\.png/);
+  const hero = await shop.locator('.vocab-shop-hero').evaluate(el=>({
+    image:getComputedStyle(el).backgroundImage,
+    filter:getComputedStyle(el).backdropFilter
+  }));
+  assert.match(hero.image, /linear-gradient/);
+  assert.doesNotMatch(hero.image, /url\(/, 'the hero shows the backdrop through glass without duplicating the theme artwork');
+  assert.equal(hero.filter, 'blur(3px)');
   const demo=shop.locator('.vocab-effect-demo-stage[data-preview-effect="pixel-burst"]');
   await shop.getByRole('button',{name:/Preview animation for Pixel Burst/}).click();
   await demo.waitFor();

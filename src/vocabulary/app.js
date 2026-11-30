@@ -166,7 +166,7 @@ function buildUnits(dashboard) {
 // Level, weekly goal, merit progress and achievements, all derived from mission rows plus the pathway progress already loaded.
 function engagementData(missions = state.missions ?? []) {
   const dashboard = state.dashboard;
-  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id') }) : null;
+  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id'), adaptiveCompletions:dashboard.adaptiveCompletions ?? [] }) : null;
   state.engagementSnapshot = snapshot;
   return { snapshot, xp:computeXp({ missions, snapshot }), list:buildAchievements({ missions, snapshot }) };
 }
@@ -203,8 +203,9 @@ async function evaluateUnitsThatLookMastered(dashboard) {
   for (const row of dashboard.occurrences ?? []) { if (!byUnit.has(row.unit_number)) byUnit.set(row.unit_number, []); byUnit.get(row.unit_number).push(row); }
   for (const [unitNumber, rows] of byUnit.entries()) {
     if (registeredPathwayCoverage(unitNumber)) continue;
-    const states = buildUnitPathwayStates({ occurrences:rows.map(row => ({ ...row, occurrenceId:row.occurrence_id, vocabularyId:row.vocabulary_id, unitNumber:row.unit_number })), unitMastery, globalMastery, coverageByPathway:{} });
-    if (!Object.values(states).every(pathwayState => pathwayState?.mastered === true)) continue;
+    const unitProgress=progressSnapshot({occurrences:rows,unitMastery,globalMastery,
+      adaptiveCompletions:dashboard.adaptiveCompletions ?? []}).units[unitNumber];
+    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered)) continue;
     try { await loadVocabularyUnit(state.client, unitNumber, { occurrences:dashboard.occurrences }); } catch { /* readiness unknown: Unit Mastery simply waits */ }
   }
 }
@@ -662,7 +663,7 @@ function renderCurrentUnit() {
     : { mastered:summary?.mastered ?? 0, total:summary?.total ?? 50, needsAnotherLook:summary?.needsAnotherLook ?? 0, reviewDue:summary?.reviewDue ?? 0, stages:summary?.stages ?? {} };
   const pathwayStates = setPathwayStates(occurrences);
   // Only meaningful once the unit's readiness is known (its content has loaded); until then no completion claim is made.
-  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery }).units?.[state.currentUnitNumber] ?? null : null;
+  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery, adaptiveCompletions:state.dashboard?.adaptiveCompletions ?? [] }).units?.[state.currentUnitNumber] ?? null : null;
   renderVocabularyUnit(root, { unitNumber:state.currentUnitNumber, unitTitle:state.currentUnitTitle, progress, pathwayStates, contentReady:Boolean(state.content), completion }); decoratePreview();
 }
 // A cold unit open renders the unit screen exactly once, after its content and mastery have loaded. While it

@@ -106,7 +106,16 @@ export function validateVocabularyAttempt(value={}){
   if(value.evidenceStrength!=null&&!EVIDENCE_STRENGTHS.has(value.evidenceStrength))throw new Error('Evidence strength is invalid.');
   if(value.supportLevel!=null&&!SUPPORT_LEVELS.has(value.supportLevel))throw new Error('Support level is invalid.');
   const pathway=validatePathwayCoordinates(value);
-  return{attemptId:optionalUuid(value.attemptId,'Attempt ID'),occurrenceId:id(value.occurrenceId,'Occurrence ID'),contextId,activityContentId,activityVariantId,contentSource:inferredSource,primaryEvidenceTargetId:optionalId(value.primaryEvidenceTargetId,'Primary evidence target ID'),questionType:value.questionType,rawAnswer,strands:validateStrands(value.strands),evidenceStrength:value.evidenceStrength??null,supportLevel:value.supportLevel??null,productive:value.productive===true,repeatedGuess:value.repeatedGuess===true,firstAttempt:value.firstAttempt!==false,retryUsed:value.retryUsed===true,recoveredLater:value.recoveredLater===true,review:value.review===true,preview:value.preview===true,...pathway,...validateMission(value)};
+  const challengeId=optionalUuid(value.adaptiveChallengeId,'Adaptive challenge ID');
+  const questionId=optionalUuid(value.adaptiveQuestionId,'Adaptive question ID');
+  if (Boolean(challengeId)!==Boolean(questionId))throw new Error('Both adaptive challenge and question identities are required.');
+  if (challengeId && (value.preview===true || value.review===true || !value.pathwayId || !value.pathwayStage || !value.servedPathwayStage))
+    throw new Error('Adaptive challenges require a student pathway attempt.');
+  if (challengeId && [value.missionId,value.missionSize,value.missionKind,value.practiceFamily].some(v=>v!=null&&v!==''))
+    throw new Error('Adaptive attempts cannot also belong to a standard mission.');
+  if (challengeId && !optionalUuid(value.attemptId,'Attempt ID'))
+    throw new Error('Adaptive attempts require a stable attempt ID.');
+  return{adaptiveChallengeId:challengeId,adaptiveQuestionId:questionId,attemptId:optionalUuid(value.attemptId,'Attempt ID'),occurrenceId:id(value.occurrenceId,'Occurrence ID'),contextId,activityContentId,activityVariantId,contentSource:inferredSource,primaryEvidenceTargetId:optionalId(value.primaryEvidenceTargetId,'Primary evidence target ID'),questionType:value.questionType,rawAnswer,strands:validateStrands(value.strands),evidenceStrength:value.evidenceStrength??null,supportLevel:value.supportLevel??null,productive:value.productive===true,repeatedGuess:value.repeatedGuess===true,firstAttempt:value.firstAttempt!==false,retryUsed:value.retryUsed===true,recoveredLater:value.recoveredLater===true,review:value.review===true,preview:value.preview===true,...pathway,...validateMission(value)};
 }
 
 export function assertUnitActivityQuestionMatchesContentType(contentType,questionType){const allowed=UNIT_ACTIVITY_QUESTION_TYPES[String(contentType??'')];if(!allowed?.has(String(questionType??'')))throw new Error('Vocabulary unit activity content type does not match question type.');return true;}
@@ -129,6 +138,7 @@ export function strandForQuestionType(questionType){
 //   - everything else, including an ordinary same-stage question that merely claims support -> none
 export function authoritativeSupportLevel(input={}){
   if(input.repeatedGuess)return'major';
+  if(input.adaptiveChallengeId && ['light','major'].includes(input.supportLevel))return input.supportLevel;
   const declaredMajor=input.supportLevel==='major';
   if(input.retryUsed||input.firstAttempt===false)return declaredMajor?'major':'light';
   const lowerStageServed=Boolean(input.pathwayId&&input.pathwayStage&&input.servedPathwayStage&&input.servedPathwayStage!==input.pathwayStage);

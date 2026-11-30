@@ -128,7 +128,10 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   const pathway=page.locator('.vocab-pathway-card').first();
   assert.match(await pathway.evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(23, 29, 30\)/);
   assert.equal(await pathway.locator('.vocab-pathway-card__head strong').evaluate(el=>getComputedStyle(el).color),'rgb(246, 250, 255)');
-  assert.match(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage),/sports-free-time-overview.*afterlight\.png/);
+  const overviewBackdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(overviewBackdrop,/afterlight\.png/);
+  assert.equal((overviewBackdrop.match(/url\(/g) ?? []).length, 1, 'equipped theme owns the entire backdrop');
+  assert.doesNotMatch(overviewBackdrop,/sports-free-time-overview/);
   await page.evaluate(async()=>{
     const {renderVocabularyQuestion}=await import('/src/vocabulary/views.js');
     renderVocabularyQuestion(document.querySelector('#vocabularyApp'),{
@@ -140,6 +143,9 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   });
   assert.equal(await page.locator('.vocab-question-card').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 244, 234)');
   assert.ok(await page.locator('.vocab-question-prompt').isVisible());
-  assert.match(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage),/sports-free-time-wallpaper.*afterlight\.png/);
+  const wallpaperBackdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(wallpaperBackdrop,/afterlight\.png/);
+  assert.equal((wallpaperBackdrop.match(/url\(/g) ?? []).length, 1, 'equipped theme owns the entire backdrop');
+  assert.doesNotMatch(wallpaperBackdrop,/sports-free-time-wallpaper/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });

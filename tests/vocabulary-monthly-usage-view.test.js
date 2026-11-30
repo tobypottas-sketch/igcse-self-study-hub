@@ -17,7 +17,7 @@ test('teacher overview renders a full-width monthly usage panel from habits data
 test('monthly usage shows an intentional empty state instead of a dead chart', () => {
   assert.match(css, /No student activity recorded yet this month\./);
   assert.match(css, /:not\(:has\(\.vocab-monthly-usage__day:not\(\[data-active-students="0"\]\)\)\)/);
-  assert.match(css, /vocab-monthly-usage__chart:after/);
+  assert.match(css, /vocab-monthly-usage__chart:not\([^\n]+\):after\{content:/);
 });
 
 test('monthly usage bars are accessible and responsive', () => {

@@ -5,10 +5,10 @@
 // Deploy only after the new function passes integration tests.
 import { createClient } from 'npm:@supabase/supabase-js@2.117.3';
 import { computeXp, progressSnapshot } from '../../../src/vocabulary/engagement-model.js';
-import { buildUnitPathwayStates } from '../../../src/vocabulary/pathway-view-model.js';
 import { clearPathwayCoverage, registerPathwayCoverage } from '../../../src/vocabulary/pathway-coverage-store.js';
 import { coverageFromServerSetMembers } from '../_shared/vocabulary-pathway-sets.js';
 import { fetchAllRows } from '../../../src/vocabulary/teacher-paging.js';
+import { filterCurrentVerifiedAdaptiveEvidence } from '../../../src/vocabulary/adaptive-current-membership.js';
 
 const CORS = {
   'Access-Control-Allow-Origin':'*',
@@ -21,14 +21,9 @@ const response = (body: unknown, status = 200) =>
 // never[] and default null as the only accepted snapshot type; the runtime
 // contract is broader, and the same canonical implementation is still called.
 const calculateProgress = progressSnapshot as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>
+  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[]
 })=>any;
 const calculateXp = computeXp as unknown as (args:{missions:any[];snapshot:unknown;timeZone?:string})=>any;
-const calculatePathwayStates = buildUnitPathwayStates as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;
-  coverageByPathway:Record<string,unknown>
-})=>Record<string,{mastered?:boolean}>;
-
 const indexBy = (rows: any[], field: string) =>
   Object.fromEntries(rows.map(row => [String(row[field]), row]));
 
@@ -65,7 +60,7 @@ Deno.serve(async request => {
     // Request exactly the same owned rows used by the existing client model.
     // Every query is filtered by authenticated RLS and paginated with a count
     // check: no XP can be silently undercounted by the 1000-row API limit.
-    const [occurrences, globalRows, unitRows, missions, membership] = await Promise.all([
+    const [occurrences, globalRows, unitRows, missions, membership, adaptiveRows] = await Promise.all([
       fetchAllRows(() => client.from('vocabulary_unit_occurrences')
         .select('occurrence_id,vocabulary_id,unit_number,unit_title,set_number,position_in_unit,sense_id,status',{count:'exact'})
         .eq('status','live').eq('active',true).order('unit_number').order('position_in_unit').order('occurrence_id'),{label:'live vocabulary occurrences'}),
@@ -80,8 +75,19 @@ Deno.serve(async request => {
         .eq('student_id',studentId).order('completed_at').order('mission_id'),{label:'missions'}),
       fetchAllRows(() => client.from('vocabulary_set_members')
         .select('unit_number,pathway_id,set_number,position,occurrence_id',{count:'exact'})
-        .order('unit_number').order('pathway_id').order('set_number').order('position'),{label:'pathway memberships'})
+        .order('unit_number').order('pathway_id').order('set_number').order('position'),{label:'pathway memberships'}),
+      (async()=>{
+        const {data,error}=await client.from('vocabulary_verified_adaptive_evidence')
+          .select('student_id,unit_number,pathway_id,set_number,classification,route_version,membership_snapshot')
+          .eq('student_id',studentId).eq('unit_number',4);
+        if(error){
+          if(['PGRST205','42P01'].includes(error.code))return [];
+          throw new Error('Adaptive audit evidence not authorised');
+        }
+        return data??[];
+      })()
     ]);
+    const adaptiveCompletions=filterCurrentVerifiedAdaptiveEvidence(adaptiveRows,membership);
 
     // Supabase Edge isolates are reused: clear module-level registered coverage
     // on every invocation so one student's audit cannot see another request's
@@ -100,17 +106,18 @@ Deno.serve(async request => {
     // pathway coverage unregistered. Mirror that behaviour for parity; using
     // published sets for all units here can change XP/mastery totals.
     for (const [unit,rows] of byUnit) {
-      const states=calculatePathwayStates({
-        occurrences:rows,unitMastery,globalMastery,coverageByPathway:{}
-      });
-      if(!Object.values(states).every(state=>state.mastered===true))continue;
+      const provisional=calculateProgress({
+        occurrences:rows,unitMastery,globalMastery,adaptiveCompletions
+      }).units[unit];
+      if(!(provisional?.releasedComplete||provisional?.unitMastered))continue;
       const members=membership.filter(row=>Number(row.unit_number)===unit);
       registerPathwayCoverage(unit,coverageFromServerSetMembers(members,rows));
     }
     const snapshot=calculateProgress({
       occurrences,
       unitMastery,
-      globalMastery
+      globalMastery,
+      adaptiveCompletions
     });
     // Show both explicit calendar interpretations; do not choose a wallet credit
     // before the browser and server are known to agree for each student.

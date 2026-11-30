@@ -13,10 +13,20 @@ test('Classes receives active teacher/admin candidates while Accounts separates 
   ];
   const listeners = new Map();
   let holdRefresh = false;
-  const root = { innerHTML:'', addEventListener:(type, fn) => listeners.set(type,fn) };
+  let releaseRefresh;
+  const pendingRefresh = new Promise(resolve => { releaseRefresh = resolve; });
+  const intervals = [];
+  const setInterval = globalThis.setInterval;
+  t.mock.method(globalThis, 'setInterval', (...args) => {
+    const timer = setInterval(...args);
+    intervals.push(timer);
+    return timer;
+  });
+  t.after(() => intervals.forEach(clearInterval));
+  const root = { querySelector:() => null, innerHTML:'', addEventListener:(type, fn) => listeners.set(type, [...(listeners.get(type) ?? []), fn]) };
   const previous = globalThis.document;
   t.after(() => { globalThis.document = previous; });
-  globalThis.document = { getElementById:() => root };
+  globalThis.document = { getElementById:() => root, addEventListener() {} };
   const client = {
     auth:{ getUser:async () => ({ data:{ user:{ id:'caller' } }, error:null }) },
     rpc() { throw new Error('Activity is outside this test'); },
@@ -24,10 +34,10 @@ test('Classes receives active teacher/admin candidates while Accounts separates 
     from(table) { return {
       select() { return this; }, eq() { return this; }, order() { return this; },
       single:async () => ({ data:profiles[0], error:null }),
-      then(resolve,reject) { return (holdRefresh ? new Promise(() => {}) : Promise.resolve({ data:table === 'profiles' ? profiles : [], error:null })).then(resolve,reject); }
+      then(resolve,reject) { return (holdRefresh ? pendingRefresh : Promise.resolve()).then(() => ({ data:table === 'profiles' ? profiles : [], error:null })).then(resolve,reject); }
     }; }
   };
-  const click = async (action, data = {}) => { const target = { dataset:{ action, ...data }, closest() { return this; } }; await listeners.get('click')({ target }); };
+  const click = async (action, data = {}) => { const target = { dataset:{ action, ...data }, closest(selector) { return selector === '[data-action]' ? this : null; } }; for (const listener of listeners.get('click')) await listener({ target }); };
   await bootApp(client);
   await click('admin');
   await click('admin-section-classes');
@@ -41,8 +51,17 @@ test('Classes receives active teacher/admin candidates while Accounts separates 
   assert.match(root.innerHTML, /data-user-id="admin"/);
   holdRefresh = true;
   await click('admin-set-active', { userId:'teacher', nextActive:'false' });
-  await click('admin-section-classes');
+  let opened = false;
+  const opening = click('admin-section-classes').then(() => { opened = true; });
+  await new Promise(resolve => setImmediate(resolve));
+  if (!opened) {
+    releaseRefresh();
+    await opening;
+    assert.fail('Class assignment controls waited for the unresolved background refresh.');
+  }
+  await opening;
   const updatedOptions = root.innerHTML.match(/<select name="teacherId" required>([\s\S]*?)<\/select>/)?.[1] ?? '';
   assert.doesNotMatch(updatedOptions, /value="teacher"/, 'deactivation takes effect before the background refresh resolves');
   assert.match(updatedOptions, /value="admin"/);
+  releaseRefresh();
 });

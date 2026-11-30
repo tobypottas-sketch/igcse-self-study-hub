@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {filterCurrentVerifiedAdaptiveEvidence} from '../src/vocabulary/adaptive-current-membership.js';
 const source=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/vocabulary-reward-wallet-sync/index.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 const app=readFileSync(new URL('../src/vocabulary/app.js',import.meta.url),'utf8');
 function harness({role='student',active=true,total=320}={}){
@@ -28,9 +29,9 @@ function harness({role='student',active=true,total=320}={}){
   progressSnapshot:()=>({passedStages:0,masteredPathwayCount:0,unitsMastered:0})};
  const Deno={env:{get:key=>env[key]},serve:fn=>{handler=fn}};
  new Function('createClient','computeXp','progressSnapshot','buildUnitPathwayStates','clearPathwayCoverage',
- 'registerPathwayCoverage','coverageFromServerSetMembers','fetchAllRows','Deno',source)(
+ 'registerPathwayCoverage','coverageFromServerSetMembers','filterCurrentVerifiedAdaptiveEvidence','fetchAllRows','Deno',source)(
  createClient,engine.computeXp,engine.progressSnapshot,()=>({meaning:{mastered:false}}),()=>{},()=>{},()=>({}),
- async()=>[],Deno);
+ filterCurrentVerifiedAdaptiveEvidence,async()=>[],Deno);
  const call=(action,body={})=>handler(new Request('https://example.test',{
   method:'POST',headers:{Authorization:'Bearer test', 'Content-Type':'application/json'},
   body:JSON.stringify({action,...body})}));

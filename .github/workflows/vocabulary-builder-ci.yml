@@ -2,12 +2,20 @@ name: Vocabulary Builder CI
 on:
   push:
     branches: [main, design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017, 'fix/**']
+  pull_request:
+    paths:
+      - 'src/vocabulary/**'
+      - 'supabase/migrations/*vocabulary_adaptive*.sql'
+      - 'supabase/migrations/*vocabulary_merit*.sql'
+      - 'supabase/functions/vocabulary-merit-atomic/**'
+      - 'tests/vocabulary-*.test.js'
+      - '.github/workflows/vocabulary-builder-ci.yml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
@@ -26,15 +34,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install test-only dependencies
+        run: npm install --no-save --package-lock=false @electric-sql/pglite@0.3.15 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - name: Verify Vocabulary metadata against PostgreSQL constraints
+        if: ${{ !cancelled() }}
         env:
           PGPASSWORD: postgres
         run: |
           node scripts/verify-vocabulary-metadata-contract.mjs > /tmp/vocabulary-metadata-contract.sql
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f /tmp/vocabulary-metadata-contract.sql
       - run: node scripts/validate-vocabulary-content.mjs
+        if: ${{ !cancelled() }}
       - name: Verify Unit 1 publish export scope
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-01.js > /tmp/unit-01.sql
