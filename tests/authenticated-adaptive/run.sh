@@ -47,9 +47,13 @@ done
 node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-04.js | psql "$DB_URL" -v ON_ERROR_STOP=1
 node --input-type=module -e "import {membershipRowsForUnit,membershipSql} from './scripts/generate-set-membership-sql.mjs'; console.log('delete from public.vocabulary_set_members where unit_number=4;'); console.log(membershipSql(membershipRowsForUnit(4)));" | psql "$DB_URL" -v ON_ERROR_STOP=1
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/rewards-verified-wallet-sync.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/hotfix-teacher-class-row-access.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
+deno cache --node-modules-dir=none \
+  supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}/index.ts
 export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544}'
 for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544; do
-  PORT="${route#*:}" deno run --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "supabase/functions/${route%:*}/index.ts" >"/tmp/${route%:*}.log" 2>&1 &
+  PORT="${route#*:}" deno run --node-modules-dir=none --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "supabase/functions/${route%:*}/index.ts" >"/tmp/${route%:*}.log" 2>&1 &
   pids+=("$!")
 done
 for port in 4541 4542 4543 4544; do
