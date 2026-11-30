@@ -22,8 +22,6 @@ jobs:
     services:
       postgres:
         image: postgres:17
-          createdb merit_popup_batch_test
-          psql -v ON_ERROR_STOP=1 -d merit_popup_batch_test -f tests/merit-popup-batch-db.test.sql
         env:
           POSTGRES_PASSWORD: test
         ports:

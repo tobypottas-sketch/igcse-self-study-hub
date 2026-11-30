@@ -180,8 +180,12 @@ async function exerciseMeritPopup(page, origin) {
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual(await calls(),{auth:initial.auth+1,writes:[{rows:[row('student-a',1)],options}]});
   await page.evaluate(() => {window.meritBatch.addNewMerit();window.meritBatch.complete(null);});
-  await page.waitForFunction(() => document.querySelector('[data-student-id="student-a"]')?.dataset.meritNumbers==='[2]');
+  await count(2);
+  assert.equal(await clear.count(),0);
+  await dialog.locator('[data-merit-dismiss]').click();
   await count(3);
+  await badge.click();
+  assert.equal(await clear.getAttribute('data-merit-numbers'),'[2]');
   assert.deepEqual(await dialog.locator('.merit-dialog__class-heading span').allTextContents(),['2 merits','1 merit']);
   assert.ok(await badge.isVisible());
 
