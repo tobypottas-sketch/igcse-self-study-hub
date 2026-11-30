@@ -13,9 +13,9 @@ test('Unit 6 has a shipped PNG but no inline SVG fallback, and the renderer does
   assert.equal(unitArtSvg(6), '');
   assert.ok(!STUDY_ART_KEYS.units.includes(6));
   withShippedGraphics(allGraphicNames(), () => {
-    assert.match(home(6), /<span class="vocab-unit-card__art has-png" data-unit-art="6" data-art-slot aria-hidden="true"><picture data-art-delivery><source type="image\/webp"[^>]*><img class="study-art__png" data-art-png src="assets\/vocabulary\/units\/unit-06\.png\?v=study-group-20261104" width="1672" height="411" alt="" decoding="async" loading="eager" fetchpriority="high" draggable="false"><\/picture><\/span>/);
+    assert.match(home(6), /<span class="vocab-unit-card__art has-png" data-unit-art="6" data-art-slot aria-hidden="true"><picture data-art-delivery><source type="image\/webp"[^>]*><img class="study-art__png" data-art-png src="assets\/vocabulary\/units\/unit-06\.png\?v=study-group-optimized-v1" width="1672" height="411" alt="" decoding="async" loading="eager" fetchpriority="high" draggable="false"><\/picture><\/span>/);
     const page = unit(6);
-    assert.match(page, /<figure class="vocab-unit-hero__art has-png" data-unit-hero-art="6" data-art-slot aria-hidden="true"><picture data-art-delivery><source type="image\/webp"[^>]*><img class="study-art__png" data-art-png src="assets\/vocabulary\/units\/unit-06\.png\?v=study-group-20261104" width="1672" height="411" alt="" decoding="async" loading="eager" fetchpriority="high" draggable="false"><\/picture><\/figure>/);
+    assert.match(page, /<figure class="vocab-unit-hero__art has-png" data-unit-hero-art="6" data-art-slot aria-hidden="true"><picture data-art-delivery><source type="image\/webp"[^>]*><img class="study-art__png" data-art-png src="assets\/vocabulary\/units\/unit-06\.png\?v=study-group-optimized-v1" width="1672" height="411" alt="" decoding="async" loading="eager" fetchpriority="high" draggable="false"><\/picture><\/figure>/);
     assert.doesNotMatch(page, /<svg class="study-art__svg[^>]*vocab-unit-hero__art-image/);
   });
 });
