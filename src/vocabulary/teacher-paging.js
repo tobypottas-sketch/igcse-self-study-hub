@@ -25,7 +25,11 @@ export async function fetchAllRows(makeQuery, { label = 'data', pageSize = PAGE_
     for (let page = 0; page < maxPages; page += 1) {
       const from = page * pageSize;
       const result = await makeQuery().range(from, from + pageSize - 1);
-      if (result?.error) throw new Error(`Unable to load ${label}.`);
+      if (result?.error) {
+        const error = new Error(`Unable to load ${label}.`);
+        if (typeof result.error.code === 'string') error.code = result.error.code;
+        throw error;
+      }
       const data = Array.isArray(result?.data) ? result.data : [];
       if (typeof result?.count === 'number') total = result.count;
       rows.push(...data);
