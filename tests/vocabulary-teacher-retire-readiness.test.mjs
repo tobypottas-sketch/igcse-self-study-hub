@@ -12,7 +12,7 @@ test('the class chooser and overview no longer expose content-authoring readines
   assert.match(app, /teacher-open-class/);
   assert.match(app, /vocab-class-chooser__grid/);
   assert.match(view, /Recommend Hub Practice/);
-  assert.match(view, /Create Teams Target List/);
+  assert.match(view, /data-action="teacher-follow-up-plan">Plan follow-up practice<\/button>/);
   assert.match(view, /Preview student activities/);
 });
 test('the removal leaves pathway gating and coverage available to the student/teacher engines', () => {

@@ -16,7 +16,10 @@ test('unified cards own noncolliding layout',()=>{
  assert.match(css,/max-width:380px/);
 });
 test('accessible responsive progression retains current/completed/locked states',()=>{
- for(const marker of ['data-state="current"','data-state="complete"','data-state="locked"','focus-visible','forced-colors:active'])
+ for(const marker of ['data-state="current"','data-state="complete"','focus-visible','forced-colors:active'])
   assert.ok(css.includes(marker),marker);
+ const studyArt=fs.readFileSync(path.join(root,'vocabulary-study-art.css'),'utf8');
+ assert.match(studyArt,/\.vocab-pathway-stage\[data-state="locked"\]\{opacity:\.68\}/);
+ assert.ok(html.indexOf('vocabulary-study-art.css') < html.indexOf('vocabulary-arena-premium.css'));
  assert.doesNotMatch(css,/vocab-shell--session\s*\{/);
 });
