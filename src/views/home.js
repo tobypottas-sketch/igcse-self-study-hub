@@ -107,7 +107,7 @@ function meritPopupMarkup(model, profile, loaded) {
     <p class="merit-dialog__intro">${!loaded ? 'Merit information is not available yet. Open Student Activity to check.' : pending ? 'Your students have earned recognition through independent practice.' : 'No outstanding merits for your students.'}</p>
     ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${groupedMeritRows(model.meritAlerts)}</ul>` : ''}
     ${pending ? '<p class="merit-dialog__note">After recording merits in Engage, select Clear beside the student.</p>' : ''}
-    <p data-merit-clear-status role="status" aria-live="polite"></p><div class="merit-dialog__actions"><button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
+    <p data-merit-clear-status role="status" aria-live="polite"></p><div class="merit-dialog__actions">${pending && model.meritAlerts.length ? `<button type="button" class="button" data-action="merit-popup-clear-all">Clear all (${escapeHtml(model.pendingMerits)})</button>` : ''}<button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
   </dialog>`;
 }
 
