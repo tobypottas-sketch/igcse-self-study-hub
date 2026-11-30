@@ -84,7 +84,9 @@ test('merit-only refresh uses scoped RPC with no activity logs, unit checks or e
     },
     from(name) {
       if (name === 'classes'||name==='vocabulary_missions') return occurrenceQuery();
-      assert.equal(name,'vocabulary_unit_occurrences');
+      // New verified completion input is one student-scoped, paged RLS view read,
+      // never a per-student loop or a request for activity logs.
+      assert.ok(['vocabulary_unit_occurrences','vocabulary_verified_adaptive_evidence'].includes(name));
       return occurrenceQuery();
     }
   };
