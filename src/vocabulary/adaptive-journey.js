@@ -1,4 +1,8 @@
 import { createAttemptPersistence } from './attempt-persistence.js';
+import { encodeSlotAnswer, decodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
+
+// Context Mastery is marked as a slot answer, so its single box travels as an encoded one-slot answer.
+const slotted = question => question?.questionFamily === 'type_in_passage';
 
 const routeKey = userId => 'vocabulary-adaptive-route:v1:' + userId;
 
@@ -46,14 +50,16 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
     root.querySelector('[data-challenge-exit]').onclick = () => { closed = true; storage.removeItem(routeKey(userId)); onExit(); };
     if (!question || error) return;
     const input = form.elements.answer;
-    input.value = pending?.adaptiveQuestionId === question.questionId ? pending.rawAnswer : '';
+    const saved = pending?.adaptiveQuestionId === question.questionId ? pending.rawAnswer : '';
+    input.value = slotted(question) ? (decodeSlotAnswer(saved)?.[0] ?? '') : saved;
     const label = document.createElement('p');
     label.textContent = question.prompt;
     form.before(label);
     form.onsubmit = event => {
       event.preventDefault();
-      const rawAnswer = input.value.trim();
-      if (!rawAnswer || working) return;
+      const typed = input.value.trim();
+      if (!typed || working) return;
+      const rawAnswer = slotted(question) ? encodeSlotAnswer([typed]) : typed;
       void run(async () => {
         save({
           attemptId:crypto.randomUUID(), adaptiveChallengeId:challenge.challengeId, adaptiveQuestionId:question.questionId,

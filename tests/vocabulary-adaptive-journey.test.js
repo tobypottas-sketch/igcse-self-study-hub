@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAdaptiveJourney} from '../src/vocabulary/adaptive-journey.js';
+import {markCuratedAnswer} from '../supabase/functions/_shared/vocabulary-engine.js';
 
 const turns = async condition => {
   for(let i=0;i<100 && !condition();i++) await new Promise(resolve=>setImmediate(resolve));
   assert.ok(condition(), 'Expected journey to reach the next state');
 };
 
-function fixture(t, {firstWrong=false, stored=null, deny=false}={}) {
+function fixture(t, {firstWrong=false, stored=null, deny=false, pathway='meaning'}={}) {
   const elements = new Map();
   const input = {value:'',focus(){}};
   const form = {elements:{answer:input},before(){}};
@@ -38,12 +39,12 @@ function fixture(t, {firstWrong=false, stored=null, deny=false}={}) {
     }
     const questions=Array.from({length:10},(_,i)=>({
       questionId:stage+i,occurrenceId:'o'+i,prompt:'Type the word',
-      questionFamily:stage==='recall'?'type_word_from_definition':'gloss_in_context_type',
+      questionFamily:stage==='recall'?'type_word_from_definition':pathway==='context'?'type_in_passage':'gloss_in_context_type',
       contentSource:stage==='recall'?'item':'context',contextId:stage==='mastery'?'c'+i:null
     })).slice(accepted.length);
     return {data:{ok:true,route:'accelerated',challengeId:'challenge',stage,questions,committedAttempts:accepted}};
   }}};
-  const journey=createAdaptiveJourney({root,client,storage,userId:'student',pathway:'meaning',setNumber:1,
+  const journey=createAdaptiveJourney({root,client,storage,userId:'student',pathway,setNumber:1,
     submit:async payload=>{
       acceptedPayloads.push(payload);
       const correct=!firstWrong;
@@ -85,4 +86,24 @@ test('unenrolled learner follows the standard route without submitting an answer
   await h.journey.start();
   assert.equal(h.completed,'standard');
   assert.equal(h.acceptedPayloads.length,0);
+});
+
+test('Context Mastery answers travel as the one-slot answer the server marks',async t=>{
+  const h=fixture(t,{pathway:'context'});
+  await h.journey.start();
+  for(let i=0;i<20;i++){
+    h.input.value=' answer ';
+    const r=h.requestCount;
+    h.form.onsubmit({preventDefault(){}});
+    await turns(()=>h.requestCount>r);
+  }
+  await turns(()=>h.completed);
+  assert.equal(h.completed,'mastered');
+  const mastery=h.acceptedPayloads.filter(a=>a.pathwayStage==='mastery');
+  assert.deepEqual(h.acceptedPayloads.filter(a=>a.pathwayStage==='recall').map(a=>a.rawAnswer),Array(10).fill('answer'));
+  assert.deepEqual(mastery.map(a=>a.rawAnswer),Array(10).fill('["answer"]'));
+  assert.ok(mastery.every(a=>a.questionType==='type_in_passage'));
+  const marked=markCuratedAnswer({context:{contextId:'c0',slotAnswers:[['answer']]},questionType:'type_in_passage',rawAnswer:mastery[0].rawAnswer});
+  assert.equal(marked.correct,true);
+  assert.equal(markCuratedAnswer({context:{contextId:'c0',slotAnswers:[['answer']]},questionType:'type_in_passage',rawAnswer:'answer'}).correct,false);
 });
