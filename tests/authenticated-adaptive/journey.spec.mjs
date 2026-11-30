@@ -126,7 +126,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function submit(page,name,pathway,stage,position,value,beforeClick){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
-    await page.getByText(new RegExp('^'+(stage==='recall'?'Recall':'Mastery')+' · '+position+' of 10')).waitFor({timeout:10000});
+    try{
+      await page.getByText(new RegExp('^'+(stage==='recall'?'Recall':'Mastery')+' · '+position+' of 10')).waitFor({timeout:10000});
+    }catch(error){
+      // Report the visible journey state and the learner's authoritative rows so a stalled step is diagnosable from CI logs.
+      const screen=await page.evaluate(()=>({progress:document.querySelector('[data-challenge-progress]')?.textContent,
+        status:document.querySelector('[role="status"]')?.textContent,outcome:window.outcome}));
+      const challenges=await admin.from('vocabulary_adaptive_challenges').select('*').eq('student_id',profiles[name].id);
+      const attempts=await admin.from('vocabulary_adaptive_attempts').select('*').eq('student_id',profiles[name].id);
+      throw new Error(`${name} ${pathway} ${stage} ${position}: ${error.message}\n`+JSON.stringify({screen,challenges:challenges.data??challenges.error,
+        attempts:(attempts.data??[]).map(({raw_answer,...row})=>row),attemptsError:attempts.error},null,1).slice(0,12000));
+    }
     const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',1).single(),'issued control');
     const target=catalogue.get(assignments.occurrence_id);
     const item=target.vocabulary_items;
