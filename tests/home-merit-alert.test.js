@@ -135,3 +135,12 @@ test('popup clear binds exact displayed merit numbers and excludes unearned rows
  assert.match(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s1" data-merit-numbers="\[2,4\]"/);
  assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s2"/);
 });
+
+test('bulk clear displays outstanding count and is absent when caught up',()=>{
+ const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+ const profile={id:'staff',role:'teacher',active:true};
+ renderHome(root,profile,apps,{pendingMerits:3,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingMerits:3,pendingMeritNumbers:[1,2,3]}]});
+ assert.match(root.innerHTML,/data-action="merit-popup-clear-all">Clear all \(3\)/);
+ renderHome(root,profile,apps,{pendingMerits:0,students:[]});
+ assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear-all"/);
+});
