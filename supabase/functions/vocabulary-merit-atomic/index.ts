@@ -1,7 +1,7 @@
 // Candidate V3.2c non-production endpoint. All writes must be based on
 // fresh server-scoped evidence and same-transaction PostgreSQL revalidation.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
-import {evaluateAtomicMeritInputs,isAtomicMeritAwardEligible,wasAtomicMeritAlreadyRecorded} from '../../../src/vocabulary/merit-atomic-evaluation.js';
+import {atomicMeritCoverage,evaluateAtomicMeritInputs,isAtomicMeritAwardEligible,wasAtomicMeritAlreadyRecorded} from '../../../src/vocabulary/merit-atomic-evaluation.js';
 
 const headers={
   'Access-Control-Allow-Origin':'*',
@@ -40,14 +40,16 @@ Deno.serve(async(request)=>{
         selection.set(entry.studentId,numbers);
       }
       if (selection.size > 256) return json({error:'Invalid merit selection'},400);
-      const {data:batchInputs,error:inputError} = await service.rpc('vocabulary_atomic_merit_batch_inputs',{
+      const {data:batchInputs,error:inputError} = await service.rpc('vocabulary_atomic_merit_batch_inputs_v2',{
         p_actor:user.id,p_students:[...selection.keys()]
       });
       if (inputError) throw inputError;
+      const coverageByUnit = atomicMeritCoverage(batchInputs?.catalogue);
       const groups = [];
       for (const [studentId,numbers] of selection) {
-        const inputs = batchInputs?.[studentId];
-        const reviewed = evaluateAtomicMeritInputs(inputs,studentId);
+        const evidence = batchInputs?.students?.[studentId];
+        const inputs = evidence && {...evidence,catalogue:batchInputs.catalogue,setMembers:batchInputs.setMembers};
+        const reviewed = evaluateAtomicMeritInputs(inputs,studentId,coverageByUnit);
         if ([...numbers].some(number => !wasAtomicMeritAlreadyRecorded(inputs,studentId,number) &&
             !isAtomicMeritAwardEligible(reviewed,number))) {
           return json({error:'Merit eligibility changed; refresh and retry'},409);

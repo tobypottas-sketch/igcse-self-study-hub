@@ -6,18 +6,8 @@ import {evaluateUnitReadiness} from './pathway-readiness.js';
 import {coverageFromReadiness} from './pathway-coverage.js';
 import {filterCurrentVerifiedAdaptiveEvidence} from './adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 
-export function evaluateAtomicMeritInputs(data, studentId) {
-  if (!data || typeof data.proof!=='string' || !/^[0-9a-f]{64}$/.test(data.proof))
-    throw new Error('Authoritative merit proof required');
-  const catalogue=data.catalogue;
-  for(const key of ['occurrences','items','contexts','activities']) {
-    if(!Array.isArray(catalogue?.[key]))throw new Error('Incomplete live merit catalogue');
-  }
-  for(const key of ['students','missions','mastery','awards','adaptiveCompletions','setMembers']) {
-    if(!Array.isArray(data[key]))throw new Error('Incomplete authoritative merit evidence');
-  }
-  if(data.students.length!==1 || data.students[0].id!==studentId)
-    throw new Error('Student scope mismatch');
+// A batch shares one catalogue, so its readiness coverage is computed once.
+export function atomicMeritCoverage(catalogue) {
   const coverageByUnit={};
   for(const unit of new Set(catalogue.occurrences.map(o=>o.unit_number))){
     const occurrences=catalogue.occurrences.filter(o=>o.unit_number===unit);
@@ -31,6 +21,22 @@ export function evaluateAtomicMeritInputs(data, studentId) {
     });
     coverageByUnit[unit]=coverageFromReadiness(evaluateUnitReadiness({content}).pathways);
   }
+  return coverageByUnit;
+}
+
+export function evaluateAtomicMeritInputs(data, studentId, coverageByUnit) {
+  if (!data || typeof data.proof!=='string' || !/^[0-9a-f]{64}$/.test(data.proof))
+    throw new Error('Authoritative merit proof required');
+  const catalogue=data.catalogue;
+  for(const key of ['occurrences','items','contexts','activities']) {
+    if(!Array.isArray(catalogue?.[key]))throw new Error('Incomplete live merit catalogue');
+  }
+  for(const key of ['students','missions','mastery','awards','adaptiveCompletions','setMembers']) {
+    if(!Array.isArray(data[key]))throw new Error('Incomplete authoritative merit evidence');
+  }
+  if(data.students.length!==1 || data.students[0].id!==studentId)
+    throw new Error('Student scope mismatch');
+  coverageByUnit ??= atomicMeritCoverage(catalogue);
   const adaptiveCompletions=filterCurrentVerifiedAdaptiveEvidence(
     data.adaptiveCompletions,data.setMembers);
   const status=buildMeritStatus({

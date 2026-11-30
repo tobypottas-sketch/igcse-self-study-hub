@@ -29,3 +29,13 @@ test('atomic merit award gate requires exact pending positive merit number',()=>
  }
  assert.equal(isAtomicMeritAwardEligible({},2),false);
 });
+
+test('a batch evaluates each learner against one shared catalogue coverage', async () => {
+  const {atomicMeritCoverage, evaluateAtomicMeritInputs:evaluate} = await import('../src/vocabulary/merit-atomic-evaluation.js');
+  const student='00000000-0000-0000-0000-0000000000aa';
+  const data={proof:'b'.repeat(64),students:[{id:student,display_name:'Synthetic learner'}],
+    missions:[],mastery:[],awards:[],adaptiveCompletions:[],setMembers:[],
+    catalogue:{occurrences:[],items:[],contexts:[],activities:[]}};
+  const shared=atomicMeritCoverage(data.catalogue);
+  assert.deepEqual(evaluate(data,student,shared),evaluate(data,student));
+});
