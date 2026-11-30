@@ -267,7 +267,10 @@ export async function bootApp(clientOverride = null) {
     const account = currentState.profile.id;
     const studentId = target.dataset.studentId;
     const student = meritSnapshot.students.find(s => s.studentId === studentId);
-    const numbers = [...new Set(student?.pendingMeritNumbers ?? [])].filter(Number.isInteger);
+    let displayed;
+    try { displayed = JSON.parse(target.dataset.meritNumbers); } catch { return; }
+    if (!Array.isArray(displayed)) return;
+    const numbers = [...new Set(displayed)].filter(n => Number.isInteger(n) && student?.pendingMeritNumbers?.includes(n));
     if (!numbers.length) return;
     popupClearBusy = true;
     target.disabled = true;
