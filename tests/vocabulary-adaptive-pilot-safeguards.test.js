@@ -56,3 +56,7 @@ test('large merit selections are split within the secure endpoint limits', async
   await assert.rejects(saveVocabularyMeritSelection({functions:{invoke:async () =>
     ({data:{ok:true,recordedCount:0},error:null})}}, 'admin', entries), /could not be confirmed/);
 });
+
+test('home XP loads Set coverage for verified accelerated units like the server', async () => {
+  assert.match(await source('src/vocabulary/app.js'), /unitProgress\?\.releasedComplete \|\| unitProgress\?\.unitMastered \|\| adaptive\)\) continue;/);
+});

@@ -210,7 +210,9 @@ async function evaluateUnitsThatLookMastered(dashboard) {
     if (registeredPathwayCoverage(unitNumber)) continue;
     const unitProgress=progressSnapshot({occurrences:rows,unitMastery,globalMastery,
       adaptiveCompletions:dashboard.adaptiveCompletions ?? []}).units[unitNumber];
-    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered)) continue;
+    // Verified accelerated Sets need the published pathway coverage to count, matching the server XP calculation.
+    const adaptive=(dashboard.adaptiveCompletions ?? []).some(row=>Number(row.unit_number)===Number(unitNumber));
+    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered || adaptive)) continue;
     try { await loadVocabularyUnit(state.client, unitNumber, { occurrences:dashboard.occurrences }); } catch { /* readiness unknown: Unit Mastery simply waits */ }
   }
 }
