@@ -4,6 +4,11 @@ test "${GITHUB_ACTIONS:-}" = true
 test ! -f supabase/config.toml
 supabase init
 sed -i '/^\[db.seed\]/,/^\[/ s/^enabled = true/enabled = false/' supabase/config.toml
+# The production Rewards Shop foundations predate its tracked catalogue migrations.
+# These copies exist only within this disposable runner checkout.
+cp docs/vocabulary-rewards/phase-2-wallet-schema.sql supabase/migrations/20261120000001_ci_wallet_foundation.sql
+cp docs/vocabulary-rewards/phase-3-sandbox.sql supabase/migrations/20261120000002_ci_wallet_sandbox.sql
+cp supabase/sql/premium-collections-five-slot-foundation.sql supabase/migrations/20261120000003_ci_wallet_badges.sql
 supabase start -x edge-runtime,studio,imgproxy,inbucket,postgres-meta,realtime,storage-api,logflare,vector,supavisor
 env_file=$(mktemp)
 supabase status -o env > "$env_file"
@@ -17,24 +22,25 @@ export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_RO
 export SUPABASE_PUBLISHABLE_KEYS="{\"default\":\"$ANON_KEY\"}" SUPABASE_SECRET_KEYS="{\"default\":\"$SERVICE_ROLE_KEY\"}"
 node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-04.js | psql "$DB_URL" -v ON_ERROR_STOP=1
 node --input-type=module -e "import {membershipRowsForUnit,membershipSql} from './scripts/generate-set-membership-sql.mjs'; console.log('delete from public.vocabulary_set_members where unit_number=4;'); console.log(membershipSql(membershipRowsForUnit(4)));" | psql "$DB_URL" -v ON_ERROR_STOP=1
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/rewards-verified-wallet-sync.sql
 pids=()
 trap 'for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done' EXIT
-export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543}'
-for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543; do
+export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544}'
+for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544; do
   PORT="${route#*:}" deno run --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "supabase/functions/${route%:*}/index.ts" >"/tmp/${route%:*}.log" 2>&1 &
   pids+=("$!")
 done
-for port in 4541 4542 4543; do
+for port in 4541 4542 4543 4544; do
   for _ in {1..45}; do
     if curl -fsS -X OPTIONS "http://127.0.0.1:$port" >/dev/null; then break; fi
     sleep 2
   done
   if ! curl -fsS -X OPTIONS "http://127.0.0.1:$port" >/dev/null; then
-    cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic}.log
+    cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}.log
     exit 1
   fi
 done
 node --test tests/authenticated-adaptive/journey.spec.mjs || {
-  cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic}.log
+  cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}.log
   exit 1
 }

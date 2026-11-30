@@ -5,6 +5,10 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {createClient} from '../../src/vendor/supabase-2.117.3.js';
+import {loadVocabularyTeacherData} from '../../src/vocabulary/teacher-data.js';
+import {unitCheckFor} from '../../content/vocabulary/checks/index.js';
+import {trackVocabularyEvent} from '../../src/vocabulary/tracking.js';
+import {glossInContextMarking,typeInPassageMarking} from '../../supabase/functions/_shared/vocabulary-stage-marking.js';
 
 const api=process.env.SUPABASE_URL;
 const anon=process.env.SUPABASE_ANON_KEY;
@@ -46,11 +50,12 @@ test('real authenticated adaptive pilot',async t=>{
     student_id:profiles[name].id,unit_number:4,pathway_id,route_version:1
   }))));
   await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
-  const terms=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,vocabulary_items(term)').eq('unit_number',4),'catalogue');
-  const answers=Object.fromEntries(terms.map(r=>[r.occurrence_id,r.vocabulary_items.term]));
+  const terms=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,sense_id,vocabulary_items(term,senses)').eq('unit_number',4),'catalogue');
+  const catalogue=new Map(terms.map(r=>[r.occurrence_id,r]));
 
   // The proxy forwards to real Auth, PostgREST and the unchanged Deno handlers.
   // The browser never receives the service-role credential.
+  let interruption;
   const server=createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,'http://127.0.0.1');
@@ -61,10 +66,17 @@ test('real authenticated adaptive pilot',async t=>{
         const payload=[];
         for await(const chunk of req)payload.push(chunk);
         const response=await fetch(target,{method:req.method,headers,body:payload.length?Buffer.concat(payload):undefined});
+        if(route==='vocabulary-attempt-action'&&interruption?.armed&&response.ok){
+          interruption.armed=false;
+          interruption.attemptId=JSON.parse(Buffer.concat(payload)).attemptId;
+          interruption.resolve();
+          return; // Simulate losing the response after the real database commit.
+        }
         const type=response.headers.get('content-type');
         res.writeHead(response.status,type?{'content-type':type}:{});
         return res.end(Buffer.from(await response.arrayBuffer()));
       }
+      if(url.pathname==='/src/config.js')return res.writeHead(200,{'content-type':'text/javascript'}).end('export const getSupabaseConfig=()=>({url:location.origin,publishableKey:'+JSON.stringify(anon)+'});');
       if(url.pathname==='/fixture.html')return res.writeHead(200,{'content-type':'text/html'}).end('<meta charset="utf-8"><main id="fixture"></main>');
       const file=resolve(root,'.'+url.pathname);
       if(!file.startsWith(root+sep)||!file.endsWith('.js'))return res.writeHead(404).end();
@@ -81,12 +93,13 @@ test('real authenticated adaptive pilot',async t=>{
     const page=await browser.newPage();
     page.on('console', msg=>{if(msg.type()==='error')console.error(name,msg.text());});
     await page.goto(origin+'/fixture.html');
-    await page.evaluate(async ({anon,email,password,pathway})=>{
+    const configure=()=>page.evaluate(async ({anon,email,password,pathway})=>{
       const {createClient}=await import('/src/vendor/supabase-2.117.3.js');
       const {createAdaptiveJourney}=await import('/src/vocabulary/adaptive-journey.js');
       const {submitVocabularyAttempt}=await import('/src/vocabulary/data.js');
       const client=createClient(location.origin,anon);
-      const {data,error}=await client.auth.signInWithPassword({email,password});
+      const current=await client.auth.getSession();
+      const {data,error}=current.data.session ? {data:{user:current.data.session.user}} : await client.auth.signInWithPassword({email,password});
       if(error)throw error;
       window.startJourney=async(setNumber=1)=>{
         window.outcome=null;
@@ -97,36 +110,55 @@ test('real authenticated adaptive pilot',async t=>{
         await journey.start();
       };
     },{anon,email:profiles[name].email,password,pathway});
-    return page;
+    await configure();
+    return {page,configure};
   }
-  async function invoke(name,fn,body){
+  async function authenticated(name){
     const client=createClient(origin,anon,{auth:{persistSession:false,autoRefreshToken:false}});
     await checked(client.auth.signInWithPassword({email:profiles[name].email,password}),'sign in '+name);
-    return client.functions.invoke(fn,{body});
+    return client;
+  }
+  async function invoke(name,fn,body){
+    return (await authenticated(name)).functions.invoke(fn,{body});
   }
   async function submit(page,name,pathway,stage,position,value){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
     await page.getByText(new RegExp('^'+(stage==='recall'?'Recall':'Mastery')+' · '+position+' of 10')).waitFor({timeout:10000});
-    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',1).single(),'issued control');
-    await page.getByRole('textbox',{name:'Type your answer'}).fill(value??answers[assignments.occurrence_id]);
+    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',1).single(),'issued control');
+    const target=catalogue.get(assignments.occurrence_id);
+    const item=target.vocabulary_items;
+    const sense=item.senses.find(s=>s.senseId===target.sense_id);
+    const marker=pathway==='meaning'?glossInContextMarking:typeInPassageMarking;
+    const answer=stage==='recall'?item.term:marker({item,sense,contextRow:assignments}).acceptedAnswers[0];
+    await page.getByRole('textbox',{name:'Type your answer'}).fill(value??answer);
     await page.getByRole('button',{name:'Check answer'}).click();
   }
   for(const [name,pathway,wrongStage,wrongAt] of [
     ['strong','meaning'],['interrupted','context'],['developing','meaning','recall',1],
     ['inconsistent','context','mastery',3],['incorrect','context','recall',1]
   ]){
-    const page=await session(name,pathway);
+    const {page,configure}=await session(name,pathway);
     await page.evaluate(()=>window.startJourney());
     let sent=0;
     for(const stage of ['recall','mastery']){
       for(let pos=1;pos<=10;pos++){
+        const interrupt=name==='interrupted'&&stage==='recall'&&pos===4;
+        let committed;
+        if(interrupt)committed=new Promise(resolve=>{interruption={armed:true,resolve};});
         await submit(page,name,pathway,stage,pos,stage===wrongStage&&pos===wrongAt?'definitely incorrect':undefined);
         sent++;
         if(stage===wrongStage&&pos===wrongAt)break;
-        if(name==='interrupted'&&stage==='recall'&&pos===4){
-          await page.getByText(/^Recall · 5 of 10/).waitFor({timeout:10000});
+        if(interrupt){
+          await committed;
+          const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('vocabulary-adaptive:v1:'+id+':context:1')),profiles[name].id);
+          assert.equal(saved.attemptId,interruption.attemptId);
+          const evidence=await checked(admin.from('vocabulary_adaptive_attempts').select('attempt_id').eq('attempt_id',saved.attemptId),'interrupted committed evidence');
+          assert.equal(evidence.length,1);
+          await page.reload();
+          await configure();
           await page.evaluate(()=>window.startJourney());
+          await page.getByText(/^Recall · 5 of 10/).waitFor({timeout:10000});
         }
       }
       if(stage===wrongStage)break;
@@ -140,11 +172,29 @@ test('real authenticated adaptive pilot',async t=>{
       await page.evaluate(()=>window.startJourney(2));
       await page.getByText(/^Recall · 1 of 10 · Set 2/).waitFor({timeout:10000});
     }
+    if(name==='strong'){
+      await page.evaluate(async()=>{
+        const root=document.querySelector('#fixture');root.id='vocabularyApp';
+        root.innerHTML='<section data-unit-number="4"><div class="vocab-pathways"></div></section>';
+        await import('/src/vocabulary/unit-check-controller.js');
+      });
+      await page.getByRole('button',{name:/start.*check/i}).click();
+      for(const [index] of unitCheckFor(4).forms.A.questions.entries()){
+        const input=page.locator('[data-unit-check-answer]');
+        if(await input.first().getAttribute('type')==='radio') await input.first().check();
+        else await input.fill('synthetic answer');
+        if(index<9)await page.getByRole('button',{name:/^next/i}).click();
+      }
+      await page.getByRole('button',{name:/submit/i}).click();
+      await page.locator('.vocab-unit-check-result').waitFor({timeout:10000});
+      const checks=await checked(admin.from('vocabulary_unit_check_attempts').select('form_id,max_score').eq('student_id',profiles.strong.id),'authenticated unit check record');
+      assert.deepEqual(checks,[{form_id:'A',max_score:10}]);
+    }
     console.log(name,pathway,expected,sent+' submitted prompts');
     await page.close();
   }
   for(const name of ['revoked','unenrolled']){
-    const page=await session(name);
+    const {page}=await session(name);
     await page.evaluate(()=>window.startJourney());
     if(name==='revoked'){
       await checked(admin.from('vocabulary_adaptive_pilot_enrollment').delete().eq('student_id',profiles[name].id).eq('pathway_id','meaning'),'revoke synthetic enrollment');
@@ -154,6 +204,60 @@ test('real authenticated adaptive pilot',async t=>{
     console.log(name,'standard route');
     await page.close();
   }
+  const {page:appPage}=await session('interrupted','meaning');
+  await appPage.evaluate(async()=>{
+    document.querySelector('#fixture').id='vocabularyApp';
+    await import('/src/vocabulary/app.js');
+  });
+  await appPage.locator('[data-action="open-unit"][data-unit="4"]').click({timeout:15000});
+  await appPage.locator('[data-action="open-pathway"][data-pathway="meaning"]').click({timeout:15000});
+  await appPage.locator('[data-action="start-recommended"][data-pathway="meaning"]').click({timeout:15000});
+  await appPage.getByText(/^Recall · 1 of 10 · Set 1/).waitFor({timeout:15000});
+  await appPage.close();
+  console.log('production Vocabulary Builder module launched the authenticated Recommended challenge');
+  const student=await authenticated('unenrolled');
+  const started=await checked(student.rpc('start_vocabulary_mission',{
+    p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'meaning',p_pathway_stage:'recognise',
+    p_mission_phase:'stage',p_set_progression:true,p_set_number:1
+  }),'standard mission for unenrolled learner');
+  assert.equal(started.set_number ?? started.setNumber,1);
+  const teacher=await authenticated('teacher');
+  await trackVocabularyEvent(student,{event_type:'active_time',active_seconds:60,mode:'practice'});
+  const activity=await checked(admin.from('activity_events').select('active_seconds').eq('user_id',profiles.unenrolled.id).eq('event_type','active_time'),'recorded practice time');
+  assert.ok(activity.some(e=>e.active_seconds===60));
+  const report=await loadVocabularyTeacherData(teacher,{profile:profiles.teacher});
+  assert.equal(report.classes.length,1);
+  assert.equal(report.classes[0].id ?? report.classes[0].classId,inClass);
+  const scoped=await checked(teacher.from('vocabulary_verified_adaptive_evidence').select('student_id,set_number'),'teacher adaptive evidence');
+  assert.deepEqual(new Set(scoped.map(e=>e.student_id)),new Set([profiles.strong.id,profiles.interrupted.id]));
+  const hidden=await checked(teacher.from('student_class_memberships').select('student_id').eq('student_id',profiles.outside.id),'teacher outside scope');
+  assert.deepEqual(hidden,[]);
+  assert.ok(report.classes[0].students.every(row=>row.id!==profiles.outside.id));
+  const sync=await checked((await authenticated('strong')).functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'verified wallet sync');
+  assert.equal(sync.ok,true);
+  const replay=await checked((await authenticated('strong')).functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'wallet sync replay');
+  assert.equal(replay.verifiedLifetimeXp,sync.verifiedLifetimeXp);
+  assert.equal(replay.available,sync.available);
+  const meritRows=['recognise','match','apply'].map(pathway_stage=>({
+    mission_id:crypto.randomUUID(),student_id:profiles.unenrolled.id,unit_number:4,mission_kind:'pathway',pathway_id:'context',
+    pathway_stage,practice_family:'recommended',mission_size:10,score:10,stars:3,best_streak:10,
+    completed_at:new Date().toISOString(),outcome:'pass'
+  }));
+  await db('vocabulary_missions',meritRows);
+  const selection={expectedActorId:profiles.teacher.id,entries:[{studentId:profiles.unenrolled.id,number:1}]};
+  const confirm=()=>teacher.functions.invoke('vocabulary-merit-atomic',{body:selection});
+  const race=await Promise.all([
+    confirm(),confirm(),
+    teacher.from('vocabulary_merit_awards').upsert({student_id:profiles.unenrolled.id,merit_number:1,awarded_by:profiles.teacher.id},
+      {onConflict:'student_id,merit_number',ignoreDuplicates:true})
+  ]);
+  assert.ifError(race[2].error);
+  const retry=await checked(confirm(),'atomic merit idempotent retry');
+  assert.equal(retry.recordedCount,1);
+  const awards=await checked(admin.from('vocabulary_merit_awards').select('merit_number').eq('student_id',profiles.unenrolled.id),'concurrent merit records');
+  assert.deepEqual(awards,[{merit_number:1}]);
+  console.log('wallet XP',sync.verifiedLifetimeXp,'concurrent merit requests',race.slice(0,2).map(r=>r.error?.context?.status??200),'one award after retry');
+  console.log('standard mission, recorded practice, teacher report and RLS passed');
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
   const deniedMerit=await invoke('teacher','vocabulary-merit-atomic',{

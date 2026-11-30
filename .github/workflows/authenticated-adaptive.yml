@@ -32,4 +32,4 @@ jobs:
         if: always()
         run: |
           if [ -f supabase/config.toml ]; then supabase stop --no-backup; fi
-          rm -f supabase/config.toml
+          rm -f supabase/config.toml supabase/migrations/2026112000000?_ci_wallet_*.sql
