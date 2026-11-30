@@ -112,7 +112,9 @@ Deno.serve(async request => {
       const provisional=calculateProgress({
         occurrences:rows,unitMastery,globalMastery,adaptiveCompletions:currentAdaptiveCompletions
       }).units[unit];
-      if(!(provisional?.releasedComplete||provisional?.unitMastered))continue;
+      // Verified accelerated Sets need the published pathway coverage to count.
+      const adaptive=currentAdaptiveCompletions.some(row=>Number(row.unit_number)===unit);
+      if(!(provisional?.releasedComplete||provisional?.unitMastered||adaptive))continue;
       const members=membership.filter(row=>Number(row.unit_number)===unit);
       registerPathwayCoverage(unit,coverageFromServerSetMembers(members,rows));
     }

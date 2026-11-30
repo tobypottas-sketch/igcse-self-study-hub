@@ -366,10 +366,13 @@ Deno.serve(async (req: Request) => {
         : (input.contentSource === 'unit_activity' ? input.activityContentId : evidenceContentId);
       // Stable retry proof: the authoritative server hashes the actual typed
       // response, never a browser-provided digest. Different answers using the
-      // same attempt identity must not return a new calculation.
+      // same attempt identity must not return a new calculation. The HMAC key is
+      // server-only, so staff who can read attempt metadata cannot test guesses.
       const signature=[input.adaptiveChallengeId,input.adaptiveQuestionId,attemptId,
         String(input.rawAnswer??'').trim().toLocaleLowerCase('en')].join(':');
-      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
+      const hmacKey=await crypto.subtle.importKey('raw',new TextEncoder().encode(secretKey),
+        {name:'HMAC',hash:'SHA-256'},false,['sign']);
+      const bytes=await crypto.subtle.sign('HMAC',hmacKey,new TextEncoder().encode(signature));
       metadata.adaptive_answer_digest=[...new Uint8Array(bytes)]
         .map(value=>value.toString(16).padStart(2,'0')).join('');
     }

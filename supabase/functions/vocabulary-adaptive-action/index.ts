@@ -33,9 +33,11 @@ Deno.serve(async (request:Request) => {
     const admin=createClient(url,key('SUPABASE_SECRET_KEYS'),
       {auth:{autoRefreshToken:false,persistSession:false}});
     const {data:profile,error:profileError}=await admin.from('profiles')
-      .select('role,active').eq('id',auth.user.id).single();
+      .select('role,active,must_change_password').eq('id',auth.user.id).single();
     if (profileError || profile?.role!=='student' || !profile.active)
       return json({error:'Active student profile required'},403);
+    if (profile.must_change_password!==false)
+      return json({error:'Password change required'},403);
 
     const data=await request.json();
     const action=data?.action;
@@ -53,10 +55,21 @@ Deno.serve(async (request:Request) => {
       return json({ok:true,eligible:false,route:'standard',reason:'not_enrolled',nextAction:'resume_standard'});
 
     const {data:existing,error:existingError}=await admin.from('vocabulary_adaptive_challenges')
-      .select('challenge_id,stage,status,route_version,expires_at,assistance_used')
+      .select('challenge_id,stage,status,route_version,expires_at,assistance_used,membership_snapshot')
       .eq('student_id',studentId).eq('unit_number',4).eq('pathway_id',pathway)
       .eq('set_number',setNumber).maybeSingle();
     if (existingError) throw new Error('Unable to load challenge');
+    // A verified completion only counts for the exact current published Set.
+    let revised=false;
+    if (existing?.status==='completed_verified') {
+      const {data:current,error:currentError}=await admin.from('vocabulary_set_members')
+        .select('occurrence_id').eq('unit_number',4).eq('pathway_id',pathway).eq('set_number',setNumber);
+      if (currentError) throw new Error('Unable to load membership');
+      const ids=(current??[]).map(row=>row.occurrence_id);
+      const snapshot=Array.isArray(existing.membership_snapshot)?existing.membership_snapshot:[];
+      revised=!(ids.length===10 && new Set(ids).size===10 && snapshot.length===10
+        && snapshot.every((id:string)=>ids.includes(id)));
+    }
     const safeFallback=async (reason:string,status=200) => {
       if (existing && ['open','recall_verified'].includes(existing.status)) {
         const {error}=await admin.rpc('abandon_vocabulary_adaptive_challenge',{
@@ -97,14 +110,14 @@ Deno.serve(async (request:Request) => {
         });
         if(error)throw new Error('Terminal settlement replay failed');
         return json({ok:true,...out,remainingQuestionCount:0,
-          nextAction:out.status==='completed_verified'?'set_completed':'resume_standard'});
+          nextAction:out.status==='completed_verified'&&!revised?'set_completed':'resume_standard'});
       }
     }
     if (action==='status') return json({
       ok:true,eligible:Boolean(existing),challengeId:existing?.challenge_id ?? null,
-      status:existing?.status ?? 'standard',stage:existing?.stage ?? null,
+      status:revised?'set_revised':existing?.status ?? 'standard',stage:existing?.stage ?? null,
       assistanceUsed:existing?.assistance_used ?? false,
-      nextAction:!existing?'start_standard':['open','recall_verified'].includes(existing.status)
+      nextAction:!existing||revised?'start_standard':['open','recall_verified'].includes(existing.status)
         ?'resume_challenge':existing.status==='completed_verified'?'set_completed':'resume_standard'
     });
 
@@ -114,7 +127,7 @@ Deno.serve(async (request:Request) => {
       return json({ok:true,eligible:false,route:'standard',reason:'pilot_disabled'});
 
     if (existing && !['open','recall_verified'].includes(existing.status))
-      return json({ok:true,eligible:false,route:'standard',reason:existing.status});
+      return json({ok:true,eligible:false,route:'standard',reason:revised?'set_revised':existing.status});
     if (existing && Date.parse(existing.expires_at) <= Date.now()) {
       // Persistent expiry must release the legacy standard-route guard; merely
       // reporting an expired open challenge would strand the student.
@@ -167,7 +180,8 @@ Deno.serve(async (request:Request) => {
       }
       challenge={
         challenge_id:issued.challenge_id,stage:issued.stage,status:issued.status,
-        route_version:issued.route_version,expires_at:null,assistance_used:false
+        route_version:issued.route_version,expires_at:null,assistance_used:false,
+        membership_snapshot:null
       };
     }
     if(!challenge)throw new Error('Adaptive challenge unavailable after issuance');
