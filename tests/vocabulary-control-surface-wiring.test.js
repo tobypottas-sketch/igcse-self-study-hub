@@ -74,8 +74,10 @@ test('the only dynamic finish-screen action id (nextStep.id) is a handled action
   for (const id of ids) assert.ok(handledIn(read('app.js')).has(id), `finish CTA id ${id} has no handler`);
 });
 test('every teacher-analytics data-action that is enabled has a handler in teacher-app.js (no dead buttons)', () => {
-  const rendered = new Set(['teacher-views.js', 'teacher-readiness.js', 'teacher-app.js'].flatMap(file => actionsIn(read(file))));
-  const handled = handledIn(read('teacher-app.js'));
+  const app = read('teacher-app.js');
+  assert.doesNotMatch(app, /teacher-readiness\.js|openReadiness\(/);
+  const rendered = new Set(['teacher-views.js', 'teacher-activity-studio.js', 'teacher-app.js'].flatMap(file => actionsIn(read(file))));
+  const handled = handledIn(app);
   for (const action of rendered) assert.ok(handled.has(action), `data-action="${action}" is rendered enabled but teacher-app.js has no handler`);
 });
 

@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - .github/workflows/vocabulary-builder-ci.yml
       - 'docs/merit-performance/**'
       - 'scripts/publish-merit-coverage.mjs'
       - 'src/admin/fast-merit-snapshot.js'

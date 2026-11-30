@@ -18,16 +18,16 @@ test('student home displays shorter engaging copy and personalised welcome',()=>
 test('sandbox header has concise zones, retains verified wallet display and existing illustration',()=>{
  const root={innerHTML:''};renderSandboxShop(root,shop,{studentName:'Test Student'});
  const html=root.innerHTML;
- assert.match(html,/vocab-shop-hero__topline/);
+ assert.match(html,/<section class="vocab-shop-hero" aria-label="XP Rewards Shop">/);
  assert.match(html,/vocab-shop-hero__intro/);
- assert.match(html,/vocab-shop-hero__scene/);
+ assert.match(html,/vocab-shop-hero__display" aria-label="Cosmetics marketplace scene"/);
  assert.match(html,/XP REWARDS <span>SHOP<\/span>/);
  assert.match(html,/Earn it\. Spend it\. Make it yours\./);
- assert.match(html,/Themes .*Frames .*Titles .*Effects/);
+ assert.match(html,/Themes .*Frames .*Badges .*Titles .*Effects/);
  assert.match(html,/1,092,150 XP/);
  assert.match(html,/TEST XP ONLY · Your learning progress is unaffected/);
  assert.match(html,/vocab-shop-hero__balance/);
- assert.match(html,/vocab-shop-hero__scene/);
+ assert.match(html,/src="assets\/vocabulary\/rewards\/shop-stall-scene\.png" alt=""/);
 });
 test('production shop retains the true wallet source and production disclaimer',()=>{
  const root={innerHTML:''};
@@ -53,9 +53,9 @@ test('new source and CSS must refresh through browser module chain',()=>{
  const html=read('vocabulary.html');
  const router=read('src/vocabulary/router.js');
  const app=read('src/vocabulary/app.js');
- assert.match(html,/vocabulary-hero-unified\.css\?v=hero-refresh-v1/);
- assert.match(html,/router\.js\?v=hero-refresh-v1/);
- assert.match(router,/app\.js\?v=hero-refresh-v1/);
- assert.match(app,/views\.js\?v=hero-refresh-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=hero-refresh-v1/);
+ assert.match(html,/vocabulary-hero-unified\.css\?v=default-home-contrast-v3/);
+ assert.match(html,/router\.js\?v=meaning-recovery-v1/);
+ assert.match(router,/app\.js\?v=meaning-recovery-v1/);
+ assert.match(app,/views\.js\?v=unit10-bank-count-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=player-avatars-v1/);
 });

@@ -18,13 +18,13 @@ function account(id, role, name) {
   return { id, role, displayName:name, email:`${id}@example.invalid`, active:true, currentClass:'', assignedClasses:[] };
 }
 
-test('teachers receive admin controls while students do not', () => {
-  assert.equal(buildHomeModel(staffProfile('teacher'), []).showAdminControls, true);
+test('only administrators receive account administration controls', () => {
+  assert.equal(buildHomeModel(staffProfile('teacher'), []).showAdminControls, false);
   assert.equal(buildHomeModel(staffProfile('admin'), []).showAdminControls, true);
   assert.equal(buildHomeModel(staffProfile('student'), []).showAdminControls, false);
 });
 
-test('teachers and admins get an optional change-password control but students do not', () => {
+test('staff and students use their own optional password controls', () => {
   for (const role of ['teacher','admin']) {
     const root = { innerHTML:'' };
     renderHome(root, staffProfile(role), []);
@@ -32,13 +32,13 @@ test('teachers and admins get an optional change-password control but students d
   }
   const studentRoot = { innerHTML:'' };
   renderHome(studentRoot, staffProfile('student'), []);
-  assert.doesNotMatch(studentRoot.innerHTML, /data-action="change-password"/);
+  assert.match(studentRoot.innerHTML, /data-action="change-password" data-student-password-change/);
 });
 
-test('teacher admin view separates students from teachers and admins', () => {
+test('administrator account view separates students from teachers and admins', () => {
   const root = { innerHTML:'', ownerDocument:{ defaultView:{ scrollTo(){} } } };
   renderAdmin(root, {
-    profile:staffProfile('teacher'),
+    profile:staffProfile('admin'),
     section:'accounts',
     accounts:[account('student-1','student','Synthetic Student'), account('teacher-1','teacher','Synthetic Teacher')],
     teachingAdmins:[account('admin-1','admin','Synthetic Admin')],
@@ -70,9 +70,17 @@ async function appHarness(t, role, { mustChange = false, holdActivity = false } 
   const profile = { id:'synthetic-caller', ...staffProfile(role), must_change_password:mustChange };
   let resolveActivity;
   const pendingActivity = new Promise(resolve => { resolveActivity = resolve; });
+  const everyInterval = globalThis.setInterval;
+  const intervalHandles = [];
+  t.mock.method(globalThis, 'setInterval', (...args) => {
+    const timer = everyInterval(...args);
+    intervalHandles.push(timer);
+    return timer;
+  });
+  t.after(() => intervalHandles.forEach(clearInterval));
   const listeners = new Map(), calls = [];
-  const root = { innerHTML:'', addEventListener:(type, listener) => listeners.set(type, listener) };
-  globalThis.document = { getElementById:() => root };
+  const root = { querySelector() { return null; }, innerHTML:'', addEventListener:(type, listener) => listeners.set(type, [...(listeners.get(type) ?? []), listener]) };
+  globalThis.document = { getElementById:() => root, addEventListener() {} };
   globalThis.FormData = class { constructor(form) { this.values = form.values; } get(key) { return this.values[key]; } };
   const client = {
     auth:{ getUser:async () => ({ data:{ user:{ id:profile.id } }, error:null }), updateUser:async value => { calls.push(value); return { error:null }; } },
@@ -80,8 +88,8 @@ async function appHarness(t, role, { mustChange = false, holdActivity = false } 
     from(table) { return { select() { return this; }, eq() { return this; }, order() { return this; }, update(value) { Object.assign(profile,value); return this; }, single:async () => ({ data:profile, error:null }), then(resolve, reject) { return Promise.resolve({ data:table === 'profiles' ? [profile] : [], error:null }).then(resolve, reject); } }; }
   };
   await bootApp(client);
-  const click = async action => { const target = { dataset:{ action }, closest() { return this; } }; await listeners.get('click')({ target }); };
-  const submit = async () => listeners.get('submit')({ preventDefault() {}, target:{ dataset:{ form:'change-password' }, values:{ password:'MapleRiver47', confirmPassword:'MapleRiver47' } } });
+  const click = async action => { const target = { dataset:{ action }, closest(selector) { return selector === '[data-action]' ? this : null; } }; for (const listener of listeners.get('click')) await listener({ target }); };
+  const submit = async () => listeners.get('submit')[0]({ preventDefault() {}, target:{ dataset:{ form:'change-password' }, values:{ password:'MapleRiver47', confirmPassword:'MapleRiver47' } } });
   return { root, click, submit, calls, resolveActivity:() => resolveActivity({ data:[], error:null }) };
 }
 
@@ -93,13 +101,14 @@ test('finishing a delayed activity preload does not close optional staff passwor
   assert.match(h.root.innerHTML,/data-form="change-password"/);
 });
 
-test('legacy required student password setup remains usable without adding an optional student control', async t => {
+test('required student password setup returns the student to their own password controls', async t => {
   const h = await appHarness(t,'student',{ mustChange:true });
   assert.match(h.root.innerHTML,/data-form="change-password"/);
   assert.doesNotMatch(h.root.innerHTML,/data-action="cancel-change-password"/);
   await h.submit();
   assert.deepEqual(h.calls,[{ password:'MapleRiver47' }]);
-  assert.doesNotMatch(h.root.innerHTML,/data-form="change-password"|data-action="change-password"/);
+  assert.doesNotMatch(h.root.innerHTML,/data-form="change-password"/);
+  assert.match(h.root.innerHTML,/data-action="change-password" data-student-password-change/);
 });
 
 test('inactive admins remain visible for reactivation but cannot be assigned to classes', async () => {
@@ -110,21 +119,25 @@ test('inactive admins remain visible for reactivation but cannot be assigned to 
   const client = { from:table => ({ select:async () => ({ data:table === 'profiles' ? profiles : [],error:null }) }) };
   const data = await loadAdminData(client);
   const root = { innerHTML:'' };
-  renderAdmin(root,{ ...data,profile:staffProfile('teacher'),section:'accounts' });
+  renderAdmin(root,{ ...data,profile:staffProfile('admin'),section:'accounts' });
   assert.match(root.innerHTML,/data-user-id="inactive-admin" data-next-active="true"/);
-  renderAdmin(root,{ ...data,profile:staffProfile('teacher'),section:'classes' });
+  renderAdmin(root,{ ...data,profile:staffProfile('admin'),section:'classes' });
   const choices = root.innerHTML.match(/<select name="teacherId" required>([\s\S]*?)<\/select>/)?.[1] ?? '';
   assert.doesNotMatch(choices,/inactive-admin/);
   assert.match(choices,/active-admin/);
 });
 
 for (const role of ['teacher','admin']) {
-  test(`${role} can open all administration sections and optionally change password`, async t => {
+  test(`${role} can use permitted sections and change their own password`, async t => {
     const h = await appHarness(t, role);
     await h.click('admin');
     for (const section of ['accounts','classes','import','activity']) {
       await h.click(`admin-section-${section}`);
-      assert.match(h.root.innerHTML, new RegExp(`data-admin-section="${section}"`));
+      if (role === 'admin' || section === 'activity') {
+        assert.match(h.root.innerHTML, new RegExp(`data-admin-section="${section}"`));
+      } else {
+        assert.doesNotMatch(h.root.innerHTML, /data-admin-section=/);
+      }
     }
     await h.click('admin-back');
     await h.click('change-password');
@@ -167,19 +180,19 @@ function edgeHarness(path, callerRole = 'teacher', active = true) {
 }
 
 for (const name of ['admin-provision-user','admin-class-action','admin-merit-settings']) {
-  test(`${name} allows active staff and rejects students and inactive staff at runtime`, async () => {
+  test(`${name} enforces active role scope at runtime`, async () => {
     for (const [role, active, allowed] of [['teacher',true,true],['admin',true,true],['student',true,false],['teacher',false,false],['admin',false,false]]) {
       const h = edgeHarness(`supabase/functions/${name}/index.ts`,role,active);
       const response = await h.invoke({});
-      if (allowed) assert.notEqual(response.status,403,`${role} reaches request validation`);
+      if (allowed && (name !== 'admin-class-action' || role === 'admin')) assert.notEqual(response.status,403,`${role} reaches request validation`);
       else assert.equal(response.status,403,`${role}, active=${active} is denied`);
       assert.deepEqual(h.writes,[]);
     }
   });
 }
 
-test('teacher creation retains teacher role with readable credentials and no forced change', async () => {
-  const h = edgeHarness('supabase/functions/admin-provision-user/index.ts');
+test('administrator provisioning retains teacher role with readable credentials and no forced change', async () => {
+  const h = edgeHarness('supabase/functions/admin-provision-user/index.ts', 'admin');
   const response = await h.invoke({ action:'provision',role:'teacher',email:'teacher@example.invalid',displayName:'Synthetic Teacher' });
   assert.equal(response.status,200);
   const result = await response.json();
@@ -190,8 +203,8 @@ test('teacher creation retains teacher role with readable credentials and no for
   assert.equal(h.writes.find(write => write.table === 'profiles').value.must_change_password,false);
 });
 
-test('staff reset generates a readable fixed password without forcing a change', async () => {
-  const h = edgeHarness('supabase/functions/admin-provision-user/index.ts');
+test('administrator staff reset generates a readable fixed password without forcing a change', async () => {
+  const h = edgeHarness('supabase/functions/admin-provision-user/index.ts', 'admin');
   const response = await h.invoke({ action:'reset_password',userId:'33333333-3333-4333-8333-333333333333' });
   assert.equal(response.status,200);
   assert.match((await response.json()).temporaryPassword,/^[A-Z][a-z]+[A-Z][a-z]+\d{2}$/);
@@ -208,17 +221,17 @@ test('staff provisioning uses readable passwords and does not force immediate pa
   const source = read('supabase/functions/admin-provision-user/index.ts');
   assert.match(source, /const temporaryPassword = generateStudentPassword\(\);/);
   assert.doesNotMatch(source, /must_change_password:role === 'teacher'/);
-  assert.match(source, /\['teacher','admin'\]\.includes\(callerProfile\.role\)/);
+  assert.match(source, /\['admin','teacher'\]\.includes\(callerProfile\.role\)/);
 });
 
-test('all privileged Edge Functions accept active teachers and admins', () => {
+test('privileged Edge Functions declare their separate staff and administrator gates', () => {
   for (const path of [
     'supabase/functions/admin-provision-user/index.ts',
-    'supabase/functions/admin-class-action/index.ts',
     'supabase/functions/admin-merit-settings/index.ts'
   ]) {
-    assert.match(read(path), /\['teacher','admin'\]\.includes/);
+    assert.match(read(path), /\[(?:'teacher','admin'|'admin','teacher')\]\.includes/);
   }
+  assert.match(read('supabase/functions/admin-class-action/index.ts'), /!callerProfile\?\.active \|\| callerProfile\.role !== 'admin'/);
 });
 
 test('migration gives teachers the same administration read scope as admins', () => {

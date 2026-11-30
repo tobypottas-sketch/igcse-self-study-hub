@@ -115,45 +115,36 @@ test('transient failures retry in the background with the same attempt id; Next 
   assert.equal(h.state.attempts.blocked, false);
 });
 
-test('a blocked head attempt keeps its place; answers queue behind it and a backlog cap forces recovery before more progress', async () => {
-  let failing = true;
-  const h = harness({ pathwayId:'context', stage:'recognise', size:10, deterministic:true, submitDelay:() => 2, fail:() => failing });
+test('a blocked head attempt freezes new answers and retries with its original identity', async () => {
+  const net = { down:true };
+  const h = harness({ pathwayId:'context', stage:'recognise', size:10, deterministic:true, submitDelay:() => 2, fail:() => net.down });
   await h.run("startPathwaySession('context')");
-  h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
+  const answer = () => h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
+  answer();
   await h.run('advanceToNextQuestion()');
-  await h.state.attempts.settled();                                          // auto retries exhausted -> blocked
+  await h.state.attempts.settled();
   assert.equal(h.state.attempts.blocked, true);
   const headId = h.requests[0].attemptId;
-  const served = () => h.served.length;
-  // While blocked, the student keeps moving, but only up to the backlog cap.
-  let advanced = 0;
-  for (let n = 0; n < 6; n += 1) {
-    const before = served();
-    h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
-    const stuck = h.state.attempts.pending >= 3;
-    if (stuck) failing = false;                                               // the network comes back as the cap is hit
-    await h.run('advanceToNextQuestion()');
-    if (served() > before) advanced += 1;
-  }
-  assert.ok(advanced >= 3, 'Next kept working while a save was blocked');
-  await h.state.attempts.settled();
+  const current = h.state.current;
+  answer();
+  assert.equal(h.state.attempts.pending, 1, 'a blocked save freezes new submissions');
+  assert.equal(h.state.current, current);
+  assert.equal(Boolean(current.answered), false);
+
+  const requestsBefore = h.requests.length;
+  await h.run('advanceToNextQuestion()');
+  assert.ok(h.requests.length > requestsBefore, 'Next retries the blocked attempt');
+  assert.equal(h.state.current, current, 'Next remains on the same question while the network is down');
+  assert.equal(h.state.attempts.blocked, true);
+  assert.equal(h.state.attempts.pending, 1, 'the original save stays queued');
+  assert.ok(h.requests.every(request => request.attemptId === headId));
+
+  net.down = false;
+  assert.equal(await h.state.attempts.retry(), true);
+  assert.equal(h.state.current, current, 'Retry Save keeps the unanswered question in place');
   assert.equal(h.state.attempts.blocked, false);
   assert.equal(h.state.attempts.pending, 0);
-  assert.equal(h.saved[0].attemptId, headId, 'the blocked attempt was saved first, with its original id');
-  assert.equal(new Set(h.saved.map(row => row.attemptId)).size, h.saved.length, 'nothing saved twice');
-});
-
-test('with the network still down at the backlog cap, Next stays safe: no advance, nothing lost, warning kept', async () => {
-  const h = harness({ pathwayId:'context', stage:'recognise', size:10, deterministic:true, submitDelay:() => 1, fail:() => true });
-  await h.run("startPathwaySession('context')");
-  for (let n = 0; n < 4; n += 1) { h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`); await h.run('advanceToNextQuestion()'); await h.state.attempts.settled(); }
-  assert.equal(h.state.attempts.blocked, true);
-  const pending = h.state.attempts.pending;
-  assert.ok(pending >= 3);
-  const shown = h.state.current;
-  await h.run('advanceToNextQuestion()');
-  assert.equal(h.state.current, shown, 'refused to pile more unsaved work on a dead connection');
-  assert.equal(h.state.attempts.pending, pending, 'no attempt was dropped');
+  assert.deepEqual(h.saved.map(row => row.attemptId), [headId]);
 });
 
 // ── Finishing is the one place that waits ─────────────────────────────────────────────────────────
@@ -191,33 +182,49 @@ test('every wait on persistence is accounted for in app.js', async () => {
   assert.doesNotMatch(app.match(/async function advanceToNextQuestion\(\) \{[\s\S]*?\n\}/)[0], /settled\(\)/);
 });
 
-// ── Exact backlog-cap boundary (MAX_UNSAVED_WHILE_BLOCKED = 3) ────────────────────────────────────
-test('backlog cap boundary: blocked + 2 pending lets Next through; blocked + exactly 3 pending retries first', async () => {
+test('answers queued before a save blocks are retained and saved in order after recovery', async () => {
   const net = { down:true };
-  const h = harness({ pathwayId:'context', stage:'recognise', size:10, deterministic:true, submitDelay:() => 1, fail:() => net.down });
+  const h = harness({ pathwayId:'context', stage:'recognise', size:10, deterministic:true,
+    submitDelay:() => 10,
+    fail:() => net.down });
+  await h.run("startPathwaySession('context')");
+  for (let n = 0; n < 3; n += 1) {
+    h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
+    await h.run('advanceToNextQuestion()');
+  }
+  assert.equal(h.state.attempts.pending, 3);
+  assert.equal(h.requests.length, 1, 'later answers wait behind the first save');
+  const headId = h.requests[0].attemptId;
+  await h.state.attempts.settled();
+  assert.equal(h.state.attempts.blocked, true);
+  assert.equal(h.state.attempts.pending, 3);
+  assert.ok(h.requests.every(request => request.attemptId === headId));
+
+  net.down = false;
+  await h.run('advanceToNextQuestion()');
+  assert.equal(h.state.attempts.pending, 0);
+  const ids = h.saved.map(row => row.attemptId);
+  assert.equal(ids.length, 3);
+  assert.equal(ids[0], headId);
+  assert.deepEqual([...new Set(h.requests.map(row => row.attemptId))], ids);
+});
+
+test('retrying a failed save allows the learner to answer the same question', async () => {
+  const net = { down:true };
+  const h = harness({ pathwayId:'context', stage:'recognise', size:10, fail:() => net.down });
   await h.run("startPathwaySession('context')");
   const answer = () => h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
-  answer(); await h.run('advanceToNextQuestion()'); await h.state.attempts.settled();    // head attempt fails -> blocked
-  assert.equal(h.state.attempts.blocked, true);
-
-  answer();                                                                                // 2 pending (head + this one)
-  assert.equal(h.state.attempts.pending, 2);
-  let shown = h.state.current;
+  answer();
   await h.run('advanceToNextQuestion()');
-  assert.notEqual(h.state.current, shown, 'under the cap: Next proceeds without a retry');
-
-  answer();                                                                                // exactly 3 pending
-  assert.equal(h.state.attempts.pending, 3);
+  const current = h.state.current;
+  await h.state.attempts.settled();
   assert.equal(h.state.attempts.blocked, true);
-  const requestsBefore = h.requests.length; shown = h.state.current;
-  await h.run('advanceToNextQuestion()');                                                  // network still down
-  assert.ok(h.requests.length > requestsBefore, 'at the cap Next attempted recovery (a retry hit the network) first');
-  assert.equal(h.state.current, shown, 'recovery failed, so no further question was served');
-  assert.equal(h.state.attempts.pending, 3, 'nothing dropped');
-
-  net.down = false;                                                                        // network back: recovery succeeds, then Next proceeds
-  await h.run('advanceToNextQuestion()');
-  assert.notEqual(h.state.current, shown, 'once the retry flushes the queue, Next advances');
-  assert.equal(h.state.attempts.pending, 0);
-  assert.equal(new Set(h.saved.map(row => row.attemptId)).size, h.saved.length);
+  net.down = false;
+  assert.equal(await h.state.attempts.retry(), true);
+  assert.equal(h.state.current, current);
+  answer();
+  await h.state.attempts.settled();
+  assert.equal(h.saved.length, 2);
+  assert.equal(h.saved[1].occurrenceId, current.target.occurrenceId);
+  assert.notEqual(h.saved[1].attemptId, h.saved[0].attemptId);
 });

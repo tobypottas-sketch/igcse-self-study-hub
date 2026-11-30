@@ -22,5 +22,5 @@ test('teacher overview polish reduces border density and preserves responsive hi
 });
 
 test('teacher polish stylesheet is versioned so visual changes are not hidden by cache', () => {
-  assert.match(html, /vocabulary-teacher-polish\.css\?v=teacher-hierarchy-v1/);
+  assert.match(html, /vocabulary-teacher-polish\.css\?v=teacher-hierarchy-v2/);
 });

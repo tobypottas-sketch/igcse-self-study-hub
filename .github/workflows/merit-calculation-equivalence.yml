@@ -2,6 +2,7 @@ name: Merit calculation equivalence
 on:
   pull_request:
     paths:
+      - .github/workflows/vocabulary-builder-ci.yml
       - 'src/vocabulary/merits.js'
       - 'src/vocabulary/pathway-view-model.js'
       - 'tests/fast-merit-calculation.test.mjs'

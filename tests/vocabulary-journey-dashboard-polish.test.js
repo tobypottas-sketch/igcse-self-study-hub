@@ -1,9 +1,9 @@
 // Vocabulary Journey visual polish — do not change underlying student evidence.
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const root=path.resolve(__dirname,'..');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(import.meta.dirname, '..');
 const js=fs.readFileSync(path.join(root,'src/vocabulary/student-progress.js'),'utf8');
 const css=fs.readFileSync(path.join(root,'vocabulary-progress.css'),'utf8');
 const html=fs.readFileSync(path.join(root,'vocabulary.html'),'utf8');
@@ -39,8 +39,8 @@ test('theme colours, layout, accessibility and responsive sizing',()=>{
  assert.match(css,/\.vocab-journey-pathway__sr/);
 });
 test('asset cache paths are refreshed for returning students',()=>{
- assert.match(html,/vocabulary-progress\.css\?v=journey-dashboard-v2/);
- assert.match(html,/router\.js\?v=journey-dashboard-v2/);
- assert.match(router,/app\.js\?v=journey-dashboard-v2/);
+ assert.match(html,/vocabulary-progress\.css\?v=progress-entry-polish-v3/);
+ assert.match(html,/router\.js\?v=meaning-recovery-v1/);
+ assert.match(router,/app\.js\?v=meaning-recovery-v1/);
  assert.match(app,/student-progress\.js\?v=journey-dashboard-v2/);
 });

@@ -18,11 +18,12 @@ const staff = [{ id:'admin', role:'admin', displayName:'Synthetic Admin', email:
 const model = section => ({ profile:{ role:'admin',display_name:'Synthetic Admin' }, section,accounts,teachingAdmins:staff,classes:[] });
 const render = value => { const root = { innerHTML:'' }; renderAdmin(root,value); return root.innerHTML; };
 const directories = html => [...html.matchAll(/<section class="admin-directory-section">([\s\S]*?)<\/section>/g)].map(match => match[1]);
-const rowNames = html => [...html.matchAll(/<tr data-account-role="\w+"[^>]*><td>(.*?)<\/td>/g)].map(match => match[1]);
+const rowNames = html => [...html.matchAll(/<tr data-account-role="\w+"[^>]*>(?:<td class="student-row-number" data-student-number>\d+<\/td>)?<td>(.*?)<\/td>/g)].map(match => match[1]);
 
 test('Students directory groups natural class names, alphabetizes names, and puts unassigned last', () => {
   const sections = directories(render(model('accounts')));
   assert.deepEqual(rowNames(sections[0]),expectedNames);
+  assert.deepEqual([...sections[0].matchAll(/data-admin-student-group>[\s\S]*?<strong>([^<]+)<\/strong>/g)].map(match => match[1]), ['G9 ESL 4','G10 ESL 5','Unassigned']);
   assert.deepEqual(rowNames(sections[1]),['Synthetic Teacher','Synthetic Admin']);
   assert.doesNotMatch(sections[0],/data-account-role="(?:teacher|admin)"/);
   assert.doesNotMatch(sections[1],/data-account-role="student"/);
@@ -45,7 +46,10 @@ test('Move student choices use the same ordering and continue to exclude inactiv
 test('each class roster alphabetizes student names without changing its membership', () => {
   const students = [student('zoe','Zoe Smith','G9 ESL 4'),student('alice','Alice Brown','G9 ESL 4'),student('ben','Ben Carter','G9 ESL 4')];
   const html = render({ ...model('classes'),classes:[{ id:'g9',className:'G9 ESL 4',active:true,students,teachers:[] }] });
-  assert.match(html,/<strong>Students<\/strong><p class="muted">Alice Brown, Ben Carter, Zoe Smith<\/p>/);
+  const roster = html.match(/<ul class="admin-class-roster__list">([\s\S]*?)<\/ul>/)?.[1] ?? '';
+  assert.deepEqual([...roster.matchAll(/<li data-student-id="([^"]+)">([^<]+)<\/li>/g)].map(match => match.slice(1)), [
+    ['alice','Alice Brown'], ['ben','Ben Carter'], ['zoe','Zoe Smith']
+  ]);
   assert.deepEqual(students.map(row => row.id),['zoe','alice','ben']);
 });
 
