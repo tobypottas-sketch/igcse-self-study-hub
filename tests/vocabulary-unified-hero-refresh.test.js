@@ -54,8 +54,8 @@ test('new source and CSS must refresh through browser module chain',()=>{
  const router=read('src/vocabulary/router.js');
  const app=read('src/vocabulary/app.js');
  assert.match(html,/vocabulary-hero-unified\.css\?v=default-home-contrast-v3/);
- assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
- assert.match(router,/app\.js\?v=adaptive-v3-2c-v1/);
+ assert.match(html,/router\.js\?v=meaning-recovery-v1/);
+ assert.match(router,/app\.js\?v=meaning-recovery-v1/);
  assert.match(app,/views\.js\?v=unit10-bank-count-v1/);
  assert.match(app,/rewards-sandbox-view\.js\?v=player-avatars-v1/);
 });

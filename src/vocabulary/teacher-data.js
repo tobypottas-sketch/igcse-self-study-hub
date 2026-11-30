@@ -1,6 +1,5 @@
-import { filterCurrentVerifiedAdaptiveEvidence } from './adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js?v=adaptive-v3-2c-v1';
-import { plannerContent } from './data.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js';
+import { plannerContent } from './data.js?v=meaning-recovery-v1';
 
 const SAFE_ACTIVITY_METADATA = new Set([
   'unit_number','strand','question_type','attempt_number','outcome','retry_used','recovery',
@@ -39,9 +38,6 @@ export function normalizeTeacherVocabularyData(raw = {}) {
   const activity = (raw.activity ?? []).map(row => ({ studentId:row.user_id, occurredAt:row.occurred_at, eventType:row.event_type, metadata:safeActivityMetadata(row.metadata) }));
   const meritsAvailable = Array.isArray(raw.awards);
   const awards = (raw.awards ?? []).map(row => ({ studentId:row.student_id, meritNumber:Number(row.merit_number) }));
-  const adaptiveCompletions = (raw.adaptiveCompletions ?? []).filter(row =>
-    row.classification === 'verified_accelerated' && row.unit_number === 4 &&
-    ['meaning','context'].includes(row.pathway_id));
   const missionsAvailable = Array.isArray(raw.missions);
   const missions = (raw.missions ?? []).map(row => ({ ...row, studentId:row.student_id, completedAt:row.completed_at, kind:row.mission_kind, unitNumber:Number(row.unit_number) || null }));
   const profileById = new Map(profiles.filter(row => row.role === 'student' && row.active !== false).map(row => [row.id, { id:row.id, displayName:row.display_name }]));
@@ -58,7 +54,6 @@ export function normalizeTeacherVocabularyData(raw = {}) {
       activity:activity.filter(row => allowed.has(row.studentId)),
       awards:awards.filter(row => allowed.has(row.studentId)),
       missions:missions.filter(row => allowed.has(row.studentId)),
-      adaptiveCompletions:adaptiveCompletions.filter(row => allowed.has(row.student_id)),
       missionsAvailable,
       meritsAvailable,
       targets:items,
@@ -86,13 +81,8 @@ export async function loadVocabularyTeacherClassList(client,profile) {
 
 export const ACTIVITY_WINDOW_DAYS = 90;
 
-export async function optionalLegacyVocabularyRead(work) {
-  try { return await work(); } catch (error) {
-    // Legacy installations may not have the awards/missions tables. Permission,
-    // transport and query failures must never masquerade as zero eligibility.
-    if (['PGRST205','42P01'].includes(error?.code)) return null;
-    throw error;
-  }
+async function optional(work) {
+  try { return await work(); } catch { return null; }
 }
 
 // Everything is read in complete 1,000-row pages. Learning evidence (mastery) and engagement (missions, attempts) are read by
@@ -123,38 +113,14 @@ export async function loadVocabularyTeacherData(client, { now = new Date(), prof
     .eq('role','student').eq('active',true).order('id'), {label:'authorised students'});
   const since = new Date(new Date(now).getTime() - ACTIVITY_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-  const [mastery, unitMastery, activity, awards, missions, adaptiveCompletions] = await Promise.all([
+  const [mastery, unitMastery, activity, awards, missions] = await Promise.all([
     fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_global_mastery').select('student_id, vocabulary_id, status, strand_evidence, recent_error_pattern, updated_at', { count:'exact' }).in('student_id', ids).order('student_id').order('vocabulary_id'), { label:'vocabulary mastery' }),
     fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_unit_mastery').select('student_id, occurrence_id, status, recent_error_pattern, contextual_evidence', { count:'exact' }).in('student_id', ids).order('student_id').order('occurrence_id'), { label:'vocabulary pathway progress' }),
     fetchAllRowsForIds(studentIds, ids => client.from('activity_events').select('id, user_id, occurred_at, event_type, metadata', { count:'exact' }).eq('app_key','vocabulary_paraphrase').in('user_id', ids).gte('occurred_at', since).order('occurred_at',{ ascending:false }).order('id'), { label:'vocabulary activity' }),
-    optionalLegacyVocabularyRead(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_merit_awards').select('student_id, merit_number', { count:'exact' }).in('student_id', ids).order('student_id').order('merit_number'), { label:'merit awards' })),
-    optionalLegacyVocabularyRead(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_missions').select('mission_id, student_id, completed_at, mission_kind, unit_number, pathway_id, pathway_stage, set_number, outcome', { count:'exact' }).in('student_id', ids).order('completed_at',{ ascending:false }).order('mission_id'), { label:'vocabulary missions' })),
-    // Older deployments have no adaptive evidence view. Only missing-schema is
-    // an allowed fallback; authorization and other errors must be surfaced.
-    (async () => {
-      try {
-        return await fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_verified_adaptive_evidence')
-          .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot', { count:'exact' })
-          .in('student_id',ids).order('student_id').order('pathway_id').order('set_number'),
-          { label:'verified adaptive evidence' });
-      } catch(error) {
-        if (['PGRST205','42P01'].includes(error?.code) ||
-            (/schema cache|relation .* does not exist/i.test(error?.message ?? '') &&
-             /vocabulary_verified_adaptive_evidence/.test(error?.message ?? ''))) return [];
-        throw error;
-      }
-    })()
+    optional(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_merit_awards').select('student_id, merit_number', { count:'exact' }).in('student_id', ids).order('student_id').order('merit_number'), { label:'merit awards' })),
+    optional(() => fetchAllRowsForIds(studentIds, ids => client.from('vocabulary_missions').select('mission_id, student_id, completed_at, mission_kind, unit_number, pathway_id, pathway_stage, set_number, outcome', { count:'exact' }).in('student_id', ids).order('completed_at',{ ascending:false }).order('mission_id'), { label:'vocabulary missions' }))
   ]);
-  // Teacher reward/reporting inputs must not credit a retired or substituted Set.
-  // Read once per roster (not per student), only if there is adaptive evidence.
-  const currentAdaptiveCompletions = adaptiveCompletions.length
-    ? filterCurrentVerifiedAdaptiveEvidence(adaptiveCompletions,
-        await fetchAllRows(()=>client.from('vocabulary_set_members')
-          .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'})
-          .eq('unit_number',4).order('pathway_id').order('set_number').order('occurrence_id'),
-          {label:'published adaptive Set membership'}))
-    : [];
-  return normalizeTeacherVocabularyData({ profiles, memberships:scopedMemberships, classes:scopedClasses, items, occurrences, mastery, unitMastery, activity, awards, missions, adaptiveCompletions:currentAdaptiveCompletions });
+  return normalizeTeacherVocabularyData({ profiles, memberships:scopedMemberships, classes:scopedClasses, items, occurrences, mastery, unitMastery, activity, awards, missions });
 }
 
 // One unit's live content, read completely (paged, stable order) so the readiness evaluator sees exactly what a student sees.

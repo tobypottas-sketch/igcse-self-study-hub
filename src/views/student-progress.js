@@ -1,4 +1,4 @@
-import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
+import { PATHS } from '../reporting/activity-checker.js';
 import { escapeHtml as h } from './html.js';
 import { buildClassOverview } from '../reporting/student-progress-overview.js';
 import { schoolDay, SCHOOL_TIME_ZONE, timestampOf } from '../reporting/periods.js';
@@ -91,39 +91,17 @@ export function updateProgressStudentRows(root,state) {
 const progressPathways={meaning:'Meaning',context:'Context',word_families:'Word Families',paraphrasing:'Paraphrasing',precision_use:'Precision & Use',spelling_recall:'Spelling & Recall'};
 const progressStages={recognise:'Recognise',match:'Match',apply:'Apply',recall:'Recall',mastery:'Mastery'};
 function measured(p){return p?.available!==false&&Number.isInteger(p?.completedWordStages)&&Number.isInteger(p?.totalWordStages)&&p.totalWordStages>0&&p.completedWordStages>=0&&p.completedWordStages<=p.totalWordStages}
-function progressBar(done,total,label,description='learning coverage'){
+function progressBar(done,total,label){
  const percent=total>0?100*done/total:null;
- return '<div class="sp-mastery-bar" role="img" aria-label="'+attr(label+': '+(percent==null?'Unavailable':Number(done.toFixed(1))+' of '+total+' '+description))+'"><span style="width:'+(percent??0)+'%"></span></div>';
+ return '<div class="sp-mastery-bar" role="img" aria-label="'+attr(label+': '+(percent==null?'Unavailable':Number(done.toFixed(1))+' of '+total+' recorded word-stages completed or in progress'))+'"><span style="width:'+(percent??0)+'%"></span></div>';
 }
-export function unitProgress(u){
+function unitProgress(u){
  const paths=Object.entries(progressPathways),known=paths.filter(([key])=>measured(u.pathways?.[key]));
- const done=known.reduce((n,[key])=>n+(u.pathways[key].learningWordStages??u.pathways[key].completedWordStages),0);
- const total=known.reduce((n,[key])=>n+u.pathways[key].totalWordStages,0);
- const masteredWords=known.reduce((n,[key])=>n+(u.pathways[key].masteredWords??0),0);
- const totalWords=known.reduce((n,[key])=>n+(u.pathways[key].serviceableWords??0),0);
- // One bounded coverage indicator, never a sum of fictional stage-equivalents.
- // The raw stage volume and independently verified mastery are both shown.
- const coverage=total&&totalWords?Math.max(done/total,masteredWords/totalWords):total?done/total:null;
+ const done=known.reduce((n,[key])=>n+(u.pathways[key].learningWordStages??u.pathways[key].completedWordStages),0),total=known.reduce((n,[key])=>n+u.pathways[key].totalWordStages,0);
  const mastered=paths.filter(([key])=>u.pathways?.[key]?.available!==false&&u.pathways?.[key]?.mastered===true).length;
- const accelerated=paths.reduce((n,[key])=>n+(u.pathways?.[key]?.verifiedAcceleratedSets??0),0);
  const available=paths.filter(([key])=>u.pathways?.[key]?.available===true).length;
  const title='Unit '+u.unitNumber+(u.unitTitle?' · '+u.unitTitle:'');
- return '<article class="sp-unit-progress"><div class="sp-unit-head"><div><p class="sp-kicker">Vocabulary unit</p><h3>'+h(title)+'</h3><p>'+mastered+' / '+available+' available pathways mastered</p></div><strong>'+(coverage==null?'—':Math.round(coverage*1000)/10+'%')+'</strong></div>'+
-   progressBar(coverage==null?0:coverage*100,coverage==null?0:100,title,'learning coverage (stage practice or verified mastery)')+
-   '<p class="sp-progress-caption">'+(total?masteredWords+' / '+totalWords+' vocabulary targets mastered · '+Number(done.toFixed(1))+' / '+total+' actual recorded stage-equivalents'+
-   (accelerated?' · '+accelerated+' verified accelerated Sets, with skipped stages excluded':''):'Completion data unavailable')+
-   '</p><div class="sp-pathway-grid">'+paths.map(([key,name])=>{
-     const p=u.pathways?.[key],ok=measured(p);
-     const status=p?.available===false?'Unavailable':p?.mastered===true?(p?.verifiedAcceleratedSets?'Verified mastery · accelerated/mixed':'Mastered'):progressStages[p?.currentStage]??'No evidence';
-     const stage=ok?(p.learningWordStages??p.completedWordStages):0;
-     const stageRatio=ok?stage/p.totalWordStages:0;
-     const masteryRatio=ok&&p.serviceableWords?p.masteredWords/p.serviceableWords:0;
-     const percent=ok?Math.max(stageRatio,masteryRatio):null;
-     return '<div class="sp-pathway-progress"><div><strong>'+h(name)+'</strong><span>'+h(status)+'</span></div>'+
-       progressBar(percent==null?0:percent*100,percent==null?0:100,name,'learning coverage (stage practice or verified mastery)')+
-       '<div class="sp-pathway-meta"><span>'+(ok?h(p.masteredWords+' / '+p.serviceableWords+' words mastered · '+Number(stage.toFixed(1))+' / '+p.totalWordStages+' recorded stages'):'No measured completion')+
-       '</span><strong>'+(percent==null?'—':Math.round(percent*1000)/10+'%')+'</strong></div></div>';
-   }).join('')+'</div></article>';
+ return '<article class="sp-unit-progress"><div class="sp-unit-head"><div><p class="sp-kicker">Vocabulary unit</p><h3>'+h(title)+'</h3><p>'+mastered+' / '+available+' available pathways mastered</p></div><strong>'+(total?Math.round(1000*done/total)/10+'%':'—')+'</strong></div>'+progressBar(done,total,title)+'<p class="sp-progress-caption">'+(total?Number(done.toFixed(1))+' / '+total+' stage-equivalents of learning · '+known.length+' pathways measured':'Completion data unavailable')+'</p><div class="sp-pathway-grid">'+paths.map(([key,name])=>{const p=u.pathways?.[key],ok=measured(p),status=p?.available===false?'Unavailable':p?.mastered===true?'Mastered':progressStages[p?.currentStage]??'No evidence';return '<div class="sp-pathway-progress"><div><strong>'+h(name)+'</strong><span>'+h(status)+'</span></div>'+progressBar(ok?(p.learningWordStages??p.completedWordStages):0,ok?p.totalWordStages:0,name)+'<div class="sp-pathway-meta"><span>'+(ok?h(p.masteredWords+' / '+p.serviceableWords+' words mastered'):'No measured completion')+'</span><strong>'+(ok?Math.round(1000*(p.learningWordStages??p.completedWordStages)/p.totalWordStages)/10+'%':'—')+'</strong></div></div>'}).join('')+'</div></article>';
 }
 function fullVocabulary(s){
  const attempts=(s.unitChecks??[]).flatMap(u=>(u.rows??[]).map(r=>'<tr><td>Unit '+h(u.unitNumber)+'</td><td>'+h(r.attemptNumber)+'</td><td>'+h(r.formId??'—')+'</td><td>'+h(r.score)+' / '+h(r.maxScore)+'</td><td>'+h(new Date(r.completedAt).toLocaleDateString('en-GB',{timeZone:SCHOOL_TIME_ZONE}))+'</td></tr>')).join('');

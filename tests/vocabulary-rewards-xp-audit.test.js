@@ -95,11 +95,10 @@ test('XP audit cannot authorize funding and identifies timezone sensitivity',()=
   assert.match(edge,/Object.keys\(shanghai.parts\).some/);
 });
 
-test('the server mirrors home and wallet adaptive-aware lazy pathway coverage',()=>{
-  assert.match(edge,/filterCurrentVerifiedAdaptiveEvidence\(adaptiveRows,membership\)/);
-  assert.match(edge,/const provisional=calculateProgress\(/);
-  assert.match(edge,/adaptiveCompletions/);
-  assert.match(edge,/if\(!\(provisional\?\.releasedComplete\|\|provisional\?\.unitMastered\)\)continue/);
+test('the server mirrors the student home screen lazy pathway-coverage registration',()=>{
+  assert.match(edge,/import \{ buildUnitPathwayStates \}/);
+  assert.match(edge,/coverageByPathway:\{\}/);
+  assert.match(edge,/if\(!Object\.values\(states\)\.every\(state=>state\.mastered===true\)\)continue/);
   assert.match(edge,/registerPathwayCoverage\(unit,coverageFromServerSetMembers\(members,rows\)\)/);
   assert.match(edge,/const unitMastery=indexBy\(unitRows,'occurrence_id'\)/);
   assert.match(edge,/const globalMastery=indexBy\(globalRows,'vocabulary_id'\)/);

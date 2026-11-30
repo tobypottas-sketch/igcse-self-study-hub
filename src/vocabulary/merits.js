@@ -35,49 +35,22 @@ export function compileMeritTargets(occurrences = [], coverageByUnit) {
       if (row?.available === false) continue;
       const allowed = Array.isArray(row?.occurrenceIds) ? new Set(row.occurrenceIds.map(String)) : null;
       const served = allowed ? ids.filter(id => allowed.has(String(id))) : ids;
-      if (served.length) targets.push({unit:Number(unit),pathwayId,ids:served});
+      if (served.length) targets.push({pathwayId,ids:served});
     }
   }
   return targets;
 }
 
-// Only server-issued, verified completion rows joined to their immutable
-// membership snapshots are accepted. Never infer skipped stages or missions.
-export function verifiedAdaptiveTargets(rows=[]) {
-  const targets=new Map();
-  for(const row of rows){
-    if(row.classification!=='verified_accelerated'||row.unit_number!==4||
-      !['meaning','context'].includes(row.pathway_id)||row.route_version!==1||
-      !Number.isInteger(row.set_number)||row.set_number<1||
-      !Array.isArray(row.membership_snapshot)||row.membership_snapshot.length!==10||
-      new Set(row.membership_snapshot).size!==10||
-      row.membership_snapshot.some(id=>typeof id!=='string'||!id))continue;
-    const key=JSON.stringify([row.unit_number,row.pathway_id]);
-    if(!targets.has(key))targets.set(key,new Set());
-    for(const id of row.membership_snapshot)targets.get(key).add(id);
-  }
-  return targets;
-}
-
-function countCompiledMastery(targets, unitMastery, adaptiveRows=[]) {
+function countCompiledMastery(targets, unitMastery) {
   let completed = 0;
-  for (const {unit,pathwayId,ids} of targets) {
-    // Reject the ENTIRE retired/changed Set rather than partially crediting
-    // surviving vocabulary targets against a different current catalogue.
-    const available=new Set(ids.map(String));
-    const matching=adaptiveRows.filter(row=>row.unit_number===unit &&
-      row.pathway_id===pathwayId &&
-      Array.isArray(row.membership_snapshot) &&
-      row.membership_snapshot.length===10 &&
-      row.membership_snapshot.every(id=>available.has(String(id))));
-    const verified=verifiedAdaptiveTargets(matching).get(JSON.stringify([unit,pathwayId]));
-    if (ids.every(id => isWordPathwayMastered(unitMastery?.[id],pathwayId)||verified?.has(id))) completed++;
+  for (const {pathwayId,ids} of targets) {
+    if (ids.every(id => isWordPathwayMastered(unitMastery?.[id],pathwayId))) completed++;
   }
   return completed;
 }
 
-export function countMasteredPathways({ occurrences = [], unitMastery = {}, coverageByUnit, adaptiveCompletions=[] } = {}) {
-  return countCompiledMastery(compileMeritTargets(occurrences,coverageByUnit),unitMastery,adaptiveCompletions);
+export function countMasteredPathways({ occurrences = [], unitMastery = {}, coverageByUnit } = {}) {
+  return countCompiledMastery(compileMeritTargets(occurrences,coverageByUnit),unitMastery);
 }
 
 export function meritProgress(completedPathways, pathwaysPerMerit = DEFAULT_PATHWAYS_PER_MERIT, awarded = 0) {
@@ -96,7 +69,7 @@ export function meritProgress(completedPathways, pathwaysPerMerit = DEFAULT_PATH
   };
 }
 
-export function buildMeritStatus({ students = [], occurrences = [], unitMastery = [], globalMastery = [], awards = [], coverageByUnit, missions = [], adaptiveCompletions=[] } = {}) {
+export function buildMeritStatus({ students = [], occurrences = [], unitMastery = [], globalMastery = [], awards = [], coverageByUnit, missions = [] } = {}) {
   const awardedByStudent = new Map();
   for (const award of awards) {
     const id = award.studentId ?? award.student_id;
@@ -115,14 +88,9 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
     if (!missionsByStudent.has(id)) missionsByStudent.set(id,[]);
     missionsByStudent.get(id).push(row);
   }
-  const adaptiveByStudent=new Map();
-  for(const row of adaptiveCompletions){
-    if(!adaptiveByStudent.has(row.student_id))adaptiveByStudent.set(row.student_id,[]);
-    adaptiveByStudent.get(row.student_id).push(row);
-  }
   return students.map(student => {
     const studentMissions = missionsByStudent.get(student.id) ?? [];
-    const completedPathways = countCompiledMastery(targets,unitByStudent.get(student.id),adaptiveByStudent.get(student.id));
+    const completedPathways = countCompiledMastery(targets,unitByStudent.get(student.id));
     const pathwaysPerMerit = normalisePathwaysPerMerit(student.meritPathwaysRequired ?? student.merit_pathways_required);
     const missionStatus=missionMeritProgress(studentMissions,completedPathways);
     const eligibleByProgress = missionStatus.eligibleByProgress;

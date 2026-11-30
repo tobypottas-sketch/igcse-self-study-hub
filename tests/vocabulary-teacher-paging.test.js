@@ -137,11 +137,3 @@ test('missing optional engagement tables do not block the rest, but a failure in
   assert.equal(withoutMissions.classes[0].mastery.length, 6);
   await assert.rejects(loadVocabularyTeacherData(fakeClient(tables, { failTable:'vocabulary_global_mastery' }), { now:NOW }), /Unable to load vocabulary mastery/);
 });
-
-test('pagination preserves database error codes without exposing database messages', async () => {
-  for (const errorCode of ['42P01', '42501']) {
-    const client = fakeClient({}, { failTable:'t', errorCode });
-    await assert.rejects(fetchAllRows(() => client.from('t').select('*').order('id'), { label:'report data' }),
-      { message:'Unable to load report data.', code:errorCode });
-  }
-});

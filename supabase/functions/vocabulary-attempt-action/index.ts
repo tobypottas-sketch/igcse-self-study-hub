@@ -226,37 +226,6 @@ Deno.serve(async (req: Request) => {
     const sense = Array.isArray(item.senses) ? item.senses.find((candidate: any) => candidate?.senseId === occurrence.sense_id) : null;
     if (!sense) return json({ error:'Vocabulary sense not found' }, 400);
 
-    // Adaptive questions are not client-authored missions: resolve both immutable
-    // identities against server-stored assignments BEFORE accepting an answer.
-    // This is in addition to transaction-local validation by the activity-event
-    // trigger, which prevents a concurrent settlement from racing the commit.
-    let adaptiveAssignment: any = null;
-    if (input.adaptiveChallengeId) {
-      if (occurrence.unit_number !== 4 || !['meaning','context'].includes(input.pathwayId ?? ''))
-        return json({ error:'Adaptive route is outside the pilot scope' }, 403);
-      const { data:challenge, error:challengeError } = await adminClient.from('vocabulary_adaptive_challenges')
-        .select('challenge_id,student_id,unit_number,pathway_id,stage,status,route_version,expires_at')
-        .eq('challenge_id',input.adaptiveChallengeId).maybeSingle();
-      if (challengeError || !challenge || challenge.student_id !== callerData.user.id)
-        return json({ error:'Adaptive challenge was not issued to you' }, 403);
-      if (challenge.status !== (challenge.stage === 'recall' ? 'open' : 'recall_verified')
-        || challenge.route_version !== 1 || Date.parse(challenge.expires_at) <= Date.now())
-        return json({ error:'Adaptive challenge is not accepting attempts' }, 409);
-      if (challenge.pathway_id !== input.pathwayId || challenge.stage !== input.pathwayStage
-        || input.servedPathwayStage !== challenge.stage)
-        return json({ error:'Adaptive pathway stage mismatch' }, 400);
-      const { data:assignment, error:assignmentError } = await adminClient.from('vocabulary_adaptive_assignments')
-        .select('question_id,stage,occurrence_id,question_family,content_source,context_id,activity_content_id')
-        .eq('challenge_id',input.adaptiveChallengeId).eq('question_id',input.adaptiveQuestionId).maybeSingle();
-      if (assignmentError || !assignment || assignment.stage !== challenge.stage
-        || assignment.occurrence_id !== input.occurrenceId || assignment.question_family !== input.questionType
-        || assignment.content_source !== input.contentSource
-        || (assignment.context_id ?? null) !== (input.contextId ?? null)
-        || (assignment.activity_content_id ?? null) !== (input.activityContentId ?? null))
-        return json({ error:'Unassigned adaptive question or content' }, 400);
-      adaptiveAssignment = assignment;
-    }
-
     let markingContext: any;
     let evidenceContentId: string;
     let contextualEvidenceId: string | null = null;
@@ -348,7 +317,7 @@ Deno.serve(async (req: Request) => {
     const shouldUpdateTargetMastery = input.contentSource === 'item' || input.contentSource === 'context' || primaryEvidenceTargetId === occurrence.vocabulary_id;
     const now = new Date();
     const attemptId = input.attemptId ?? crypto.randomUUID();
-    const metadata: Record<string, unknown> = buildStoredAttemptMetadata({
+    const metadata = buildStoredAttemptMetadata({
       unitNumber:occurrence.unit_number, strand, questionType:input.questionType,
       firstAttempt:input.firstAttempt, retryUsed:input.retryUsed, recoveredLater:input.recoveredLater,
       correct:marked.correct, misconceptionCategory:marked.misconceptionCategory,
@@ -357,22 +326,6 @@ Deno.serve(async (req: Request) => {
       pathwayId:input.pathwayId, pathwayStage:input.pathwayStage, servedPathwayStage:input.servedPathwayStage,
       missionId:input.missionId, missionSize:input.missionSize, missionKind:input.missionKind, practiceFamily:input.practiceFamily
     });
-
-    if (adaptiveAssignment) {
-      metadata.adaptive_challenge_id = input.adaptiveChallengeId;
-      metadata.adaptive_question_id = input.adaptiveQuestionId;
-      metadata.adaptive_content_source = input.contentSource;
-      metadata.adaptive_content_id = input.contentSource === 'context' ? input.contextId
-        : (input.contentSource === 'unit_activity' ? input.activityContentId : evidenceContentId);
-      // Stable retry proof: the authoritative server hashes the actual typed
-      // response, never a browser-provided digest. Different answers using the
-      // same attempt identity must not return a new calculation.
-      const signature=[input.adaptiveChallengeId,input.adaptiveQuestionId,attemptId,
-        String(input.rawAnswer??'').trim().toLocaleLowerCase('en')].join(':');
-      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature));
-      metadata.adaptive_answer_digest=[...new Uint8Array(bytes)]
-        .map(value=>value.toString(16).padStart(2,'0')).join('');
-    }
 
     let nextGlobal: any = null;
     let nextUnit: any = null;
@@ -400,9 +353,7 @@ Deno.serve(async (req: Request) => {
         unitRecentErrorPattern = nextErrorPattern(unitRow?.recent_error_pattern, marked, evidence);
         const previousDetail = unitDetail(unitRow);
         const pathwayProgress = previousDetail.pathwayProgress && typeof previousDetail.pathwayProgress === 'object' ? previousDetail.pathwayProgress : {};
-        // Challenge evidence is recorded separately and must not manufacture
-        // standard stage credit or premature reward/reporting eligibility.
-        if (input.pathwayId && !input.adaptiveChallengeId) {
+        if (input.pathwayId) {
           const previousPathway = pathwayProgress[input.pathwayId] ?? freshPathwayProgress();
           const questionIdentity = input.contentSource === 'item'
             ? attemptId
@@ -430,7 +381,7 @@ Deno.serve(async (req: Request) => {
           unscaffoldedProductions:nextUnit.unscaffoldedProductions,
           recentErrorCount:nextUnit.recentErrorCount,
           recoveryCount:nextUnit.recoveryCount,
-          pathwayProgress:input.pathwayId && !input.adaptiveChallengeId ? { ...pathwayProgress, [input.pathwayId]:nextPathwayProgress } : pathwayProgress
+          pathwayProgress:input.pathwayId ? { ...pathwayProgress, [input.pathwayId]:nextPathwayProgress } : pathwayProgress
         };
       }
 

@@ -1,11 +1,10 @@
-import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1';
-import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
+import { missionMeritProgress } from './merits.js';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
-import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1';
-import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
-import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1';
+import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=journey-dashboard-v2';
+import { loadVocabularyDashboard, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=meaning-recovery-v1';
+import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
@@ -71,16 +70,12 @@ function mapBy(rows, key, transform = value => value) { return Object.fromEntrie
 // The VISIBLE journey (which Set, which stage, which kind of mission comes next) is read from public.vocabulary_pathway_sets and nowhere
 // else. Per-word evidence (globalMastery / unitMastery) keeps being updated and recorded exactly as before, but never picks a stage.
 function unitCoverage() { return registeredPathwayCoverage(state.currentUnitNumber) ?? {}; }
-function setPathwayStates(occurrences = state.content?.occurrences ?? []) { return buildSetPathwayStates({ occurrences, coverageByPathway:unitCoverage(), setRows:visibleSetRows() }); }
+function setPathwayStates(occurrences = state.content?.occurrences ?? []) { return buildSetPathwayStates({ occurrences, coverageByPathway:unitCoverage(), setRows:state.setRows }); }
 function pathwaySets(pathwayId) {
   const authored = (state.content?.occurrences ?? []).map(row => row.occurrenceId);
   return setsFromCoverage(pathwayId, unitCoverage()[pathwayId] ?? { available:true, occurrenceIds:authored }, authored);
 }
-function visibleSetRows() {
-  const verified = (state.dashboard?.adaptiveCompletions ?? []).filter(row => Number(row.unit_number) === state.currentUnitNumber);
-  return [...state.setRows, ...verified.map(row => ({ ...row, stage:'mastery', phase:'stage', status:'maintain', completed_stages:[] }))];
-}
-function pathwayStep(pathwayId) { return activeSetStep({ sets:pathwaySets(pathwayId), rowsForPathway:groupSetRows(visibleSetRows())[pathwayId] ?? {} }); }
+function pathwayStep(pathwayId) { return activeSetStep({ sets:pathwaySets(pathwayId), rowsForPathway:groupSetRows(state.setRows)[pathwayId] ?? {} }); }
 function occurrencesByIds(ids) { const byId = new Map((state.content?.occurrences ?? []).map(row => [row.occurrenceId, row])); return ids.map(id => byId.get(id)).filter(Boolean); }
 async function refreshSetRows() {
   if (state.preview || !state.currentUnitNumber) return;
@@ -171,7 +166,7 @@ function buildUnits(dashboard) {
 // Level, weekly goal, merit progress and achievements, all derived from mission rows plus the pathway progress already loaded.
 function engagementData(missions = state.missions ?? []) {
   const dashboard = state.dashboard;
-  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id'), adaptiveCompletions:dashboard.adaptiveCompletions ?? [] }) : null;
+  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id') }) : null;
   state.engagementSnapshot = snapshot;
   return { snapshot, xp:computeXp({ missions, snapshot }), list:buildAchievements({ missions, snapshot }) };
 }
@@ -208,9 +203,8 @@ async function evaluateUnitsThatLookMastered(dashboard) {
   for (const row of dashboard.occurrences ?? []) { if (!byUnit.has(row.unit_number)) byUnit.set(row.unit_number, []); byUnit.get(row.unit_number).push(row); }
   for (const [unitNumber, rows] of byUnit.entries()) {
     if (registeredPathwayCoverage(unitNumber)) continue;
-    const unitProgress=progressSnapshot({occurrences:rows,unitMastery,globalMastery,
-      adaptiveCompletions:dashboard.adaptiveCompletions ?? []}).units[unitNumber];
-    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered)) continue;
+    const states = buildUnitPathwayStates({ occurrences:rows.map(row => ({ ...row, occurrenceId:row.occurrence_id, vocabularyId:row.vocabulary_id, unitNumber:row.unit_number })), unitMastery, globalMastery, coverageByPathway:{} });
+    if (!Object.values(states).every(pathwayState => pathwayState?.mastered === true)) continue;
     try { await loadVocabularyUnit(state.client, unitNumber, { occurrences:dashboard.occurrences }); } catch { /* readiness unknown: Unit Mastery simply waits */ }
   }
 }
@@ -668,7 +662,7 @@ function renderCurrentUnit() {
     : { mastered:summary?.mastered ?? 0, total:summary?.total ?? 50, needsAnotherLook:summary?.needsAnotherLook ?? 0, reviewDue:summary?.reviewDue ?? 0, stages:summary?.stages ?? {} };
   const pathwayStates = setPathwayStates(occurrences);
   // Only meaningful once the unit's readiness is known (its content has loaded); until then no completion claim is made.
-  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery, adaptiveCompletions:state.dashboard?.adaptiveCompletions ?? [] }).units?.[state.currentUnitNumber] ?? null : null;
+  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery }).units?.[state.currentUnitNumber] ?? null : null;
   renderVocabularyUnit(root, { unitNumber:state.currentUnitNumber, unitTitle:state.currentUnitTitle, progress, pathwayStates, contentReady:Boolean(state.content), completion }); decoratePreview();
 }
 // A cold unit open renders the unit screen exactly once, after its content and mastery have loaded. While it
@@ -700,7 +694,7 @@ async function openUnit(unitNumber) {
     // A cached unit paints at once from the Set progression this browser last read; the server's current state replaces it as soon as it arrives.
     const shown = JSON.stringify(state.setRows);
     refreshSetRows().then(() => {
-      if (request === state.unitRequest && state.currentUnitNumber === unitNumber && !state.session && !state.adaptiveJourney && JSON.stringify(state.setRows) !== shown) renderCurrentUnit();
+      if (request === state.unitRequest && state.currentUnitNumber === unitNumber && !state.session && JSON.stringify(state.setRows) !== shown) renderCurrentUnit();
     }).catch(() => { /* keep the last server rows this browser read; the next start re-reads them */ });
     if (attempts().blocked) showSyncWarning(new Error('Vocabulary progress is still unsaved.'));
     return;
@@ -783,8 +777,7 @@ function setMembersFor(unitNumber) {
   if (!state.setMemberCache.has(unitNumber)) state.setMemberCache.set(unitNumber, loadSetMembers(state.client, unitNumber));
   return state.setMemberCache.get(unitNumber);
 }
-async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false, standardOnly = false) {
-  if (state.adaptiveJourney) return;
+async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false) {
   if (!state.content) throw new Error('Vocabulary activities are still loading. Please try again.');
   // A mission that has just finished is settled on the server before the next step is read, so Continue can never start the old step again.
   // Set membership does not depend on the settling mission or the Set rows, so its read runs alongside them (and is usually already cached).
@@ -826,22 +819,6 @@ async function startPathwaySession(pathwayId, continueHistory = false, choice = 
       state.setMemberCache.delete(state.currentUnitNumber);
       throw new Error('This Set is being updated and cannot be started right now. Your progress is safe. Please tell your teacher.');
     }
-  }
-  if (!standardOnly && !state.adaptiveJourney && !state.preview && state.currentUnitNumber === 4 &&
-      ['meaning','context'].includes(pathwayId) && !choice && step.stage === 'recognise' && step.phase === 'stage') {
-    const journey = createAdaptiveJourney({
-      root, client:state.client, userId:state.userKey, pathway:pathwayId, setNumber:step.setNumber,
-      storage:globalThis.localStorage, submit:submitAttempt,
-      onExit:() => { state.adaptiveJourney = null; renderCurrentUnit(); },
-      onComplete:async outcome => {
-        state.adaptiveJourney = null;
-        if (outcome === 'standard') return runAfterSaves(() => startPathwaySession(pathwayId,continueHistory,choice,forceNew,true));
-        state.dashboard.adaptiveCompletions = await loadVerifiedAdaptiveCompletions(state.client);
-        renderCurrentUnit();
-      }
-    });
-    state.adaptiveJourney = journey;
-    return journey.start();
   }
   // A Set is exactly ten words, so a normal mission is exactly those ten: no tail, no padding, no duplicates.
   selected = occurrencesByIds(missionTargetIds({ step }));
@@ -1530,16 +1507,6 @@ async function initialise() {
     window.addEventListener('beforeunload', event => { if (attempts().pending) { event.preventDefault(); event.returnValue = ''; } });
     showStudentLoading('Loading your vocabulary progress…');
     state.profile = profile; state.preview = staff && previewRequested; if (!state.preview) installStudentIdentityObserver(); if (!state.preview) void trackVocabularyEvent(state.client, { event_type:'app_open', mode:'practice' }).catch(() => {}); if (!state.preview) startActiveTime(); await showHome();
-    if (!state.preview) {
-      const pathway = readAdaptiveJourneyRoute(globalThis.localStorage,state.userKey);
-      if (pathway) {
-        await openUnit(4);
-        const step = pathwayStep(pathway);
-        if (step.available && !step.firstPassComplete && step.stage === 'recognise' && step.phase === 'stage') {
-          runAfterSaves(() => startPathwaySession(pathway));
-        }
-      }
-    }
   } catch (error) { renderVocabularyError(root, error instanceof Error ? error.message : 'Vocabulary practice is unavailable right now.'); }
 }
 void initialise();

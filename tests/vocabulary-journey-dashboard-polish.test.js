@@ -40,7 +40,7 @@ test('theme colours, layout, accessibility and responsive sizing',()=>{
 });
 test('asset cache paths are refreshed for returning students',()=>{
  assert.match(html,/vocabulary-progress\.css\?v=progress-entry-polish-v3/);
- assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
- assert.match(router,/app\.js\?v=adaptive-v3-2c-v1/);
- assert.match(app,/student-progress\.js\?v=adaptive-v3-2c-v1/);
+ assert.match(html,/router\.js\?v=meaning-recovery-v1/);
+ assert.match(router,/app\.js\?v=meaning-recovery-v1/);
+ assert.match(app,/student-progress\.js\?v=journey-dashboard-v2/);
 });

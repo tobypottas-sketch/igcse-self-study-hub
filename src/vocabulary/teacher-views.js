@@ -3,7 +3,7 @@ import { teamsFollowUpMessage } from './follow-up-plan.js';
 import { renderVocabularyActivityStudio } from './teacher-activity-studio.js';
 import { skillLabel } from './skill-profile.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from './pathway-model.js';
-import { habitsLastPractice } from './practice-habits.js?v=adaptive-v3-2c-v1';
+import { habitsLastPractice } from './practice-habits.js';
 
 // Teacher / admin analytics views. Presentation only: every figure comes from the builders that already feed these screens.
 // One status-pill system (data-tone: done / mid / start / locked / warn / quiet) and one button system (primary / secondary / quiet).

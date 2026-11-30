@@ -1,14 +1,11 @@
-import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
-import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=adaptive-v3-2c-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1';
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
+import { buildActivityDashboard } from './activity-model.js';
+import { buildMeritStatus } from '../vocabulary/merits.js';
 
-import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1';
+import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js';
 import { reportingPeriod } from '../reporting/periods.js';
-import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
-import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=meaning-recovery-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js';
+import { saveVocabularyMerits } from '../vocabulary/merit-awards.js';
 
 const previewAwarded = new Set();
 
@@ -117,24 +114,6 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     await new Promise(resolve=>setTimeout(resolve,0));
   }
   const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
-  const loadAdaptive=async()=>{
-    const evidence=await fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
-      .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
-      .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
-      {label:'scoped verified accelerated completions'}).catch(error=>{
-        if(['PGRST205','42P01'].includes(error?.code))return [];
-        throw error;
-      });
-    if(!evidence.length)return [];
-    // Never let a current merit notification or teacher report count a retired
-    // Set. One bounded shared catalogue query, not one query per learner.
-    const members=await fetchAllRows(()=>client.from('vocabulary_set_members')
-      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'})
-      .eq('unit_number',4).order('pathway_id').order('set_number').order('occurrence_id'),
-      {label:'published adaptive membership'});
-    return filterCurrentVerifiedAdaptiveEvidence(evidence,members);
-  };
-  const adaptiveRequest=loadAdaptive();
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
   const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
@@ -184,8 +163,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
     const globalMastery=normalizeGlobal(rows),unitMastery=normalizeUnit(rows);
     const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
-    const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit, adaptiveCompletions });
+    const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit });
     const byId = new Map(status.map(row => [row.studentId,row.pendingNumbers]));
     // A student enrolled in more than one of my classes still earns each merit only once.
     const uniqueStudents=[...new Map(students.map(s=>[s.id,s])).values()];
@@ -222,20 +200,19 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
-    const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
+    const [detailRows,coverageByUnit,mr]=await Promise.all([
       loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
       loadReportingCoverage(client,normalizedOccurrences),
-      loadMissions(),adaptiveRequest
+      loadMissions()
     ]);
     if(mr.error)throw mr.error;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions});
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit});
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
   if(coverageResult.error)throw coverageResult.error;
   const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
 
@@ -246,28 +223,20 @@ export async function markMeritAwarded(client, studentId, meritNumber) {
   }
   const { data:userData, error:userError } = await client.auth.getUser();
   if (userError || !userData?.user?.id) throw userError ?? new Error('Authentication required.');
-  const merit=Number(meritNumber);
-  if(!Number.isInteger(merit)||merit<1||merit>1000)throw new Error('Invalid merit award');
-  const {data:actor,error:actorError}=await client.from('profiles')
-    .select('role,active,must_change_password').eq('id',userData.user.id).single();
-  if(actorError||!actor?.active||actor.must_change_password||!['teacher','admin'].includes(actor.role))
-    throw new Error('Staff award access required');
-  const all=actor.role==='admin';
-  // Re-read the current authorised progress and catalogue revision rather
-  // than trusting the 30-second homepage notification or a cached UI row.
-  const snapshot=await loadFastMeritSnapshot(client,{
-    all,fallback:()=>loadTeacherActivityData(client,{meritOnly:true,
-      assignedActorId:all?null:userData.user.id})
-  });
-  const pending=snapshot.students?.find(row=>row.studentId===studentId)?.pendingMeritNumbers??[];
-  if(!pending.includes(merit))throw new Error('This merit is no longer eligible; refresh the review');
-  await saveVocabularyMerits(client,userData.user.id,studentId,[merit]);
+  await saveVocabularyMerits(client, userData.user.id, studentId, [Number(meritNumber)]);
 }
 
+// Confirm only the exact displayed entries, in one RLS-protected insert request.
 export async function markMeritsAwardedBatch(client, entries, expectedActorId) {
+  const unique = [...new Map(entries.map(e => [JSON.stringify([e.studentId,e.number]),e])).values()];
+  if (!unique.length) return;
   if (shouldUsePreviewFixture()) {
-    for (const entry of entries) previewAwarded.add(`${entry.studentId}:${entry.number}`);
+    for (const e of unique) previewAwarded.add(`${e.studentId}:${e.number}`);
     return;
   }
-  await saveVocabularyMeritSelection(client, expectedActorId, entries);
+  const {data,error} = await client.auth.getUser();
+  if (error || !data?.user?.id || data.user.id !== expectedActorId) throw error ?? new Error('Authentication changed.');
+  const records = unique.map(e => ({student_id:e.studentId,merit_number:e.number,awarded_by:data.user.id}));
+  const result = await client.from('vocabulary_merit_awards').upsert(records,{onConflict:'student_id,merit_number',ignoreDuplicates:true});
+  if (result.error) throw result.error;
 }

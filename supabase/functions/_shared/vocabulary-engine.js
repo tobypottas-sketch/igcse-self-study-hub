@@ -269,7 +269,6 @@ export function isSpotMeaningChangeReady(data = {}) {
 export function spotMeaningChangeSameMeaningRewrites(data = {}) { return spotSameMeaningRewrites(data); }
 export function spotMeaningChangeDistractorIndexes(data = {}) { return spotUsableDistractorIndexes(data); }
 
-/** @param {any} data @param {string | null} activityVariantId */
 export function spotMeaningChangeMarking(data = {}, activityVariantId = null) {
   if (!isSpotMeaningChangeReady(data)) throw new Error('Spot the Meaning Change content is not ready.');
   const match = SPOT_VARIANT_PATTERN.exec(String(activityVariantId ?? ''));

@@ -1,20 +1,20 @@
-import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
-import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1';
+import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=meaning-recovery-v1';
+import { saveVocabularyMerits } from './merit-awards.js';
 import { escapeHtml } from '../views/html.js';
 import { buildClassInsights, buildPathwayAnalytics, buildProblemDrilldown, buildStudentProfile } from './analytics.js';
 import { buildVocabularyInterventionDraft, createLearningIntervention } from './interventions.js';
-import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1';
+import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js';
 import { buildWeeklyUsage, MAX_WEEKS_BACK } from './weekly-usage.js';
 import { buildFollowUpPlan, teamsFollowUpMessage } from './follow-up-plan.js';
 import { generateVocabularyActivity, renderVocabularyActivityStudio } from './teacher-activity-studio.js';
-import { buildMeritStatus, SKILLS_PER_MERIT } from './merits.js?v=adaptive-v3-2c-v1';
-import { loadVocabularyTeacherData, loadVocabularyTeacherClassList, loadUnitReadinessContent } from './teacher-data.js?v=adaptive-v3-2c-v1';
-import { loadVocabularyStaffUsage, renderVocabularyStaffUsage, updateVocabularyUsageStudentRows } from './staff-usage.js?v=adaptive-v3-2c-v1';
+import { buildMeritStatus, SKILLS_PER_MERIT } from './merits.js';
+import { loadVocabularyTeacherData, loadVocabularyTeacherClassList, loadUnitReadinessContent } from './teacher-data.js?v=meaning-recovery-v1';
+import { loadVocabularyStaffUsage, renderVocabularyStaffUsage, updateVocabularyUsageStudentRows } from './staff-usage.js?v=student-rows-v1';
 import { evaluateUnitReadiness } from './pathway-readiness.js?v=meaning-recovery-v1';
 import { coverageFromReadiness } from './pathway-coverage.js?v=meaning-recovery-v1';
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
 import { selectedUnit, unitOccurrences } from './teacher-units.js';
-import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=adaptive-v3-2c-v1';
+import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=student-rows-v1';
 import { renderVocabularyError } from './views.js';
 
 const teacherState = { readiness:new Map(), root:null, client:null, profile:null, data:null, fullDataLoaded:false, fullDataPromise:null, currentClass:null, currentDrilldown:null, currentStudent:null, currentInsights:null, weeklyWeeksAgo:0, followUpPlan:null, usageData:null, ngslReportData:null, ngslClassId:"all", usageDays:30, usageClassId:"all", usageStudentId:null, usageReturnClass:null, activityConfig:{type:"forms",minutes:10,level:"standard",variant:0} };
@@ -144,7 +144,7 @@ function classHabits(classData) {
 
 function classMerits(classData) {
   if (classData.meritsAvailable === false || classData.missionsAvailable === false) return { available:false, skillsPerMerit:SKILLS_PER_MERIT, rows:[] };
-  const rows = buildMeritStatus({ students:classData.students, occurrences:classData.occurrences, unitMastery:classData.unitMastery ?? [], globalMastery:classData.mastery, awards:classData.awards ?? [], missions:classData.missions ?? [], adaptiveCompletions:classData.adaptiveCompletions ?? [], coverageByUnit:classData.meritCoverage });
+  const rows = buildMeritStatus({ students:classData.students, occurrences:classData.occurrences, unitMastery:classData.unitMastery ?? [], globalMastery:classData.mastery, awards:classData.awards ?? [], missions:classData.missions ?? [], coverageByUnit:classData.meritCoverage });
   return { available:true, skillsPerMerit:SKILLS_PER_MERIT, rows };
 }
 
@@ -158,15 +158,12 @@ async function awardMerit(target) {
   target.textContent = 'Saving…';
   try {
     await saveVocabularyMerits(teacherState.client, teacherState.profile.id, studentId, row.pendingNumbers);
-    // Reload recorded awards from the database, never invent local entries.
+    classData.awards = [...(classData.awards ?? []), ...row.pendingNumbers.map(meritNumber => ({ studentId, meritNumber }))];
     void openClass(classData.id).catch(showError);
   } catch (error) {
     target.disabled = false;
     target.textContent = original;
     target.insertAdjacentHTML('afterend', `<small class="notice">${escapeHtml(error instanceof Error ? error.message : 'Unable to save this merit.')}</small>`);
-    // A partial server commit may have succeeded before an eligibility change.
-    // Reconcile the class rather than keeping stale pending-number buttons.
-    void openClass(classData.id).catch(showError);
   }
 }
 

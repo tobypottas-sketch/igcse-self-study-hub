@@ -70,8 +70,8 @@ test('live click router accepts Badges on both shop filters and permits Badge un
  assert.ok(app.includes("['themes','frames','badges','titles','effects','avatars'].includes(category)"));
  const router=fs('src/vocabulary/router.js');
  const html=fs('vocabulary.html');
- assert.equal((router.match(/\.\/app\.js\?v=adaptive-v3-2c-v1/g)||[]).length,2);
- assert.ok(html.includes('router.js?v=adaptive-v3-2c-v1'));
+ assert.equal((router.match(/\.\/app\.js\?v=meaning-recovery-v1/g)||[]).length,2);
+ assert.ok(html.includes('router.js?v=meaning-recovery-v1'));
 });
 function requireRead(){
  return path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
