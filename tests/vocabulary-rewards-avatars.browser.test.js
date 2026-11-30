@@ -128,7 +128,7 @@ for(const width of [1440,768,390]) test(`Player avatar shop and persistence at $
   assert.ok(parseFloat(focus.outlineWidth) >= 2, 'the focus outline has a visible stroke');
   assert.notEqual(focus.outlineColor, 'rgba(0, 0, 0, 0)');
   await page.keyboard.press('Enter');
-  assert.equal(await tab.getAttribute('aria-pressed'), 'true');
+  await shop.locator('.vocab-reward-tab[data-category="avatars"][aria-pressed="true"]').waitFor();
   const starter=shop.locator('[data-reward-id="avatar-pixel-bot"].vocab-shop-card');
   const premium=shop.locator('[data-reward-id="avatar-voxel-architect"].vocab-shop-card');
   assert.equal(await shop.locator('.vocab-shop-card--avatars').count(),28);
