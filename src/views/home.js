@@ -91,7 +91,7 @@ function groupedMeritRows(alerts) {
   return [...groups].sort(([a], [b]) => compare(a,b)).map(([name, students]) => {
     const total = students.reduce((sum, student) => sum + student.meritNumbers.length, 0);
     return `<li class="merit-dialog__class-heading"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(plural(total, 'merit'))}</span></li>` +
-      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
+      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" data-merit-numbers="${escapeHtml(JSON.stringify(s.meritNumbers))}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
   }).join('');
 }
 
