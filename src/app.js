@@ -895,4 +895,8 @@ export async function bootApp(clientOverride = null) {
   if (currentState.view === 'home') clearReturnTarget(getSessionStorage());
 }
 
-if (typeof document !== 'undefined') bootApp();
+if (typeof document !== 'undefined') bootApp().then(() => {
+  window.dispatchEvent(new Event('hub:startup-complete'));
+}).catch(error => {
+  console.error('Hub startup failed', error);
+});
