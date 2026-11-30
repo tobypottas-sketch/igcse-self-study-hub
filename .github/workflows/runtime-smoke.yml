@@ -7,6 +7,9 @@ on:
       - 'src/vocabulary/**'
       - 'supabase/functions/vocabulary-merit-atomic/**'
       - '.github/workflows/runtime-smoke.yml'
+      - 'index.html'
+      - 'src/app.js'
+      - 'tests/startup-watchdog.spec.mjs'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -24,3 +27,15 @@ jobs:
       - name: Start local Hub
         run: python3 -m http.server 4173 >/tmp/igcse-hub-http.log 2>&1 &
       - run: npx playwright test tests/runtime-smoke.spec.mjs tests/external-cdn-resilience.spec.mjs --reporter=line
+  webkit-startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps webkit
+      - run: python3 -m http.server 4173 >/tmp/igcse-hub-http.log 2>&1 &
+      - run: npx playwright test tests/external-cdn-resilience.spec.mjs tests/startup-watchdog.spec.mjs --browser=webkit --reporter=line
