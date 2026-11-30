@@ -11,9 +11,17 @@ async function harness(t, { rejectRename = false } = {}) {
   t.after(() => { globalThis.document = oldDocument; globalThis.prompt = oldPrompt; globalThis.confirm = oldConfirm; });
   let savedName = 'Old class', staleNext = false;
   const stale = deferred(), rename = deferred(), renders = [];
+  const everyInterval = globalThis.setInterval;
+  const intervalHandles = [];
+  t.mock.method(globalThis, 'setInterval', (...args) => {
+    const timer = everyInterval(...args);
+    intervalHandles.push(timer);
+    return timer;
+  });
+  t.after(() => intervalHandles.forEach(clearInterval));
   const listeners = new Map();
-  const root = { set innerHTML(html) { this.html = html; renders.push(html); }, get innerHTML() { return this.html; }, addEventListener:(type, fn) => listeners.set(type, fn) };
-  globalThis.document = { getElementById:() => root };
+  const root = { querySelector() { return null; }, set innerHTML(html) { this.html = html; renders.push(html); }, get innerHTML() { return this.html; }, addEventListener:(type, fn) => listeners.set(type, [...(listeners.get(type) ?? []), fn]) };
+  globalThis.document = { getElementById:() => root, addEventListener() {} };
   globalThis.prompt = () => 'New class'; globalThis.confirm = () => true;
   const profiles = [{ id:'admin', role:'admin', active:true, display_name:'Synthetic Admin' }, { id:'student', role:'student', active:true, display_name:'Synthetic Student', school_email:'student@example.test' }, { id:'teacher', role:'teacher', active:true, display_name:'Synthetic Teacher', school_email:'teacher@example.test' }];
   const memberships = [{ student_id:'student', class_id:CLASS_ID, ended_at:null }];
@@ -41,7 +49,7 @@ async function harness(t, { rejectRename = false } = {}) {
       return { data:{ ok:true, class:rows()[0] }, error:null };
     } }
   };
-  const click = async (action, data = {}) => { const target = { dataset:{ action, ...data }, closest() { return this; } }; await listeners.get('click')({ target }); };
+  const click = async (action, data = {}) => { const target = { dataset:{ action, ...data }, closest(selector) { return selector === '[data-action]' ? this : null; } }; for (const listener of listeners.get('click')) await listener({ target }); };
   await bootApp(client); await flush(); await click('admin'); await click('admin-section-classes');
   return { root, click, renders, rename, stale, staleNext:() => { staleNext = true; }, reboot:async () => { await bootApp(client); await flush(); await click('admin'); await click('admin-section-classes'); }, memberships, assignments };
 }
@@ -51,7 +59,15 @@ test('successful rename survives a late stale refresh, tab navigation and full a
   assert.match(h.root.innerHTML, /<h3>Old class<\/h3>/);
   h.staleNext();
   await h.click('admin-set-active', { userId:'student', nextActive:'true' }); await flush();
-  await h.click('admin-section-classes');
+  let navigationFinished = false;
+  const navigation = h.click('admin-section-classes').then(() => { navigationFinished = true; });
+  await flush();
+  if (!navigationFinished) {
+    h.stale.resolve({ data:[{ id:CLASS_ID, class_name:'Old class', active:true }], error:null });
+    await navigation;
+    assert.fail('Class tab navigation waited for the unresolved background refresh.');
+  }
+  await navigation;
   const pending = h.click('admin-edit-class', { classId:CLASS_ID });
   assert.match(h.root.innerHTML, /<h3>New class<\/h3>/);
   h.rename.resolve(); await pending; await flush();
