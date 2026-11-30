@@ -46,7 +46,7 @@ test('deactivate and delete account update cached UI without a blocking full adm
 test('stale background admin refreshes cannot overwrite newer destructive-action state', () => {
   assert.match(appSource, /let adminRefreshGeneration = 0/);
   assert.match(appSource, /const refreshGeneration = \+\+adminRefreshGeneration/);
-  assert.match(appSource, /if \(refreshGeneration !== adminRefreshGeneration\) return/);
+  assert.match(appSource, /if \(refreshGeneration !== adminRefreshGeneration(?: \|\|[^;]*)?\) return;/);
   assert.match(appSource, /const invalidateAdminBackgroundRefreshes = \(\) => \{ adminRefreshGeneration \+= 1; \}/);
 
   const deactivateBranch = branchBetween(appSource, "action === 'admin-set-active'", "action === 'admin-delete-account'");

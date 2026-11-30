@@ -39,7 +39,7 @@ test('the held-back and coverage chips are rendered inside one shared wrapper ow
   renderVocabularyUnit(host, { unitNumber:1, unitTitle:'T', progress:{ mastered:0, total:50, needsAnotherLook:0, reviewDue:0, stages:{} }, contentReady:true,
     pathwayStates:{ meaning:{ status:'ready', ready:true, coverageCount:48, totalCount:50, set:{ heldBack:8, setNumber:1, setCount:4 } } } });
   const card = host.innerHTML.match(/<button[^>]*data-pathway="meaning"[\s\S]*?<\/button>/)?.[0] ?? '';
-  const group = card.match(/<span class="vocab-pathway-card__chips">((?:<span class="vocab-pathway-card__coverage[^"]*"[^>]*>[^<]*<\/span>)+)<\/span>/)?.[1] ?? '';
-  assert.equal((group.match(/vocab-pathway-card__coverage/g) ?? []).length, 2, 'both chips sit inside the wrapper');
+  const group = card.match(/<span class="vocab-pathway-card__chips">([\s\S]*?)<\/span>(?=<span class="vocab-pathway-card__evidence")/)?.[1] ?? '';
+  assert.equal((group.match(/class="vocab-pathway-card__coverage(?: |")/g) ?? []).length, 2, 'both chips sit inside the wrapper');
   assert.match(group, /48 of 50 words available/); assert.match(group, /8 words wait for a full Set of 10/);
 });
