@@ -129,10 +129,13 @@ export async function bootApp(clientOverride = null) {
   };
 
   const preloadAdminData = (force = false) => {
-    if (force) adminLoadPromise = null;
+    if (force) { adminRefreshGeneration += 1; adminLoadPromise = null; }
     if (!adminLoadPromise) {
-      adminLoadPromise = loadAdminData(client)
-        .catch(error => { adminLoadPromise = null; throw error; });
+      const pending = loadAdminData(client).catch(error => {
+        if (adminLoadPromise === pending) adminLoadPromise = null;
+        throw error;
+      });
+      adminLoadPromise = pending;
     }
     return adminLoadPromise;
   };
@@ -271,10 +274,13 @@ export async function bootApp(clientOverride = null) {
 
   const refreshAdminCacheInBackground = () => {
     const refreshGeneration = ++adminRefreshGeneration;
-    preloadAdminData(true)
-      .then(({ accounts, classes, teachingAdmins }) => {
-        if (refreshGeneration !== adminRefreshGeneration) return;
-        if (currentState.view === 'admin') currentState = { ...currentState, accounts, classes, teachingAdmins };
+    const actorId = currentState.profile.id;
+    loadAdminData(client)
+      .then(data => {
+        if (refreshGeneration !== adminRefreshGeneration || currentState?.profile?.id !== actorId ||
+            currentState.profile.role !== 'admin' || currentState.profile.active === false) return;
+        adminLoadPromise = Promise.resolve(data);
+        if (currentState.view === 'admin') currentState = { ...currentState, ...data };
       })
       .catch(() => {});
   };
@@ -312,7 +318,7 @@ export async function bootApp(clientOverride = null) {
     assessorController?.dispose(); assessorController = null;
     currentState = await loadAppState(client);
     if(currentState.view!=='home'||currentState.profile?.id!==progressCache?.actor||currentState.profile?.role!==progressCache?.role||currentState.profile?.active===false)progressCache=null;
-    if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
+    if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
     if (currentState.view === 'change-password') { stopMerits(); renderChangePassword(root, currentState.profile); return; }
     if (currentState.view === 'home') {
       currentState = { ...currentState, activityDashboard:null };
@@ -369,6 +375,8 @@ export async function bootApp(clientOverride = null) {
   const renderCachedAdminSection = (section = 'accounts', extras = {}) => {
     if (currentState?.profile?.role !== 'admin' || currentState.profile.active === false) return;
     currentState = { ...currentState, ...extras, view:'admin', section };
+    const { accounts, classes, teachingAdmins } = currentState;
+    if (accounts && classes && teachingAdmins) adminLoadPromise = Promise.resolve({ accounts, classes, teachingAdmins });
     renderAdmin(root, currentState);
     enhanceClassRenameControls();
   };
@@ -508,7 +516,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
