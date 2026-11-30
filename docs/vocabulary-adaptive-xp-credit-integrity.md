@@ -17,4 +17,14 @@ Resolve these before enabling credit writes:
 - Apply stored credit and wallet updates atomically with per-student serialization. Give both read-only audits the same entitlement calculation using batched cohort reads.
 - Verify synthetic standard and adaptive earn–revise–earn, successive revisions, retries, concurrent sync, spent balances, revoked enrolment, disabled flags, invalid evidence and audit agreement in isolated Supabase.
 
-Implementation, migration and authenticated integration are pending. Keep the pilot disabled.
+## Implemented foundation
+
+The additive migration defines a private ledger with a unique student, category and earning key. The transaction-local recorder accepts identical retries and rejects conflicting amounts atomically. Application roles have no access. Wallet and audit code still use the existing calculation. The migration creates no credit rows and changes no balances.
+
+## Reconciliation blocker
+
+The old wallet writer persists a scalar earned total and spending separately. For example, one wallet total can reflect a formerly mastered Meaning pathway or a formerly mastered Context pathway of the same value. If both are now absent from current evidence, those points of XP are indistinguishable from the wallet record. When Meaning is mastered again, treating it as new could duplicate credit, while treating it as paid could withhold legitimate credit. Spending history does not resolve the award identity.
+
+Only seed identities from evidence that can be reconciled to a specific paid award. Preserve ambiguous wallets with their existing earned and spent values and keep them on the existing path until a verified reconciliation or an explicitly approved treatment is available. No historical awards are seeded by this draft.
+
+The isolated SQL scenario exercises deduplication, conflict rollback and role isolation. Authoritative evidence-commit wiring, wallet and audit cutover, concurrent settlement and authenticated integration are pending. Keep the pilot disabled.
