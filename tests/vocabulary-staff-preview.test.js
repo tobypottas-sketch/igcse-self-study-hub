@@ -14,7 +14,9 @@ test('teacher analytics exposes a student activity preview route', () => {
 
 test('teacher class chooser also exposes student activity preview', () => {
   const source = fs.readFileSync(new URL('../src/vocabulary/teacher-app.js', import.meta.url), 'utf8');
-  assert.match(source, /Choose a class[\s\S]*vocabulary\.html\?preview=1/);
+  assert.match(source, /href="\.\/vocabulary\.html\?preview=1">Student activities/);
+  assert.match(source, /vocab-dashboard-utilities[^\n]+\$\{previewLinks\}/);
+  assert.match(source, /<h2>Choose a class<\/h2>/);
 });
 
 test('staff preview uses the real shared activity flow but suppresses persistence and evidence tracking', () => {

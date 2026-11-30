@@ -39,7 +39,7 @@ test('unit progress aggregates the same five learning stages used by the progres
 test('vocabulary home invites unit choice without intimidating 1000-word totals', () => {
   const target = root();
   renderVocabularyHome(target, { displayName:'Student', units:[{ unitNumber:1, unitTitle:'Sports and Free Time', mastered:12, total:50 }] });
-  assert.match(target.innerHTML, /Choose a unit/i);
+  assert.match(target.innerHTML, /Choose your <span>unit<\/span>/i);
   assert.match(target.innerHTML, /Unit 1/);
   assert.doesNotMatch(target.innerHTML, /1000|1,000/);
   assert.doesNotMatch(target.innerHTML, /Weak|Failed/);
