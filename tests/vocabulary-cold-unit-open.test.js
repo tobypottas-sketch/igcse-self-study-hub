@@ -30,7 +30,8 @@ test('cold openUnit never renders the unit before its data is ready', () => {
 test('stale unit loads are rejected by a request token', () => {
   assert.match(openUnit, /const request = state\.unitRequest \+= 1/);
   assert.match(openUnit, /if \(request !== state\.unitRequest\) return;/);
-  assert.match(app, /async function showHome\(\) \{\s*state\.unitRequest \+= 1/, 'going Home also invalidates an in-flight load');
+  const home = app.match(/async function showHome\(\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+  assert.match(home.split(/\bawait\b/)[0], /state\.unitRequest \+= 1/, 'going Home invalidates an in-flight load before awaiting data');
 });
 
 test('loading is shown on the clicked card only, without taking space', () => {
