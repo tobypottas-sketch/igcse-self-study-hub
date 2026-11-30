@@ -18,3 +18,17 @@ export async function saveVocabularyMerits(client, actorId, studentId, meritNumb
       throw new Error(data?.error??'Merit eligibility changed; refresh the review');
   }
 }
+
+export async function saveVocabularyMeritSelection(client, expectedActorId, entries) {
+  if (!expectedActorId || !entries.every(({studentId,number})=>studentId && Number.isInteger(number) && number>=1 && number<=1000)) {
+    throw new Error('Invalid merit selection');
+  }
+  const unique = [...new Map(entries.map(entry => [JSON.stringify([entry.studentId,entry.number]),entry])).values()];
+  if (!unique.length) return;
+  const {data,error} = await client.functions.invoke('vocabulary-merit-atomic',{
+    body:{expectedActorId,entries:unique}
+  });
+  if (error || data?.ok !== true || data.recordedCount !== unique.length) {
+    throw new Error('Merits could not be confirmed. Refresh and retry.');
+  }
+}

@@ -72,7 +72,7 @@ jobs:
         with:
           node-version: '22'
       - name: Adaptive evaluation and curated prompt tests
-        run: node --test tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/vocabulary-adaptive-current-dashboard.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-adaptive-completion-classification.test.js tests/vocabulary-merit-atomic-evaluation.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
+        run: node --test tests/vocabulary-adaptive-journey.test.js tests/vocabulary-adaptive-policy.test.js tests/vocabulary-adaptive-material.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-teacher-data.test.js tests/activity-checker.test.js tests/vocabulary-adaptive-xp.test.js tests/vocabulary-adaptive-current-dashboard.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-adaptive-completion-classification.test.js tests/vocabulary-merit-atomic-evaluation.test.js tests/admin-activity-model.test.js tests/student-progress-reporting.test.js tests/vocabulary-adaptive-reporting.test.js tests/vocabulary-student-progress.test.js
       - name: Atomic merit security and integration unit tests
         run: node --test tests/vocabulary-atomic-merit.test.js
       - name: Disposable PostgreSQL atomic merit proof-and-confirm scenarios

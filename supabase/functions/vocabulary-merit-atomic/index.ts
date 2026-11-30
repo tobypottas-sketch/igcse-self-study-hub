@@ -26,12 +26,46 @@ Deno.serve(async(request)=>{
     const {data:{user},error:authError}=await caller.auth.getUser(token);
     if(authError||!user)return json({error:'Session expired'},401);
     const payload=await request.json().catch(()=>null);
+    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    if (Array.isArray(payload?.entries)) {
+      if (payload.expectedActorId !== user.id) return json({error:'Authentication changed'},403);
+      if (payload.entries.length < 1 || payload.entries.length > 1024)
+        return json({error:'Invalid merit selection'},400);
+      const selection = new Map<string,Set<number>>();
+      for (const entry of payload.entries) {
+        if (!UUID.test(entry?.studentId) || !Number.isInteger(entry?.number) || entry.number<1 || entry.number>1000)
+          return json({error:'Invalid merit selection'},400);
+        const numbers = selection.get(entry.studentId) ?? new Set<number>();
+        numbers.add(entry.number);
+        selection.set(entry.studentId,numbers);
+      }
+      if (selection.size > 256) return json({error:'Invalid merit selection'},400);
+      const {data:batchInputs,error:inputError} = await service.rpc('vocabulary_atomic_merit_batch_inputs',{
+        p_actor:user.id,p_students:[...selection.keys()]
+      });
+      if (inputError) throw inputError;
+      const groups = [];
+      for (const [studentId,numbers] of selection) {
+        const inputs = batchInputs?.[studentId];
+        const reviewed = evaluateAtomicMeritInputs(inputs,studentId);
+        if ([...numbers].some(number => !wasAtomicMeritAlreadyRecorded(inputs,studentId,number) &&
+            !isAtomicMeritAwardEligible(reviewed,number))) {
+          return json({error:'Merit eligibility changed; refresh and retry'},409);
+        }
+        groups.push({studentId,numbers:[...numbers],proof:reviewed.proof});
+      }
+      const {data:outcome,error:writeError} = await service.rpc('vocabulary_atomic_merit_confirm_batch',{
+        p_actor:user.id,p_groups:groups
+      });
+      if (writeError) throw writeError;
+      if (outcome?.ok !== true) return json({error:'Merit eligibility changed; refresh and retry'},409);
+      return json(outcome);
+    }
     if(!payload||!UUID.test(payload.studentId)||!Array.isArray(payload.meritNumbers)||
       payload.meritNumbers.length<1||payload.meritNumbers.length>10||
       payload.meritNumbers.some((n:unknown)=>!Number.isInteger(n)||Number(n)<1||Number(n)>1000))
       return json({error:'Invalid merit request'},400);
     const numbers=[...new Set(payload.meritNumbers as number[])].sort((a,b)=>a-b);
-    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
     const recorded:number[]=[];
     for(const number of numbers){
       let confirmed=false;

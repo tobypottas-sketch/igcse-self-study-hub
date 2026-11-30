@@ -1,3 +1,4 @@
+import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=adaptive-v3-2c-v1';
 import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1';
@@ -261,4 +262,12 @@ export async function markMeritAwarded(client, studentId, meritNumber) {
   const pending=snapshot.students?.find(row=>row.studentId===studentId)?.pendingMeritNumbers??[];
   if(!pending.includes(merit))throw new Error('This merit is no longer eligible; refresh the review');
   await saveVocabularyMerits(client,userData.user.id,studentId,[merit]);
+}
+
+export async function markMeritsAwardedBatch(client, entries, expectedActorId) {
+  if (shouldUsePreviewFixture()) {
+    for (const entry of entries) previewAwarded.add(`${entry.studentId}:${entry.number}`);
+    return;
+  }
+  await saveVocabularyMeritSelection(client, expectedActorId, entries);
 }

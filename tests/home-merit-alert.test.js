@@ -144,3 +144,17 @@ test('bulk clear displays outstanding count and is absent when caught up',()=>{
  renderHome(root,profile,apps,{pendingMerits:0,students:[]});
  assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear-all"/);
 });
+
+
+test('merit popup sends one exact server selection and rejects changed authentication', async()=>{
+ const {markMeritsAwardedBatch}=await import('../src/admin/activity-data.js');
+ const calls=[];
+ const client={functions:{invoke:async(name,{body})=>{
+  calls.push({name,body});
+  return body.expectedActorId==='staff' ? {data:{ok:true,recordedCount:body.entries.length}} : {error:new Error('Authentication changed')};
+ }}};
+ const entries=Array.from({length:64},(_,i)=>({studentId:'s'+(i%8),number:i+1}));
+ await markMeritsAwardedBatch(client,[...entries,entries[0]],'staff');
+ assert.deepEqual(calls,[{name:'vocabulary-merit-atomic',body:{expectedActorId:'staff',entries}}]);
+ await assert.rejects(markMeritsAwardedBatch(client,entries,'other'),/could not be confirmed/);
+});

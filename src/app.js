@@ -8,7 +8,7 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, shouldUsePreviewFixture } from './admin/activity-data.js?v=adaptive-v3-2c-v1';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=adaptive-v3-2c-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
@@ -282,14 +282,14 @@ export async function bootApp(clientOverride = null) {
     if (bulk && !globalThis.confirm('Confirm all ' + entries.length + ' outstanding merits have been recorded in Engage?')) return;
     popupClearBusy = true;
     target.disabled = true;
+    const originalLabel = target.textContent;
+    target.textContent = 'Clearing…';
     const confirmed = [];
     let failed = false;
     try {
-      for (const {studentId,number} of entries) {
-        if (currentState.profile?.id !== account || !eligibleForMerits()) break;
-        try { await markMeritAwarded(client, studentId, number); confirmed.push({studentId,number}); }
-        catch { failed = true; break; }
-      }
+      if (currentState.profile?.id !== account || !eligibleForMerits()) return;
+      try { await markMeritsAwardedBatch(client, entries, account); confirmed.push(...entries); }
+      catch { failed = true; }
       if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
       meritGeneration++; meritRequest = null;
       activityLoadPromise = null; activityGeneration++; progressCache = null;
@@ -302,13 +302,13 @@ export async function bootApp(clientOverride = null) {
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,meritSnapshot,{force:true});
       else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
       const status = mount.querySelector('[data-merit-clear-status]');
-      if (status && failed) status.textContent = 'Some merits could not be confirmed. Remaining merits are still listed. Please retry.';
+      if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
       if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
       if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
       void refreshMerits({immediate:true});
     } finally {
       popupClearBusy = false;
-      if (target.isConnected) target.disabled = false;
+      if (target.isConnected) { target.disabled = false; target.textContent = originalLabel; }
     }
   };
   meritMount?.addEventListener('click',async event => {

@@ -165,6 +165,7 @@ export async function submitVocabularyAttempt(client, input = {}) {
   const contentSource = input.contentSource ?? (input.activityContentId ? 'unit_activity' : 'context');
   const body = {
     attemptId:input.attemptId ?? crypto.randomUUID(),
+    ...(input.adaptiveChallengeId ? {adaptiveChallengeId:input.adaptiveChallengeId,adaptiveQuestionId:input.adaptiveQuestionId} : {}),
     occurrenceId:input.occurrenceId,
     contextId:input.contextId ?? null,
     activityContentId:input.activityContentId ?? null,

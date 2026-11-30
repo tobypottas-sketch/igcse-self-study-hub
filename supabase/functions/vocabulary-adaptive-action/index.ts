@@ -191,7 +191,7 @@ Deno.serve(async (request:Request) => {
         && p.position===assignment.position && p.occurrenceId===assignment.occurrence_id);
       if (!expected || !prompt)
         return await safeFallback('curated_content_changed',409);
-      safePrompts.push({...prompt,questionId:assignment.question_id});
+      safePrompts.push({...prompt,questionId:assignment.question_id,contentSource:expected.content_source,contextId:assignment.context_id});
     }
     if (action==='settle') {
       // Material hashes above must match the exact issued immutable assignment
