@@ -7,14 +7,13 @@ test('printable login cards contain only the student login details needed for ha
   const html = renderLoginCards([
     { displayName:'Synthetic Student', email:'student@example.test', temporaryPassword:'TigerRiver42' }
   ], 'G9 ESL', 'https://hub.example.test/');
-  assert.match(html, /iGCSE Self-Study Hub/);
-  assert.match(html, /Synthetic Student/);
-  assert.match(html, /student@example\.test/);
-  assert.match(html, /TigerRiver42/);
-  assert.match(html, /https:\/\/hub\.example\.test\//);
-  assert.match(html, /Keep this card safe/);
-  assert.match(html, /Print class login cards/);
-  assert.doesNotMatch(html, /teacher note|admin note/i);
+  const card = html.match(/<article class="student-login-card">([\s\S]*?)<\/article>/)?.[1];
+  assert.ok(card);
+  assert.deepEqual(card.replace(/<[^>]+>/g, ' ').trim().split(/\s+/), [
+    'Synthetic', 'Student', 'Email', '/', 'username', 'student@example.test', 'Password', 'TigerRiver42'
+  ]);
+  assert.match(html, /data-action="admin-print-credentials"/);
+  assert.doesNotMatch(card, /teacher note|admin note|hub\.example\.test/i);
 });
 
 test('printable login cards escape credential text before rendering', () => {
@@ -34,8 +33,10 @@ test('partial class credential issuance clearly lists failed students outside th
   assert.match(html, /Failed Student/);
   assert.match(html, /Unable to set student password/);
   assert.match(html, /data-credential-failures/);
-  const printableGrid = html.match(/<div class="student-login-grid">([\s\S]*?)<\/div>\s*<\/section>/)?.[1] ?? '';
-  assert.doesNotMatch(printableGrid, /Failed Student/);
+  const cards = [...html.matchAll(/<article class="student-login-card">([\s\S]*?)<\/article>/g)];
+  assert.equal(cards.length, 1);
+  assert.match(cards[0][1], /Created Student/);
+  assert.doesNotMatch(cards[0][1], /Failed Student|failed@example\.test|Unable to set student password/);
 });
 
 test('normal login tells students to ask their teacher instead of offering self-service reset', () => {
@@ -43,4 +44,10 @@ test('normal login tells students to ask their teacher instead of offering self-
   renderLogin(root);
   assert.match(root.innerHTML, /Lost your login details\? Ask your teacher\./);
   assert.doesNotMatch(root.innerHTML, /data-action="forgot-password"/);
+});
+
+test('credential issuance escapes the failed student and reason and omits the email', () => {
+  const html = renderLoginCards([], 'G9 ESL', '', [{ displayName:'<b>Student</b>', email:'student@example.test', reason:'<img src=x>' }]);
+  assert.match(html, /&lt;b&gt;Student&lt;\/b&gt;: &lt;img src=x&gt;/);
+  assert.doesNotMatch(html, /<b>Student|<img src=x|student@example\.test/);
 });
