@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -160,6 +161,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
           await configure();
           await page.evaluate(()=>window.startJourney());
           await page.getByText(/^Recall · 5 of 10/).waitFor({timeout:10000});
+          const duplicate=await checked(invoke(name,'vocabulary-attempt-action',saved),'retry of persisted attempt');
+          assert.equal(duplicate.duplicate,true);
+          const after=await checked(admin.from('vocabulary_adaptive_attempts').select('attempt_id').eq('attempt_id',saved.attemptId),'post-retry evidence');
+          assert.equal(after.length,1);
         }
       }
       if(stage===wrongStage)break;
@@ -230,7 +235,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(report.classes.length,1);
   assert.equal(report.classes[0].id ?? report.classes[0].classId,inClass);
   const scoped=await checked(teacher.from('vocabulary_verified_adaptive_evidence').select('student_id,set_number'),'teacher adaptive evidence');
-  assert.deepEqual(new Set(scoped.map(e=>e.student_id)),new Set([profiles.strong.id,profiles.interrupted.id]));
+  const completedStudents=new Set([profiles.strong.id,profiles.interrupted.id]);
+  assert.deepEqual(new Set(scoped.map(e=>e.student_id)),completedStudents);
+  assert.deepEqual(new Set(report.classes[0].adaptiveCompletions.map(e=>e.student_id)),completedStudents);
+  assert.equal(report.classes[0].missions.filter(e=>completedStudents.has(e.studentId)).length,0);
   const hidden=await checked(teacher.from('student_class_memberships').select('student_id').eq('student_id',profiles.outside.id),'teacher outside scope');
   assert.deepEqual(hidden,[]);
   assert.ok(report.classes[0].students.every(row=>row.id!==profiles.outside.id));
@@ -239,12 +247,28 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const replay=await checked((await authenticated('strong')).functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'wallet sync replay');
   assert.equal(replay.verifiedLifetimeXp,sync.verifiedLifetimeXp);
   assert.equal(replay.available,sync.available);
-  const meritRows=['recognise','match','apply'].map(pathway_stage=>({
-    mission_id:crypto.randomUUID(),student_id:profiles.unenrolled.id,unit_number:4,mission_kind:'pathway',pathway_id:'context',
+  const meritRows=['unenrolled','strong','developing'].flatMap(name=>['recognise','match','apply'].map(pathway_stage=>({
+    mission_id:crypto.randomUUID(),student_id:profiles[name].id,unit_number:4,mission_kind:'pathway',pathway_id:'context',
     pathway_stage,practice_family:'recommended',mission_size:10,score:10,stars:3,best_streak:10,
     completed_at:new Date().toISOString(),outcome:'pass'
-  }));
+  })));
   await db('vocabulary_missions',meritRows);
+  const batch={expectedActorId:profiles.teacher.id,entries:['strong','developing'].map(name=>({studentId:profiles[name].id,number:1}))};
+  const writer=spawn('psql',[process.env.DB_URL,'-XAtq','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','inherit']});
+  const writerDone=new Promise((resolve,reject)=>{
+    writer.once('error',reject);
+    writer.once('exit',code=>code===0?resolve():reject(new Error('Synthetic contention writer failed')));
+  });
+  const writerLocked=new Promise(resolve=>writer.stdout.on('data',chunk=>{if(String(chunk).includes('fixture_lock'))resolve();}));
+  writer.stdin.end("begin; lock table public.vocabulary_missions in row exclusive mode; select 'fixture_lock'; select pg_sleep(4); rollback;");
+  await Promise.race([writerLocked,writerDone]);
+  const contended=await teacher.functions.invoke('vocabulary-merit-atomic',{body:batch});
+  await writerDone;
+  assert.equal(contended.error?.context?.status,503);
+  const beforeBatch=await checked(admin.from('vocabulary_merit_awards').select('student_id'),'before atomic batch');
+  assert.equal(beforeBatch.length,0);
+  const batchResult=await checked(teacher.functions.invoke('vocabulary-merit-atomic',{body:batch}),'recover atomic batch');
+  assert.equal(batchResult.recordedCount,2);
   const selection={expectedActorId:profiles.teacher.id,entries:[{studentId:profiles.unenrolled.id,number:1}]};
   const confirm=()=>teacher.functions.invoke('vocabulary-merit-atomic',{body:selection});
   const race=await Promise.all([
