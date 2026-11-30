@@ -42,3 +42,14 @@
 .sp-v3 .sp-check-table td:not(:first-child),.sp-v3 .sp-check-table th:not(:first-child){text-align:center}
 .sp-v3 .sp-check-summary .sp-stat{background:white;color:#153b48;border:1px solid #dce6e7;padding:10px}
 .sp-v3 .sp-check-summary .sp-stat strong{font-size:24px}
+
+/* Staff controls: immediate tactile feedback without changing layout. */
+.sp-shell button { touch-action: manipulation; transition: transform 100ms ease-out, box-shadow 100ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, filter 100ms ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .sp-shell button:not(:disabled):not([aria-disabled="true"]):hover { filter: brightness(0.98); }
+}
+.sp-shell button:not(:disabled):not([aria-disabled="true"]):active { transform: translateY(2px) scale(.97); box-shadow: inset 0 2px 4px #153b4826; filter: brightness(.95); transition-duration: 45ms; }
+@media (prefers-reduced-motion: reduce) {
+  .sp-shell button { transition: none; }
+  .sp-shell button:not(:disabled):not([aria-disabled="true"]):active { transform: none; }
+}
