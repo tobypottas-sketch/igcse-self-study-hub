@@ -21,7 +21,26 @@
   <link rel="stylesheet" href="login-adventure.css">
 </head>
 <body>
-  <main id="app" aria-live="polite"></main>
+  <main id="app" aria-live="polite"><div class="loading">Loading Self-Study Hub…</div></main>
+  <aside id="startup-recovery" hidden role="alert" style="padding:16px;text-align:center">
+    <p>The Hub is taking longer than expected to start. (HUB-START-02)</p>
+    <p id="startup-details"></p>
+    <button type="button" id="startup-retry">Try again</button>
+  </aside>
+  <script>
+    (function () {
+      var recovery = document.getElementById('startup-recovery');
+      var timer = setTimeout(function () {
+        document.getElementById('startup-details').textContent = document.querySelector('footer').textContent.trim() + ' | Browser: ' + navigator.userAgent;
+        recovery.hidden = false;
+      }, 20000);
+      document.getElementById('startup-retry').addEventListener('click', function () { location.reload(); });
+      window.addEventListener('hub:startup-complete', function () {
+        clearTimeout(timer);
+        recovery.hidden = true;
+      });
+    }());
+  </script>
   <script type="module" src="src/password-recovery.js"></script>
   <script type="module" src="src/app.js?v=home-merits-ci-cache-v1"></script>
   <script type="module" src="src/student-password-controller.js?v=student-password-v1"></script>
