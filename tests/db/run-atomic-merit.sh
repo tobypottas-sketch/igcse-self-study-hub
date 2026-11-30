@@ -16,3 +16,8 @@ PSQL=(psql -X -q -v ON_ERROR_STOP=1 -d "$DB")
 "${PSQL[@]}" -f tests/db/atomic-merit-read.scenario.sql
 bash tests/db/atomic-merit-concurrency.sh "$DB"
 "${PSQL[@]}" -f tests/db/atomic-merit.scenario.sql
+
+# Verify the staging interval and deliberate grant cutover in the throwaway database.
+"${PSQL[@]}" -c "grant insert on public.vocabulary_merit_awards to authenticated;"
+"${PSQL[@]}" -f supabase/operations/vocabulary-atomic-merit-cutover.sql
+"${PSQL[@]}" -c "do \$\$ begin if has_table_privilege('authenticated','public.vocabulary_merit_awards','insert') then raise exception 'Legacy browser INSERT still enabled'; end if; end \$\$;"

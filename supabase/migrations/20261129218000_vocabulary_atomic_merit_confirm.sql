@@ -1,7 +1,7 @@
 -- V3.2c candidate only. DO NOT deploy without final isolated concurrency and
 -- PR #747 compatibility verification. All reads and awards are service-only.
--- The browser's historical direct INSERT route must not bypass eligibility.
-revoke insert on public.vocabulary_merit_awards from authenticated;
+-- Keep the production writer during staging. Its grant is revoked only by the
+-- separately approved supabase/operations/vocabulary-atomic-merit-cutover.sql.
 
 create or replace function public.vocabulary_atomic_merit_inputs(
   p_actor uuid, p_student uuid

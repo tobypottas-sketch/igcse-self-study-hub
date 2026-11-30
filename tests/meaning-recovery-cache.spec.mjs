@@ -113,7 +113,10 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
-    if (previousRelease === currentProduction) await exerciseMeritPopup(warm, origin);
+    if (previousRelease === currentProduction) {
+      await exerciseMeritPopup(warm, origin);
+      await exerciseAdaptiveStudent(warm, origin);
+    }
   });
 }
 
@@ -218,4 +221,77 @@ async function exerciseMeritPopup(page, origin) {
   await page.evaluate(() => window.meritBatch.complete(null));
   await page.waitForFunction(() => !document.querySelector('#app .home-merit-bell__count'));
   assert.equal(await dialog.locator('.merit-dialog__class-heading').count(),0);
+}
+
+async function exerciseAdaptiveStudent(page, origin) {
+  let stage = 'recall';
+  let recorded = [];
+  let interruptFirst = true;
+  let firstAttemptId;
+  let signalFirst;
+  const firstSubmission = new Promise(resolve => { signalFirst=resolve; });
+  const attempts = [];
+  await page.exposeFunction('fixtureAdaptiveAction', (action,fields) => {
+    if (action === 'settle') {
+      assert.equal(fields.stage,stage);
+      assert.equal(recorded.length,10);
+      if (stage === 'mastery') return {ok:true,nextAction:'set_completed'};
+      recorded = [];
+      stage = 'mastery';
+      return {ok:true,nextAction:'start_mastery'};
+    }
+    return {ok:true,route:'accelerated',challengeId:'synthetic-challenge',stage,committedAttempts:recorded,
+      questions:Array.from({length:10},(_,i)=>({
+        questionId:stage+i,occurrenceId:'target'+i,prompt:'Type the word for target '+(i+1),
+        questionFamily:stage==='recall'?'type_word_from_definition':'gloss_in_context_type',
+        contentSource:stage==='recall'?'item':'context',contextId:stage==='recall'?null:'context'+i
+      })).slice(recorded.length)};
+  });
+  await page.exposeFunction('fixtureAdaptiveAttempt', payload => {
+    firstAttemptId ??= payload.attemptId;
+    signalFirst();
+    if (interruptFirst) return new Promise(()=>{});
+    attempts.push(payload);
+    recorded.push({questionId:payload.adaptiveQuestionId,correct:true,assisted:false});
+    return {ok:true,correct:true};
+  });
+
+  const mount = async () => {
+    await page.goto(origin + '/fixture.html');
+    await page.evaluate(async url => {
+      const {createAdaptiveJourney}=await import(url);
+      const journey=createAdaptiveJourney({
+        root:document.body,storage:localStorage,userId:'synthetic-student',pathway:'meaning',setNumber:1,
+        client:{functions:{invoke:async (_name,{body})=>({data:await window.fixtureAdaptiveAction(body.action,body)})}},
+        submit:payload=>window.fixtureAdaptiveAttempt(payload),
+        onExit:()=>{},
+        onComplete:outcome=>{document.body.textContent=outcome;}
+      });
+      await journey.start();
+    }, '/src/vocabulary/adaptive-journey.js?v=' + adaptiveVersion);
+  };
+
+  await mount();
+  const progress=page.locator('[data-challenge-progress]');
+  const answer=page.getByRole('textbox',{name:'Type your answer'});
+  const submit=page.getByRole('button',{name:'Check answer'});
+  await answer.fill('word1');
+  await submit.click();
+  await page.waitForFunction(()=>Boolean(localStorage.getItem('vocabulary-adaptive:v1:synthetic-student:meaning:1')));
+  await firstSubmission;
+  assert.ok(firstAttemptId);
+  interruptFirst=false;
+  await mount();
+  await progress.getByText('Recall · 2 of 10 · Set 1').waitFor();
+  assert.equal(attempts[0].attemptId,firstAttemptId);
+  for (const phase of ['Recall','Mastery']) {
+    for (let i=phase==='Recall'?2:1;i<=10;i++) {
+      await progress.getByText(`${phase} · ${i} of 10 · Set 1`).waitFor();
+      await answer.fill('word'+i);
+      await submit.click();
+    }
+  }
+  await page.getByText('mastered',{exact:true}).waitFor();
+  assert.equal(attempts.length,20);
+  assert.equal(new Set(attempts.map(p=>p.adaptiveQuestionId)).size,20);
 }
