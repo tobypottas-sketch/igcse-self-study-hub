@@ -1,9 +1,9 @@
 // Live cosmetic preview must reflect real equipped animation, not a static PNG.
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const root=path.resolve(__dirname,'..');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+const root = path.resolve(import.meta.dirname, '..');
 const shop=fs.readFileSync(path.join(root,'src/vocabulary/rewards-sandbox-view.js'),'utf8');
 const app=fs.readFileSync(path.join(root,'src/vocabulary/app.js'),'utf8');
 const css=fs.readFileSync(path.join(root,'vocabulary-effect-shop-previews.css'),'utf8');
