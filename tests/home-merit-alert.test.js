@@ -127,3 +127,11 @@ test('merit popup groups classes naturally and sorts students with class subtota
   assert.equal(list.match(/G9 ESL 4/g).length,1);
   assert.doesNotMatch(list,/No merits/);
 });
+
+
+test('popup clear binds exact displayed merit numbers and excludes unearned rows',()=>{
+ const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+ renderHome(root,{id:'staff',role:'teacher',active:true},apps,{pendingMerits:2,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingMerits:2,pendingMeritNumbers:[2,4]},{studentId:'s2',displayName:'None',className:'Class',pendingMerits:0,pendingMeritNumbers:[]}]});
+ assert.match(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s1" data-merit-numbers="\[2,4\]"/);
+ assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s2"/);
+});
