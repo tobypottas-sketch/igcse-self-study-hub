@@ -101,15 +101,19 @@ test('the click handlers for all three hand-offs go through runAfterSaves, and n
   for (const line of starters) assert.match(line, /runAfterSaves|^\s*if \(state\.(pathwayId|mixedReview|session|practiceFocus)/, `ungated session start: ${line}`);
 });
 
-test('Next Question stays optimistic with a blocked queue, and the Q10 finish is unchanged', async () => {
+test('Next Question waits for blocked saves to recover and the final screen waits for persistence', async () => {
   const { h, net } = await blockedHarness({ count: 1 });
-  const before = h.served.length; const t0 = performance.now();
-  h.run(`handleAnswer(null,${JSON.stringify(correctAnswer(h))})`);
+  const current = h.state.current;
+  const requested = h.requests.length;
   await h.run('advanceToNextQuestion()');
-  assert.ok(performance.now() - t0 < 50, 'Next did not wait for the blocked queue');
-  assert.ok(h.served.length > before);
+  assert.ok(h.requests.length > requested, 'Next retries the failed save');
+  assert.equal(h.state.current, current, 'Next holds the current question after a failed retry');
   assert.equal(h.summaries.length, 0);
+
   net.down = false;
+  assert.equal(await h.state.attempts.retry(), true);
+  assert.equal(h.state.attempts.pending, 0);
+  assert.equal(h.state.current, current, 'Retry Save preserves the current question');
 
   const fin = harness({ pathwayId:'context', stage:'recognise', size:2, deterministic:true, submitDelay:() => 60 });
   await fin.run("startPathwaySession('context')");
