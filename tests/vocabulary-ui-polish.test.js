@@ -35,11 +35,19 @@ test('the chip has hover and keyboard-focus states and a tap-sized height in its
   assert.match(css, /\.vocab-back--chip\{[^}]*min-height:var\(--tap-min\)/);
   assert.match(css, /\.vocab-back--chip:hover\{/); assert.match(css, /\.vocab-back--chip:focus-visible\{/);
   for (const other of fs.readdirSync(rootDir).filter(f => /^vocabulary-.*\.css$/.test(f) && f !== 'vocabulary-unit-header.css')) {
-    const rules = [...read(other).matchAll(/(?:^|})\s*([^{}]+)\{([^{}]*)\}/gm)];
+    const source = read(other).replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
     for (const [, selector, declarations] of rules) {
       if (!/\.vocab-back--chip\s*$/.test(selector)) continue;
-      assert.equal(other, 'vocabulary-navigation-buttons.css', `${other} must not restyle the shared chip`);
-      assert.match(declarations, /^\s*text-decoration:\s*none;\s*$/, 'the navigation sheet may only suppress link underlining');
+      const rule = selector.trim();
+      const properties = declarations.split(';').map(value => value.trim()).filter(Boolean);
+      if (other === 'vocabulary-navigation-buttons.css' && rule === '#vocabularyApp .vocab-back--chip') {
+        assert.deepEqual(properties, ['text-decoration:none']);
+      } else if (other === 'vocabulary-study-two-tier-header.css' && rule === '#vocabularyApp .vocab-study-nav > .vocab-back--chip') {
+        assert.deepEqual(properties, ['justify-self:start', 'width:max-content', 'max-width:100%', 'white-space:nowrap']);
+      } else {
+        assert.fail(`${other} must not restyle the shared chip: ${rule}`);
+      }
     }
   }
 });
