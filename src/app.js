@@ -14,7 +14,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=home-merits-20261128-r2';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=merit-popup-clear-v1';
 import { renderAdmin } from './views/admin.js';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -261,7 +261,52 @@ export async function bootApp(clientOverride = null) {
       }
     }
   });
+  let popupClearBusy = false;
+  const clearPopupMerits = async (target, mount) => {
+    if (popupClearBusy || !eligibleForMerits() || !meritSnapshot || target.disabled) return;
+    const account = currentState.profile.id;
+    const studentId = target.dataset.studentId;
+    const student = meritSnapshot.students.find(s => s.studentId === studentId);
+    let displayed;
+    try { displayed = JSON.parse(target.dataset.meritNumbers); } catch { return; }
+    if (!Array.isArray(displayed)) return;
+    const numbers = [...new Set(displayed)].filter(n => Number.isInteger(n) && student?.pendingMeritNumbers?.includes(n));
+    if (!numbers.length) return;
+    popupClearBusy = true;
+    target.disabled = true;
+    const confirmed = [];
+    let failed = false;
+    try {
+      for (const number of numbers) {
+        if (currentState.profile?.id !== account || !eligibleForMerits()) break;
+        try { await markMeritAwarded(client, studentId, number); confirmed.push(number); }
+        catch { failed = true; break; }
+      }
+      if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
+      meritGeneration++; meritRequest = null;
+      activityLoadPromise = null; activityGeneration++; progressCache = null;
+      const students = meritSnapshot.students.map(s => {
+        if (s.studentId !== studentId) return s;
+        const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.includes(n));
+        return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
+      }).filter(s => s.pendingMerits);
+      meritSnapshot = {...meritSnapshot,students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
+      if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot};
+      if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,meritSnapshot,{force:true});
+      else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
+      const status = mount.querySelector('[data-merit-clear-status]');
+      if (status && failed) status.textContent = 'Some merits could not be confirmed. Remaining merits are still listed. Please retry.';
+      if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
+      if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
+      void refreshMerits({immediate:true});
+    } finally {
+      popupClearBusy = false;
+      if (target.isConnected) target.disabled = false;
+    }
+  };
   meritMount?.addEventListener('click',async event => {
+    const clear = event.target?.closest?.('[data-action="merit-popup-clear"]');
+    if (clear) { await clearPopupMerits(clear,meritMount); return; }
     if (!event.target?.closest?.('[data-action="activity"]') || !eligibleForMerits()) return;
     meritMount.querySelector('[data-merit-dialog]')?.close();
     assessorController?.dispose(); assessorController = null;
@@ -458,6 +503,7 @@ export async function bootApp(clientOverride = null) {
   root.addEventListener('click', async (event) => {
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if (action === 'merit-popup-clear') { await clearPopupMerits(target,root); return; }
     if (action === 'toggle-login-password') {
       const field = root.querySelector('#hub-login-password');
       if (!field || !root.contains(target)) return;
