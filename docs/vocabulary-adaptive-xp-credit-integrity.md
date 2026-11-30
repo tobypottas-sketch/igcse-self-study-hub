@@ -28,3 +28,13 @@ The old wallet writer persists a scalar earned total and spending separately. Fo
 Only seed identities from evidence that can be reconciled to a specific paid award. Preserve ambiguous wallets with their existing earned and spent values and keep them on the existing path until a verified reconciliation or an explicitly approved treatment is available. No historical awards are seeded by this draft.
 
 The isolated SQL scenario exercises deduplication, conflict rollback and role isolation. Authoritative evidence-commit wiring, wallet and audit cutover, concurrent settlement and authenticated integration are pending. Keep the pilot disabled.
+
+## Explicit baseline and transition policy
+
+Capture the wallet's earned and spent totals under its existing row lock. The snapshot is written once and retains its original timestamp on retries. The snapshot timestamp is diagnostic. The cutover transaction must also fence legacy synchronisation and establish a boundary shared by the authoritative evidence writers. A snapshot by itself does not enable ledger accounting.
+
+For legacy wallets, preserve all existing earned credit as an unattributed opening balance. Credit new missions only from authoritative first commits after the boundary, using the original mission identity across resubmissions. Leave outstanding pre-cutover evidence outside automated crediting. Keep all one-time milestone identities from pre-cutover curriculum and rules ineligible for automatic awards on legacy wallets, even if a revised Set makes one newly attainable. Only identities provably introduced after the boundary may be credited. Set revisions do not introduce a new identity. The conservative rule can withhold some justified milestone credit for existing learners until independent attribution or explicit remediation is available. It cannot distinguish that credit from an award already included in the opening balance.
+
+Time-based bonuses require a complete post-cutover period before automated award. Mission rate limits and personal-best comparisons still need authoritative state carried across the boundary so a cutover cannot reset the applicable allowance or best score. A genuinely new wallet is only eligible for an empty baseline after the system proves there is no earlier earning history. An absent wallet alone is insufficient.
+
+The snapshot migration and isolated database check implement the opening balance primitive. Neither initializes a live wallet nor enables new award writes. The evidence fence, canonical event derivation, wallet and audit integration, and authenticated concurrency tests remain pending.
