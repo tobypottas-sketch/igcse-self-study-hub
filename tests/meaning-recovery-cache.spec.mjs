@@ -11,7 +11,8 @@ const version = 'meaning-recovery-v1';
 const root = resolve(import.meta.dirname, '..');
 const directory = '/src/vocabulary/';
 const entryPoints = ['index.html', 'vocabulary.html'];
-const currentProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
+const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
+const currentProduction = '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 function pathsAt(base) {
@@ -34,7 +35,8 @@ function releaseFiles(base) {
 for (const [label, previousRelease, priorHubVersion] of [
   ['pre-Meaning', base, null],
   ['pre-Classes', 'c75daed884bd17aa70a614b8ff731e2af3e73f6f', version],
-  ['current production', currentProduction, 'classes-navigation-v1']
+  ['pre-merit-popup', classesProduction, 'classes-navigation-v1'],
+  ['current production', currentProduction, 'merit-popup-clear-all-v1']
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -102,11 +104,12 @@ for (const [label, previousRelease, priorHubVersion] of [
       const modules = new Set([...changed, 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
       for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          ['/' + path + '?v=' + (adaptiveModules.has(path) ? adaptiveVersion : version)], `${label}: ${path}`);
+          ['/' + path + '?v=' + (adaptiveModules.has(path) ? adaptiveVersion : path === 'src/views/home.js' ? 'merit-popup-clear-all-v1' : version)], `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + version));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
   });
 }

@@ -127,3 +127,20 @@ test('merit popup groups classes naturally and sorts students with class subtota
   assert.equal(list.match(/G9 ESL 4/g).length,1);
   assert.doesNotMatch(list,/No merits/);
 });
+
+
+test('popup clear binds exact displayed merit numbers and excludes unearned rows',()=>{
+ const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+ renderHome(root,{id:'staff',role:'teacher',active:true},apps,{pendingMerits:2,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingMerits:2,pendingMeritNumbers:[2,4]},{studentId:'s2',displayName:'None',className:'Class',pendingMerits:0,pendingMeritNumbers:[]}]});
+ assert.match(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s1" data-merit-numbers="\[2,4\]"/);
+ assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear" data-student-id="s2"/);
+});
+
+test('bulk clear displays outstanding count and is absent when caught up',()=>{
+ const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+ const profile={id:'staff',role:'teacher',active:true};
+ renderHome(root,profile,apps,{pendingMerits:3,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingMerits:3,pendingMeritNumbers:[1,2,3]}]});
+ assert.match(root.innerHTML,/data-action="merit-popup-clear-all">Clear all \(3\)/);
+ renderHome(root,profile,apps,{pendingMerits:0,students:[]});
+ assert.doesNotMatch(root.innerHTML,/data-action="merit-popup-clear-all"/);
+});

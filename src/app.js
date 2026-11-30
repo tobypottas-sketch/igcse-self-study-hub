@@ -14,7 +14,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=home-merits-20261128-r2';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=merit-popup-clear-all-v1';
 import { renderAdmin } from './views/admin.js';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=adaptive-v3-2c-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -261,7 +261,59 @@ export async function bootApp(clientOverride = null) {
       }
     }
   });
+  let popupClearBusy = false;
+  const clearPopupMerits = async (target, mount) => {
+    if (popupClearBusy || !eligibleForMerits() || !meritSnapshot || target.disabled) return;
+    const account = currentState.profile.id;
+    const bulk = target.dataset.action === 'merit-popup-clear-all';
+    const buttons = bulk ? [...target.closest('[data-merit-dialog]').querySelectorAll('[data-action="merit-popup-clear"]')] : [target];
+    const entries = [];
+    for (const button of buttons) {
+      const studentId = button.dataset.studentId;
+      const student = meritSnapshot.students.find(s => s.studentId === studentId);
+      let displayed;
+      try { displayed = JSON.parse(button.dataset.meritNumbers); } catch { continue; }
+      if (!Array.isArray(displayed)) continue;
+      for (const number of new Set(displayed)) {
+        if (Number.isInteger(number) && student?.pendingMeritNumbers?.includes(number)) entries.push({studentId,number});
+      }
+    }
+    if (!entries.length) return;
+    if (bulk && !globalThis.confirm('Confirm all ' + entries.length + ' outstanding merits have been recorded in Engage?')) return;
+    popupClearBusy = true;
+    target.disabled = true;
+    const confirmed = [];
+    let failed = false;
+    try {
+      for (const {studentId,number} of entries) {
+        if (currentState.profile?.id !== account || !eligibleForMerits()) break;
+        try { await markMeritAwarded(client, studentId, number); confirmed.push({studentId,number}); }
+        catch { failed = true; break; }
+      }
+      if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
+      meritGeneration++; meritRequest = null;
+      activityLoadPromise = null; activityGeneration++; progressCache = null;
+      const students = meritSnapshot.students.map(s => {
+        const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.some(c => c.studentId === s.studentId && c.number === n));
+        return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
+      }).filter(s => s.pendingMerits);
+      meritSnapshot = {...meritSnapshot,students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
+      if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot};
+      if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,meritSnapshot,{force:true});
+      else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
+      const status = mount.querySelector('[data-merit-clear-status]');
+      if (status && failed) status.textContent = 'Some merits could not be confirmed. Remaining merits are still listed. Please retry.';
+      if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
+      if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
+      void refreshMerits({immediate:true});
+    } finally {
+      popupClearBusy = false;
+      if (target.isConnected) target.disabled = false;
+    }
+  };
   meritMount?.addEventListener('click',async event => {
+    const clear = event.target?.closest?.('[data-action="merit-popup-clear"],[data-action="merit-popup-clear-all"]');
+    if (clear) { await clearPopupMerits(clear,meritMount); return; }
     if (!event.target?.closest?.('[data-action="activity"]') || !eligibleForMerits()) return;
     meritMount.querySelector('[data-merit-dialog]')?.close();
     assessorController?.dispose(); assessorController = null;
@@ -458,6 +510,7 @@ export async function bootApp(clientOverride = null) {
   root.addEventListener('click', async (event) => {
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,root); return; }
     if (action === 'toggle-login-password') {
       const field = root.querySelector('#hub-login-password');
       if (!field || !root.contains(target)) return;

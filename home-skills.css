@@ -210,3 +210,22 @@
 .merit-dialog__list li.merit-dialog__class-heading { min-height:0; padding:9px 14px; background:#e1eff4; color:#12384c; gap:8px; }
 .merit-dialog__list li.merit-dialog__class-heading::before { content:none; }
 .merit-dialog__class-heading span { font-size:13px; font-weight:600; flex-shrink:0; }
+
+/* Outstanding merits: stable three-column roster, independent of name length. */
+.merit-dialog { width:min(660px,calc(100vw - 24px)); }
+.merit-dialog__list { max-height:min(460px,48dvh); }
+.merit-dialog__list li { display:grid; grid-template-columns:minmax(0,1fr) 112px 76px; align-items:center; gap:10px; min-height:48px; padding:8px 12px; }
+.merit-dialog__list li::before { content:none; }
+.merit-dialog__list li div { min-width:0; overflow-wrap:normal; }
+.merit-dialog__list li div strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.merit-dialog__list li .merit-dialog__count { width:100%; min-width:0; padding:7px 6px; font-size:14px; }
+.merit-dialog__list li .button { width:100%; min-width:0; padding:7px 8px; white-space:nowrap; }
+.merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; padding:9px 12px; }
+.merit-dialog__actions { margin-top:16px; }
+@media(max-width:480px) {
+ .merit-dialog__list li { grid-template-columns:minmax(0,1fr) 78px 58px; gap:6px; padding:7px 8px; }
+ .merit-dialog__list li .merit-dialog__count { font-size:12px; gap:3px; }
+ .merit-dialog__list li .merit-dialog__count::before { display:none; }
+ .merit-dialog__list li .button { font-size:12px; padding:7px 4px; }
+ .merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; padding:8px; }
+}
