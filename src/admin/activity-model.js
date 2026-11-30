@@ -1,7 +1,7 @@
-import { buildMeritStatus } from '../vocabulary/merits.js';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
 import { summarizeEngagement } from '../reporting/engagement.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
-import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js';
+import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1';
 
 function indexByStudent(rows) {
   const result = new Map();
@@ -14,17 +14,18 @@ function indexByStudent(rows) {
 
 export function buildActivityDashboard({
   students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
-  unitChecks = [], awards = [], missions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false
+  unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false
 } = {}) {
   const period = selectedPeriod ?? reportingPeriod('thisWeek', { now });
   const merits = detailsPending ? new Map() : new Map(buildMeritStatus({
-    students, occurrences, globalMastery, unitMastery, awards, coverageByUnit, missions
+    students, occurrences, globalMastery, unitMastery, awards, coverageByUnit, missions, adaptiveCompletions
   }).map(merit => [merit.studentId, merit]));
   const awardedByStudent = indexByStudent(awards);
   const events = indexByStudent(activity);
   const checks = indexByStudent(unitChecks);
   const contextual = indexByStudent(unitMastery);
   const global = indexByStudent(globalMastery);
+  const adaptive = indexByStudent(adaptiveCompletions.map(a=>({...a,studentId:a.student_id})));
 
   const rows = students.map(student => {
     const history = summarizeUnitChecks(checks.get(student.id) ?? [], period.asOf);
@@ -52,7 +53,7 @@ export function buildActivityDashboard({
       learningAreas:engagement?.learningAreas ?? [],
       activeDateKeys:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
       recentModule:engagement?.lastPractice?.appKey ?? null,
-      unitPathways:detailsPending?null:reportUnitPathways(occurrences, contextual.get(student.id) ?? [], global.get(student.id) ?? [], coverageByUnit),
+      unitPathways:detailsPending?null:reportUnitPathways(occurrences, contextual.get(student.id) ?? [], global.get(student.id) ?? [], coverageByUnit, adaptive.get(student.id) ?? []),
       unitChecks:history, passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending?null:missions.filter(m=>(m.student_id??m.studentId)===student.id).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?new Set((awardedByStudent.get(student.id)??[]).map(a=>Number(a.meritNumber??a.merit_number))).size:merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
       pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,
       recentActivity:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)

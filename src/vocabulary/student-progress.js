@@ -1,6 +1,7 @@
 import { escapeHtml } from '../views/html.js';
-import { fetchAllRows } from './teacher-paging.js';
+import { fetchAllRows } from './teacher-paging.js?v=adaptive-v3-2c-v1';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
+import { verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1';
 
 // Read-only and student-scoped. Counting answered attempts includes retries, which are labelled as attempts.
 // Exact HEAD counts avoid the PostgREST 1,000-row cap; active seconds are paged and summed.
@@ -48,14 +49,20 @@ export function summariseVocabularyProgress({dashboard={},missions=[],engagement
   const rows=dashboard.global ?? [];
   const wordsMastered=rows.filter(row=>row.status==='mastered').length;
   const unitRows=Object.fromEntries((dashboard.unit??[]).map(row=>[row.occurrence_id,row]));
-  const pathwayCount=Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway=>[pathway.id,{label:pathway.label,cleared:0,total:0,wordsProgressing:0,wordCount:0}]));
+  const occurrenceIds=new Set((dashboard.occurrences??[]).map(o=>o.occurrence_id));
+  const verified=verifiedAdaptiveTargets((dashboard.adaptiveCompletions??[]).filter(row=>
+    Array.isArray(row.membership_snapshot)&&row.membership_snapshot.length===10 &&
+    row.membership_snapshot.every(id=>occurrenceIds.has(id))));
+  const pathwayCount=Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway=>[pathway.id,{label:pathway.label,cleared:0,total:0,wordsProgressing:0,wordCount:0,verifiedAcceleratedWords:0}]));
   for(const occurrence of dashboard.occurrences??[]) {
     for(const pathway of VOCABULARY_PATHWAYS){
       const cleared=persistedCompletions(unitRows[occurrence.occurrence_id],pathway.id);
       pathwayCount[pathway.id].total+=5;
       pathwayCount[pathway.id].wordCount+=1;
       pathwayCount[pathway.id].cleared+=cleared;
-      if(cleared>0) pathwayCount[pathway.id].wordsProgressing+=1;
+      const isAccelerated=verified.get(JSON.stringify([Number(occurrence.unit_number),pathway.id]))?.has(occurrence.occurrence_id)===true;
+      if(isAccelerated)pathwayCount[pathway.id].verifiedAcceleratedWords+=1;
+      if(cleared>0 || isAccelerated) pathwayCount[pathway.id].wordsProgressing+=1;
     }
   }
   const completedMissions=missions.length;
@@ -123,8 +130,8 @@ export function renderStudentVocabularyProgress(root, {summary,displayName='',pr
     '<div class="vocab-journey-pathway" data-pathway-tone="'+pathwayColors[index%pathwayColors.length]+'">'+
       '<div class="vocab-journey-pathway__head"><strong>'+escapeHtml(p.label)+'</strong>'+
         '<span title="'+escapeHtml(count(p.cleared))+' stages completed">'+escapeHtml(count(p.wordsProgressing))+' / '+escapeHtml(count(p.wordCount))+
-        '<span class="vocab-journey-pathway__sr"> words progressing; '+escapeHtml(count(p.cleared))+' stages completed</span></span></div>'+
-      '<div class="vocab-journey-pathway__track" role="progressbar" aria-label="'+escapeHtml(p.label)+' words with at least one completed stage" aria-valuemin="0" aria-valuemax="'+p.wordCount+'" aria-valuenow="'+p.wordsProgressing+'"><span style="width:'+p.percent+'%"></span></div>'+
+        '<span class="vocab-journey-pathway__sr"> words progressing; '+escapeHtml(count(p.cleared))+' stages completed; '+escapeHtml(count(p.verifiedAcceleratedWords??0))+' verified accelerated words</span></span></div>'+
+      '<div class="vocab-journey-pathway__track" role="progressbar" aria-label="'+escapeHtml(p.label)+' words with a completed standard stage or verified accelerated mastery" aria-valuemin="0" aria-valuemax="'+p.wordCount+'" aria-valuenow="'+p.wordsProgressing+'"><span style="width:'+p.percent+'%"></span></div>'+
     '</div>').join('');
   const goal=week?Math.max(0,Number(week.goal)||0):0;
   const done=week?Math.max(0,Number(week.done)||0):0;
@@ -133,7 +140,9 @@ export function renderStudentVocabularyProgress(root, {summary,displayName='',pr
     '<header class="vocab-topbar"><button type="button" class="vocab-back vocab-back--chip" data-action="progress-back-home">← All units</button>'+
     '<span class="vocab-topbar__course">Cambridge IGCSE ESL 0511</span></header>'+
     '<section class="vocab-journey-hero"><p class="vocab-kicker">YOUR LEARNING DASHBOARD</p>'+
-    '<h1>Vocabulary <em>Journey</em></h1><p>Your progress, practice and achievements.</p></section>'+
+    '<h1 aria-label="My Vocabulary Journey">Vocabulary <em>Journey</em></h1><p>Your progress, practice and achievements.</p>'+
+    (!preview&&displayName?'<p class="vocab-journey-learner">'+escapeHtml(displayName)+'</p>':'')+
+    '</section>'+
     (preview?'<p class="vocab-journey-note"><strong>DEMONSTRATION DATA</strong> — All figures on this screen are fictional examples for staff review, not any student’s results.</p>':'')+
     '<section class="vocab-journey-stats" aria-label="Vocabulary progress statistics">'+cards+'</section>'+
     '<section class="vocab-journey-week" aria-label="Weekly learning goal">'+
@@ -143,7 +152,7 @@ export function renderStudentVocabularyProgress(root, {summary,displayName='',pr
       '<p>'+escapeHtml(count(s.completedMissions))+' completed missions recorded overall</p></section>'+
     '<section class="vocab-journey-panel vocab-journey-pathways-panel" aria-label="Learning pathways">'+
       '<div class="vocab-journey-panel__head"><span class="vocab-journey-eyebrow">LEARNING PATHWAYS</span><h2>Your skill progression</h2></div>'+
-      '<details class="vocab-journey-help"><summary>How is progress counted?</summary><p>Words progressing have completed at least one stage in that pathway. Each bar shows the share of available words with recorded progress. Completed-stage totals are available by hovering over a pathway count.</p></details>'+
+      '<details class="vocab-journey-help"><summary>How is progress counted?</summary><p>Words progressing have a recorded standard stage or verified accelerated mastery. Accelerated mastery counts toward vocabulary coverage but not as five completed stages. The stage count remains actual recorded work.</p></details>'+
       '<div class="vocab-journey-pathways">'+pathways+'</div></section>'+
     '<p class="vocab-journey-footnote">'+(preview?'Demonstration figures only. Nothing here is taken from a student or recorded to the Hub.':'Question attempts and practice time reflect recorded Vocabulary activity since tracking began in October 2026. These are engagement measures, not exam grades. Missing history is shown as unavailable.')+'</p>'+
     '</main>';
