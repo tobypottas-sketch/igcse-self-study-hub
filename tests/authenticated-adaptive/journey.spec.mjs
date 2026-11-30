@@ -24,7 +24,7 @@ async function checked(p,label) {
 }
 const db=(table,rows)=>checked(admin.from(table).insert(rows),table);
 
-test('real authenticated adaptive pilot',async t=>{
+test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const password='Synthetic-runner-only-5!';
   const profiles={};
   for(const [name,role] of Object.entries({
@@ -85,7 +85,7 @@ test('real authenticated adaptive pilot',async t=>{
     }catch(error){if(!res.headersSent)res.writeHead(502);res.end(String(error));}
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
-  t.after(()=>new Promise(r=>server.close(r)));
+  t.after(()=>new Promise(r=>{server.close(r);server.closeAllConnections();}));
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch();
   t.after(()=>browser.close());
@@ -150,7 +150,8 @@ test('real authenticated adaptive pilot',async t=>{
         sent++;
         if(stage===wrongStage&&pos===wrongAt)break;
         if(interrupt){
-          await committed;
+          const deadline=AbortSignal.timeout(10000);
+          await Promise.race([committed,new Promise((_,reject)=>deadline.addEventListener('abort',()=>reject(new Error('Interrupted attempt did not commit')), {once:true}))]);
           const saved=await page.evaluate(id=>JSON.parse(localStorage.getItem('vocabulary-adaptive:v1:'+id+':context:1')),profiles[name].id);
           assert.equal(saved.attemptId,interruption.attemptId);
           const evidence=await checked(admin.from('vocabulary_adaptive_attempts').select('attempt_id').eq('attempt_id',saved.attemptId),'interrupted committed evidence');

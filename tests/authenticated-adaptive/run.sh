@@ -6,7 +6,10 @@ supabase init
 sed -i '/^\[db.seed\]/,/^\[/ s/^enabled = true/enabled = false/' supabase/config.toml
 # The production Rewards Shop foundations predate its tracked catalogue migrations.
 # These copies exist only within this disposable runner checkout.
-cp docs/vocabulary-rewards/phase-2-wallet-schema.sql supabase/migrations/20261120000001_ci_wallet_foundation.sql
+# The old foundation's catalogue has since gained badges. Install the matching
+# enum in the throwaway copy before its seed runs, then apply the canonical badge SQL.
+sed "s/'themes','frames','titles','effects'/'themes','frames','titles','effects','badges'/g" \
+  docs/vocabulary-rewards/phase-2-wallet-schema.sql > supabase/migrations/20261120000001_ci_wallet_foundation.sql
 cp docs/vocabulary-rewards/phase-3-sandbox.sql supabase/migrations/20261120000002_ci_wallet_sandbox.sql
 cp supabase/sql/premium-collections-five-slot-foundation.sql supabase/migrations/20261120000003_ci_wallet_badges.sql
 supabase start -x edge-runtime,studio,imgproxy,inbucket,postgres-meta,realtime,storage-api,logflare,vector,supavisor
