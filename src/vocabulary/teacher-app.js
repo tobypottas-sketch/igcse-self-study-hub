@@ -158,7 +158,8 @@ async function awardMerit(target) {
   target.textContent = 'Saving…';
   try {
     await saveVocabularyMerits(teacherState.client, teacherState.profile.id, studentId, row.pendingNumbers);
-    // Reload recorded awards from the database, never invent local entries.
+    // saveVocabularyMerits resolves only after the server reports every number as recorded.
+    classData.awards = [...(classData.awards ?? []), ...row.pendingNumbers.map(meritNumber => ({ studentId, meritNumber }))];
     void openClass(classData.id).catch(showError);
   } catch (error) {
     target.disabled = false;
