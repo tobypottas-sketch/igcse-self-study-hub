@@ -4,10 +4,10 @@
 // It never judges content by counting rows. A word counts for a stage only when the real question builder produces a question
 // for it, so a stage can never be "ready" on records the engine could not actually use.
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES, activityTypesForPathwayStage } from './pathway-model.js';
-import { evaluateTargetForPathwayStage } from './pathway-planner.js';
-import { grammaticalBlankCandidates } from './foundational-activity-builder.js';
+import { evaluateTargetForPathwayStage } from './pathway-planner.js?v=meaning-recovery-v1';
+import { grammaticalBlankCandidates } from './foundational-activity-builder.js?v=meaning-recovery-v1';
 import { gapDistractorIndex, situationDistractorRecord } from './reviewed-content.js';
-import { linkedActivitiesForTarget, withContentMemo } from './session-targets.js';
+import { linkedActivitiesForTarget, withContentMemo } from './session-targets.js?v=meaning-recovery-v1';
 import { pathwayLivePolicy } from './pathway-live-policy.js';
 import { READINESS_RULES, stageMinimum } from '../../content/vocabulary/pathway-readiness-rules.js';
 import { unitConfig } from '../../content/vocabulary/unit-registry.js';

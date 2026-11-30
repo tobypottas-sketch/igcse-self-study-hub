@@ -1,0 +1,24 @@
+name: Meaning Recovery Release
+on:
+  pull_request:
+    paths:
+      - src/vocabulary/foundational-activity-builder.js
+      - src/vocabulary/question-quality-gate.js
+      - tests/meaning-recovery-cache.spec.mjs
+      - .github/workflows/meaning-recovery-release.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - run: node --test tests/meaning-recognise-distractors.test.js tests/vocabulary-navigation-distractor-regression.test.js tests/vocabulary-set-wiring-regression.test.js tests/meaning-recovery-cache.spec.mjs

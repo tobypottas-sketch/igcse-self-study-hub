@@ -1,5 +1,5 @@
 import { activityDefinition, isActivityLive } from './activity-catalogue.js';
-import { grammaticalBlankCandidates } from './foundational-activity-builder.js';
+import { grammaticalBlankCandidates } from './foundational-activity-builder.js?v=meaning-recovery-v1';
 
 function text(value) { return String(value ?? '').trim(); }
 function array(value) { return Array.isArray(value) ? value : []; }

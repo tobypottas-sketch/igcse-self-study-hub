@@ -3,7 +3,7 @@
 // current stage or an earlier, cleared one), and every attempt is still recorded against that real stage by the existing machinery.
 import { PATHWAY_STAGES } from './pathway-model.js';
 import { buildWordPathwayStates } from './pathway-view-model.js';
-import { planPathwayQuestion } from './pathway-planner.js';
+import { planPathwayQuestion } from './pathway-planner.js?v=meaning-recovery-v1';
 import { activityFamilies } from './activity-families.js';
 import { coverageServes } from './pathway-coverage-store.js';
 import { missionTargetIds } from './set-progress.js';

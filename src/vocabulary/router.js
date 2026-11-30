@@ -35,14 +35,14 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=player-avatars-v1');
+      await import('./app.js?v=meaning-recovery-v1');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
     if (staff) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening teacher analytics…';
-      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=teacher-dashboard-v2');
+      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=meaning-recovery-v1');
       await initialiseVocabularyTeacher({ root, client, profile });
       return;
     }
@@ -69,7 +69,7 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      await import('./app.js?v=player-avatars-v1');
+      await import('./app.js?v=meaning-recovery-v1');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }

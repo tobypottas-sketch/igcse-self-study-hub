@@ -1,4 +1,4 @@
-import { evaluateUnitReadiness } from './pathway-readiness.js';
+import { evaluateUnitReadiness } from './pathway-readiness.js?v=meaning-recovery-v1';
 
 // Reshape a readiness evaluation into the per-pathway coverage the student views and planners read. Whether a pathway is live is
 // decided only by the readiness evaluator; this file adds nothing of its own.
