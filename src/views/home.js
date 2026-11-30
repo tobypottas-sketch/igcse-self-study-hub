@@ -91,7 +91,7 @@ function groupedMeritRows(alerts) {
   return [...groups].sort(([a], [b]) => compare(a,b)).map(([name, students]) => {
     const total = students.reduce((sum, student) => sum + student.meritNumbers.length, 0);
     return `<li class="merit-dialog__class-heading"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(plural(total, 'merit'))}</span></li>` +
-      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span></li>`).join('');
+      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
   }).join('');
 }
 
@@ -106,8 +106,8 @@ function meritPopupMarkup(model, profile, loaded) {
     </div>
     <p class="merit-dialog__intro">${!loaded ? 'Merit information is not available yet. Open Student Activity to check.' : pending ? 'Your students have earned recognition through independent practice.' : 'No outstanding merits for your students.'}</p>
     ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${groupedMeritRows(model.meritAlerts)}</ul>` : ''}
-    ${pending ? '<p class="merit-dialog__note">Outstanding merits remain visible until awarded.</p>' : ''}
-    <div class="merit-dialog__actions"><button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
+    ${pending ? '<p class="merit-dialog__note">After recording merits in Engage, select Clear beside the student.</p>' : ''}
+    <p data-merit-clear-status role="status" aria-live="polite"></p><div class="merit-dialog__actions"><button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
   </dialog>`;
 }
 
