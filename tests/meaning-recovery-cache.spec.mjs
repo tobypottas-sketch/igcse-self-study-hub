@@ -11,20 +11,33 @@ const version = 'meaning-recovery-v1';
 const root = resolve(import.meta.dirname, '..');
 const directory = '/src/vocabulary/';
 const entryPoints = ['index.html', 'vocabulary.html'];
-function releaseFiles(base) {
-  const changed = execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
+const currentProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
+const adaptiveVersion = 'adaptive-v3-2c-v1';
+const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
+function pathsAt(base) {
+  return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
     cwd: root, encoding: 'utf8'
-}).trim().split('\n');
-const previous = new Map(changed.map(path => [
-  path, execFileSync('git', ['show', `${base}:${path}`], { cwd: root })
-]));
-return { changed, previous };
+  }).trim().split('\n').filter(Boolean);
+}
+const adaptiveModules = new Set(pathsAt(currentProduction));
+function releaseFiles(base) {
+  const changed = pathsAt(base);
+  const priorFiles = new Set(execFileSync('git', ['ls-tree', '-r', '--name-only', base], {
+    cwd: root, encoding: 'utf8'
+  }).trim().split('\n'));
+  const previous = new Map(changed.filter(path => priorFiles.has(path)).map(path => [
+    path, execFileSync('git', ['show', base + ':' + path], { cwd: root })
+  ]));
+  return { changed, previous };
 }
 
-for (const [label, previousRelease] of [['pre-Meaning', base], ['pre-Classes', 'c75daed884bd17aa70a614b8ff731e2af3e73f6f']]) {
+for (const [label, previousRelease, priorHubVersion] of [
+  ['pre-Meaning', base, null],
+  ['pre-Classes', 'c75daed884bd17aa70a614b8ff731e2af3e73f6f', version],
+  ['current production', currentProduction, 'classes-navigation-v1']
+]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
-    const priorHubVersion = label === 'pre-Classes' ? version : null;
 
     let oldRelease = true;
     const requests = [];
@@ -86,12 +99,13 @@ for (const [label, previousRelease] of [['pre-Meaning', base], ['pre-Classes', '
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
       const modules = new Set([...changed, 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/'))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          ['/' + path + '?v=' + (path === 'src/app.js' ? 'classes-navigation-v1' : version)], `${label}: ${path}`);
+          ['/' + path + '?v=' + (adaptiveModules.has(path) ? adaptiveVersion : version)], `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + version));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
   });
 }
