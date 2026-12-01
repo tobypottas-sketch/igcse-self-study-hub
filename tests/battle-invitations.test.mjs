@@ -41,3 +41,46 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
     assert.deepEqual(calls,['incoming','incoming','accept']);
   }finally{stop?.();Object.assign(globalThis,original);}
 });
+
+test('hidden and cached documents do not poll, restoration is single-flight, and logout clears the listener',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const original={document:globalThis.document,window:globalThis.window};
+  const body=new Element(), listeners={}, windowEvents={};
+  const set=(target,name,fn)=>{target[name]=fn;};
+  const remove=(target,name)=>{delete target[name];};
+  globalThis.document={body,hidden:true,createElement:()=>new Element(),
+    addEventListener:(n,f)=>set(listeners,n,f),removeEventListener:n=>remove(listeners,n)};
+  globalThis.window={addEventListener:(n,f)=>set(windowEvents,n,f),
+    removeEventListener:n=>remove(windowEvents,n)};
+  let requests=0,resolve,authChange,unsubscribed=false;
+  const client={
+    auth:{onAuthStateChange(fn){authChange=fn;return {data:{subscription:{unsubscribe(){unsubscribed=true;}}}};}},
+    functions:{invoke(){requests++;return new Promise(r=>{resolve=r;});}}
+  };
+  const stop=startBattleInvitations(client,{id:'fixture',role:'student',active:true});
+  try{
+    await flush();
+    assert.equal(requests,0);
+    document.hidden=false;
+    listeners.visibilitychange();
+    assert.equal(requests,1);
+    windowEvents.pagehide({persisted:true});
+    listeners.visibilitychange();
+    assert.equal(requests,1);
+    windowEvents.pageshow({persisted:true});
+    resolve({data:{ok:true,invitations:[{
+      id:'stale-after-cache',challengerName:'Classmate',unitNumber:4,expiresAt:new Date(Date.now()+60000).toISOString()
+    }]}});
+    await flush();
+    assert.deepEqual(body.children[0].children,[]);
+    t.mock.timers.tick(14000);
+    assert.equal(requests,2);
+    authChange('SIGNED_OUT',null);
+    resolve({data:{ok:true,invitations:[]}});
+    await flush();
+    t.mock.timers.tick(60000);
+    assert.equal(requests,2);
+    assert.equal(unsubscribed,true);
+    assert.equal(body.children[0].removed,true);
+  }finally{stop();Object.assign(globalThis,original);}
+});

@@ -3,7 +3,7 @@ let stopCurrent;
 export function startBattleInvitations(client,profile){
   stopCurrent?.();
   if(profile?.role!=='student'||!profile.active||typeof document?.createElement!=='function'||!document.body?.append||!client?.functions?.invoke)return ()=>{};
-  let stopped=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=12000;
+  let stopped=false,suspended=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=12000;
   const dismissed=new Set();
   const host=document.createElement('aside');
   host.setAttribute('aria-label','Vocabulary battle invitations');
@@ -61,7 +61,7 @@ export function startBattleInvitations(client,profile){
     expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},Math.max(0,Date.parse(inv.expiresAt)-Date.now()));
   }
   async function refresh(){
-    if(stopped||busy||polling||document.hidden)return;
+    if(stopped||suspended||busy||polling||document.hidden)return;
     polling=true;const generation=epoch;
     try{
       const data=await api({action:'incoming'});
@@ -75,12 +75,23 @@ export function startBattleInvitations(client,profile){
     }catch{delay=Math.min(delay*2,60000);}
     finally{polling=false;}
   }
-  async function tick(){await refresh();if(!stopped)timer=setTimeout(tick,delay+Math.random()*2000);}
+  async function tick(){
+    await refresh();
+    clearTimeout(timer);
+    if(!stopped&&!suspended)timer=setTimeout(tick,delay+Math.random()*2000);
+  }
   const visible=()=>{if(!document.hidden)void refresh();};
-  const hide=event=>{if(!event.persisted)stop();else clearTimeout(timer);};
-  const restore=event=>{if(event.persisted&&!stopped){clearTimeout(timer);void tick();}};
-  const stop=()=>{stopped=true;clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);};
+  const hide=event=>{
+    if(!event.persisted){stop();return;}
+    suspended=true;epoch++;clearTimeout(timer);clear();
+  };
+  const restore=event=>{if(event.persisted&&!stopped){suspended=false;clearTimeout(timer);void tick();}};
+  let authSubscription;
+  const stop=()=>{if(stopped)return;stopped=true;authSubscription?.unsubscribe();clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);};
   document.addEventListener('visibilitychange',visible);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',restore);
+  authSubscription=client.auth?.onAuthStateChange?.((event,session)=>{
+    if(event==='SIGNED_OUT'||(profile.id&&session?.user?.id&&session.user.id!==profile.id))stop();
+  })?.data?.subscription;
   stopCurrent=stop;void tick();return stop;
 }
