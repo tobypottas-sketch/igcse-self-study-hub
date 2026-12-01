@@ -9,16 +9,6 @@ const number = value => typeof value === 'number' && Number.isSafeInteger(value)
 export function compareRewardsXp(local = null, server = null) {
   if (server?.ok !== true || server?.auditOnly !== true)
     return {status:'unavailable',canFundWallet:false,differences:[]};
-  if (server.entitlement) {
-    const figures = ['openingEarned','ledgerEarned','entitledEarned','verifiedEarned','pending','spent','available'];
-    const e = server.entitlement;
-    if (!figures.every(key => number(e[key]) !== null)
-      || e.openingEarned + e.ledgerEarned !== e.entitledEarned
-      || e.verifiedEarned + e.pending !== e.entitledEarned
-      || e.spent + e.available !== e.verifiedEarned)
-      return {status:'invalid',canFundWallet:false,differences:[]};
-    return {status:'ledger',canFundWallet:false,entitlement:e,differences:[]};
-  }
   const localTotal=number(local?.total),serverTotal=number(server?.lifetimeXp);
   if(localTotal===null||serverTotal===null)
     return {status:'invalid',canFundWallet:false,differences:[]};
