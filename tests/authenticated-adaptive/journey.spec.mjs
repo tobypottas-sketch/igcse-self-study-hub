@@ -703,16 +703,23 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.deepEqual(purchased.wallet,{verifiedEarned:990,spent:24,available:966});
   assert.equal((await checked(admin.from('vocabulary_reward_purchases').select('reward_id')
     .eq('student_id',legacyLearner.id),'legacy purchase history')).length,2);
-  // The ledger already protects durable credits for eligible cutovers. This
-  // untransitioned learner still demonstrates the separate revision blocker.
   ownerSql(`update public.vocabulary_set_members set occurrence_id='${held}'
     where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;`);
-  const afterRevisionLegacy=await legacySync();
-  assert.equal(afterRevisionLegacy.error?.context?.status,503);
+  const revisedLegacySync=await legacySync();
   const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
     .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
   assert.deepEqual(legacyWallet,{verified_earned_xp:990,spent_xp:24});
-  console.log('Legacy first adaptive completion preserved 825 standard XP and added 165 XP. Revision still blocks legacy sync.');
+  assert.equal(revisedLegacySync.error?.context?.status ?? 200,200,
+    'Catalogue revision must allow authenticated legacy wallet synchronisation');
+  const revisedLegacy=revisedLegacySync.data;
+  assert.equal(revisedLegacy.verifiedLifetimeXp,990);
+  assert.equal(revisedLegacy.spent,24);
+  assert.equal(revisedLegacy.available,966);
+  const revisedShop=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{
+    body:{action:'status'}
+  }),'legacy shop entry after catalogue revision');
+  assert.deepEqual(revisedShop.wallet,{verifiedEarned:990,spent:24,available:966});
+  assert.equal(await cohortTotal(),beforeLegacyCohort+165,'Cohort audit must retain the same entitlement after revision');
 
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
