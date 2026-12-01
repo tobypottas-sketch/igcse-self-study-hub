@@ -684,7 +684,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const legacyPreview=await checked(legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{
     body:{action:'preview'}
   }),'legacy entitlement breakdown after adaptive completion');
-  assert.equal(legacyPreview.parts.stageClears,840,'Preserve 800 standard stage XP and credit the completed Recall and Mastery stages');
+  assert.equal(legacyPreview.parts.stageClears,840,'Preserve 800 standard stage XP and credit one additional recorded stage clear');
   assert.equal(legacyPreview.parts.pathwayMasteries,100);
   assert.equal(legacyPreview.parts.achievements,50);
   const afterLegacy=await checked(legacySync(),'legacy wallet sync after first adaptive completion');
