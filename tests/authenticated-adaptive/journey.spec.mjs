@@ -684,6 +684,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     const first=await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'first cohort page');
     return first.summary.earnedXpSum+(await readLegacyCohort()).summary.earnedXpSum;
   };
+  // The earlier strong Meaning fixture also has paid adaptive mastery.
+  // Transition its already-booked balance before revising the shared catalogue.
+  // Otherwise the cohort total mixes a transitioned learner with an old-route
+  // adaptive wallet whose current-catalogue entitlement is not durable.
+  const strongClient=await authenticated('strong');
+  const strongOpening=await checked(strongClient.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'strong pre-revision wallet');
+  ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles.strong.id}',${strongOpening.verifiedLifetimeXp},${strongOpening.spent},'Disposable already-paid adaptive fixture');`);
+  const strongBefore=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[profiles.strong.id]}),'strong opening cohort entitlement');
+  assert.equal(strongBefore.length,1);
+  assert.equal(strongBefore[0].entitlement.openingEarned,strongOpening.verifiedLifetimeXp);
+  assert.equal(strongBefore[0].entitlement.ledgerEarned,0);
   const beforeLegacyCohort=await cohortTotal();
   const {page:legacyPage}=await session('legacy825');
   await legacyPage.evaluate(()=>window.startJourney());
@@ -745,6 +756,14 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     body:{action:'status'}
   }),'legacy shop entry after catalogue revision');
   assert.deepEqual(revisedShop.wallet,{verifiedEarned:950,spent:24,available:926});
+  const revisedCohortRows=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[profiles.strong.id,legacyLearner.id]}),'revised cohort ledger rows');
+  assert.equal(revisedCohortRows.length,2);
+  const strongAfter=revisedCohortRows.find(row=>row.student_id===profiles.strong.id);
+  const legacyAfter=revisedCohortRows.find(row=>row.student_id===legacyLearner.id);
+  assert.deepEqual(strongAfter,strongBefore[0],'Already-paid adaptive opening must survive catalogue revision');
+  assert.equal(legacyAfter.entitlement.entitledEarned,950);
+  assert.equal(legacyAfter.entitlement.ledgerEarned,125);
+  assert.equal(legacyAfter.entitlement.available,926);
   assert.equal(await cohortTotal(),beforeLegacyCohort+125,'Cohort audit must retain the same entitlement after revision');
 
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
