@@ -77,8 +77,27 @@ function table(c,state) {
   const rows=studentRows(c,state);
   return '<div class="sp-tools"><label>Search students <input data-sp-search value="'+attr(state.search??'')+'" placeholder="Name or school number"></label><label>Sort <select data-sp-sort>'+[['name','Name'],['days','Active days'],['time','Recorded time'],['completed','Activities completed'],['awarded','Merits awarded'],['recent','Last practice'],['merits','Pending merits']].map(([v,l])=>'<option value="'+v+'" '+(sort===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+button('sp-toggle-merits',state.meritsOnly?'Show all students':'Pending merits only')+(state.inactiveOnly?button('sp-clear-inactive','Show all practice states'):'')+'</div><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Student</th><th>Last practice in period</th><th>Active days</th><th>Time · est.</th><th>Completed</th><th>Awarded merits</th><th>Recent module</th><th>Pending merits</th></tr></thead><tbody>'+rows+'</tbody></table><p class="sp-muted" data-sp-no-students'+(rows?' hidden':'')+'>'+(state.meritsOnly&&c.pendingMerits==null?'Pending merit evidence is not available yet.':'No matching students.')+'</p></div>';
 }
+const areaDesign={
+ vocabulary_paraphrase:['blue','▤','Recorded learning practice'],
+ email_writing:['teal','✉','Submitted writing'],
+ essay_writing:['purple','✎','Submitted writing'],
+ review_writing:['amber','☆','Legacy Studio submissions'],
+ reading:['slate','▥','Recorded question practice'],
+ listening:['pink','♫','Recorded question practice'],
+ paraphrasing:['teal','⇄','Recorded paraphrasing practice']
+};
 function modules(c) {
- return '<div class="sp-module-grid">'+c.modules.map(m=>'<article class="sp-card"><h3>'+h(labels[m.appKey]??m.appKey)+'</h3><strong>'+val(m.learners)+' / '+c.enrolled+'</strong><p>Students with recorded practice</p><small>'+(m.coverage==='limited'?'Limited coverage':'Recorded evidence')+(m.pilot?' · Academy pilot separate':'')+'</small>'+(['email_writing','essay_writing','review_writing'].includes(m.appKey)?button('writing-activity','Writing Activity'):'')+'</article>').join('')+'</div>';
+ const byKey=new Map(c.modules.map(m=>[m.appKey,m]));
+ const tile=(key,featured=false)=>{
+  const m=byKey.get(key);if(!m)return '';
+  const [colour,glyph,description]=areaDesign[key];
+  const known=Number.isInteger(m.learners)&&m.learners>=0&&m.learners<=c.enrolled;
+  const percent=known&&c.enrolled>0?100*m.learners/c.enrolled:null;
+  const writing=['email_writing','essay_writing','review_writing'].includes(key);
+  return '<article class="sp-area-tile sp-area-'+colour+(featured?' sp-area-featured':'')+'"><div class="sp-area-title"><span class="sp-area-icon" aria-hidden="true">'+glyph+'</span><div><h3>'+h(labels[key])+'</h3><small>'+h(description)+'</small></div></div><div class="sp-area-metric"><strong>'+ (known?m.learners+' <span>/ '+c.enrolled+'</span>':'Unavailable')+'</strong><small>'+(percent===null?(known?'No enrolled students':'Evidence unavailable'):Math.round(percent)+'% participation')+'</small></div>'+(percent===null?'':'<div class="sp-area-track" role="img" aria-label="'+h(m.learners+' of '+c.enrolled+' students with recorded practice')+'"><span style="width:'+percent+'%"></span></div>')+(m.pilot?'<small>Academy pilot separate</small>':'')+(writing?button('writing-activity','Writing Activity ›'):'')+'</article>';
+ };
+ const used=c.learningAreasUsed;
+ return '<section class="sp-card sp-areas"><header class="sp-areas-header"><span class="sp-area-header-icon" aria-hidden="true">▦</span><div><h2>Learning Areas</h2><p>Class participation · Selected reporting period</p></div><div class="sp-areas-total"><strong>'+val(used)+(used==null?'':' / '+c.modules.length)+'</strong><small>Areas with recorded practice</small></div></header><div class="sp-areas-body"><div class="sp-areas-section"><h3>Vocabulary development</h3>'+tile('vocabulary_paraphrase',true)+'</div><div class="sp-areas-section"><h3>Writing skills</h3><div class="sp-areas-grid">'+['email_writing','essay_writing','review_writing'].map(k=>tile(k)).join('')+'</div></div><div class="sp-areas-section"><h3>Reading, listening &amp; language skills</h3><div class="sp-areas-grid">'+['reading','listening','paraphrasing'].map(k=>tile(k)).join('')+'</div></div><p class="sp-areas-note">Participation reflects recorded Hub practice or submissions during the selected reporting period. Some activities are not fully tracked; zero recorded practice does not establish inactivity.</p></div></section>';
 }
 export function updateProgressStudentRows(root,state) {
   const group=buildClassOverview(state.snapshot).classes.find(c=>c.classId===state.classId);
