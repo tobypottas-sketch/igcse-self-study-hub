@@ -315,3 +315,24 @@
 .sp-shell .sp-kpi-label{font-size:12px}
 .sp-shell .sp-day-detail,.sp-shell .sp-day-detail button{font-size:13px}
 @media(max-width:600px){.sp-shell .sp-insights-v2 .sp-insight-grid{grid-template-columns:1fr}}
+
+/* Shared chart coordinate system: tick centres and gridlines use identical percentages. */
+.sp-shell .sp-overview-activity .sp-plot{--plot-height:108px;height:150px;grid-template-columns:28px minmax(0,1fr)}
+.sp-shell .sp-overview-activity .sp-axis{position:relative;display:block;height:var(--plot-height);transform:none;line-height:1}
+.sp-shell .sp-overview-activity .sp-axis span{position:absolute;right:0;transform:translateY(-50%)}
+.sp-shell .sp-overview-activity .sp-gridlines{display:block;height:var(--plot-height)}
+.sp-shell .sp-overview-activity .sp-gridlines i{position:absolute;left:0;box-sizing:border-box}
+.sp-shell .sp-overview-activity :is(.sp-axis span,.sp-gridlines i):nth-child(1){top:0}
+.sp-shell .sp-overview-activity :is(.sp-axis span,.sp-gridlines i):nth-child(2){top:25%}
+.sp-shell .sp-overview-activity :is(.sp-axis span,.sp-gridlines i):nth-child(3){top:50%}
+.sp-shell .sp-overview-activity :is(.sp-axis span,.sp-gridlines i):nth-child(4){top:75%}
+.sp-shell .sp-overview-activity :is(.sp-axis span,.sp-gridlines i):nth-child(5){top:100%}
+.sp-shell .sp-overview-activity .sp-column-mark{height:var(--plot-height)}
+.sp-shell .sp-overview-activity .sp-columns{align-items:start}
+.sp-shell .sp-overview-activity .sp-day-button{align-self:start;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.sp-shell .sp-overview-activity .sp-column-bar{width:65%;max-width:48px}
+.sp-shell .sp-overview-activity .sp-plot{max-width:max(420px,calc(var(--days)*64px));min-width:min(100%,calc(var(--days)*36px));margin-inline:auto}
+.sp-shell .sp-overview-activity-grid{grid-template-columns:minmax(0,2fr) minmax(210px,1fr);align-items:center}
+.sp-shell .sp-overview-legend button{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sp-shell .sp-overview-legend button strong{font-size:17px;font-variant-numeric:tabular-nums}
+@media(max-width:700px){.sp-shell .sp-overview-activity-grid{grid-template-columns:1fr}}
