@@ -89,6 +89,8 @@ query(`
   insert into public.profiles(id) values ${cohortValues};
   insert into auth.users(id,created_at) select id,clock_timestamp()
     from public.profiles where id in (${cohort.map(id=>"'"+id+"'").join(',')});
+  select vocabulary_xp_private.set_pilot_account(id,true,'Disposable fixture')
+    from auth.users where id in (${cohort.map(id=>"'"+id+"'").join(',')});
   select vocabulary_xp_private.start_empty_cutover(id)
     from auth.users where id in (${cohort.map(id=>"'"+id+"'").join(',')});
 `);

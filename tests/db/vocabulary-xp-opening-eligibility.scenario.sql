@@ -18,6 +18,21 @@ begin
   insert into auth.sessions values (active_session);
   insert into public.vocabulary_unit_mastery values (with_evidence);
 
+  begin
+    perform vocabulary_xp_private.start_empty_cutover(fresh);
+    raise exception 'Disabled pilot admitted an account';
+  exception when raise_exception then
+    if sqlerrm <> 'Fresh XP pilot is paused' then raise; end if;
+  end;
+  perform vocabulary_xp_private.set_pilot_enabled(true,'Disposable fixture');
+  begin
+    perform vocabulary_xp_private.start_empty_cutover(fresh);
+    raise exception 'Unapproved account cut over';
+  exception when raise_exception then
+    if sqlerrm <> 'Student is not authorised for the fresh XP pilot' then raise; end if;
+  end;
+  perform vocabulary_xp_private.set_pilot_account(id,true,'Disposable fixture')
+    from public.profiles where id in (fresh,old_account,used_account,active_session,with_evidence);
   boundary := vocabulary_xp_private.start_empty_cutover(fresh);
   if boundary is null or boundary is distinct from vocabulary_xp_private.start_empty_cutover(fresh)
      or vocabulary_xp_private.wallet_entitlement(fresh)->>'openingKind' is distinct from 'prospective_empty'
@@ -70,6 +85,22 @@ begin
   exception when raise_exception then
     if sqlerrm <> 'Student has prior XP or activity evidence' then raise; end if;
   end;
+  perform vocabulary_xp_private.set_pilot_account(legacy,true,'Demonstrate legacy exclusion');
+  begin
+    perform vocabulary_xp_private.start_empty_cutover(legacy);
+    raise exception 'Existing wallet was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Student does not qualify for an empty XP opening balance' then raise; end if;
+  end;
+  perform vocabulary_xp_private.set_pilot_enabled(false,'Disposable pause test');
+  if vocabulary_xp_private.start_empty_cutover(fresh) is distinct from boundary
+    or (select count(*) from vocabulary_xp_private.pilot_changes where student_id=fresh and action='cutover')<>1
+    or has_function_privilege('service_role','vocabulary_xp_private.set_pilot_enabled(boolean,text)','execute')
+    or has_function_privilege('authenticated','vocabulary_xp_private.set_pilot_account(uuid,boolean,text)','execute') then
+    raise exception 'Pilot pause changed transitioned status, duplicated audit or exposed control';
+  end if;
+  perform vocabulary_xp_private.set_pilot_enabled(true,'Continue disposable fixtures');
+
   if exists (select 1 from public.vocabulary_reward_wallets
       where student_id in (old_account, used_account, active_session, with_evidence))
     or has_function_privilege('service_role', 'vocabulary_xp_private.start_empty_cutover(uuid)', 'execute') then

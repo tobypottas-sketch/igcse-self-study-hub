@@ -38,7 +38,7 @@ begin
 end;
 $$;
 
-create function vocabulary_xp_private.start_cutover(p_student_id uuid)
+create function vocabulary_xp_private.initialize_boundary_internal(p_student_id uuid)
 returns timestamptz language plpgsql set search_path = '' as $$
 declare
   started timestamptz;
@@ -127,5 +127,5 @@ create trigger vocabulary_xp_enforce_earned_balance
   for each row execute function vocabulary_xp_private.guard_wallet_earned();
 
 revoke all on function vocabulary_xp_private.lock_writer_boundary(uuid),
-  vocabulary_xp_private.start_cutover(uuid), vocabulary_xp_private.capture_learning_commit(),
+  vocabulary_xp_private.initialize_boundary_internal(uuid), vocabulary_xp_private.capture_learning_commit(),
   vocabulary_xp_private.guard_wallet_earned() from public, anon, authenticated, service_role;

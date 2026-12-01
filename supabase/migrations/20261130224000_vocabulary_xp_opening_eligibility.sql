@@ -2,11 +2,55 @@
 -- existing account can qualify based on missing historical records alone.
 create table vocabulary_xp_private.opening_policy (
   singleton boolean primary key default true check (singleton),
+  enabled boolean not null default false,
   installed_at timestamptz not null default clock_timestamp()
 );
 insert into vocabulary_xp_private.opening_policy default values;
 alter table vocabulary_xp_private.opening_policy enable row level security;
 revoke all on vocabulary_xp_private.opening_policy from public, anon, authenticated, service_role;
+
+create table vocabulary_xp_private.pilot_accounts (
+  student_id uuid primary key references public.profiles(id) on delete cascade
+);
+create table vocabulary_xp_private.pilot_changes (
+  change_id bigint generated always as identity primary key,
+  changed_at timestamptz not null default clock_timestamp(),
+  actor name not null default session_user,
+  action text not null,
+  student_id uuid,
+  reason text not null
+);
+alter table vocabulary_xp_private.pilot_accounts enable row level security;
+alter table vocabulary_xp_private.pilot_changes enable row level security;
+revoke all on vocabulary_xp_private.pilot_accounts, vocabulary_xp_private.pilot_changes
+  from public, anon, authenticated, service_role;
+
+create function vocabulary_xp_private.set_pilot_enabled(p_enabled boolean,p_reason text)
+returns void language plpgsql set search_path = '' as $$
+begin
+  if p_enabled is null or coalesce(btrim(p_reason),'')='' then raise exception 'Pilot decision required'; end if;
+  update vocabulary_xp_private.opening_policy set enabled=p_enabled where singleton;
+  insert into vocabulary_xp_private.pilot_changes(action,reason)
+    values(case when p_enabled then 'enable' else 'pause' end,p_reason);
+end;
+$$;
+
+create function vocabulary_xp_private.set_pilot_account(p_student uuid,p_allowed boolean,p_reason text)
+returns void language plpgsql set search_path = '' as $$
+begin
+  if p_student is null or p_allowed is null or coalesce(btrim(p_reason),'')='' then raise exception 'Pilot account decision required'; end if;
+  perform 1 from vocabulary_xp_private.opening_policy where singleton for update;
+  if p_allowed then
+    insert into vocabulary_xp_private.pilot_accounts values(p_student) on conflict do nothing;
+  else
+    delete from vocabulary_xp_private.pilot_accounts where student_id=p_student;
+  end if;
+  insert into vocabulary_xp_private.pilot_changes(action,student_id,reason)
+    values(case when p_allowed then 'allow' else 'remove' end,p_student,p_reason);
+end;
+$$;
+revoke all on function vocabulary_xp_private.set_pilot_enabled(boolean,text),
+  vocabulary_xp_private.set_pilot_account(uuid,boolean,text) from public,anon,authenticated,service_role;
 
 alter table vocabulary_xp_private.writer_boundaries
   add column opening_kind text not null default 'legacy_unattributed'
@@ -21,6 +65,7 @@ declare
   created timestamptz;
   signed_in timestamptz;
   installed timestamptz;
+  enabled_now boolean;
   started timestamptz;
 begin
   select started_at into started from vocabulary_xp_private.writer_boundaries
@@ -29,7 +74,13 @@ begin
 
   select created_at, last_sign_in_at into created, signed_in
     from auth.users where id = p_student_id for update;
-  select installed_at into strict installed from vocabulary_xp_private.opening_policy;
+  -- Shared row lock serializes authorization and pause with the full cutover.
+  select installed_at,enabled into strict installed,enabled_now
+    from vocabulary_xp_private.opening_policy where singleton for share;
+  if not enabled_now then raise exception 'Fresh XP pilot is paused'; end if;
+  if not exists (select from vocabulary_xp_private.pilot_accounts where student_id=p_student_id) then
+    raise exception 'Student is not authorised for the fresh XP pilot';
+  end if;
   if created is null or created < installed or signed_in is not null
     or not exists (select 1 from public.profiles where id = p_student_id and role = 'student' and active)
     or exists (select 1 from auth.sessions where user_id = p_student_id) then
@@ -59,9 +110,11 @@ begin
     raise exception 'Student has prior XP or activity evidence';
   end if;
 
-  started := vocabulary_xp_private.start_cutover(p_student_id);
+  started := vocabulary_xp_private.initialize_boundary_internal(p_student_id);
   update vocabulary_xp_private.writer_boundaries set opening_kind = 'prospective_empty'
     where student_id = p_student_id;
+  insert into vocabulary_xp_private.pilot_changes(action,student_id,reason)
+    values('cutover',p_student_id,'Verified prospective empty opening');
   return started;
 end;
 $$;

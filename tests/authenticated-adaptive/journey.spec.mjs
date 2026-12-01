@@ -47,7 +47,6 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await checked(admin.from('profiles').upsert(Object.entries(profiles).map(([name,p])=>({
     id:p.id,school_email:p.email,display_name:name,role:p.role,active:true,must_change_password:false
   }))), 'profiles');
-  ownerSql(`select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
   const classes=await checked(admin.from('classes').insert([{class_name:'Pilot class'},{class_name:'Outside class'}]).select('id,class_name'),'classes');
   const inClass=classes.find(c=>c.class_name==='Pilot class').id;
   const outside=classes.find(c=>c.class_name==='Outside class').id;
@@ -59,7 +58,6 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await db('vocabulary_adaptive_pilot_enrollment',eligible.flatMap(name=>['meaning','context'].map(pathway_id=>({
     student_id:profiles[name].id,unit_number:4,pathway_id,route_version:1
   }))));
-  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
   const terms=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,sense_id,vocabulary_items(term,senses)').eq('unit_number',4),'catalogue');
   const catalogue=new Map(terms.map(r=>[r.occurrence_id,r]));
 
@@ -132,6 +130,21 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
+  const disabled=await authenticated('outside');
+  assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
+  const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
+  assert.equal(disabledWallet.verifiedLifetimeXp,0);
+  assert.equal(disabledWallet.available,0);
+  assert.equal(disabledWallet.entitlement,undefined);
+  const disabledAdmin=await authenticated('administrator');
+  const disabledAudit=await checked(disabledAdmin.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'disabled cohort audit');
+  assert.equal(disabledAudit.summary.ledger.students,0);
+  assert.equal(ownerSql('select count(*) from vocabulary_xp_private.writer_boundaries where started_at is not null'),'0');
+
+  ownerSql(`select vocabulary_xp_private.set_pilot_enabled(true,'Disposable fixture');
+    select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
+    select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
+  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
   async function submit(page,name,pathway,stage,position,value,beforeClick,setNumber=1){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
@@ -323,7 +336,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const learner = profiles.unenrolled.id;
   ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);
     update public.vocabulary_reward_wallets set spent_xp = 35 where student_id = '${learner}';
-    select vocabulary_xp_private.start_cutover('${learner}');`);
+    select vocabulary_xp_private.initialize_boundary_internal('${learner}');`);
   const postCutover = await checked(student.rpc('start_vocabulary_mission', {
     p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'meaning',p_pathway_stage:'recognise',
     p_mission_phase:'stage',p_set_progression:true,p_set_number:1,p_new:true
@@ -418,7 +431,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     if(String(chunk).includes('purchase-fixture-locked'))resolve();
   }));
   cutover.stdin.write(`set idle_in_transaction_session_timeout='10s'; begin;
-    select vocabulary_xp_private.start_cutover('${buyer}');
+    select vocabulary_xp_private.initialize_boundary_internal('${buyer}');
 \\echo purchase-fixture-locked
 `);
   await Promise.race([locked,finished]);
@@ -529,7 +542,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await db('student_class_memberships',classroom.map(({id})=>({student_id:id,class_id:inClass})));
   await db('vocabulary_adaptive_pilot_enrollment',classroom.filter(row=>row.adaptive)
     .map(({id})=>({student_id:id,unit_number:4,pathway_id:'meaning',route_version:1})));
-  ownerSql(classroom.map(({id})=>`select vocabulary_xp_private.start_empty_cutover('${id}');`).join('\n'));
+  ownerSql(classroom.map(({id})=>`select vocabulary_xp_private.set_pilot_account('${id}',true,'Disposable fixture'); select vocabulary_xp_private.start_empty_cutover('${id}');`).join('\n'));
   for(const row of classroom)row.client=await authenticated(row.name);
 
   const latency=[];

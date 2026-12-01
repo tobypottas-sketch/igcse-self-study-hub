@@ -15,7 +15,7 @@ begin
     ('00000000-0000-0000-0000-000000000103', student, 9, 8, 'meaning', '2026-01-06T21:00Z'),
     ('00000000-0000-0000-0000-000000000104', student, 9, 8, 'meaning', '2026-01-06T22:00Z'),
     ('00000000-0000-0000-0000-000000000105', student, 10, 9, 'context', '2026-01-06T23:00Z');
-  perform vocabulary_xp_private.start_cutover(student);
+  perform vocabulary_xp_private.initialize_boundary_internal(student);
   -- Fixed synthetic wall clock for the China day/week boundary.
   update vocabulary_xp_private.writer_boundaries set started_at = '2026-01-07T00:00Z'
     where student_id = student;

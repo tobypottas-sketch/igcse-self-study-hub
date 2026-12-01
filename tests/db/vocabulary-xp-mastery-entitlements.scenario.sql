@@ -9,6 +9,7 @@ declare
 begin
   insert into auth.users values(student, clock_timestamp(), null);
   insert into public.profiles values(student);
+  perform vocabulary_xp_private.set_pilot_account(student,true,'Disposable fixture');
   perform vocabulary_xp_private.start_empty_cutover(student);
   insert into public.vocabulary_unit_occurrences(occurrence_id,unit_number)
     select id,4 from unnest(ids||array['u4_replacement']) as words(id);

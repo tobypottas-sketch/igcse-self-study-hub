@@ -14,7 +14,7 @@ begin
   perform public.sync_verified_vocabulary_reward_wallet(student, 225);
   update public.vocabulary_reward_wallets set spent_xp = 45 where student_id = student;
 
-  boundary := vocabulary_xp_private.start_cutover(student);
+  boundary := vocabulary_xp_private.initialize_boundary_internal(student);
   if (select row(earned_xp, spent_xp) from vocabulary_xp_private.legacy_baselines
       where student_id = student) is distinct from row(225::bigint, 45::bigint) then
     raise exception 'Cutover failed to preserve wallet';
@@ -72,7 +72,7 @@ begin
       where student_id = student) is distinct from row(245::bigint, 55::bigint) then
     raise exception 'Ledger reconciliation or subsequent spending failed';
   end if;
-  if boundary is distinct from vocabulary_xp_private.start_cutover(student) then
+  if boundary is distinct from vocabulary_xp_private.initialize_boundary_internal(student) then
     raise exception 'Cutover retry changed its boundary';
   end if;
 
@@ -91,7 +91,7 @@ $$;
 
 do $$
 begin
-  if has_function_privilege('service_role', 'vocabulary_xp_private.start_cutover(uuid)', 'execute')
+  if has_function_privilege('service_role', 'vocabulary_xp_private.initialize_boundary_internal(uuid)', 'execute')
      or has_function_privilege('authenticated', 'vocabulary_xp_private.wallet_entitlement(uuid)', 'execute')
      or has_function_privilege('service_role', 'vocabulary_xp_private.settle_wallet(uuid)', 'execute')
      or has_table_privilege('authenticated', 'vocabulary_xp_private.learning_commits', 'select')
