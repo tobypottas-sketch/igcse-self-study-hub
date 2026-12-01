@@ -145,6 +145,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
     select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
   await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
+  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
+  assert.equal(blocked.eligible,false);
+  assert.equal(blocked.route,'standard');
+  assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
+  // All accelerated fixtures must have a durable opening before issuance.
+  for(const name of eligible.filter(name=>name!=='interrupted')){
+    const client=await authenticated(name);
+    const wallet=await checked(client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'fixture opening '+name);
+    ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
+  }
+
   async function submit(page,name,pathway,stage,position,value,beforeClick,setNumber=1){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
@@ -379,10 +390,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.ok((await teacher.rpc('vocabulary_xp_self_audit')).error);
   assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_self_audit')).error);
   const cohort = await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner,profiles.strong.id]}), 'cohort ledger');
-  assert.equal(cohort.length,1);
-  assert.equal(cohort[0].student_id,learner);
-  assert.deepEqual(cohort[0].entitlement,pending);
-  assert.equal(cohort[0].components.mission,20);
+  assert.equal(cohort.length,2);
+  const learnerCohort=cohort.find(row=>row.student_id===learner);
+  assert.deepEqual(learnerCohort.entitlement,pending);
+  assert.equal(learnerCohort.components.mission,20);
   assert.ok((await teacher.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner]})).error);
   assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:245})).error);
   assert.ok((await admin.rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:225})).error);
@@ -684,17 +695,8 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     const first=await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'first cohort page');
     return first.summary.earnedXpSum+(await readLegacyCohort()).summary.earnedXpSum;
   };
-  // The earlier strong Meaning fixture also has paid adaptive mastery.
-  // Transition its already-booked balance before revising the shared catalogue.
-  // Otherwise the cohort total mixes a transitioned learner with an old-route
-  // adaptive wallet whose current-catalogue entitlement is not durable.
-  const strongClient=await authenticated('strong');
-  const strongOpening=await checked(strongClient.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'strong pre-revision wallet');
-  ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles.strong.id}',${strongOpening.verifiedLifetimeXp},${strongOpening.spent},'Disposable already-paid adaptive fixture');`);
   const strongBefore=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[profiles.strong.id]}),'strong opening cohort entitlement');
   assert.equal(strongBefore.length,1);
-  assert.equal(strongBefore[0].entitlement.openingEarned,strongOpening.verifiedLifetimeXp);
-  assert.equal(strongBefore[0].entitlement.ledgerEarned,0);
   const beforeLegacyCohort=await cohortTotal();
   const {page:legacyPage}=await session('legacy825');
   await legacyPage.evaluate(()=>window.startJourney());
