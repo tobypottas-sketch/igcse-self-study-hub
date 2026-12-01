@@ -242,8 +242,12 @@ async function start(){
   if(invite){
    try{
     const match=await api({action:'status',battleId:invite});
-    if(match.opponentId===profile.id&&match.status==='pending'&&state.classes.some(c=>c.id===match.classId)){
+    if(match.challengerId!==profile.id&&match.status==='pending'&&state.classes.some(c=>c.id===match.classId)){
      state.classId=match.classId;
+     if(new URLSearchParams(location.search).get('accept')==='1'){
+      await api({action:'accept',battleId:match.id});
+      state.battleId=match.id;
+     }
     }
    }catch{/* Expired or inaccessible invitation: show ordinary lobby. */}
   }
