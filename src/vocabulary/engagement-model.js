@@ -151,7 +151,7 @@ export function levelFor(xp) {
 //   releasedComplete: every pathway that is live is mastered, but some pathways are not live yet. Not Unit Mastery: no badge, no XP.
 //   unitMastered:     all six pathways are live AND mastered. Only this earns Unit Master and its XP bonus.
 // If another pathway goes live later, releasedComplete simply stops being true; no award ever has to be taken back.
-export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMastery = {}, adaptiveCompletions = [] } = {}) {
+export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMastery = {}, adaptiveCompletions = [], preserveStandardRewards = false } = {}) {
   // Validate immutable membership against the current pathway targets below.
   const byUnit = new Map();
   for (const occurrence of occurrences) {
@@ -166,6 +166,17 @@ export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMas
   for (const [unit, unitOccurrences] of byUnit.entries()) {
     const states = buildUnitPathwayStates({ occurrences:unitOccurrences, unitMastery, globalMastery });
     const available = Object.entries(states).filter(([, state]) => state?.available !== false);
+    // Legacy rewards used published coverage only once the full standard
+    // unit appeared mastered. Adaptive coverage is for adaptive entitlement
+    // and must never discard progress from that independent standard scope.
+    const provisionalStandard = preserveStandardRewards && Number(unit) === 4
+      ? buildUnitPathwayStates({occurrences:unitOccurrences,unitMastery,globalMastery,coverageByPathway:{}})
+      : null;
+    const standardStates = provisionalStandard && !Object.values(provisionalStandard).every(state=>state.mastered)
+      ? provisionalStandard : states;
+    const standardAvailable = Object.entries(standardStates).filter(([, state]) => state?.available !== false);
+    passedStages += standardAvailable.reduce((sum,[,state])=>sum+(state.completedStages?.length??0),0);
+
     const masteredByPathway=new Map();
     for (const [id, state] of available) {
       // Skipped stages are NOT stage clears. Grant the existing pathway
@@ -180,14 +191,19 @@ export function progressSnapshot({ occurrences = [], unitMastery = {}, globalMas
         && row.membership_snapshot.length===10
         && row.membership_snapshot.every(occ=>available.has(String(occ))));
       const verified=verifiedAdaptiveTargets(matching).get(JSON.stringify([Number(unit),id]));
-      const mastered=state?.mastered===true || Boolean(verified?.size&&serviceable.length&&
+      const mastered=standardStates[id]?.mastered===true || Boolean(verified?.size&&serviceable.length&&
         serviceable.every(o=>{
           const occurrenceId=String(o.occurrenceId??o.occurrence_id);
           return verified.has(occurrenceId)||isWordPathwayMastered(unitMastery?.[occurrenceId],id);
         }));
       masteredByPathway.set(id,mastered);
-      passedStages += state?.completedStages?.length ?? 0;
       if(mastered){masteredPathwayCount += 1; masteredPathways.add(id);}
+    }
+    for(const [id, state] of standardAvailable){
+      if(state.mastered&&!masteredByPathway.has(id)){
+        masteredPathwayCount += 1;
+        masteredPathways.add(id);
+      }
     }
     const total = VOCABULARY_PATHWAYS.length;
     const allLiveMastered = available.length > 0 && available.every(([id]) => masteredByPathway.get(id) === true);

@@ -19,7 +19,7 @@ const response = (body: unknown, status = 200) =>
 // never[] and default null as the only accepted snapshot type; the runtime
 // contract is broader, and the same canonical implementation is still called.
 const calculateProgress = progressSnapshot as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[]
+  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[];preserveStandardRewards?:boolean
 })=>any;
 const calculateXp = computeXp as unknown as (args:{missions:any[];snapshot:unknown;timeZone?:string})=>any;
 const calculatePathwayStates = buildUnitPathwayStates as unknown as (args:{
@@ -56,6 +56,29 @@ Deno.serve(async request => {
       .select('role,active').eq('id',studentId).single();
     if (profileError || profile?.role !== 'student' || profile?.active !== true)
       return response({ok:false,error:'Student account required'},403);
+
+    const secretRaw=Deno.env.get('SUPABASE_SECRET_KEYS');
+    const secretDirect=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    let serviceKey=secretDirect;
+    if(!serviceKey && secretRaw){
+      const keys=JSON.parse(secretRaw);
+      serviceKey=keys.default??Object.values(keys)[0];
+    }
+    if(typeof serviceKey!=='string'||!serviceKey)throw new Error('Privileged sync unavailable');
+    // A separate service-role client is needed for the restricted idempotent RPC.
+    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:ledger,error:ledgerError}=await service.rpc('vocabulary_xp_individual_wallet',{
+      p_student_id:studentId,p_settle:body.action==='sync'
+    });
+    if(ledgerError)throw new Error('Ledger wallet unavailable');
+    if(ledger){
+      if(body.action==='preview')return response({
+        ok:true,readOnly:true,verifiedLifetimeXp:ledger.entitledEarned,
+        spent:ledger.spent,available:ledger.available,entitlement:ledger,calendarTimezone:clientZone
+      });
+      return response({ok:true,synchronised:true,verifiedLifetimeXp:ledger.verifiedEarned,
+        spent:ledger.spent,available:ledger.available,entitlement:ledger,calendarTimezone:clientZone});
+    }
 
     // Request exactly the same owned rows used by the existing client model.
     // Every query is filtered by authenticated RLS and paginated with a count
@@ -122,7 +145,7 @@ Deno.serve(async request => {
       occurrences,
       unitMastery,
       globalMastery,
-      adaptiveCompletions:currentAdaptiveCompletions
+      preserveStandardRewards:true, adaptiveCompletions:currentAdaptiveCompletions
     });
     // Compute solely from server-side mission/mastery records; never trust caller XP.
     const calculated=calculateXp({missions,snapshot,timeZone:'Asia/Shanghai'});
@@ -133,16 +156,6 @@ Deno.serve(async request => {
       throw new Error('Canonical XP did not reconcile');
     if(body.action==='preview')
       return response({ok:true,readOnly:true,verifiedLifetimeXp:total,parts:calculated.parts,calendarTimezone:'Asia/Shanghai'});
-    const secretRaw=Deno.env.get('SUPABASE_SECRET_KEYS');
-    const secretDirect=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    let serviceKey=secretDirect;
-    if(!serviceKey && secretRaw){
-      const keys=JSON.parse(secretRaw);
-      serviceKey=keys.default??Object.values(keys)[0];
-    }
-    if(typeof serviceKey!=='string'||!serviceKey)throw new Error('Privileged sync unavailable');
-    // A separate service-role client is needed for the restricted idempotent RPC.
-    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:wallet,error:syncError}=await service.rpc('sync_verified_vocabulary_reward_wallet',{
       p_student_id:studentId,p_verified_earned_xp:total
     });

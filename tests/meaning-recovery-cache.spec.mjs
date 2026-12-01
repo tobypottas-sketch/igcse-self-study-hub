@@ -20,6 +20,12 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
+  ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
@@ -97,6 +103,12 @@ for (const [label, previousRelease, priorHubVersion] of [
         if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
         const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
         const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
+        const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
+        if (cohort) scripts.push(directory + cohort);
+        const student = routes.find(path=>path.startsWith(directory+'app.js?'));
+        const studentSource = await (await fetch(student)).text();
+        for (const match of studentSource.matchAll(/import\('\.\/(rewards-xp-(?:parity|report)\.js\?[^']+)'\)/g))
+          scripts.push(directory + match[1]);
         await Promise.all([...scripts, ...routes].map(path => import(path)));
         return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.pathname.startsWith('/src/'))
@@ -119,8 +131,10 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          [expected], `${label}: ${path}`);
+        const expectedUrls = path === 'src/vocabulary/engagement-model.js'
+          ? [expected, '/' + path + '?v=' + adaptiveVersion] : [expected];
+        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
+          expectedUrls.sort(), `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));

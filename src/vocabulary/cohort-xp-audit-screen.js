@@ -4,7 +4,7 @@ const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt
 const count=value=>Number.isSafeInteger(value)&&value>=0?value:0;
 const fmt=value=>count(value).toLocaleString('en');
 export function aggregateCohortAudit(pages){
- const total={examined:0,totalStudents:0,withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0},pages:pages.length};
+ const total={ledger:{students:0,openingEarned:0,ledgerEarned:0,pending:0,spent:0,available:0,ambiguousStudents:0},examined:0,totalStudents:0,withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0},pages:pages.length};
  for(const page of pages){
   if(!page||page.ok!==true||page.auditOnly!==true||page.readyForWalletFunding!==false||
     !Number.isInteger(page.examined)||page.examined<0||
@@ -21,9 +21,19 @@ export function aggregateCohortAudit(pages){
    if(!Number.isSafeInteger(value)||value<0)throw new Error('The audit returned an invalid XP component.');
    total.components[key]+=value;
   }
-  if(Object.values(page.summary.components).reduce((a,b)=>a+b,0)!==page.summary.earnedXpSum)throw new Error('XP components did not reconcile.');
+  const ledger=page.summary.ledger;
+  if(ledger){
+   for(const key of Object.keys(total.ledger)){
+    if(!Number.isSafeInteger(ledger[key])||ledger[key]<0)throw new Error('The audit returned invalid ledger figures.');
+    total.ledger[key]+=ledger[key];
+   }
+   if(ledger.ambiguousStudents>ledger.students||ledger.students>page.examined||
+      ledger.spent+ledger.available+ledger.pending!==ledger.openingEarned+ledger.ledgerEarned)
+    throw new Error('The audit ledger did not reconcile.');
+  }
+  if(Object.values(page.summary.components).reduce((a,b)=>a+b,ledger?.openingEarned??0)!==page.summary.earnedXpSum)throw new Error('XP components did not reconcile.');
  }
- if(Object.values(total.components).reduce((a,b)=>a+b,0)!==total.earnedXpSum)throw new Error('Lifetime XP totals did not reconcile.');
+ if(Object.values(total.components).reduce((a,b)=>a+b,total.ledger.openingEarned)!==total.earnedXpSum)throw new Error('Lifetime XP totals did not reconcile.');
  if(total.examined!==total.totalStudents)throw new Error('The full student cohort was not examined.');
  return total;
 }
@@ -62,12 +72,18 @@ export function renderCohortAudit(root,{pages=[],loading=false,error='',complete
  ${tile(summary.components.stageClears,'Passed stages')}
  ${tile(summary.components.pathwayMasteries,'Mastered pathways')}
  ${tile(summary.components.unitMasteries,'Mastered units')}
- </div><p class="vocab-cohort-footnote">These seven components must add up exactly to the lifetime total. Checking them does not award XP.</p></section>
+ ${summary.ledger.students?tile(summary.ledger.openingEarned,'Legacy opening balances'):''}
+ </div><p class="vocab-cohort-footnote">These figures add up to the lifetime total. Checking them does not award XP.</p></section>
+ ${summary.ledger.students?`<section class="vocab-cohort-breakdown"><h2>Ledger wallets</h2><div class="vocab-cohort-tiles">
+ ${tile(summary.ledger.ledgerEarned,'Verified ledger awards')}${tile(summary.ledger.pending,'Pending settlement')}
+ ${tile(summary.ledger.spent,'Spent XP')}${tile(summary.ledger.available,'Available XP')}
+ ${tile(summary.ledger.ambiguousStudents,'Students with potentially withheld historical milestones')}
+ </div></section>`:''}
  <p class="vocab-cohort-footnote">Students with no missions may still have mastery or achievement XP. Wallet credits are cumulative lifetime XP, never extra XP added per scan.</p>
  <section class="vocab-cohort-funding"><h2>Verified XP wallets</h2>
  <p>${funding?'Initializing wallets in authenticated batches…':summary.missingWallets===0?'Every active student has a wallet.':'Initialize missing wallets using this completed audit. Each batch must match the audited XP totals before any credits are written.'}</p>
  ${fundedStudents?'<p class="vocab-cohort-guard">'+fmt(fundedStudents)+' student wallets verified in this operation.</p>':''}
- ${summary.timeZoneSensitive===0&&summary.walletDiscrepancies===0&&summary.missingWallets>0?
+ ${summary.timeZoneSensitive===0&&summary.walletDiscrepancies===0&&(summary.missingWallets>0||summary.ledger.pending>0)?
  `<button type="button" data-action="initialize-cohort-wallets" ${loading||funding?'disabled':''}>${funding?'Initialising…':'Initialize verified wallets'}</button>`:
  '<p class="vocab-cohort-footnote">Wallet initialization is unavailable when timezone differences or wallet discrepancies are present, or when all wallets already exist.</p>'}
  </section>`:''}
@@ -102,7 +118,7 @@ export async function startVocabularyCohortAudit({root,client,profile}){
  const initialise=async()=>{
   if(running||!auditedPages.length)return;
   const current=aggregateCohortAudit(auditedPages);
-  if(current.timeZoneSensitive!==0||current.walletDiscrepancies!==0||current.missingWallets===0)return;
+  if(current.timeZoneSensitive!==0||current.walletDiscrepancies!==0||(current.missingWallets===0&&current.ledger.pending===0))return;
   // Explicit action; no XP credits may be produced by merely opening this screen.
   if(typeof globalThis.confirm!=='function'||!globalThis.confirm(
     'Initialize verified XP wallets for '+current.examined+' students? This creates real spendable XP balances from server-verified progress. Real purchases remain disabled.'
@@ -114,7 +130,8 @@ export async function startVocabularyCohortAudit({root,client,profile}){
    for(const batch of auditedPages){
     const expected={
      totalStudents:batch.totalStudents,examined:batch.examined,
-     earnedXpSum:batch.summary.earnedXpSum,components:batch.summary.components
+     earnedXpSum:batch.summary.earnedXpSum,components:batch.summary.components,
+     ...(batch.summary.ledger?.openingEarned?{openingEarned:batch.summary.ledger.openingEarned}:{})
     };
     const response=await client.functions.invoke('vocabulary-reward-cohort-fund',{
      body:{action:'initialize',page:batch.page,expected}
