@@ -69,8 +69,14 @@ declare
   event_id uuid;
   evidence jsonb;
 begin
+  -- Preserve original evidence from verified Unit 4 adaptive completions
+  -- even before cutover. This records learning only. Credit settlement and
+  -- the wallet boundary still require an explicit cutover.
   if vocabulary_xp_private.lock_writer_boundary(new.student_id) is null then
-    return new;
+    if tg_argv[0] <> 'adaptive_completion' then return new; end if;
+    if new.unit_number <> 4 or new.classification <> 'verified_accelerated' then
+      return new;
+    end if;
   end if;
 
   if tg_argv[0] = 'mission' then
