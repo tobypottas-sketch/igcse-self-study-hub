@@ -3,7 +3,7 @@ let stopCurrent;
 export function startBattleInvitations(client,profile){
   stopCurrent?.();
   if(profile?.role!=='student'||!profile.active)return ()=>{};
-  let stopped=false,busy=false,timer,expiry,card,current,signature='',delay=12000;
+  let stopped=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=12000;
   const dismissed=new Set();
   const host=document.createElement('aside');
   host.setAttribute('aria-label','Vocabulary battle invitations');
@@ -35,10 +35,14 @@ export function startBattleInvitations(client,profile){
       const tab=window.open('about:blank','_blank');
       if(!tab){note.textContent='Allow pop-ups to accept without leaving your practice.';return;}
       tab.opener=null;
-      busy=true;
+      busy=true;epoch++;
       for(const el of actions.children)el.disabled=true;
       try{
-        await api({action:'accept',battleId:inv.id});
+        try{await api({action:'accept',battleId:inv.id});}catch(error){
+          const status=await api({action:'status',battleId:inv.id});
+          if(status.battle?.status!=='accepted')throw error;
+        }
+        if(stopped){tab.close();return;}
         tab.location.replace(new URL('./vocabulary-battles.html?invite='+encodeURIComponent(inv.id),location.href).href);
         dismissed.add(inv.id);clear();
       }catch{tab.close();note.textContent='Could not accept. Please try again.';}
@@ -46,22 +50,22 @@ export function startBattleInvitations(client,profile){
     });
     button('Decline',async()=>{
       if(busy)return;
-      busy=true;
+      busy=true;epoch++;
       for(const el of actions.children)el.disabled=true;
       try{await api({action:'decline',battleId:inv.id});dismissed.add(inv.id);clear();}
       catch{note.textContent='Could not decline. Please try again.';}
       finally{busy=false;for(const el of actions.children)el.disabled=false;}
     });
-    button('Dismiss',()=>{dismissed.add(inv.id);clear();});
+    button('Dismiss',()=>{if(busy)return;epoch++;dismissed.add(inv.id);clear();});
     card.append(heading,message,note,actions);host.append(card);
     expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},Math.max(0,Date.parse(inv.expiresAt)-Date.now()));
   }
   async function refresh(){
-    if(stopped||busy||document.hidden)return;
-    busy=true;
+    if(stopped||busy||polling||document.hidden)return;
+    polling=true;const generation=epoch;
     try{
       const data=await api({action:'incoming'});
-      if(stopped)return;
+      if(stopped||busy||generation!==epoch)return;
       const invitations=Array.isArray(data.invitations)?data.invitations:[];
       const live=invitations.filter(i=>typeof i.id==='string'&&Date.parse(i.expiresAt)>Date.now());
       for(const id of dismissed)if(!live.some(i=>i.id===id))dismissed.delete(id);
@@ -69,7 +73,7 @@ export function startBattleInvitations(client,profile){
       if(next)show(next);else clear();
       delay=12000;
     }catch{delay=Math.min(delay*2,60000);}
-    finally{busy=false;}
+    finally{polling=false;}
   }
   async function tick(){await refresh();if(!stopped)timer=setTimeout(tick,delay+Math.random()*2000);}
   const visible=()=>{if(!document.hidden)void refresh();};
