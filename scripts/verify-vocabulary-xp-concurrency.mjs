@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 
-const psqlArgs = ['-XqAt', '-h', '127.0.0.1', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+const psqlArgs = ['-XqAt', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'vocabulary_xp_fixture', '-v', 'ON_ERROR_STOP=1'];
 const student = '00000000-0000-0000-0000-000000000091';
 const other = '00000000-0000-0000-0000-000000000092';
 
