@@ -48,7 +48,7 @@ test('pending merits open a staff dialog once per session, without awarding them
   const dashboard = { pendingMerits:1, students:[{ studentId:'s1', displayName:'Amina K.', className:'Grade 9 ESL', pendingMerits:1, pendingMeritNumbers:[1] }] };
   renderHome(root, profile, apps, dashboard);
   assert.equal(opens,1);
-  assert.match(root.innerHTML,/Merits pending \(/);
+  assert.match(root.innerHTML,/1 merit ready to award/);
   assert.match(root.innerHTML,/data-action="activity">Review merits<\/button>/);
   dismiss();
   assert.equal(closes,1);
