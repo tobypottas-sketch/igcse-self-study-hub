@@ -10,13 +10,30 @@ create table vocabulary_xp_private.unresolved_mastery_candidates (
 alter table vocabulary_xp_private.unresolved_mastery_candidates enable row level security;
 revoke all on vocabulary_xp_private.unresolved_mastery_candidates from public,anon,authenticated,service_role;
 
+-- Admission requires independently reviewed payment history for the exact
+-- earning identity. Keep this owner-only and empty on installation.
+create table vocabulary_xp_private.legacy_unpaid_unit4_identities (
+  student_id uuid not null references public.profiles(id) on delete cascade,
+  category text not null,
+  earning_key text not null,
+  evidence_reference text not null check (length(btrim(evidence_reference)) > 0),
+  verified_at timestamptz not null default clock_timestamp(),
+  primary key (student_id,category,earning_key),
+  check ((category='pathway_mastery' and earning_key in ('4:meaning','4:context'))
+    or (category='achievement' and earning_key in ('meaning_maker','context_expert')))
+);
+alter table vocabulary_xp_private.legacy_unpaid_unit4_identities enable row level security;
+revoke all on vocabulary_xp_private.legacy_unpaid_unit4_identities from public,anon,authenticated,service_role;
+
 create or replace function vocabulary_xp_private.credit_mastery(p_student uuid, p_unit integer)
 returns void language plpgsql set search_path = '' as $$
 declare
   awards jsonb;
   opening text;
+  boundary timestamptz;
 begin
-  if vocabulary_xp_private.lock_writer_boundary(p_student) is null then return; end if;
+  boundary := vocabulary_xp_private.lock_writer_boundary(p_student);
+  if boundary is null then return; end if;
   select opening_kind into strict opening from vocabulary_xp_private.writer_boundaries
     where student_id=p_student;
 
@@ -89,6 +106,30 @@ begin
   if opening='prospective_empty' then
     perform vocabulary_xp_private.record_credits(p_student,awards);
   else
+    if p_unit=4 then
+      perform vocabulary_xp_private.record_credits(p_student,coalesce((
+        select jsonb_agg(to_jsonb(a)) from jsonb_to_recordset(awards)
+          a(category text,earning_key text,xp integer)
+        join vocabulary_xp_private.legacy_unpaid_unit4_identities proof
+          on proof.student_id=p_student and proof.category=a.category and proof.earning_key=a.earning_key
+        where exists (
+          select 1 from vocabulary_xp_private.learning_commits j
+          where j.student_id=p_student and j.source='adaptive_completion'
+            and j.captured_at>boundary and j.captured_at>proof.verified_at
+            and not exists (
+              select 1 from vocabulary_xp_private.learning_commits prior
+              where prior.student_id=p_student and prior.source='adaptive_completion'
+                and prior.captured_at<=boundary and prior.evidence->>'unit_number'='4'
+                and prior.evidence->>'pathway_id'=j.evidence->>'pathway_id'
+            )
+            and j.evidence->>'unit_number'='4'
+            and j.evidence->>'classification'='verified_accelerated'
+            and jsonb_array_length(j.evidence->'membership_snapshot')=10
+            and ((j.evidence->>'pathway_id'='meaning' and a.earning_key in ('4:meaning','meaning_maker'))
+              or (j.evidence->>'pathway_id'='context' and a.earning_key in ('4:context','context_expert')))
+        )
+      ),'[]'::jsonb));
+    end if;
     insert into vocabulary_xp_private.unresolved_mastery_candidates(student_id,category,earning_key)
       select p_student,a.category,a.earning_key
       from jsonb_to_recordset(awards) a(category text,earning_key text)
