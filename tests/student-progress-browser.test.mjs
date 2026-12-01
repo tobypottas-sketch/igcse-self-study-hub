@@ -100,7 +100,8 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await search.fill('');
         assert.equal(await page.locator('.sp-table tbody tr').count(),2);
         await page.locator('.sp-tabs').getByRole('button',{name:'Learning areas',exact:true}).click();
-        assert.equal(await page.locator('.sp-module-grid article').count(),7);
+        assert.equal(await page.locator('.sp-areas article.sp-area-tile').count(),7);
+        assert.equal(await page.locator('.sp-areas [data-action="writing-activity"]').count(),3);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         await page.getByLabel('Reporting period').selectOption('custom');
         await page.getByLabel('From',{exact:true}).fill('2026-11-24');
@@ -113,7 +114,9 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         if(width===1440) {
           await page.evaluate(()=>window.progressFixture.failures(true));
           await page.getByRole('button',{name:'Refresh'}).click();
-          await page.getByText('Unavailable / 2',{exact:true}).first().waitFor();
+          await page.locator('.sp-area-tile').getByText('Unavailable',{exact:true}).first().waitFor();
+        assert.equal(await page.locator('.sp-area-tile').getByText('Evidence unavailable',{exact:true}).count(),7);
+        assert.equal(await page.locator('.sp-area-track').count(),0);
           await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
           await page.evaluate(()=>{window.progressFixture.failures(false);window.progressFixture.hold();});
           await page.getByRole('button',{name:'Refresh'}).click();
