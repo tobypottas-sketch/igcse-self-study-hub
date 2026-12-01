@@ -6,7 +6,7 @@ do $$
 declare
   actor constant uuid := '00000000-0000-0000-0000-000000000001';
   student constant uuid := '00000000-0000-0000-0000-000000000003';
-  batch jsonb; single jsonb; proof text; checked jsonb;
+  batch jsonb; single jsonb; proof text; checked jsonb; compact jsonb;
 begin
   batch := public.vocabulary_atomic_merit_batch_inputs_v2(actor,array[student,student]);
   single := public.vocabulary_atomic_merit_inputs(actor,student);
@@ -22,7 +22,29 @@ begin
   if (public.vocabulary_atomic_merit_batch_inputs(actor,array[student])->student::text->>'proof') <> proof then
     raise exception 'Legacy batch reader proof changed';
   end if;
+  if public.vocabulary_atomic_merit_batch_inputs_v3(actor,array[student]) ? 'coverageSnapshot' then
+    raise exception 'Missing coverage must use canonical full inputs';
+  end if;
+  if not public.publish_merit_catalogue((batch->>'catalogueRevision')::uuid,'canonical-readiness-v1','{}') then
+    raise exception 'Fixture snapshot publication failed';
+  end if;
+  compact := public.vocabulary_atomic_merit_batch_inputs_v3(actor,array[student]);
+  if compact->'coverageSnapshot'->>'version' is distinct from 'canonical-readiness-v1'
+     or compact->'students' <> batch->'students'
+     or compact->'setMembers' <> batch->'setMembers'
+     or compact->'catalogue'->'contexts' is distinct from '[]'::jsonb then
+    raise exception 'Compact inputs changed the proof or failed to omit catalogue detail';
+  end if;
+  begin
+    perform public.vocabulary_atomic_merit_batch_inputs_v3(
+      actor,array['00000000-0000-0000-0000-000000000004'::uuid]);
+    raise exception 'Unassigned actor received compact merit evidence';
+  exception when insufficient_privilege then null;
+  end;
   update public.vocabulary_items set status=status;
+  if public.vocabulary_atomic_merit_batch_inputs_v3(actor,array[student]) ? 'coverageSnapshot' then
+    raise exception 'Stale coverage must use canonical full inputs';
+  end if;
   if public.vocabulary_atomic_merit_current_proof(actor,student) = proof then
     raise exception 'Catalogue edit did not invalidate the proof';
   end if;
@@ -45,7 +67,8 @@ end $$;
 rollback;
 begin;
 do $$ begin
-  if has_function_privilege('authenticated','public.vocabulary_atomic_merit_batch_inputs_v2(uuid,uuid[])','EXECUTE')
+  if has_function_privilege('authenticated','public.vocabulary_atomic_merit_batch_inputs_v3(uuid,uuid[])','EXECUTE')
+     or has_function_privilege('authenticated','public.vocabulary_atomic_merit_batch_inputs_v2(uuid,uuid[])','EXECUTE')
      or has_function_privilege('anon','public.vocabulary_atomic_merit_student_evidence(uuid,uuid)','EXECUTE')
      or has_function_privilege('authenticated','public.vocabulary_atomic_merit_current_proof(uuid,uuid)','EXECUTE') then
     raise exception 'Merit readers are executable outside the service role';
