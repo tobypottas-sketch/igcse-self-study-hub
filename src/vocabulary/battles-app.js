@@ -238,6 +238,15 @@ async function start(){
   state.classes=response.classes??[];
   if(!state.classes.length)throw new Error('You need an active class assignment to battle classmates.');
   state.classId=state.classes[0].id;
+  const invite=new URLSearchParams(location.search).get('invite');
+  if(invite){
+   try{
+    const match=await api({action:'status',battleId:invite});
+    if(match.opponentId===profile.id&&match.status==='pending'&&state.classes.some(c=>c.id===match.classId)){
+     state.classId=match.classId;
+    }
+   }catch{/* Expired or inaccessible invitation: show ordinary lobby. */}
+  }
   render(lobbyMarkup(),'lobby-loading');
   await refresh({force:true});
   startTimers();
