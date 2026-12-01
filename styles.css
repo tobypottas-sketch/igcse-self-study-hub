@@ -185,3 +185,8 @@ input:focus { border-color: var(--hub-teal); box-shadow: 0 0 0 3px rgba(19, 126,
 .auth-password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:34px;min-width:62px;padding:5px 9px;border:1px solid var(--c-line);border-radius:8px;background:var(--c-surface-soft);color:var(--c-teal-dark);font-size:var(--fs-xs);font-weight:800;cursor:pointer}
 .auth-password-toggle:hover{background:var(--c-teal-soft)}
 .auth-password-toggle:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+
+/* Shared table scroll policy: allow vertical chaining to the page at boundaries.
+   Modal and dropdown containment is intentionally unaffected. */
+:where(div,section,article):has(> table),
+:where(.table-wrap,.table-wrapper,.table-scroll,.table-container,.table-responsive,.sp-table-wrap){overscroll-behavior-y:auto !important;}
