@@ -2,7 +2,7 @@
 let stopCurrent;
 export function startBattleInvitations(client,profile){
   stopCurrent?.();
-  if(profile?.role!=='student'||!profile.active)return ()=>{};
+  if(profile?.role!=='student'||!profile.active||typeof document?.createElement!=='function'||!document.body?.append||!client?.functions?.invoke)return ()=>{};
   let stopped=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=12000;
   const dismissed=new Set();
   const host=document.createElement('aside');
