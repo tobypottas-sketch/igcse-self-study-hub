@@ -21,9 +21,62 @@
   <link rel="stylesheet" href="login-adventure.css">
 </head>
 <body>
-  <main id="app" aria-live="polite"></main>
+  <main id="app" aria-live="polite"><div class="loading">Loading Self-Study Hub…</div></main>
+  <section id="hub-startup-error" class="auth-shell" hidden style="display:none">
+    <div class="auth-card">
+      <h1>Unable to start the Hub</h1>
+      <p class="notice" role="alert">Check your connection and try again. If this continues, tell your teacher the code <span id="hub-startup-code"></span>.</p>
+      <button class="button" id="hub-startup-retry" type="button">Try again</button>
+    </div>
+  </section>
+  <noscript><p>Enable JavaScript and reload to open the Self-Study Hub.</p></noscript>
+  <script>
+    (function () {
+      var app = document.getElementById('app');
+      var errorPanel = document.getElementById('hub-startup-error');
+      var errorCode = document.getElementById('hub-startup-code');
+      var moduleScriptId = 'hub-app-entry';
+      var timeout = window.setTimeout(function () {
+        showError('HUB-START-03');
+      }, 20000);
+
+      function showError(code) {
+        errorCode.textContent = code;
+        app.hidden = true;
+        errorPanel.hidden = false;
+        errorPanel.style.display = '';
+      }
+
+      function onScriptError(event) {
+        if (!event.target || event.target.id !== moduleScriptId) return;
+        window.clearTimeout(timeout);
+        showError('HUB-START-02');
+      }
+
+      var observer = new MutationObserver(function () {
+        if (!app.firstElementChild || app.firstElementChild.classList.contains('loading')) return;
+        window.clearTimeout(timeout);
+        window.removeEventListener('error', onScriptError, true);
+        observer.disconnect();
+        var retryFocused = document.activeElement === retry;
+        errorPanel.hidden = true;
+        errorPanel.style.display = 'none';
+        app.hidden = false;
+        if (retryFocused) {
+          app.tabIndex = -1;
+          app.focus();
+        }
+      });
+      observer.observe(app, { childList: true });
+      window.addEventListener('error', onScriptError, true);
+      var retry = document.getElementById('hub-startup-retry');
+      retry.addEventListener('click', function () {
+        window.location.reload();
+      });
+    })();
+  </script>
   <script type="module" src="src/password-recovery.js"></script>
-  <script type="module" src="src/app.js?v=home-merits-ci-cache-v1"></script>
+  <script type="module" id="hub-app-entry" src="src/app.js?v=home-merits-ci-cache-v1"></script>
   <script type="module" src="src/student-password-controller.js?v=student-password-v1"></script>
   <script type="module" src="src/class-order-enhancer.js?v=class-order-v1"></script>
   <script type="module" src="src/admin/credential-print.js?v=credential-failure-details-v1"></script>
