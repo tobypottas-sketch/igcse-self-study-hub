@@ -33,6 +33,14 @@ begin
     is distinct from array['comeback','first_steps','hot_streak','perfect_ten'] then
     raise exception 'Mission achievement identities were missing or duplicated';
   end if;
+  if public.vocabulary_xp_individual_wallet(fresh, false)->>'pending' is distinct from '140'
+    or public.vocabulary_xp_individual_wallet(fresh, true)->>'pending' is distinct from '0'
+    or public.vocabulary_xp_individual_wallet(fresh, false)->>'available' is distinct from '140'
+    or public.vocabulary_xp_individual_wallet(old_account, false) is not null
+    or has_function_privilege('authenticated', 'public.vocabulary_xp_individual_wallet(uuid,boolean)', 'execute')
+    or has_function_privilege('anon', 'public.vocabulary_xp_individual_wallet(uuid,boolean)', 'execute') then
+    raise exception 'Individual wallet preview, settlement or access failed';
+  end if;
   if vocabulary_xp_private.wallet_entitlement(legacy)->>'historicalMilestones'
       is distinct from 'potential_credit_withheld_unresolved'
     or vocabulary_xp_private.wallet_entitlement(legacy)->>'openingEarned' is distinct from '225' then

@@ -356,7 +356,16 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(pending.openingSpent, 35);
   assert.equal(pending.ledgerEarned, 20);
   assert.equal(pending.pending, 20);
-  const settled = JSON.parse(ownerSql(`select vocabulary_xp_private.settle_wallet('${learner}');`));
+  const preview = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
+    body:{action:'preview', studentId:profiles.outside.id}
+  }), 'ledger preview');
+  assert.equal(preview.readOnly, true);
+  assert.deepEqual(preview.entitlement, pending);
+  const confirmed = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
+    body:{action:'sync'}
+  }), 'authenticated ledger wallet settlement');
+  const settled = confirmed.entitlement;
+  assert.equal(confirmed.available, settled.available);
   assert.equal(settled.verifiedEarned, 245);
   assert.equal(settled.available, 210);
   assert.equal(settled.pending, 0);

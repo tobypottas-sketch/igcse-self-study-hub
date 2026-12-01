@@ -57,6 +57,29 @@ Deno.serve(async request => {
     if (profileError || profile?.role !== 'student' || profile?.active !== true)
       return response({ok:false,error:'Student account required'},403);
 
+    const secretRaw=Deno.env.get('SUPABASE_SECRET_KEYS');
+    const secretDirect=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    let serviceKey=secretDirect;
+    if(!serviceKey && secretRaw){
+      const keys=JSON.parse(secretRaw);
+      serviceKey=keys.default??Object.values(keys)[0];
+    }
+    if(typeof serviceKey!=='string'||!serviceKey)throw new Error('Privileged sync unavailable');
+    // A separate service-role client is needed for the restricted idempotent RPC.
+    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:ledger,error:ledgerError}=await service.rpc('vocabulary_xp_individual_wallet',{
+      p_student_id:studentId,p_settle:body.action==='sync'
+    });
+    if(ledgerError)throw new Error('Ledger wallet unavailable');
+    if(ledger){
+      if(body.action==='preview')return response({
+        ok:true,readOnly:true,verifiedLifetimeXp:ledger.entitledEarned,
+        spent:ledger.spent,available:ledger.available,entitlement:ledger,calendarTimezone:clientZone
+      });
+      return response({ok:true,synchronised:true,verifiedLifetimeXp:ledger.verifiedEarned,
+        spent:ledger.spent,available:ledger.available,entitlement:ledger,calendarTimezone:clientZone});
+    }
+
     // Request exactly the same owned rows used by the existing client model.
     // Every query is filtered by authenticated RLS and paginated with a count
     // check: no XP can be silently undercounted by the 1000-row API limit.
@@ -133,16 +156,6 @@ Deno.serve(async request => {
       throw new Error('Canonical XP did not reconcile');
     if(body.action==='preview')
       return response({ok:true,readOnly:true,verifiedLifetimeXp:total,parts:calculated.parts,calendarTimezone:'Asia/Shanghai'});
-    const secretRaw=Deno.env.get('SUPABASE_SECRET_KEYS');
-    const secretDirect=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-    let serviceKey=secretDirect;
-    if(!serviceKey && secretRaw){
-      const keys=JSON.parse(secretRaw);
-      serviceKey=keys.default??Object.values(keys)[0];
-    }
-    if(typeof serviceKey!=='string'||!serviceKey)throw new Error('Privileged sync unavailable');
-    // A separate service-role client is needed for the restricted idempotent RPC.
-    const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:wallet,error:syncError}=await service.rpc('sync_verified_vocabulary_reward_wallet',{
       p_student_id:studentId,p_verified_earned_xp:total
     });
