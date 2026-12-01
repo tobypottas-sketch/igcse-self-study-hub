@@ -53,3 +53,36 @@
   .sp-shell button { transition: none; }
   .sp-shell button:not(:disabled):not([aria-disabled="true"]):active { transform: none; }
 }
+
+/* Activity Checker: teacher-only visual polish */
+.sp-shell .sp-checker{padding:clamp(16px,2.5vw,28px)}
+.sp-checker-heading{display:flex;align-items:center;gap:14px;padding-bottom:20px;border-bottom:1px solid var(--sp-line)}
+.sp-checker-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:#e0f2f1;color:#087f83;font-size:25px;font-weight:750}
+.sp-checker-heading h2{margin:0 0 4px;font-weight:750;font-size:22px}
+.sp-checker-heading p{margin:0;color:var(--sp-muted)}
+.sp-checker-form{max-width:1050px;padding:22px 0}
+.sp-checker-form h3,.sp-checker-unit strong{font-size:14px;font-weight:700;margin:0 0 10px}
+.sp-checker-unit{display:grid;max-width:420px;margin-bottom:24px}
+.sp-checker-form select{font:inherit;color:var(--sp-petrol);background:#fff;border:1px solid #b8cccf;border-radius:9px;padding:10px 12px;min-width:0;width:100%;box-sizing:border-box}
+.sp-checker-options{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:14px;align-items:stretch}
+.sp-checker-option{min-width:0;margin:0;border:1px solid var(--sp-line);border-radius:12px;padding:16px;background:#f8fafb;display:flex;flex-direction:column;gap:10px}
+.sp-checker-option.is-selected{border-color:#087f83;background:#eff8f7;box-shadow:inset 0 0 0 1px #087f83}
+.sp-checker-option legend{font-size:14px;font-weight:700;padding:0 5px}
+.sp-checker-option label{display:grid;gap:8px}
+.sp-checker-option small,.sp-checker-actions small{display:block;color:var(--sp-muted);opacity:1;line-height:1.5}
+.sp-checker-option select{max-width:100px}
+.sp-checker-paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sp-checker-paths label{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--sp-line);border-radius:8px;background:#fff;font-size:13px;cursor:pointer;min-width:0}
+.sp-checker-paths label:has(input:checked){border-color:#087f83;background:#dff2ef}
+.sp-checker-paths input{accent-color:#087f83;width:16px;height:16px;flex:none;margin:0}
+.sp-checker-actions{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--sp-line);padding-top:18px;flex-wrap:wrap}
+.sp-checker-actions strong{font-size:13px}
+.sp-shell .sp-checker-actions .sp-button{background:#087f83;color:#fff;border:1px solid #087f83;font-weight:700;padding:12px 22px;border-radius:9px;transition:background .15s,transform .1s}
+.sp-shell .sp-checker-actions .sp-button:hover{background:#06696d}
+.sp-shell .sp-checker-actions .sp-button:active{transform:translateY(1px)}
+.sp-shell .sp-checker .sp-check-summary{margin:24px 0 12px}
+.sp-shell .sp-checker .sp-check-summary .sp-stat{background:#fff;color:var(--sp-ink);border:1px solid var(--sp-line);border-top:3px solid #8da3a9}
+.sp-shell .sp-checker .sp-check-summary .sp-stat:first-child{border-top-color:#087f83;background:#eff8f7}
+.sp-shell .sp-checker .sp-check-summary .sp-stat:nth-child(2){border-top-color:#c28c37}
+@media(max-width:680px){.sp-checker-options{grid-template-columns:1fr}.sp-checker-actions .sp-button{width:100%}}
+@media(max-width:380px){.sp-checker-paths{grid-template-columns:1fr}}
