@@ -256,8 +256,29 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const accepted=await challenge();
   await refreshInbox();
   await invitation.waitFor();
+  let acceptRequests=0;
+  let confirmCommit;
+  const committed=new Promise(resolve=>{confirmCommit=resolve;});
+  let dropResponse;
+  const releaseResponse=new Promise(resolve=>{dropResponse=resolve;});
+  await missionPage.route('**/functions/v1/vocabulary-battles',async route=>{
+    const request=route.request();
+    if(request.method()!=='POST'||request.postDataJSON()?.action!=='accept')return route.fallback();
+    acceptRequests++;
+    const response=await route.fetch();
+    confirmCommit(response.status());
+    await releaseResponse;
+    await route.abort('connectionreset'); // The authoritative accept committed, but its response was lost.
+  });
   const popup=missionPage.waitForEvent('popup');
   await invitation.click();
+  try {
+    assert.equal(await committed,200);
+    await invitation.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+    assert.equal(acceptRequests,1);
+  } finally {
+    dropResponse();
+  }
   const arena=await popup;
   await arena.waitForURL(origin+'/vocabulary-battles.html?invite='+accepted);
   await arena.getByRole('heading',{name:'Ready for the showdown?'}).waitFor({timeout:15000});
@@ -289,7 +310,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await prompt.waitFor({state:'visible'});
   await missionPage.evaluate(()=>window.stopBattleFixture());
   await missionPage.close();
-  console.log('Authenticated Battle invitation: live mission notification, popup and blocked popup, dismiss, decline, expiry, teacher and learner scope, duplicate acceptance, both players completed.');
+  console.log('Authenticated Battle invitation: live mission notification, popup and blocked popup, lost accept response recovery, dismiss, decline, expiry, teacher and learner scope, duplicate acceptance, both players completed.');
 
   for(const [name,pathway,wrongStage,wrongAt] of [
     ['strong','meaning'],['interrupted','context'],['developing','meaning','recall',1],
