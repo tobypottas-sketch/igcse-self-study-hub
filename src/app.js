@@ -17,7 +17,7 @@ import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=merit-celebration-v1';
 import { renderAdmin } from './views/admin.js';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=class-overview-v2';
+import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=sidebar-v2';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -533,6 +533,7 @@ export async function bootApp(clientOverride = null) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
       if (action==='sp-home') {await renderCurrentState();return;}
       if (action==='sp-all') {progressState={...progressState,classId:null,studentId:null,fullVocabulary:false,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();return;}
+      if (action==='sp-sidebar-toggle') {progressState={...progressState,sidebarCollapsed:!progressState.sidebarCollapsed};drawProgress();root.querySelector('.sp-sidebar-toggle')?.focus({preventScroll:true});return;}
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
       if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
       if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }

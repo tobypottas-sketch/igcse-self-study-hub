@@ -248,3 +248,32 @@
 .sp-insights-v2 .sp-insight-big{font-size:18px;margin:8px 0}
 @media(max-width:850px){.sp-overview-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:540px){.sp-overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-overview-activity-grid{grid-template-columns:1fr}.sp-overview-engagement{border-left:0;border-top:1px solid #dce6e7;padding:10px 0 0}.sp-insights-v2 .sp-insight-grid{grid-template-columns:1fr}}
+
+/* Sidebar V2 — independent compact navigation */
+.sp-editorial{overflow:visible;align-items:start;grid-template-columns:218px minmax(0,1fr)}
+.sp-sidebar{position:sticky;top:12px;align-self:start;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow-y:auto;overscroll-behavior-y:auto;border-radius:14px;padding:14px 12px;gap:7px}
+.sp-brand{gap:7px;padding-bottom:12px;align-items:center}
+.sp-brand-mark{width:30px;height:30px;flex:none;font-size:19px}
+.sp-brand strong{font-size:10px}.sp-brand small{font-size:8px}
+.sp-sidebar-toggle{margin-left:auto;background:transparent;color:#a3c6cb;border:1px solid #416975;border-radius:6px;cursor:pointer;padding:4px 6px;flex:none}
+.sp-nav-caption{margin:8px 0 0;font-size:10px}
+.sp-nav-link{padding:8px;gap:8px;font-size:12px;min-height:34px}
+.sp-nav-link>span:first-child{width:17px;height:17px;flex:none}
+.sp-nav-link svg{display:block;width:100%;height:100%}
+.sp-nav-link .sp-nav-text{width:auto;flex:1;color:inherit;font-size:inherit;min-width:0}
+.sp-sidebar .sp-period-tools label{gap:4px}
+.sp-sidebar .sp-period-tools select,.sp-sidebar .sp-period-tools input{padding:6px 8px}
+.sp-class-nav{margin-top:5px;padding-top:9px}
+.sp-class-nav summary{padding:7px 8px;background:#234d58;border-radius:6px}
+.sp-class-nav summary .sp-current-class{float:none;color:#e1eff0}
+.sp-class-nav nav{max-height:220px}
+.sp-sidebar-foot{margin-top:4px;padding-top:7px;border-top:1px solid #3b5c66}
+@media(min-width:821px){
+.sp-editorial.sp-sidebar-collapsed{grid-template-columns:56px minmax(0,1fr)}
+.sp-sidebar-collapsed .sp-sidebar{padding:9px 6px}
+.sp-sidebar-collapsed .sp-brand{flex-direction:column}
+.sp-sidebar-collapsed .sp-brand>div,.sp-sidebar-collapsed .sp-nav-text,.sp-sidebar-collapsed .sp-nav-caption,.sp-sidebar-collapsed .sp-period-tools,.sp-sidebar-collapsed .sp-class-nav{display:none}
+.sp-sidebar-collapsed .sp-sidebar-toggle{margin:0}
+.sp-sidebar-collapsed .sp-nav-link{justify-content:center}
+}
+@media(max-width:820px){.sp-editorial{display:block}.sp-sidebar{position:static;max-height:none;border-radius:10px 10px 0 0;overflow:visible}.sp-sidebar-toggle{display:none}.sp-sidebar>nav .sp-nav-link{min-height:34px}.sp-sidebar-foot{margin-top:0}}

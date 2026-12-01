@@ -99,6 +99,16 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await search.inputValue(),'123');
         await search.fill('');
         assert.equal(await page.locator('.sp-table tbody tr').count(),2);
+        assert.equal(await page.locator('.sp-sidebar .sp-current-class').count(),1);
+        assert.ok(await page.locator('.sp-sidebar [data-action="sp-home"]').isVisible());
+        if(await page.locator('.sp-sidebar-toggle').isVisible()){
+          await page.locator('.sp-sidebar-toggle').click();
+          assert.equal(await page.locator('.sp-sidebar-collapsed').count(),1);
+          assert.equal(await page.locator('.sp-sidebar-toggle').getAttribute('aria-expanded'),'false');
+          await page.locator('.sp-sidebar-toggle').click();
+          assert.equal(await page.locator('.sp-sidebar-collapsed').count(),0);
+          assert.equal(await page.locator('.sp-table tbody tr').count(),2);
+        }
         assert.equal(await page.locator('.sp-list-table thead th').count(),7);
         assert.equal(await page.locator('.sp-list-avatar').count(),2);
         assert.equal(await page.locator('.sp-list-summary > div').count(),3);
