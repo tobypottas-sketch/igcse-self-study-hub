@@ -63,3 +63,25 @@ end;
 $$;
 revoke all on function vocabulary_xp_private.start_legacy_cutover(uuid,bigint,bigint,text)
   from public,anon,authenticated,service_role;
+
+
+-- Release gate: no new accelerated challenge may be issued without a
+-- durable opening wallet. Existing standard learning is unaffected.
+create function vocabulary_xp_private.require_adaptive_wallet_boundary()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (
+    select 1 from vocabulary_xp_private.writer_boundaries b
+    join vocabulary_xp_private.legacy_baselines l on l.student_id=b.student_id
+    where b.student_id=new.student_id and b.started_at is not null
+  ) then
+    raise exception 'Adaptive XP wallet transition required' using errcode='42501';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function vocabulary_xp_private.require_adaptive_wallet_boundary()
+  from public,anon,authenticated,service_role;
+create trigger require_adaptive_wallet_boundary
+before insert on public.vocabulary_adaptive_challenges
+for each row execute function vocabulary_xp_private.require_adaptive_wallet_boundary();
