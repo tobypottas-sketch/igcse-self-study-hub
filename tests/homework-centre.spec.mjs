@@ -4,6 +4,8 @@ const hub = 'http://127.0.0.1:4173/igcse-self-study-hub/';
 const baseline = 'http://127.0.0.1:4174/';
 const viewports = [1920, 1440, 1024, 768, 390];
 
+test.use({ actionTimeout: 5000 });
+
 async function open(page, { populated = false, staff = true, url = hub } = {}) {
   await page.route(url + 'homework-test', route => route.fulfill({
     contentType: 'text/html',
@@ -97,7 +99,7 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   const titles = board.locator('article h3');
   await expect(titles).toHaveText(['Context practice', 'Vocabulary review']);
   await expect(board.locator('article').filter({ hasText: 'Vocabulary review' }).getByRole('progressbar')).toHaveAttribute('value', '1');
-  await board.getByLabel('Class', { exact: true }).selectOption('c1');
+  await board.locator('[data-hw-class]').selectOption('c1');
   await expect(titles).toHaveText(['Vocabulary review']);
   await board.getByLabel('Search').fill('missing');
   await expect(board.getByText('No matching assignments')).toBeVisible();
@@ -131,15 +133,15 @@ for (const selected of [false, true]) {
     await open(page);
     await page.getByRole('button', { name: 'Create homework' }).click();
     await page.getByLabel('Title').fill('Context homework');
-    await page.getByLabel('Class', { exact: true }).selectOption('c1');
+    await page.locator('select[name="class"]').selectOption('c1');
     if (selected) {
       await page.getByRole('radio', { name: 'Selected students' }).check();
       await page.getByRole('checkbox', { name: 'Example Student' }).check();
     } else {
       await expect(page.getByRole('radio', { name: 'Entire class' })).toBeChecked();
     }
-    await page.getByLabel('Unit', { exact: true }).selectOption('2');
-    await expect(page.getByLabel('Pathway')).toHaveValue('context');
+    await page.locator('select[name="unit"]').selectOption('2');
+    await expect(page.locator('select[name="pathway"]')).toHaveValue('context');
     const target = page.getByLabel('Missions to complete');
     await expect(target).toHaveValue('3');
     await target.fill('0');
