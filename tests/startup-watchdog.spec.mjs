@@ -24,7 +24,7 @@ test('main module failure immediately shows diagnostics and retry recovers', asy
   const version = versionPattern.exec(userAgent)?.[1];
   expect(version).toBeTruthy();
   const build = await page.locator('#hub-build').innerText();
-  expect(build).toBe('Build merit-celebration-release-v1');
+  expect(build).toBe('Build battle-invitations-release-v1');
   await expect(page.locator('#hub-startup-details')).toHaveText('Browser: ' + product + ' ' + version + ' · ' + build);
 
   fail = false;
