@@ -187,7 +187,21 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     const {openHomework} = await import('/src/homework/centre.js');
     await openHomework({mount:document.querySelector('#fixture'),client:createClient(location.origin,anon),staff:true,onBack(){}});
   },{anon});
+  await teacherHomeworkPage.addStyleTag({path:resolve(root,'homework.css')});
   await teacherHomeworkPage.getByRole('button',{name:'Create homework'}).click();
+  for (const width of [1280,820,390]) {
+    await teacherHomeworkPage.setViewportSize({width,height:900});
+    const recipient = teacherHomeworkPage.getByRole('radio',{name:'Entire class'});
+    const choice = teacherHomeworkPage.locator('label.hw-check').filter({has:recipient});
+    const radioBounds = await recipient.boundingBox();
+    const choiceBounds = await choice.boundingBox();
+    assert.ok(radioBounds && choiceBounds);
+    assert.ok(radioBounds.width <= 24 && radioBounds.x - choiceBounds.x < 24,
+      'Recipient control stays next to the label start');
+    assert.ok(await teacherHomeworkPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      'Assignment form fits the viewport');
+  }
+  await teacherHomeworkPage.setViewportSize({width:1280,height:900});
   await teacherHomeworkPage.getByLabel('Title').fill('Browser-published homework');
   await teacherHomeworkPage.locator('select[name=class]').selectOption(inClass);
   await teacherHomeworkPage.getByLabel('Selected students').check();
