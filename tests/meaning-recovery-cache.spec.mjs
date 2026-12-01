@@ -20,6 +20,7 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
+  ['src/views/student-progress.js', 'student-list-v2'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
   ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
   ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
