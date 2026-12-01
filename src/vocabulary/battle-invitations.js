@@ -11,7 +11,11 @@ export function startBattleInvitations(client,profile){
   document.body.append(host);
   const clear=()=>{clearTimeout(expiry);host.replaceChildren();card=null;current=null;signature='';};
   const api=async body=>{
-    const {data,error}=await client.functions.invoke('vocabulary-battles',{body});
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
+    let response;
+    try{response=await client.functions.invoke('vocabulary-battles',{body,signal:controller.signal});}finally{clearTimeout(timeout);}
+    const {data,error}=response;
     if(error||!data?.ok)throw new Error('Battle service unavailable');
     return data;
   };
@@ -26,10 +30,10 @@ export function startBattleInvitations(client,profile){
     const note=document.createElement('p');note.textContent='Your practice stays open in this tab.';
     const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',gap:'8px',flexWrap:'wrap'});
     const button=(label,fn)=>{const el=document.createElement('button');el.type='button';el.textContent=label;Object.assign(el.style,{padding:'10px',borderRadius:'8px',cursor:'pointer'});el.addEventListener('click',fn);actions.append(el);return el;};
-    button('Open challenge',()=>{
+    button('Accept challenge',()=>{
       // Open the existing authenticated Arena in a separate tab, leaving
-      // in-memory questions and answers untouched. Accept there.
-      const link=document.createElement('a');link.href='./vocabulary-battles.html?invite='+encodeURIComponent(inv.id);link.target='_blank';link.rel='noopener';link.click();
+      // in-memory questions and answers untouched. Accept in Arena.
+      const link=document.createElement('a');link.href='./vocabulary-battles.html?invite='+encodeURIComponent(inv.id)+'&accept=1';link.target='_blank';link.rel='noopener';link.click();
       dismissed.add(inv.id);clear();
     });
     button('Decline',async()=>{
