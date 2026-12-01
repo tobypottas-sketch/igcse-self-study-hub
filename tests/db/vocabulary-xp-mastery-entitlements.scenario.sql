@@ -115,3 +115,36 @@ begin
   end if;
 end;
 $$;
+
+do $$
+declare
+  learner uuid := '00000000-0000-0000-0000-000000000351';
+  challenge uuid := gen_random_uuid();
+  members text[];
+  settled jsonb;
+begin
+  insert into public.profiles values(learner);
+  insert into public.vocabulary_reward_wallets values(learner,825,24);
+  perform vocabulary_xp_private.initialize_boundary_internal(learner);
+  insert into vocabulary_xp_private.legacy_unpaid_unit4_identities(student_id,category,earning_key,evidence_reference)
+    values(learner,'pathway_mastery','4:context','Controlled fixture payment history'),
+          (learner,'achievement','context_expert','Controlled fixture payment history');
+  select array_agg(occurrence_id order by position) into members from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='context';
+  insert into public.vocabulary_adaptive_challenges values(challenge,learner,members);
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id,pathway_id)
+    values(challenge,learner,'context') on conflict do nothing;
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id,pathway_id)
+    values(challenge,learner,'context') on conflict do nothing;
+  update public.vocabulary_set_members set occurrence_id='u4_replacement'
+    where unit_number=4 and pathway_id='context' and position=10;
+  settled := vocabulary_xp_private.settle_wallet(learner);
+  if settled->>'openingEarned' is distinct from '825'
+    or settled->>'openingSpent' is distinct from '24'
+    or settled->>'ledgerEarned' is distinct from '125'
+    or settled->>'available' is distinct from '926'
+    or public.vocabulary_xp_cohort_settle(learner,950) is distinct from settled then
+    raise exception 'Proven legacy pathway settlement did not survive catalogue revision or reconcile';
+  end if;
+end;
+$$;
