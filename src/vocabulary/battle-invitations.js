@@ -40,7 +40,7 @@ export function startBattleInvitations(client,profile){
       try{
         try{await api({action:'accept',battleId:inv.id});}catch(error){
           const status=await api({action:'status',battleId:inv.id});
-          if(status.battle?.status!=='accepted')throw error;
+          if(status.status!=='accepted')throw error;
         }
         if(stopped){tab.close();return;}
         tab.location.replace(new URL('./vocabulary-battles.html?invite='+encodeURIComponent(inv.id),location.href).href);
@@ -77,8 +77,10 @@ export function startBattleInvitations(client,profile){
   }
   async function tick(){await refresh();if(!stopped)timer=setTimeout(tick,delay+Math.random()*2000);}
   const visible=()=>{if(!document.hidden)void refresh();};
-  const stop=()=>{stopped=true;clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',stop);};
+  const hide=event=>{if(!event.persisted)stop();else clearTimeout(timer);};
+  const restore=event=>{if(event.persisted&&!stopped){clearTimeout(timer);void tick();}};
+  const stop=()=>{stopped=true;clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);};
   document.addEventListener('visibilitychange',visible);
-  window.addEventListener('pagehide',stop,{once:true});
+  window.addEventListener('pagehide',hide);window.addEventListener('pageshow',restore);
   stopCurrent=stop;void tick();return stop;
 }
