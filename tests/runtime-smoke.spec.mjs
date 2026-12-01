@@ -225,6 +225,16 @@ for (const saveMode of ['success', 'failed', 'pending']) {
   });
 }
 
+test('homework deep link starts the existing Vocabulary pathway', async ({ page }) => {
+  const { mockVocabularyStudent } = await import('./fixtures-vocabulary-student.mjs');
+  await mockVocabularyStudent(page, 'success', { homeworkLink:true });
+  await page.locator('[data-choice-answer="leisure time"]').click();
+  await expect(page.locator('.vocab-feedback')).toHaveAttribute('data-study-feedback', 'correct');
+  const [attempt] = await page.evaluate(() => window.vocabularyAttempts);
+  expect(attempt.occurrenceId).toMatch(/^u1_/);
+  expect(attempt.pathwayId).toBe('context');
+});
+
 test('student Next advances normally and supported retry still works', async ({ page }) => {
   const { mockVocabularyStudent } = await import('./fixtures-vocabulary-student.mjs');
   await mockVocabularyStudent(page);

@@ -130,6 +130,32 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
+  const disabled=await authenticated('outside');
+  assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
+  const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
+  assert.equal(disabledWallet.verifiedLifetimeXp,0);
+  assert.equal(disabledWallet.available,0);
+  assert.equal(disabledWallet.entitlement,undefined);
+  const disabledAdmin=await authenticated('administrator');
+  const disabledAudit=await checked(disabledAdmin.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'disabled cohort audit');
+  assert.equal(disabledAudit.summary.ledger.students,0);
+  assert.equal(ownerSql('select count(*) from vocabulary_xp_private.writer_boundaries where started_at is not null'),'0');
+
+  ownerSql(`select vocabulary_xp_private.set_pilot_enabled(true,'Disposable fixture');
+    select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
+    select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
+  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
+  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
+  assert.equal(blocked.eligible,false);
+  assert.equal(blocked.route,'standard');
+  assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
+  // All accelerated fixtures must have a durable opening before issuance.
+  for(const name of eligible.filter(name=>name!=='interrupted')){
+    const client=await authenticated(name);
+    const wallet=await checked(client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'fixture opening '+name);
+    ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
+  }
+
   const homeworkTeacher = await authenticated('teacher');
   const homeworkStudent = await authenticated('interrupted');
   const homeworkOutside = await authenticated('outside');
@@ -190,31 +216,6 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     assert.equal(await card.getByRole('link',{name:'Start'}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await page.close();
-  }
-  const disabled=await authenticated('outside');
-  assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
-  const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
-  assert.equal(disabledWallet.verifiedLifetimeXp,0);
-  assert.equal(disabledWallet.available,0);
-  assert.equal(disabledWallet.entitlement,undefined);
-  const disabledAdmin=await authenticated('administrator');
-  const disabledAudit=await checked(disabledAdmin.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'disabled cohort audit');
-  assert.equal(disabledAudit.summary.ledger.students,0);
-  assert.equal(ownerSql('select count(*) from vocabulary_xp_private.writer_boundaries where started_at is not null'),'0');
-
-  ownerSql(`select vocabulary_xp_private.set_pilot_enabled(true,'Disposable fixture');
-    select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
-    select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
-  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
-  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
-  assert.equal(blocked.eligible,false);
-  assert.equal(blocked.route,'standard');
-  assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
-  // All accelerated fixtures must have a durable opening before issuance.
-  for(const name of eligible.filter(name=>name!=='interrupted')){
-    const client=await authenticated(name);
-    const wallet=await checked(client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'fixture opening '+name);
-    ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
   }
 
   async function submit(page,name,pathway,stage,position,value,beforeClick,setNumber=1){

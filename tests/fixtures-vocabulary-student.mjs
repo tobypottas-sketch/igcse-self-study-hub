@@ -1,7 +1,7 @@
 import { publishedVocabularyMembers } from './helpers/published-vocabulary-members.mjs';
 
 // Network boundary fixture: real router, controller, renderer, planner and marking run in-browser.
-export async function mockVocabularyStudent(page, saveMode = 'success') {
+export async function mockVocabularyStudent(page, saveMode = 'success', { homeworkLink = false } = {}) {
   await page.route('**/src/supabase.js', route => route.fulfill({ contentType:'text/javascript', body:`
     import unit from '/content/vocabulary/releases/unit-01.js';
     import { validateVocabularyAttempt } from '/supabase/functions/vocabulary-attempt-action/validation.js';
@@ -49,7 +49,8 @@ export async function mockVocabularyStudent(page, saveMode = 'success') {
     };
     export async function getSupabaseClient() { return client; }
   ` }));
-  await page.goto('http://127.0.0.1:4173/vocabulary.html');
+  await page.goto('http://127.0.0.1:4173/vocabulary.html' + (homeworkLink ? '?unit=1&pathway=context' : ''));
+  if (homeworkLink) return;
   await page.locator('[data-action="open-unit"][data-unit="1"]').click();
   await page.locator('[data-action="open-pathway"][data-pathway="context"]').click();
   await page.locator('[data-action="start-recommended"][data-pathway="context"]').click();
