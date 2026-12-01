@@ -114,7 +114,9 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         if(width===1440) {
           await page.evaluate(()=>window.progressFixture.failures(true));
           await page.getByRole('button',{name:'Refresh'}).click();
-          await page.getByText('Unavailable / 2',{exact:true}).first().waitFor();
+          await page.locator('.sp-area-tile').getByText('Unavailable',{exact:true}).first().waitFor();
+        assert.equal(await page.locator('.sp-area-tile').getByText('Evidence unavailable',{exact:true}).count(),7);
+        assert.equal(await page.locator('.sp-area-track').count(),0);
           await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
           await page.evaluate(()=>{window.progressFixture.failures(false);window.progressFixture.hold();});
           await page.getByRole('button',{name:'Refresh'}).click();
