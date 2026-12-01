@@ -93,3 +93,32 @@ test('healthy cold and warm starts keep the watchdog inactive through sign-in na
   await page.clock.fastForward(20_001);
   await expect(panel(page)).toBeHidden();
 });
+
+test('Microsoft sign-in starts Azure OAuth from the Hub entry point', async ({ page }) => {
+  await page.route('**/auth/v1/authorize?*', route => route.fulfill({
+    contentType: 'text/html', body: '<h1>Simulated OAuth provider</h1>'
+  }));
+  await page.goto(base);
+  await microsoft(page).click();
+  const authorization = page.waitForRequest(request => new URL(request.url()).pathname === '/auth/v1/authorize');
+  await page.getByRole('button', { name: 'Sign in with Microsoft' }).click();
+  const url = new URL((await authorization).url());
+  expect(url.searchParams.get('provider')).toBe('azure');
+  expect(url.searchParams.get('code_challenge')).toBeTruthy();
+  await expect(page.getByRole('heading', { name: 'Simulated OAuth provider' })).toBeVisible();
+});
+
+test('the Hub login screen loads when access to browser storage throws', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage']) {
+      Object.defineProperty(window, name, {
+        get() { throw new DOMException('Storage is blocked', 'SecurityError'); }
+      });
+    }
+  });
+  await page.goto(base);
+  await expect(microsoft(page)).toBeVisible();
+  await page.getByText('Use your Hub password', { exact: true }).click();
+  await expect(page.locator('input[name="password"]')).toBeEditable();
+  await expect(panel(page)).toBeHidden();
+});
