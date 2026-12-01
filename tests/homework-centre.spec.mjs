@@ -1,0 +1,173 @@
+import { test, expect } from 'playwright/test';
+
+const hub = 'http://127.0.0.1:4173/igcse-self-study-hub/';
+const baseline = 'http://127.0.0.1:4174/';
+const viewports = [1920, 1440, 1024, 768, 390];
+
+test.use({ actionTimeout: 5000 });
+
+async function open(page, { populated = false, staff = true, url = hub } = {}) {
+  await page.route(url + 'homework-test', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css">
+      <body><div id="mount"></div></body></html>`
+  }));
+  await page.goto(url + 'homework-test');
+  await page.evaluate(async ({ populated, staff }) => {
+    const { openHomework } = await import(new URL('src/homework/centre.js', location.href).href);
+    const student = { id: 's1', name: 'Example Student' };
+    const classes = [{ id: 'c1', name: 'Example Class' }, { id: 'c2', name: 'Other Class' }];
+    const due = new Date(Date.now() + 86400000 * 7).toISOString();
+    const assignment = {
+      id: 'a1', title: 'Vocabulary review', instructions: '', class_name: classes[0].name, class_id: 'c1',
+      unit_number: 1, pathway_id: 'meaning', mission_target: 3, due_at: due, assigned_at: '2026-01-03',
+      summary: { assigned: 2, completed: 1, not_started: 1 },
+      students: [{ student_id: 's1', display_name: student.name, mission_count: 0, status: 'not_started', active: true }]
+    };
+    const other = { ...assignment, id: 'a2', title: 'Context practice', class_id: 'c2', class_name: classes[1].name,
+      due_at: '2020-01-01T00:00:00Z', assigned_at: '2026-01-02', summary: { assigned: 2 } };
+    const assignments = populated ? staff ? [assignment, other] : [assignment] : [];
+    const mount = document.querySelector('#mount');
+    window.homeworkCalls = [];
+    await openHomework({ mount, staff, onBack: () => { mount.textContent = 'Hub home opened'; }, client: {
+      async rpc(name, args) {
+        window.homeworkCalls.push({ name, args });
+        switch (name) {
+          case 'homework_catalogue':
+            return { data: [{ unit_number: 1, title: 'Identity', pathways: ['meaning'] },
+              { unit_number: 2, title: 'Digital life', pathways: ['context'] }] };
+          case 'homework_classes':
+            return { data: args.p_class ? [{ students: [student, { id: 's2', name: 'Other Student' }] }] : classes };
+          case 'homework_read':
+            return { data: args.p_assignment ? [assignment] : assignments };
+          case 'homework_publish':
+            Object.assign(assignment, { title: args.p_title, due_at: args.p_due });
+            return { data: assignment.id };
+          case 'homework_manage':
+            if (args.p_action === 'edit') assignment.title = args.p_title;
+            if (args.p_action === 'cancel') assignment.cancelled_at = due;
+            if (args.p_action === 'archive') assignment.archived_at = due;
+            return { data: true };
+          default:
+            throw new Error('Unexpected RPC: ' + name);
+        }
+      }
+    } });
+  }, { populated, staff });
+}
+
+async function verifyLayout(page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  expect(await page.locator('.hw-centre img').evaluateAll(images => Promise.all(images.map(async image => {
+    try { await image.decode(); return image.naturalWidth > 0; } catch { return false; }
+  })))).not.toContain(false);
+}
+
+for (const width of viewports) {
+  test(`dashboard and composer fit ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await open(page);
+    await expect(page.getByRole('heading', { name: 'No homework assigned yet' })).toBeVisible();
+    await verifyLayout(page);
+    const capture = [1440, 1024, 768].includes(width);
+    if (capture) await page.screenshot({ path: info.outputPath(`after-dashboard-${width}.png`), fullPage: true });
+    await page.keyboard.press('Shift+Tab');
+    const home = page.getByRole('button', { name: 'Hub home' });
+    await expect(home).toBeFocused();
+    await expect(home).toHaveCSS('outline-style', 'solid');
+    await page.getByRole('button', { name: 'Create your first assignment' }).click();
+    await expect(page.getByRole('heading', { name: 'Create homework' })).toBeFocused();
+    await verifyLayout(page);
+    if (capture) {
+      await page.screenshot({ path: info.outputPath(`after-create-${width}.png`), fullPage: true });
+      await open(page, { url: baseline });
+      await page.screenshot({ path: info.outputPath(`before-dashboard-${width}.png`), fullPage: true });
+      await page.getByRole('button', { name: 'Create homework' }).click();
+      await page.screenshot({ path: info.outputPath(`before-create-${width}.png`), fullPage: true });
+    } else {
+      await page.getByRole('button', { name: 'Assignments' }).click();
+      await home.click();
+      await expect(page.getByText('Hub home opened')).toBeVisible();
+    }
+  });
+}
+
+test('assignment filters, tracking, edit, add, cancel and archive', async ({ page }, info) => {
+  await open(page, { populated: true });
+  const board = page.locator('.hw-board');
+  const titles = board.locator('article h3');
+  await expect(titles).toHaveText(['Context practice', 'Vocabulary review']);
+  await expect(board.locator('article').filter({ hasText: 'Vocabulary review' }).getByRole('progressbar')).toHaveAttribute('value', '1');
+  await board.locator('[data-hw-class]').selectOption('c1');
+  await expect(titles).toHaveText(['Vocabulary review']);
+  await board.getByLabel('Search').fill('missing');
+  await expect(board.getByText('No matching assignments')).toBeVisible();
+  await board.getByRole('button', { name: 'Clear filters' }).click();
+  await board.getByLabel('Status').selectOption('Overdue');
+  await expect(titles).toHaveText(['Context practice']);
+  await board.getByLabel('Status').selectOption('');
+  await board.getByLabel('Sort').selectOption('new');
+  await expect(titles).toHaveText(['Vocabulary review', 'Context practice']);
+  await page.screenshot({ path: info.outputPath('after-populated.png'), fullPage: true });
+  await board.getByRole('button', { name: 'View details for Vocabulary review' }).click();
+  await page.getByRole('button', { name: '1 not started' }).click();
+  await expect(page.getByRole('rowheader', { name: 'Example Student' })).toBeVisible();
+  await page.getByText('Edit title, instructions or deadline').click();
+  await page.getByLabel('Title').fill('Updated title');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { name: 'Updated title' })).toBeVisible();
+  await page.getByText('Add students', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Other Student' }).check();
+  await page.getByRole('button', { name: 'Add selected students' }).click();
+  await expect.poll(() => page.evaluate(() => window.homeworkCalls.filter(call => call.args?.p_action === 'add_recipients').length)).toBe(1);
+  await page.getByText('Cancel assignment', { exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await page.getByText('Archive assignment', { exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm archive' }).click();
+  await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+});
+
+for (const selected of [false, true]) {
+  test(`create and preview homework for ${selected ? 'selected students' : 'the class'}`, async ({ page }, info) => {
+    await open(page);
+    await page.getByRole('button', { name: 'Create homework' }).click();
+    await page.getByLabel('Title').fill('Context homework');
+    await page.locator('select[name="class"]').selectOption('c1');
+    if (selected) {
+      await page.getByRole('radio', { name: 'Selected students' }).check();
+      await page.getByRole('checkbox', { name: 'Example Student' }).check();
+    } else {
+      await expect(page.getByRole('radio', { name: 'Entire class' })).toBeChecked();
+    }
+    await page.locator('select[name="unit"]').selectOption('2');
+    await expect(page.locator('select[name="pathway"]')).toHaveValue('context');
+    const target = page.getByLabel('Missions to complete');
+    await expect(target).toHaveValue('3');
+    await target.fill('0');
+    expect(await target.evaluate(input => input.validity.rangeUnderflow)).toBe(true);
+    await target.fill('3');
+    const deadline = new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10) + 'T18:00';
+    await page.getByLabel('Deadline (China time)').fill(deadline);
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = page.getByRole('region', { name: 'Homework preview' });
+    await expect(preview.getByText(`${selected ? 1 : 2} recipients · Example Class`)).toBeVisible();
+    await expect(preview.getByText(/18:00.*China time/)).toBeVisible();
+    if (selected) await page.screenshot({ path: info.outputPath('after-preview.png'), fullPage: true });
+    await preview.getByRole('button', { name: 'Publish homework' }).click();
+    await expect(page.getByRole('heading', { name: 'Context homework' })).toBeVisible();
+    const [publish] = await page.evaluate(() => window.homeworkCalls.filter(call => call.name === 'homework_publish'));
+    expect(publish.args.p_students).toEqual(selected ? ['s1'] : null);
+    expect(publish.args.p_due).toBe(deadline.slice(0, 10) + 'T10:00:00.000Z');
+  });
+}
+
+test('student can see progress and reach vocabulary practice', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 860 });
+  await open(page, { populated: true, staff: false });
+  await expect(page.getByRole('heading', { name: 'My Homework' })).toBeVisible();
+  await expect(page.getByRole('progressbar')).toHaveAttribute('max', '3');
+  await expect(page.getByRole('link', { name: 'Start' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning');
+  await verifyLayout(page);
+  await page.screenshot({ path: info.outputPath('after-student-390.png'), fullPage: true });
+});

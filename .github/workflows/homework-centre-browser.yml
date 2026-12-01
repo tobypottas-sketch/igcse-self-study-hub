@@ -1,0 +1,37 @@
+name: Homework Centre browser QA
+on:
+  pull_request:
+    paths:
+      - 'assets/homework/**'
+      - 'homework.css'
+      - 'src/homework/**'
+      - 'tests/homework-centre.spec.mjs'
+      - '.github/workflows/homework-centre-browser.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - name: Serve the branch and PR baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/homework-baseline" "$BASE_SHA"
+          python3 -m http.server 4173 --directory .. >"$RUNNER_TEMP/homework-branch.log" 2>&1 &
+          python3 -m http.server 4174 --directory "$RUNNER_TEMP/homework-baseline" >"$RUNNER_TEMP/homework-baseline.log" 2>&1 &
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homework-centre-browser-evidence
+          path: test-results/
