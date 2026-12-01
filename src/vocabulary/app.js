@@ -5,7 +5,7 @@ import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
 import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1';
 import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
-import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1';
+import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
@@ -171,7 +171,7 @@ function buildUnits(dashboard) {
 // Level, weekly goal, merit progress and achievements, all derived from mission rows plus the pathway progress already loaded.
 function engagementData(missions = state.missions ?? []) {
   const dashboard = state.dashboard;
-  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id'), adaptiveCompletions:dashboard.adaptiveCompletions ?? [] }) : null;
+  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id'), adaptiveCompletions:dashboard.adaptiveCompletions ?? [], preserveStandardRewards:true }) : null;
   state.engagementSnapshot = snapshot;
   return { snapshot, xp:computeXp({ missions, snapshot }), list:buildAchievements({ missions, snapshot }) };
 }

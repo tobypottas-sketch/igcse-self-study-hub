@@ -637,6 +637,77 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(retries,20);
   assert.equal(discrepancies,0);
 
+  // A legacy student earned all 825 XP through standard progress on a
+  // live word outside published Sets. Their first adaptive Set is genuine.
+  const legacyEmail='legacy-standard-825@synthetic.invalid';
+  const {user:legacyLearner}=await checked(admin.auth.admin.createUser({
+    email:legacyEmail,password,email_confirm:true
+  }),'legacy reward fixture account');
+  profiles.legacy825={id:legacyLearner.id,email:legacyEmail,role:'student'};
+  await db('profiles',{id:legacyLearner.id,school_email:legacyEmail,display_name:'Legacy reward fixture',
+    role:'student',active:true,must_change_password:false});
+  await db('student_class_memberships',{student_id:legacyLearner.id,class_id:inClass});
+  await db('vocabulary_adaptive_pilot_enrollment',{student_id:legacyLearner.id,unit_number:4,pathway_id:'meaning',route_version:1});
+  ownerSql("delete from public.vocabulary_set_members where unit_number=4 and set_number>1");
+  const held=ownerSql(`select o.occurrence_id from public.vocabulary_unit_occurrences o
+    where o.unit_number=4 and o.active and o.status='live'
+      and not exists(select 1 from public.vocabulary_set_members m where m.unit_number=4 and m.occurrence_id=o.occurrence_id)
+    order by o.occurrence_id limit 1;`);
+  assert.match(held,/^u4_[a-z0-9_]+$/);
+  const priorStages={completedStages:['recognise','match','apply','recall']};
+  const standardEvidence={pathwayProgress:Object.fromEntries(
+    ['context','word_families','paraphrasing','precision_use','spelling_recall'].map(path=>[path,priorStages]))};
+  await db('vocabulary_unit_mastery',{student_id:legacyLearner.id,occurrence_id:held,contextual_evidence:standardEvidence});
+  const legacyClient=await authenticated('legacy825');
+  const legacySync=()=>legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}});
+  const initialLegacy=await checked(legacySync(),'legacy pre-completion XP sync');
+  assert.equal(initialLegacy.verifiedLifetimeXp,825);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:legacyLearner.id,p_reward_id:'xp-fixture-before'
+  }),'legacy pre-completion purchase')).balance,814);
+  const readLegacyCohort=()=>checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{
+    body:{page:1}
+  }),'legacy cohort audit');
+  // Sum both pages so UUID ordering does not influence the assertion.
+  const cohortTotal=async()=> {
+    const first=await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'first cohort page');
+    return first.summary.earnedXpSum+(await readLegacyCohort()).summary.earnedXpSum;
+  };
+  const beforeLegacyCohort=await cohortTotal();
+  const {page:legacyPage}=await session('legacy825');
+  await legacyPage.evaluate(()=>window.startJourney());
+  for(const stage of ['recall','mastery']){
+    for(let position=1;position<=10;position++)await submit(legacyPage,'legacy825','meaning',stage,position);
+  }
+  await legacyPage.waitForFunction(()=>window.outcome==='mastered');
+  await legacyPage.close();
+  const afterLegacy=await checked(legacySync(),'legacy wallet sync after first adaptive completion');
+  assert.equal(afterLegacy.verifiedLifetimeXp,950);
+  assert.equal(afterLegacy.spent,11);
+  assert.equal(afterLegacy.available,939);
+  const legacyReplay=await checked(legacySync(),'legacy wallet sync retry');
+  assert.equal(legacyReplay.verifiedLifetimeXp,950);
+  assert.equal(legacyReplay.available,939);
+  assert.equal(await cohortTotal(),beforeLegacyCohort+125);
+  const shop=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{body:{action:'status'}}),'legacy shop entry');
+  assert.deepEqual(shop.wallet,{verifiedEarned:950,spent:11,available:939});
+  const purchased=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{
+    body:{action:'buy',rewardId:'xp-fixture-during'}
+  }),'legacy post-completion purchase');
+  assert.deepEqual(purchased.wallet,{verifiedEarned:950,spent:24,available:926});
+  assert.equal((await checked(admin.from('vocabulary_reward_purchases').select('reward_id')
+    .eq('student_id',legacyLearner.id),'legacy purchase history')).length,2);
+  // The ledger already protects durable credits for eligible cutovers. This
+  // untransitioned learner still demonstrates the separate revision blocker.
+  ownerSql(`update public.vocabulary_set_members set occurrence_id='${held}'
+    where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;`);
+  const afterRevisionLegacy=await legacySync();
+  assert.equal(afterRevisionLegacy.error?.context?.status,503);
+  const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
+    .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
+  assert.deepEqual(legacyWallet,{verified_earned_xp:950,spent_xp:24});
+  console.log('Legacy first adaptive completion preserved 825 standard XP and added 125 XP. Revision still blocks legacy sync.');
+
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
   const deniedMerit=await invoke('teacher','vocabulary-merit-atomic',{

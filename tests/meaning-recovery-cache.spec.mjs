@@ -20,8 +20,9 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
@@ -130,8 +131,10 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          [expected], `${label}: ${path}`);
+        const expectedUrls = path === 'src/vocabulary/engagement-model.js'
+          ? [expected, '/' + path + '?v=' + adaptiveVersion] : [expected];
+        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
+          expectedUrls.sort(), `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));

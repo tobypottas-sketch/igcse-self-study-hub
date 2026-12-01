@@ -94,7 +94,7 @@ Deno.serve(async req=>{
     registerPathwayCoverage(Number(number),coverageFromServerSetMembers(memberByUnit.get(number)||[],rows));
    }
    const snapshot=progressSnapshot({occurrences,unitMastery:masterUnit,globalMastery:masterGlobal,
-     adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any);
+     preserveStandardRewards:true, adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any);
    const studentMissions=byMission.get(id)||[];
    if(studentMissions.length)summary.withMissions++;
    else if((byGlobal.get(id)||[]).length||(byUnit.get(id)||[]).length)summary.masteryWithoutMissions++;

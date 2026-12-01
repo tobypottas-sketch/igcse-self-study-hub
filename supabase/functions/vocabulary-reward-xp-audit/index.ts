@@ -21,7 +21,7 @@ const response = (body: unknown, status = 200) =>
 // never[] and default null as the only accepted snapshot type; the runtime
 // contract is broader, and the same canonical implementation is still called.
 const calculateProgress = progressSnapshot as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[]
+  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[];preserveStandardRewards?:boolean
 })=>any;
 const calculateXp = computeXp as unknown as (args:{missions:any[];snapshot:unknown;timeZone?:string})=>any;
 const indexBy = (rows: any[], field: string) =>
@@ -126,7 +126,7 @@ Deno.serve(async request => {
       occurrences,
       unitMastery,
       globalMastery,
-      adaptiveCompletions
+      preserveStandardRewards:true, adaptiveCompletions
     });
     // Show both explicit calendar interpretations; do not choose a wallet credit
     // before the browser and server are known to agree for each student.
