@@ -277,3 +277,41 @@
 .sp-sidebar-collapsed .sp-nav-link{justify-content:center}
 }
 @media(max-width:820px){.sp-editorial{display:block}.sp-sidebar{position:static;max-height:none;border-radius:10px 10px 0 0;overflow:visible}.sp-sidebar-toggle{display:none}.sp-sidebar>nav .sp-nav-link{min-height:34px}.sp-sidebar-foot{margin-top:0}}
+
+/* Overview V3 — readable information, restrained containers */
+.sp-shell .sp-insights-v2 .sp-section-head h2{font-size:20px}
+.sp-shell .sp-insights-v2 .sp-section-head .sp-muted{font-size:12px}
+.sp-shell .sp-insights-v2 .sp-insight-grid{gap:12px;align-items:start}
+.sp-shell .sp-insights-v2 .sp-card{padding:14px;gap:7px;min-height:0}
+.sp-shell .sp-insights-v2 .sp-card h3{justify-content:flex-start;font-size:17px;line-height:1.35;gap:9px;margin:0}
+.sp-shell .sp-insights-v2 h3 i{flex:none;display:grid;place-items:center;width:28px;height:28px;box-sizing:border-box}
+.sp-shell .sp-insights-v2 .sp-insight-number{margin-left:auto;font-size:28px}
+.sp-shell .sp-insights-v2 p,.sp-shell .sp-insights-v2 .sp-card>small{font-size:13px;line-height:1.45}
+.sp-shell .sp-insights-v2 .sp-insight-list{gap:5px;margin:4px 0}
+.sp-shell .sp-insights-v2 .sp-insight-list li{font-size:15px;gap:7px;flex-wrap:wrap}
+.sp-shell .sp-insights-v2 .sp-insight-list .sp-button{font-size:15px;font-weight:600;line-height:1.35;padding:4px 0;flex:1;text-align:left;min-width:0;white-space:normal;color:#086e73}
+.sp-shell .sp-insights-v2 .sp-insight-list li strong{font-size:15px}
+.sp-shell .sp-insights-v2 .sp-rank{font-size:12px}
+.sp-shell .sp-insights-v2 .sp-insight-list .sp-track{flex-basis:100%;height:5px;margin:0 0 4px}
+.sp-shell .sp-insights-v2 .sp-insight-foot{font-size:13px!important;margin:4px 0!important}
+.sp-shell .sp-insights-v2 .sp-card>.sp-button{font-size:13px;font-weight:650;color:#086e73;border:1px solid #c4deda;background:#f1f8f7;padding:7px 10px;margin-top:3px}
+.sp-shell .sp-insights-v2 .sp-card>.sp-button:hover{background:#e0f0ee}
+.sp-shell .sp-insights-v2 .sp-skill>div:first-child{font-size:14px;line-height:1.4}
+.sp-shell .sp-insights-v2 .sp-skill strong{font-size:16px}
+.sp-shell .sp-insights-v2 .sp-insight-big{font-size:20px;letter-spacing:-.02em;line-height:1.3;margin:4px 0}
+.sp-shell .sp-overview-activity .sp-chart{padding-top:24px}
+.sp-shell .sp-overview-activity .sp-column-count{font-size:13px;line-height:16px}
+.sp-shell .sp-overview-activity .sp-column-date{font-size:12px}
+.sp-shell .sp-overview-activity .sp-axis{font-size:11px}
+.sp-shell .sp-overview-engagement{background:#153b48;color:#fff;border:0;border-radius:10px;padding:12px 14px;gap:7px}
+.sp-shell .sp-overview-engagement h3{font-size:14px;color:#c5e0e3}
+.sp-shell .sp-overview-engagement>strong{font-size:30px;color:#fff}
+.sp-shell .sp-overview-engagement small{font-size:12px;color:#c5e0e3;opacity:1}
+.sp-shell .sp-overview-engagement .sp-overview-segments{background:#41616c}
+.sp-shell .sp-overview-engagement .sp-overview-segments i:first-child{background:#79d1c8}
+.sp-shell .sp-overview-legend button{font-size:13px;color:#e5f3f4;background:transparent;border:1px solid #527580;padding:5px 8px;white-space:normal}
+.sp-shell .sp-overview-legend button:hover{background:#285e69}
+.sp-shell .sp-overview-kpi small{font-size:12px;line-height:1.3}
+.sp-shell .sp-kpi-label{font-size:12px}
+.sp-shell .sp-day-detail,.sp-shell .sp-day-detail button{font-size:13px}
+@media(max-width:600px){.sp-shell .sp-insights-v2 .sp-insight-grid{grid-template-columns:1fr}}
