@@ -1,0 +1,281 @@
+import { escapeHtml as h } from '../views/html.js';
+import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
+
+const zone = 'Asia/Shanghai';
+const deadlineFormat = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: zone
+});
+const labels = {
+  completed: 'Completed on time', completed_late: 'Completed late',
+  in_progress: 'In progress', not_started: 'Not started', overdue: 'Overdue'
+};
+const option = (value, text) => `<option value="${h(value)}">${h(text)}</option>`;
+const dateLabel = value => value ? deadlineFormat.format(new Date(value)) : '—';
+const localInput = value => new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 16);
+const utcInput = value => new Date(value + '+08:00').toISOString();
+
+export async function homeworkRpc(client, name, args = {}) {
+  const { data, error } = await client.rpc(name, args);
+  if (error || data === undefined) throw new Error('The homework request could not be completed. Please check the details and try again.');
+  return data;
+}
+
+function progressBar(count, target) {
+  if (!Number.isInteger(count)) return '<p>Progress unavailable</p>';
+  return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="Missions completed"></progress><span>${count}/${target} missions</span></div>`;
+}
+
+export async function openHomework({ mount, client, staff, onBack }) {
+  const title = staff ? 'Homework Centre' : 'My Homework';
+  mount.innerHTML = `<main class="hw-centre"><header><button type="button" class="button" data-hw-back>← Hub home</button><h1 tabindex="-1">${title}</h1></header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.querySelector('[data-hw-back]').onclick = onBack;
+  mount.querySelector('h1').focus();
+  const content = mount.querySelector('[data-hw-content]');
+  const errorBox = mount.querySelector('.hw-error');
+  let classes;
+  let catalogue;
+  const requirements = assignment => {
+    const unit = catalogue.find(unit => unit.unit_number === assignment.unit_number);
+    const pathway = VOCABULARY_PATHWAYS.find(path => path.id === assignment.pathway_id);
+    return `Unit ${assignment.unit_number}${unit ? ' — ' + unit.title : ''} · ${pathway?.label ?? assignment.pathway_id} · ${assignment.mission_target} missions`;
+  };
+  const showError = error => {
+    errorBox.hidden = false;
+    errorBox.textContent = error.message;
+  };
+  const load = async callback => {
+    errorBox.hidden = true;
+    content.innerHTML = '<p>Loading homework…</p>';
+    try { await callback(); }
+    catch (error) {
+      showError(error);
+      content.innerHTML = '<p>Homework data is unavailable.</p><button type="button" class="button">Try again</button>';
+      content.querySelector('button').onclick = () => load(callback);
+    }
+  };
+  const submit = (form, callback) => {
+    form.onsubmit = async event => {
+      event.preventDefault();
+      errorBox.hidden = true;
+      const button = event.submitter ?? form.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try { await callback(new FormData(form)); }
+      catch (error) { showError(error); }
+      finally { button.disabled = false; }
+    };
+  };
+  const roster = async classId => (await homeworkRpc(client, 'homework_classes', { p_class: classId }))[0]?.students ?? [];
+  const studentOptions = students => students.map(student =>
+    `<label class="hw-check"><input type="checkbox" name="student" value="${h(student.id)}"> ${h(student.name)}</label>`).join('');
+  const create = () => {
+    let requestId = crypto.randomUUID();
+    content.innerHTML = `<button class="button" data-hw-list>← Assignments</button><h2>Create homework</h2>
+      <form class="hw-form">
+        <label>Title<input name="title" required maxlength="120"></label>
+        <label>Instructions<textarea name="instructions" maxlength="4000"></textarea></label>
+        <label>Class<select name="class" required>${option('', 'Select a class')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
+        <fieldset><legend>Recipients</legend>
+          <label class="hw-check"><input type="radio" name="scope" value="class" checked> Entire class</label>
+          <label class="hw-check"><input type="radio" name="scope" value="selected"> Selected students</label>
+          <div data-hw-roster hidden></div>
+        </fieldset>
+        <label>Unit<select name="unit" required>${catalogue.map(unit => option(unit.unit_number, `Unit ${unit.unit_number} — ${unit.title}`)).join('')}</select></label>
+        <label>Pathway<select name="pathway" required></select></label>
+        <label>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
+        <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
+        <button type="submit" class="button button--primary">Preview</button>
+      </form><div data-hw-preview hidden></div>`;
+    content.querySelector('[data-hw-list]').onclick = overview;
+    const form = content.querySelector('form');
+    const recipientList = form.querySelector('[data-hw-roster]');
+    const preview = content.querySelector('[data-hw-preview]');
+    let students = [];
+    let rosterReady = false;
+    const updatePathways = () => {
+      const unit = catalogue.find(unit => unit.unit_number === Number(form.elements.unit.value));
+      form.elements.pathway.innerHTML = VOCABULARY_PATHWAYS.filter(path => unit?.pathways.includes(path.id))
+        .map(path => option(path.id,path.label)).join('');
+    };
+    const updateRoster = async () => {
+      recipientList.hidden = form.elements.scope.value !== 'selected';
+      const classId = form.elements.class.value;
+      rosterReady = false;
+      students = [];
+      recipientList.textContent = classId ? 'Loading students…' : 'Choose a class first.';
+      if (!classId) return;
+      try {
+        const result = await roster(classId);
+        if (form.elements.class.value !== classId) return;
+        students = result;
+        rosterReady = true;
+        recipientList.innerHTML = studentOptions(students) || '<p>No eligible students.</p>';
+      } catch (error) { recipientList.textContent = error.message; }
+    };
+    form.elements.unit.onchange = updatePathways;
+    form.elements.class.onchange = updateRoster;
+    form.addEventListener('change', event => {
+      if (event.target.name === 'scope') recipientList.hidden = form.elements.scope.value !== 'selected';
+    });
+    updatePathways();
+    submit(form, data => {
+      const selected = data.get('scope') === 'selected' ? data.getAll('student') : null;
+      if (!rosterReady || !students.length || selected?.length === 0) throw new Error('Choose a class and eligible recipients.');
+      const args = {
+        p_request: requestId, p_class: data.get('class'), p_title: data.get('title').trim(),
+        p_instructions: data.get('instructions'), p_unit: Number(data.get('unit')), p_pathway: data.get('pathway'),
+        p_target: Number(data.get('target')), p_due: utcInput(data.get('due')), p_students: selected
+      };
+      if (!args.p_title || Date.parse(args.p_due) <= Date.now()) throw new Error('Enter a title and a future deadline.');
+      const names = students.filter(s => !selected || selected.includes(s.id)).map(s => s.name);
+      form.hidden = true;
+      preview.hidden = false;
+      preview.innerHTML = `<section class="hw-card"><h3 tabindex="-1">${h(args.p_title)}</h3>
+        <p>${h(requirements({ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target }))}</p>
+        <p>Due ${h(dateLabel(args.p_due))} (China time)</p><p>${h(args.p_instructions)}</p>
+        <p>${names.length} recipients · ${h(classes.find(c => c.id === args.p_class)?.name ?? '')}</p><p>${h(names.join(', '))}</p>
+        <button type="button" class="button" data-hw-edit>Edit</button>
+        <form><button type="submit" class="button button--primary">Publish homework</button></form></section>`;
+      preview.querySelector('h3').focus();
+      preview.querySelector('[data-hw-edit]').onclick = () => {
+        form.hidden = false; preview.hidden = true; form.elements.title.focus();
+      };
+      submit(preview.querySelector('form'), async () => {
+        const id = await homeworkRpc(client, 'homework_publish', args);
+        requestId = crypto.randomUUID();
+        await detail(id);
+      });
+    });
+  };
+  const detail = id => load(async () => {
+    const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
+    if (!assignment) throw new Error('This assignment is unavailable.');
+    const totals = assignment.summary ?? {};
+    const complete = (totals.completed ?? 0) + (totals.completed_late ?? 0);
+    const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
+    const editable = !assignment.cancelled_at && !assignment.archived_at;
+    content.innerHTML = `<button class="button" data-hw-list>← Assignments</button>
+      <h2>${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
+      <p>Due ${h(dateLabel(assignment.due_at))} (China time) · ${percentage}% complete</p>
+      ${assignment.cancelled_at ? '<p>Cancelled</p>' : ''}${assignment.archived_at ? '<p>Archived</p>' : ''}
+      <div class="hw-actions" aria-label="Filter students">
+        <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button>
+        ${Object.entries(labels).map(([status,label]) => `<button class="button" data-hw-status="${status}" aria-pressed="false">${totals[status] ?? 0} ${label.toLowerCase()}</button>`).join('')}
+      </div>
+      <table class="hw-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
+      <tbody>${(assignment.students ?? []).map(student => `<tr data-status="${h(student.status)}">
+        <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred'].filter(Boolean).join(' · '))}</small></th>
+        <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target)}</td>
+        <td data-label="Status">${h(labels[student.status] ?? 'Unavailable')}</td>
+        <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
+      <p data-hw-none hidden>No students match this status.</p>
+      ${editable ? `<details><summary>Edit title, instructions or deadline</summary><form class="hw-form" data-hw-edit>
+        <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
+        <label>Instructions<textarea name="instructions" maxlength="4000">${h(assignment.instructions)}</textarea></label>
+        <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
+        <button type="submit" class="button button--primary">Save changes</button></form></details>` : ''}
+      ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
+      ${editable ? '<details><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
+      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}`;
+    content.querySelector('[data-hw-list]').onclick = overview;
+    const filters = [...content.querySelectorAll('[data-hw-status]')];
+    const rows = [...content.querySelectorAll('tbody tr')];
+    for (const button of filters) button.onclick = () => {
+      for (const other of filters) other.setAttribute('aria-pressed', String(button === other));
+      for (const row of rows) row.hidden = Boolean(button.dataset.hwStatus && row.dataset.status !== button.dataset.hwStatus);
+      content.querySelector('[data-hw-none]').hidden = rows.some(row => !row.hidden);
+    };
+    const manage = async (action, args = {}) => {
+      await homeworkRpc(client, 'homework_manage', { p_id: id, p_action: action, ...args });
+      await detail(id);
+    };
+    const edit = content.querySelector('[data-hw-edit]');
+    if (edit) submit(edit, data => manage('edit', {
+      p_title: data.get('title'), p_instructions: data.get('instructions'),
+      p_due: data.get('due') === localInput(assignment.due_at) ? null : utcInput(data.get('due'))
+    }));
+    for (const action of ['cancel', 'archive']) {
+      const form = content.querySelector(`[data-hw-${action}]`);
+      if (form) submit(form, () => manage(action));
+    }
+    const add = content.querySelector('[data-hw-add]');
+    if (add) {
+      const eligible = add.querySelector('[data-hw-eligible]');
+      const form = add.querySelector('form');
+      const button = form.querySelector('button');
+      button.disabled = true;
+      add.ontoggle = async () => {
+        if (!add.open || !button.disabled) return;
+        eligible.textContent = 'Loading eligible students…';
+        try {
+          const assigned = new Set((assignment.students ?? []).map(s => s.student_id));
+          const candidates = (await roster(assignment.class_id)).filter(s => !assigned.has(s.id));
+          eligible.innerHTML = studentOptions(candidates) || '<p>No eligible unassigned students.</p>';
+          button.disabled = !candidates.length;
+        } catch (error) { eligible.textContent = error.message; }
+      };
+      submit(form, data => manage('add_recipients', { p_students: data.getAll('student') }));
+    }
+  });
+  const overview = () => load(async () => {
+    const assignments = await homeworkRpc(client, 'homework_read');
+    if (!staff) {
+      const groups = { upcoming: [], overdue: [], completed: [] };
+      for (const a of assignments) {
+        const student = a.students?.[0];
+        const complete = Boolean(student?.completed_at);
+        const closed = Boolean(a.archived_at || student?.transferred_at);
+        const group = complete || closed ? 'completed' : student?.status === 'overdue' ? 'overdue' : 'upcoming';
+        groups[group].push(`<article class="hw-card"><h3>${h(a.title)}</h3><p>${h(requirements(a))}</p>
+          <p>Due ${h(dateLabel(a.due_at))} (China time)</p>${a.instructions ? `<p class="hw-instructions">${h(a.instructions)}</p>` : ''}
+          ${progressBar(student?.mission_count, a.mission_target)}
+          <p>${h(closed && !complete ? 'Closed' : labels[student?.status] ?? 'Progress unavailable')}</p>
+          ${!complete && !closed ? `<a class="button button--primary" href="./vocabulary.html?unit=${encodeURIComponent(a.unit_number)}&amp;pathway=${encodeURIComponent(a.pathway_id)}">${student?.mission_count ? 'Continue' : 'Start'}</a>` : ''}</article>`);
+      }
+      const headings = { upcoming: 'Upcoming', overdue: 'Overdue', completed: 'History' };
+      content.innerHTML = Object.entries(groups).map(([group, cards]) =>
+        `<section><h2>${headings[group]}</h2>${cards.join('') || '<p>No assignments.</p>'}</section>`).join('');
+      return;
+    }
+    content.innerHTML = `<div class="hw-actions"><button class="button button--primary" data-hw-create>Create homework</button>
+      <label>Class<select data-hw-class>${option('', 'All classes')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
+      <label>Search<input type="search" data-hw-search></label>
+      <label>Status<select data-hw-filter>${option('', 'All assignments')}${['Upcoming','Overdue','Completed','Cancelled','Archived'].map(s => option(s,s)).join('')}</select></label>
+      <label>Sort<select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}</select></label></div>
+      <div data-hw-results></div>`;
+    content.querySelector('[data-hw-create]').onclick = create;
+    const classFilter = content.querySelector('[data-hw-class]');
+    const search = content.querySelector('[data-hw-search]');
+    const statusFilter = content.querySelector('[data-hw-filter]');
+    const sort = content.querySelector('[data-hw-sort]');
+    const results = content.querySelector('[data-hw-results]');
+    const draw = () => {
+      const sorted = [...assignments].sort((a,b) => sort.value === 'title' ? a.title.localeCompare(b.title)
+        : sort.value === 'new' ? Date.parse(b.assigned_at) - Date.parse(a.assigned_at) : Date.parse(a.due_at) - Date.parse(b.due_at));
+      results.innerHTML = sorted.map(a => {
+        const summary = a.summary ?? {};
+        const assigned = summary.assigned ?? 0;
+        const done = (summary.completed ?? 0) + (summary.completed_late ?? 0);
+        const remaining = assigned - done;
+        const status = a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
+          : assigned && !remaining ? 'Completed' : Date.parse(a.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
+        if ((classFilter.value && a.class_id !== classFilter.value) ||
+            (statusFilter.value && status !== statusFilter.value) ||
+            !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
+        return `<article class="hw-card hw-row"><div><h2>${h(a.title)}</h2><p>${h(a.class_name)} · ${h(requirements(a))}</p>
+          <p>${status} · Due ${h(dateLabel(a.due_at))} · ${done}/${assigned} complete${assigned ? ` (${Math.round(100*done/assigned)}%)` : ''} · ${remaining} outstanding</p></div>
+          <button class="button" data-hw-id="${h(a.id)}">View details<span class="hw-sr"> for ${h(a.title)}</span></button></article>`;
+      }).join('') || '<p>No assignments match your filters.</p>';
+      for (const button of results.querySelectorAll('[data-hw-id]')) button.onclick = () => detail(button.dataset.hwId);
+    };
+    search.oninput = draw;
+    classFilter.onchange = statusFilter.onchange = sort.onchange = draw;
+    draw();
+  });
+  await load(async () => {
+    [catalogue, classes] = await Promise.all([
+      homeworkRpc(client, 'homework_catalogue'),
+      staff ? homeworkRpc(client, 'homework_classes') : Promise.resolve([])
+    ]);
+    await overview();
+  });
+}

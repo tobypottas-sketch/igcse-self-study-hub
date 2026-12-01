@@ -130,6 +130,45 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
+  const homeworkTeacher = await authenticated('teacher');
+  const homeworkStudent = await authenticated('interrupted');
+  const homeworkOutside = await authenticated('outside');
+  const due = new Date(Date.now() + 3600000).toISOString();
+  const assignment = {
+    p_request: crypto.randomUUID(), p_class: inClass, p_title: 'Unit 4 recall',
+    p_instructions: 'Finish one verified mission.', p_unit: 4, p_pathway: 'context', p_target: 1,
+    p_due: due, p_students: [profiles.interrupted.id]
+  };
+  const anonymous = createClient(origin,anon,{auth:{persistSession:false}});
+  assert.ok((await anonymous.rpc('homework_read')).error);
+  assert.ok((await homeworkStudent.rpc('homework_publish', assignment)).error);
+  assert.ok((await homeworkTeacher.rpc('homework_publish', {...assignment,p_class:outside})).error);
+  assert.ok((await homeworkTeacher.rpc('homework_publish', {...assignment,p_students:[profiles.outside.id]})).error);
+  const homeworkId = await checked(homeworkTeacher.rpc('homework_publish', assignment), 'publish homework');
+  assert.equal(await checked(homeworkTeacher.rpc('homework_publish', assignment), 'retry publish'), homeworkId);
+  const classHomeworkId = await checked(homeworkTeacher.rpc('homework_publish', {
+    ...assignment, p_request:crypto.randomUUID(), p_title:'Standard pathway', p_pathway:'meaning', p_students:null
+  }), 'publish whole-class homework');
+  const readHomework = (client,id) => checked(client.rpc('homework_read',{p_assignment:id}), 'read homework');
+  assert.deepEqual(await readHomework(homeworkOutside,homeworkId),[]);
+  assert.ok((await homeworkStudent.rpc('homework_manage',{p_id:homeworkId,p_action:'cancel'})).error);
+  assert.ok((await homeworkStudent.from('homework_recipients').select('student_id')).error);
+  assert.equal((await readHomework(homeworkStudent,homeworkId))[0].students[0].status,'not_started');
+  assert.equal((await readHomework(homeworkTeacher,classHomeworkId))[0].summary.assigned,eligible.length+1);
+  for (const viewport of [{width:1280,height:800},{width:820,height:1180},{width:390,height:844}]) {
+    const {page} = await session('interrupted');
+    await page.setViewportSize(viewport);
+    await page.addStyleTag({path:resolve(root,'homework.css')});
+    await page.evaluate(async ({anon}) => {
+      const {createClient} = await import('/src/vendor/supabase-2.117.3.js');
+      const {openHomework} = await import('/src/homework/centre.js');
+      await openHomework({mount:document.querySelector('#fixture'),client:createClient(location.origin,anon),staff:false,onBack(){}});
+    },{anon});
+    const card = page.locator('article').filter({hasText:'Unit 4 recall'});
+    assert.equal(await card.getByRole('link',{name:'Start'}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    await page.close();
+  }
   const disabled=await authenticated('outside');
   assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
   const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
@@ -475,6 +514,12 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     where student_id = '${profiles.interrupted.id}' and source = 'adaptive_completion';`));
   assert.equal(adaptiveJournal.classification, 'verified_accelerated');
   assert.equal(adaptiveJournal.membership_snapshot.length, 10);
+  const adaptiveHomework = (await readHomework(homeworkStudent,homeworkId))[0].students[0];
+  assert.equal(adaptiveHomework.status,'completed');
+  assert.equal(adaptiveHomework.mission_count,1);
+  const adaptiveFinishedAt = ownerSql(`select verified_at from public.vocabulary_adaptive_completions
+    where student_id = '${profiles.interrupted.id}' and pathway_id = 'context' limit 1;`);
+  assert.equal(Date.parse(adaptiveHomework.completed_at),Date.parse(adaptiveFinishedAt));
 
   const learner = profiles.unenrolled.id;
   ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);
@@ -506,6 +551,11 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(recorded.score, 10);
   assert.equal(recorded.duplicate, false);
   assert.equal(duplicate.duplicate, true);
+  const standardHomework = (await readHomework(homeworkTeacher,classHomeworkId))[0].students
+    .find(row => row.student_id === learner);
+  assert.equal(standardHomework.status,'completed');
+  assert.equal(standardHomework.mission_count,1);
+  assert.equal(Date.parse(standardHomework.completed_at) <= Date.parse(recorded.completed_at),true);
   const pending = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${learner}');`));
   assert.equal(pending.openingEarned, 225);
   assert.equal(pending.openingSpent, 35);
