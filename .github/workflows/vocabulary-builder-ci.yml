@@ -6,6 +6,10 @@ on:
     paths:
       - 'src/vocabulary/**'
       - 'supabase/migrations/*vocabulary_adaptive*.sql'
+      - 'supabase/migrations/*vocabulary_xp*.sql'
+      - 'supabase/sql/rewards-verified-wallet-sync.sql'
+      - 'tests/db/vocabulary-xp-*.sql'
+      - 'scripts/verify-vocabulary-xp-*.mjs'
       - 'supabase/migrations/*vocabulary_merit*.sql'
       - 'supabase/functions/vocabulary-merit-atomic/**'
       - 'tests/vocabulary-*.test.js'
@@ -39,6 +43,13 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify private XP credit ledger
         run: node scripts/verify-vocabulary-xp-credit-ledger.mjs
+      - name: Verify XP settlement concurrency against PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          node scripts/verify-vocabulary-xp-credit-ledger.mjs --sql > /tmp/vocabulary-xp-scenario.sql
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f /tmp/vocabulary-xp-scenario.sql
+          node scripts/verify-vocabulary-xp-concurrency.mjs
       - run: npm test
       - name: Verify Vocabulary metadata against PostgreSQL constraints
         if: ${{ !cancelled() }}

@@ -6,6 +6,7 @@ declare
   after_mission uuid := '00000000-0000-0000-0000-000000000094';
   challenge uuid := '00000000-0000-0000-0000-000000000095';
   boundary timestamptz;
+  entitlement jsonb;
 begin
   insert into public.profiles values (student), (other_student);
   insert into public.vocabulary_reward_wallets values (student, 200, 35), (other_student, 5, 0);
@@ -44,7 +45,29 @@ begin
   update public.vocabulary_reward_wallets set spent_xp = 55 where student_id = student;
   perform vocabulary_xp_private.record_credits(student,
     jsonb_build_array(jsonb_build_object('category', 'mission', 'earning_key', after_mission, 'xp', 20)));
-  update public.vocabulary_reward_wallets set verified_earned_xp = 245 where student_id = student;
+  if vocabulary_xp_private.record_credits(student,
+    jsonb_build_array(jsonb_build_object('category', 'mission', 'earning_key', after_mission, 'xp', 20))) <> 0 then
+    raise exception 'Duplicate credit was inserted';
+  end if;
+  begin
+    perform vocabulary_xp_private.record_credits(student,
+      '[{"category":"mission","earning_key":"new-credit","xp":10},
+        {"category":"mission","earning_key":"00000000-0000-0000-0000-000000000094","xp":30}]'::jsonb);
+    raise exception 'Conflicting credit was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Conflicting XP amount for existing earning identity' then raise; end if;
+  end;
+  entitlement := vocabulary_xp_private.wallet_entitlement(student);
+  if entitlement->>'pending' is distinct from '20'
+     or entitlement->>'available' is distinct from '170' then
+    raise exception 'Unsettled credit appeared in the available balance';
+  end if;
+  entitlement := vocabulary_xp_private.settle_wallet(student);
+  if entitlement->>'pending' is distinct from '0'
+     or entitlement->>'available' is distinct from '190'
+     or entitlement is distinct from vocabulary_xp_private.settle_wallet(student) then
+    raise exception 'Settlement did not reconcile or changed on retry';
+  end if;
   if (select row(verified_earned_xp, spent_xp) from public.vocabulary_reward_wallets
       where student_id = student) is distinct from row(245::bigint, 55::bigint) then
     raise exception 'Ledger reconciliation or subsequent spending failed';
@@ -69,6 +92,8 @@ $$;
 do $$
 begin
   if has_function_privilege('service_role', 'vocabulary_xp_private.start_cutover(uuid)', 'execute')
+     or has_function_privilege('authenticated', 'vocabulary_xp_private.wallet_entitlement(uuid)', 'execute')
+     or has_function_privilege('service_role', 'vocabulary_xp_private.settle_wallet(uuid)', 'execute')
      or has_table_privilege('authenticated', 'vocabulary_xp_private.learning_commits', 'select')
      or has_table_privilege('service_role', 'vocabulary_xp_private.writer_boundaries', 'update') then
     raise exception 'XP boundary or evidence journal exposed to an application role';

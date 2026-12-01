@@ -1,9 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-const db = new PGlite();
-try {
-  await db.exec(`
+const setup = `
     create role anon;
     create role authenticated;
     create role service_role;
@@ -12,19 +10,26 @@ try {
     create table public.vocabulary_missions (mission_id uuid primary key, student_id uuid not null, score integer);
     create table public.vocabulary_adaptive_challenges (challenge_id uuid primary key, student_id uuid not null, membership_snapshot text[]);
     create table public.vocabulary_adaptive_completions (challenge_id uuid primary key, student_id uuid not null);
-  `);
-  for (const file of [
+  `;
+const files = [
     '../supabase/migrations/20261130203000_vocabulary_adaptive_xp_credit_ledger.sql',
     '../tests/db/vocabulary-xp-credit-ledger.scenario.sql',
     '../supabase/migrations/20261130210000_vocabulary_adaptive_xp_legacy_baseline.sql',
     '../tests/db/vocabulary-xp-legacy-baseline.scenario.sql',
     '../supabase/migrations/20261130213000_vocabulary_xp_writer_boundary.sql',
     '../supabase/sql/rewards-verified-wallet-sync.sql',
+    '../supabase/migrations/20261130220000_vocabulary_xp_wallet_settlement.sql',
     '../tests/db/vocabulary-xp-writer-boundary.scenario.sql'
-  ]) {
-    await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
+  ];
+const scenario = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
+if (process.argv.includes('--sql')) {
+  console.log([setup, ...scenario].join('\n'));
+} else {
+  const db = new PGlite();
+  try {
+    for (const sql of [setup, ...scenario]) await db.exec(sql);
+    console.log('XP ledger identity, opening balance, wallet fencing, atomic rollback and role isolation checks passed');
+  } finally {
+    await db.close();
   }
-  console.log('XP ledger identity, opening balance, wallet fencing, atomic rollback and role isolation checks passed');
-} finally {
-  await db.close();
 }
