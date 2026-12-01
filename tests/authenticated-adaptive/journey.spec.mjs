@@ -87,8 +87,8 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       if(url.pathname==='/src/config.js')return res.writeHead(200,{'content-type':'text/javascript'}).end('export const getSupabaseConfig=()=>({url:location.origin,publishableKey:'+JSON.stringify(anon)+'});');
       if(url.pathname==='/fixture.html')return res.writeHead(200,{'content-type':'text/html'}).end('<meta charset="utf-8"><main id="fixture"></main>');
       const file=resolve(root,'.'+url.pathname);
-      if(!file.startsWith(root+sep)||!file.endsWith('.js'))return res.writeHead(404).end();
-      res.writeHead(200,{'content-type':'text/javascript'});
+      if(!file.startsWith(root+sep)||(!file.endsWith('.js')&&url.pathname!=='/vocabulary-battles.html'))return res.writeHead(404).end();
+      res.writeHead(200,{'content-type':file.endsWith('.html')?'text/html':'text/javascript'});
       res.end(await readFile(file));
     }catch(error){if(!res.headersSent)res.writeHead(502);res.end(String(error));}
   });
@@ -180,6 +180,138 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     beforeClick?.();
     await page.getByRole('button',{name:'Check answer'}).click();
   }
+  // Real Auth, database and Battle Edge handler in the disposable stack.
+  const battleA=await authenticated('developing');
+  const battleB=await authenticated('strong');
+  const battleOutside=await authenticated('outside');
+  const battleTeacher=await authenticated('teacher');
+  const battleCall=(client,action,fields={})=>client.functions.invoke('vocabulary-battles',{body:{action,...fields}});
+  const challenge=async()=> (await checked(battleCall(battleA,'challenge',{
+    classId:inClass,opponentId:profiles.strong.id,unitNumber:4
+  }),'create Battle invitation')).id;
+  const record=async id=>await checked(admin.from('vocabulary_battles').select('status').eq('id',id).single(),'Battle state');
+  const {page:missionPage}=await session('strong');
+  await missionPage.evaluate(()=>window.startJourney());
+  const prompt=missionPage.getByText(/^Recall · 1 of 10 · Set 1/);
+  await prompt.waitFor();
+  const initialPoll=missionPage.waitForResponse(r=>r.url().endsWith('/functions/v1/vocabulary-battles'));
+  await missionPage.evaluate(async ({anon})=>{
+    const {createClient}=await import('/src/vendor/supabase-2.117.3.js');
+    const {startBattleInvitations}=await import('/src/vocabulary/battle-invitations.js');
+    const client=createClient(location.origin,anon);
+    window.stopBattleFixture=startBattleInvitations(client,{id:(await client.auth.getUser()).data.user.id,role:'student',active:true});
+  },{anon});
+  assert.deepEqual((await (await initialPoll).json()).invitations,[]);
+  const invitation=missionPage.getByRole('button',{name:'Accept challenge'});
+  const missionUrl=missionPage.url();
+  const learningState=()=>ownerSql(`select jsonb_build_array(
+    (select jsonb_agg(to_jsonb(w) order by student_id) from public.vocabulary_reward_wallets w where student_id in ('${profiles.strong.id}','${profiles.developing.id}')),
+    (select count(*) from public.vocabulary_merit_awards where student_id in ('${profiles.strong.id}','${profiles.developing.id}')),
+    (select count(*) from public.vocabulary_missions where student_id in ('${profiles.strong.id}','${profiles.developing.id}')),
+    (select count(*) from public.vocabulary_adaptive_attempts where student_id in ('${profiles.strong.id}','${profiles.developing.id}')));`);
+  const originalLearning=learningState();
+  const first=await challenge();
+  await invitation.waitFor({timeout:20000}); // A real timer poll, with no navigation or refresh.
+  assert.deepEqual((await checked(battleCall(battleOutside,'incoming'),'outside inbox')).invitations,[]);
+  assert.equal((await battleCall(battleOutside,'accept',{battleId:first})).error?.context?.status,403);
+  assert.equal((await battleCall(battleTeacher,'incoming')).error?.context?.status,403);
+  assert.equal((await battleCall(battleTeacher,'decline',{battleId:first})).error?.context?.status,403);
+  const inactive=await authenticated('revoked');
+  await checked(admin.from('profiles').update({active:false}).eq('id',profiles.revoked.id),'deactivate disposable learner');
+  try {
+    assert.equal((await battleCall(inactive,'incoming')).error?.context?.status,403);
+    assert.equal((await battleCall(inactive,'accept',{battleId:first})).error?.context?.status,403);
+  } finally {
+    await checked(admin.from('profiles').update({active:true}).eq('id',profiles.revoked.id),'restore disposable learner');
+  }
+  const expiredAuth=await fetch(origin+'/functions/v1/vocabulary-battles',{
+    method:'POST',headers:{Authorization:'Bearer expired-fixture-token','Content-Type':'application/json'},
+    body:JSON.stringify({action:'incoming'})
+  });
+  assert.equal(expiredAuth.status,401);
+  await missionPage.evaluate(()=>{window.savedBattleOpen=window.open;window.open=()=>null;});
+  await invitation.click();
+  await missionPage.getByText('Allow pop-ups to accept without leaving your practice.').waitFor();
+  assert.equal((await record(first)).status,'pending');
+  await missionPage.evaluate(()=>{window.open=window.savedBattleOpen;});
+  await missionPage.getByRole('button',{name:'Dismiss',exact:true}).click();
+  await invitation.waitFor({state:'hidden'});
+  assert.equal((await record(first)).status,'pending');
+  await checked(battleCall(battleA,'cancel',{battleId:first}),'cancel dismissed fixture');
+  const refreshInbox=()=>missionPage.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  const declined=await challenge();
+  await refreshInbox();
+  await missionPage.getByRole('button',{name:'Decline',exact:true}).click();
+  await invitation.waitFor({state:'hidden'});
+  assert.equal((await record(declined)).status,'declined');
+  const expired=await challenge();
+  await refreshInbox();
+  await invitation.waitFor();
+  await checked(admin.from('vocabulary_battles').update({expires_at:new Date(Date.now()-1000).toISOString()})
+    .eq('id',expired),'expire disposable invitation');
+  await refreshInbox();
+  await invitation.waitFor({state:'hidden'});
+  assert.equal((await battleCall(battleB,'accept',{battleId:expired})).error?.context?.status,409);
+
+  const accepted=await challenge();
+  await refreshInbox();
+  await invitation.waitFor();
+  let acceptRequests=0;
+  let confirmCommit;
+  const committed=new Promise(resolve=>{confirmCommit=resolve;});
+  let dropResponse;
+  const releaseResponse=new Promise(resolve=>{dropResponse=resolve;});
+  await missionPage.route('**/functions/v1/vocabulary-battles',async route=>{
+    const request=route.request();
+    if(request.method()!=='POST'||request.postDataJSON()?.action!=='accept')return route.fallback();
+    acceptRequests++;
+    const response=await route.fetch();
+    confirmCommit(response.status());
+    await releaseResponse;
+    await route.abort('connectionreset'); // The authoritative accept committed, but its response was lost.
+  });
+  const popup=missionPage.waitForEvent('popup');
+  await invitation.click();
+  try {
+    assert.equal(await committed,200);
+    await invitation.evaluate(button=>button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+    assert.equal(acceptRequests,1);
+  } finally {
+    dropResponse();
+  }
+  const arena=await popup;
+  await arena.waitForURL(origin+'/vocabulary-battles.html?invite='+accepted);
+  await arena.getByRole('heading',{name:'Ready for the showdown?'}).waitFor({timeout:15000});
+  assert.equal(missionPage.url(),missionUrl);
+  await prompt.waitFor({state:'attached'});
+  assert.equal((await battleCall(battleB,'accept',{battleId:accepted})).error?.context?.status,409);
+  assert.deepEqual((await checked(battleCall(battleB,'incoming'),'accepted invitation absent')).invitations,[]);
+
+  const readyResponse=arena.waitForResponse(r=>r.url().endsWith('/functions/v1/vocabulary-battles')
+    &&r.request().postDataJSON()?.action==='ready');
+  await arena.getByRole('button',{name:/I.M READY/}).click();
+  assert.equal((await readyResponse).ok(),true);
+  await checked(battleCall(battleA,'ready',{battleId:accepted}),'challenger enters ready room');
+  const match=await checked(battleCall(battleA,'status',{battleId:accepted}),'start Battle countdown');
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,Date.parse(match.startsAt)-match.serverNow)+200));
+  await Promise.all([battleA,battleB].map(async client=>{
+    for(let index=0;index<match.total;index++){
+      await checked(battleCall(client,'answer',{battleId:accepted,index,choice:0}),'answer Battle question');
+    }
+  }));
+  for(const client of [battleA,battleB]){
+    const result=await checked(battleCall(client,'status',{battleId:accepted}),'completed Battle');
+    assert.equal(result.finished,true);
+    assert.equal(result.answered,match.total);
+    assert.equal(result.opponentAnswered,match.total);
+  }
+  assert.equal(learningState(),originalLearning,'Battle leaves both learners’ XP, merits, missions and attempts intact');
+  await arena.close();
+  await prompt.waitFor({state:'visible'});
+  await missionPage.evaluate(()=>window.stopBattleFixture());
+  await missionPage.close();
+  console.log('Authenticated Battle invitation: live mission notification, popup and blocked popup, lost accept response recovery, dismiss, decline, expiry, teacher and learner scope, duplicate acceptance, both players completed.');
+
   for(const [name,pathway,wrongStage,wrongAt] of [
     ['strong','meaning'],['interrupted','context'],['developing','meaning','recall',1],
     ['inconsistent','context','mastery',3],['incorrect','context','recall',1]

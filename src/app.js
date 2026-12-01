@@ -1,3 +1,4 @@
+import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=adaptive-v3-2c-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
@@ -57,6 +58,7 @@ export async function bootApp(clientOverride = null) {
   }
 
   let currentState = { view:'login' };
+  let stopBattleInvitations=()=>{};
   let assessorController = null;
   let cachedHomeState = null;
   let adminLoadPromise = null;
@@ -369,7 +371,9 @@ export async function bootApp(clientOverride = null) {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;
     assessorController?.dispose(); assessorController = null;
+    stopBattleInvitations();
     currentState = await loadAppState(client);
+    if(currentState.view==='home'&&currentState.profile?.role==='student')stopBattleInvitations=startBattleInvitations(client,currentState.profile);
     if(currentState.view!=='home'||currentState.profile?.id!==progressCache?.actor||currentState.profile?.role!==progressCache?.role||currentState.profile?.active===false)progressCache=null;
     if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
     if (currentState.view === 'change-password') { stopMerits(); renderChangePassword(root, currentState.profile); return; }
@@ -570,7 +574,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { stopBattleInvitations(); progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {

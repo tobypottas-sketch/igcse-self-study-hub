@@ -10,14 +10,15 @@ const base = '627ec73afa81b2af638c8ee3fe16e8f4584e06eb';
 const version = 'meaning-recovery-v1';
 const root = resolve(import.meta.dirname, '..');
 const directory = '/src/vocabulary/';
-const entryPoints = ['index.html', 'vocabulary.html'];
+const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'merit-celebration-v1';
-const hubVersion = 'merit-celebration-release-v1';
+const hubVersion = 'battle-invitations-release-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
+  ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
   ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
@@ -102,7 +103,9 @@ for (const [label, previousRelease, priorHubVersion] of [
         )].map(match => directory + match[1])));
         if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
         const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
-        const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
+        const arena = await (await fetch('/'+entryPoints[2])).text();
+        const arenaEntry = arena.match(/src="(src\/vocabulary\/battles-app\.js\?[^"]+)"/)?.[1];
+        const scripts = [hubEntry, router, credentialEntry, arenaEntry].filter(Boolean).map(path => '/' + path);
         const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
         if (cohort) scripts.push(directory + cohort);
         const student = routes.find(path=>path.startsWith(directory+'app.js?'));

@@ -571,6 +571,24 @@ Deno.serve(async req=>{
   const allowed=new Map((classes??[]).map(c=>[c.id,c.class_name]));
   const input=await req.json().catch(()=>({}));
   const action=String(input?.action??'lobby');
+  if(action==='incoming'){
+    if(!allowed.size)return respond({ok:true,invitations:[]});
+    const {data:rows,error}=await db.from('vocabulary_battles')
+      .select('id,class_id,challenger_id,unit_number,expires_at')
+      .eq('opponent_id',uid).eq('status','pending').in('class_id',[...allowed.keys()])
+      .gt('expires_at',new Date(now()).toISOString()).order('created_at',{ascending:true}).limit(20);
+    if(error)return respond({error:'Invitations unavailable.'},503);
+    if(!rows?.length)return respond({ok:true,invitations:[]});
+    const ids=[...new Set(rows.map(row=>row.challenger_id))];
+    const {data:members,error:me}=await db.from('student_class_memberships').select('student_id,class_id')
+      .in('student_id',ids).in('class_id',[...allowed.keys()]).is('ended_at',null);
+    const {data:people,error:pe}=await db.from('profiles').select('id,display_name').in('id',ids).eq('role','student').eq('active',true);
+    if(me||pe)return respond({error:'Invitations unavailable.'},503);
+    const names=new Map((people??[]).map(p=>[p.id,p.display_name]));
+    const valid=new Set((members??[]).map(m=>m.student_id+':'+m.class_id));
+    return respond({ok:true,invitations:rows.filter(row=>names.has(row.challenger_id)&&valid.has(row.challenger_id+':'+row.class_id))
+      .map(row=>({id:row.id,challengerName:names.get(row.challenger_id),unitNumber:row.unit_number,expiresAt:row.expires_at}))});
+  }
   if(action==='classes')return respond({ok:true,classes:[...allowed].map(([id,name])=>({id,name}))});
   const classId=safeId(input?.classId);
   if(['lobby','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
