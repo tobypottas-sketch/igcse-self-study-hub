@@ -5,6 +5,13 @@ const setup = `
     create role anon;
     create role authenticated;
     create role service_role;
+    create schema auth;
+    create table auth.users (id uuid primary key, created_at timestamptz, last_sign_in_at timestamptz);
+    create table auth.sessions (user_id uuid not null);
+    create table public.activity_events (user_id uuid not null);
+    create table public.vocabulary_mission_starts (student_id uuid not null);
+    create table public.vocabulary_global_mastery (student_id uuid not null);
+    create table public.vocabulary_unit_mastery (student_id uuid not null);
     create table public.profiles (id uuid primary key, role text default 'student', active boolean default true);
     create table public.vocabulary_reward_wallets (student_id uuid primary key, verified_earned_xp bigint, spent_xp bigint, updated_at timestamptz);
     create table public.vocabulary_missions (
@@ -27,7 +34,10 @@ const files = [
     '../supabase/migrations/20261130220000_vocabulary_xp_wallet_settlement.sql',
     '../supabase/migrations/20261130223000_vocabulary_xp_mission_credit.sql',
     '../tests/db/vocabulary-xp-writer-boundary.scenario.sql',
-    '../tests/db/vocabulary-xp-mission-credit.scenario.sql'
+    '../tests/db/vocabulary-xp-mission-credit.scenario.sql',
+    '../supabase/migrations/20261130224000_vocabulary_xp_opening_eligibility.sql',
+    '../supabase/migrations/20261130225000_vocabulary_xp_mission_achievements.sql',
+    '../tests/db/vocabulary-xp-opening-eligibility.scenario.sql'
   ];
 const scenario = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
 if (process.argv.includes('--sql')) {

@@ -52,3 +52,9 @@ This migration starts zero cutovers. The journal records authoritative source ev
 5. Verify both adaptive drafts and the current baseline in disposable Supabase using actual authentication, both learning routes, revision, spending, retries and concurrent same-student and classroom requests.
 
 Once the implementation is ready, separately approve additive, inactive deployment and compare synthetic reconciliation before enabling any student. Recovery must stop new cutovers, retain the journal and credits, and preserve purchases. Keep the fence for already transitioned students and fix forward from the durable evidence. Restoring the mutable legacy calculation for those students risks losing XP.
+
+## Prospective accounts
+
+Owner-only empty cutover requires an Auth account created after the opening policy was installed, before its first sign-in and with no session, existing wallet or observed learning history. Existing accounts with missing records stay on the legacy path. The private reconciliation read distinguishes prospective balances from unattributed opening XP and flags potential legacy milestone credit as unresolved.
+
+Proven empty accounts earn the six mission-derived achievement identities directly at mission commit and can earn the weekly goal in their first partial week. Progress-derived achievements, stable mastery identities, and endpoint integration remain release gates.
