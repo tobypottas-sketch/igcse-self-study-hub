@@ -84,3 +84,33 @@ begin
   end if;
 end;
 $$;
+
+do $$
+declare
+  legacy uuid := '00000000-0000-0000-0000-000000000091';
+  student uuid := '00000000-0000-0000-0000-000000000301';
+  target text;
+  audit jsonb;
+begin
+  -- This account already had a spent opening balance and partial ledger
+  -- history. Newly observed milestone identities are kept for reconciliation.
+  foreach target in array array(select occurrence_id from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='meaning') loop
+    insert into public.vocabulary_unit_mastery(student_id,occurrence_id,contextual_evidence)
+      values(legacy,target,'{"pathwayProgress":{"meaning":{"completedStages":["recognise","match","apply","recall","mastery"]}}}');
+  end loop;
+  if (select count(*) from vocabulary_xp_private.unresolved_mastery_candidates where student_id=legacy) <> 8
+    or vocabulary_xp_private.wallet_entitlement(legacy)->>'openingEarned' is distinct from '225'
+    or vocabulary_xp_private.wallet_entitlement(legacy)->>'spent' is distinct from '55'
+    or vocabulary_xp_private.wallet_entitlement(legacy)->>'ledgerEarned' is distinct from '20' then
+    raise exception 'Ambiguous legacy mastery was lost, paid or altered a pre-existing balance';
+  end if;
+  perform set_config('request.jwt.claim.sub',student::text,true);
+  audit := public.vocabulary_xp_student_activity();
+  if audit->>'earned' is distinct from '2200' or jsonb_array_length(audit->'recentAwards')<>10
+    or exists(select from jsonb_array_elements(audit->'recentAwards') a where a ? 'earning_key' or a ? 'student_id')
+    or audit ? 'historicalMilestones' then
+    raise exception 'Student award history does not reconcile or exposes internal details';
+  end if;
+end;
+$$;

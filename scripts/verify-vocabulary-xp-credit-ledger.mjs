@@ -58,6 +58,8 @@ const files = [
     '../supabase/migrations/20261130232000_vocabulary_xp_mastery_entitlements.sql',
     '../tests/db/vocabulary-xp-opening-eligibility.scenario.sql',
     '../supabase/migrations/20261130233000_vocabulary_xp_cohort_entitlements.sql',
+    '../supabase/migrations/20261130234000_vocabulary_xp_legacy_candidates.sql',
+    '../supabase/migrations/20261130235000_vocabulary_xp_student_activity.sql',
     '../tests/db/vocabulary-xp-mastery-entitlements.scenario.sql'
   ];
 const scenario = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));

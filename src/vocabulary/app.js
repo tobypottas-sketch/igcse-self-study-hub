@@ -178,7 +178,10 @@ function engagementData(missions = state.missions ?? []) {
 function homeEngagement() {
   if (state.preview || !state.dashboard) return null;
   const { snapshot, xp, list } = engagementData();
-  return { level:xp, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
+  const level = state.studentLedgerXp === null ? xp :
+    Number.isSafeInteger(state.studentLedgerXp?.earned) ? levelFor(state.studentLedgerXp.earned) : null;
+  if (!level) return null;
+  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
 }
 function openAchievements() {
   if (root?.querySelector?.('[data-achievements-backdrop]')) return;
@@ -239,7 +242,7 @@ async function runRewardsXpParityDiagnostic() {
   else home.prepend(output);
   try {
     const [{compareRewardsXp},{renderXpParityReport,buildXpParityReportText}]=await Promise.all([
-      import('./rewards-xp-parity.js'), import('./rewards-xp-report.js')
+      import('./rewards-xp-parity.js?v=xp-student-ledger-v1'), import('./rewards-xp-report.js?v=xp-student-ledger-v1')
     ]);
     const local=engagementData().xp;
     const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -610,7 +613,14 @@ async function showHome() {
   state.unitRequest += 1; state.loadingUnit = null;
   showStudentLoading('Loading your vocabulary progress…');
   clearClock(); state.currentUnitNumber = null; state.currentUnitTitle = null; state.content = null; state.practiceFocus = null; state.pathwayId = null; state.pathwayStage = null; state.pathwayChoice = null; state.mixedReview = false; state.setStep = null;
-  const [dashboard, missions, meritAwarded] = await Promise.all([loadVocabularyDashboard(state.client, { preview:state.preview }), loadVocabularyMissions(state.client, { preview:state.preview }), loadMeritAwardCount(state.client, { preview:state.preview })]);
+  const [dashboard, missions, meritAwarded, ledger] = await Promise.all([
+    loadVocabularyDashboard(state.client, { preview:state.preview }),
+    loadVocabularyMissions(state.client, { preview:state.preview }),
+    loadMeritAwardCount(state.client, { preview:state.preview }),
+    state.preview || !state.client ? Promise.resolve({data:null}) :
+      Promise.resolve().then(()=>state.client.rpc('vocabulary_xp_student_activity')).catch(()=>({error:true}))
+  ]);
+  state.studentLedgerXp = ledger.error ? undefined : ledger.data;
   state.dashboard = dashboard; state.missions = missions; state.meritAwarded = meritAwarded; state.units = buildUnits(state.dashboard);
   await evaluateUnitsThatLookMastered(dashboard);
   renderVocabularyHome(root, { displayName:state.profile.display_name, units:state.units, engagement:homeEngagement(), soundOn:soundEnabled(), preview:state.preview }); decoratePreview();
@@ -1333,7 +1343,11 @@ async function settleMission(missionId, { finishModel = null, setContext = null,
   const after = engagementData(state.missions);
   const unlocked = newAchievements(after.list, state.userKey);
   markAchievementsSeen(after.list, state.userKey);
-  const info = describeEngagement(evaluation, challenge, { xpGained:Math.max(0, after.xp.total - before.xp.total), level:after.xp.level, levelUp:after.xp.level > before.xp.level, unlocked });
+  // The legacy XP projection may include stage placement or historical
+  // milestones that the active ledger cannot award. Avoid promising that delta.
+  const info = describeEngagement(evaluation, challenge, state.studentLedgerXp === null
+    ? { xpGained:Math.max(0, after.xp.total - before.xp.total), level:after.xp.level, levelUp:after.xp.level > before.xp.level, unlocked }
+    : { xpGained:0, unlocked:[] });
   if (!info) { slot.remove(); return refreshed; }
   slot.innerHTML = renderEngagementStrip(info);
   slot.dataset.engagement = 'ready'; slot.dataset.personalBest = String(info.isPersonalBest); slot.removeAttribute('aria-busy');

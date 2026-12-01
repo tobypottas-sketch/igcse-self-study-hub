@@ -511,6 +511,119 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
 
 
 
+  // The preceding journey exercised real Set revision. Use one complete
+  // published Meaning Set for the classroom so adaptive mastery is measurable.
+  ownerSql("delete from public.vocabulary_set_members where unit_number=4 and pathway_id='meaning' and set_number>1");
+  const classroomTargets=await checked(admin.from('vocabulary_set_members').select('occurrence_id').eq('unit_number',4)
+    .eq('pathway_id','meaning').eq('set_number',1).order('position'),'classroom targets');
+  assert.equal(classroomTargets.length,10);
+  const classroom=[];
+  for(let i=0;i<20;i++){
+    const name='xp-classroom-'+i, email=name+'@synthetic.invalid';
+    const {user}=await checked(admin.auth.admin.createUser({email,password,email_confirm:true}),'classroom Auth');
+    profiles[name]={id:user.id,email,role:'student'};
+    classroom.push({name,id:user.id,adaptive:i<10});
+  }
+  await db('profiles',classroom.map(({name,id})=>({id,school_email:profiles[name].email,
+    display_name:name,role:'student',active:true,must_change_password:false})));
+  await db('student_class_memberships',classroom.map(({id})=>({student_id:id,class_id:inClass})));
+  await db('vocabulary_adaptive_pilot_enrollment',classroom.filter(row=>row.adaptive)
+    .map(({id})=>({student_id:id,unit_number:4,pathway_id:'meaning',route_version:1})));
+  ownerSql(classroom.map(({id})=>`select vocabulary_xp_private.start_empty_cutover('${id}');`).join('\n'));
+  for(const row of classroom)row.client=await authenticated(row.name);
+
+  const latency=[];
+  let rejected=0, retries=0, discrepancies=0;
+  async function measured(client,fn,body){
+    const start=performance.now();
+    try{
+      const result=await client.functions.invoke(fn,{body});
+      if(result.error)rejected++;
+      return result;
+    }finally{latency.push(performance.now()-start);}
+  }
+  async function answer(client,body,retry){
+    const result=await checked(measured(client,'vocabulary-attempt-action',body),'classroom answer');
+    assert.equal(result.correct,true);
+    assert.equal(result.duplicate,false);
+    if(retry){
+      retries++;
+      assert.equal((await checked(measured(client,'vocabulary-attempt-action',body),'classroom retry')).duplicate,true);
+    }
+  }
+  async function wallet(client){
+    return await checked(measured(client,'vocabulary-reward-wallet-sync',{action:'sync'}),'classroom funding');
+  }
+  const startedAt=performance.now();
+  const firstChallenge = await checked(measured(classroom[0].client,'vocabulary-adaptive-action',
+    {action:'start',pathway:'meaning',setNumber:1}),'classroom isolation challenge');
+  const ownQuestion=firstChallenge.questions[0];
+  const cross=await measured(classroom[1].client,'vocabulary-attempt-action',{
+    attemptId:crypto.randomUUID(),adaptiveChallengeId:firstChallenge.challengeId,adaptiveQuestionId:ownQuestion.questionId,
+    occurrenceId:ownQuestion.occurrenceId,questionType:ownQuestion.questionFamily,contextId:ownQuestion.contextId,
+    contentSource:ownQuestion.contentSource,pathwayId:'meaning',pathwayStage:'recall',servedPathwayStage:'recall',rawAnswer:'synthetic'
+  });
+  assert.equal(cross.error?.context?.status,403);
+  assert.deepEqual(await checked(classroom[1].client.from('vocabulary_adaptive_attempts').select('attempt_id')
+    .eq('challenge_id',firstChallenge.challengeId),'classroom RLS'),[]);
+  const outcomes=await Promise.allSettled(classroom.map(async ({client,adaptive,id})=>{
+    if(adaptive){
+      const route=action=>({action,pathway:'meaning',setNumber:1});
+      let round=await checked(measured(client,'vocabulary-adaptive-action',route('start')),'classroom adaptive start');
+      for(const stage of ['recall','mastery']){
+        assert.equal(round.stage,stage);
+        assert.equal(round.questions.length,10);
+        for(const [position,q] of round.questions.entries()){
+          const target=catalogue.get(q.occurrenceId), item=target.vocabulary_items;
+          const sense=item.senses.find(value=>value.senseId===target.sense_id);
+          const rawAnswer=stage==='recall'?item.term:glossInContextMarking({item,sense,contextRow:q}).acceptedAnswers[0];
+          await Promise.all([
+            answer(client,{attemptId:crypto.randomUUID(),adaptiveChallengeId:round.challengeId,adaptiveQuestionId:q.questionId,
+              occurrenceId:q.occurrenceId,questionType:q.questionFamily,contentSource:q.contentSource,contextId:q.contextId,
+              pathwayId:'meaning',pathwayStage:stage,servedPathwayStage:stage,rawAnswer,firstAttempt:true,productive:true,supportLevel:'none'},
+              stage==='recall'&&position===0),
+            position===0?wallet(client):null
+          ]);
+        }
+        const settled=await checked(measured(client,'vocabulary-adaptive-action',
+          {...route('settle'),challengeId:round.challengeId,stage}),'classroom adaptive settlement');
+        assert.equal(settled.nextAction,stage==='recall'?'start_mastery':'set_completed');
+        if(stage==='recall')round=await checked(measured(client,'vocabulary-adaptive-action',route('resume')),'classroom mastery start');
+      }
+    }else{
+      const mission=await checked(client.rpc('start_vocabulary_mission',{p_unit_number:4,p_mission_kind:'mixed'}),'classroom standard start');
+      for(const [position,{occurrence_id:occurrenceId}] of classroomTargets.entries()){
+        await Promise.all([
+          answer(client,{attemptId:crypto.randomUUID(),occurrenceId,questionType:'type_word_from_definition',contentSource:'item',
+            rawAnswer:catalogue.get(occurrenceId).vocabulary_items.term,firstAttempt:true,
+            missionId:mission.mission_id,missionSize:10,missionKind:'mixed',practiceFamily:'mixed'},position===0),
+          position===0?wallet(client):null
+        ]);
+      }
+      const result=await checked(client.rpc('record_vocabulary_mission_with_sets',{p_mission_id:mission.mission_id}),'classroom standard mission');
+      assert.equal(result.score,10);
+    }
+    const expected=adaptive?125:95;
+    const settled=await wallet(client);
+    assert.equal(settled.available,expected);
+    // The real purchase RPC stays service-only. Its production Edge release
+    // flag remains off. These requests overlap the remaining classroom routes.
+    const purchase=await checked(admin.rpc('redeem_vocabulary_reward',{
+      p_student_id:id,p_reward_id:'xp-fixture-before'
+    }),'classroom purchase');
+    const final=await checked(client.rpc('vocabulary_xp_student_activity'),'classroom read-only audit');
+    if(purchase.balance!==expected-11 || final.earned!==expected || final.spent!==11 ||
+       final.available!==expected-11 || final.pending!==0)discrepancies++;
+  }));
+  latency.sort((a,b)=>a-b);
+  console.log('Authenticated XP classroom: '+JSON.stringify({students:classroom.length,requests:latency.length,
+    wallMs:Math.round(performance.now()-startedAt),p95Ms:Math.round(latency[Math.ceil(latency.length*.95)-1]),
+    maxMs:Math.round(latency.at(-1)),failedRequests:rejected,expectedDenials:1,retries,reconciliationDiscrepancies:discrepancies}));
+  for(const result of outcomes)if(result.status==='rejected')throw result.reason;
+  assert.equal(rejected,1);
+  assert.equal(retries,20);
+  assert.equal(discrepancies,0);
+
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
   const deniedMerit=await invoke('teacher','vocabulary-merit-atomic',{

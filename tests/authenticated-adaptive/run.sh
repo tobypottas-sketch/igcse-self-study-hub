@@ -3,6 +3,8 @@ set -euo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test ! -f supabase/config.toml
 supabase init
+# This runner drives twenty synthetic sign-ins from the same loopback address.
+sed -i "s/^sign_in_sign_ups = .*/sign_in_sign_ups = 1000/" supabase/config.toml
 sed -i '/^\[db.seed\]/,/^\[/ s/^enabled = true/enabled = false/' supabase/config.toml
 # The production Rewards Shop foundations predate its tracked catalogue migrations.
 # These copies exist only within this disposable runner checkout.

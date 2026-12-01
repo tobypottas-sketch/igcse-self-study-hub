@@ -42,7 +42,7 @@ test('student purchases remain hard-disabled independently of environment flags'
 });
 test('audit cannot fund the wallet or spend from it',()=>{
   assert.match(audit,/auditOnly:true/);
-  assert.deepEqual(audit.match(/\.rpc\([^\n]*/g), [".rpc('vocabulary_xp_self_audit');"]);
+  assert.deepEqual(audit.match(/\.rpc\([^\n]*/g), [".rpc('vocabulary_xp_student_activity');"]);
   assert.doesNotMatch(audit,/\.insert\(|\.update\(|\.delete\(/);
   assert.doesNotMatch(audit,/SERVICE_ROLE_KEY|redeem_vocabulary_reward/);
 });

@@ -20,7 +20,10 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger'],
+  ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
@@ -101,6 +104,10 @@ for (const [label, previousRelease, priorHubVersion] of [
         const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
         const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
         if (cohort) scripts.push(directory + cohort);
+        const student = routes.find(path=>path.startsWith(directory+'app.js?'));
+        const studentSource = await (await fetch(student)).text();
+        for (const match of studentSource.matchAll(/import\('\.\/(rewards-xp-(?:parity|report)\.js\?[^']+)'\)/g))
+          scripts.push(directory + match[1]);
         await Promise.all([...scripts, ...routes].map(path => import(path)));
         return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.pathname.startsWith('/src/'))
