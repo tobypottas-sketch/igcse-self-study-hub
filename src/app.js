@@ -15,7 +15,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=merit-celebration-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=homework-phase-1';
 import { renderAdmin } from './views/admin.js';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -367,6 +367,15 @@ export async function bootApp(clientOverride = null) {
     if (path) globalThis.location.replace(path);
   };
 
+  const refreshHomeworkCount = () => {
+    const count = root.querySelector('[data-homework-count]');
+    if (!count) return;
+    void Promise.resolve().then(() => client.rpc('homework_read', { p_count_only: true }))
+      .then(({ data, error }) => {
+        if (count.isConnected && !error && Number.isInteger(data)) count.textContent = ' · ' + data + ' outstanding';
+      }).catch(() => {});
+  };
+
   const renderCurrentState = async () => {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;
@@ -382,6 +391,7 @@ export async function bootApp(clientOverride = null) {
       cachedHomeState = { ...currentState };
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
+      refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
       return;
@@ -528,6 +538,23 @@ export async function bootApp(clientOverride = null) {
     }
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
+    if (action === 'homework-centre') {
+      if (currentState.view !== 'home' || !currentState.profile?.active) return;
+      const staff = staffProgress();
+      if (!staff && currentState.profile.role !== 'student') return;
+      stopMerits();
+      currentState = { ...currentState, view: 'homework' };
+      const mount = document.createElement('div');
+      mount.textContent = 'Loading homework…';
+      root.replaceChildren(mount);
+      try {
+        const { openHomework } = await import('./homework/centre.js?v=homework-phase-1');
+        if (mount.isConnected) await openHomework({ mount, client, staff, onBack: renderCurrentState });
+      } catch {
+        if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
+      }
+      return;
+    }
     if (action === 'student-progress') { await openProgress(); return; }
     if (action?.startsWith('sp-')) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
@@ -603,6 +630,7 @@ export async function bootApp(clientOverride = null) {
       if (cachedHomeState) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
+        refreshHomeworkCount();
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
     }

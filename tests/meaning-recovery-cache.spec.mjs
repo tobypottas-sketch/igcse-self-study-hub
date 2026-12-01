@@ -14,16 +14,16 @@ const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html']
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'merit-celebration-v1';
-const hubVersion = 'battle-invitations-release-v1';
+const homeVersion = 'homework-phase-1';
+const hubVersion = 'battle-invitations-release-v1-homework';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
@@ -32,6 +32,8 @@ const releaseModules = new Map([
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
+const lazyHomework = 'src/homework/centre.js';
+const homeworkReference = 'src/reporting/homework-progress.js';
 function pathsAt(base) {
   return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
     cwd: root, encoding: 'utf8'
@@ -131,8 +133,15 @@ for (const [label, previousRelease, priorHubVersion] of [
     const requestCount = requests.length;
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
+      assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
+      const homeworkRevision = await page.evaluate(async () => {
+        const url = '/src/app.js?v=battle-invitations-release-v1-homework';
+        const entry = await (await fetch(url)).text();
+        return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
+      });
+      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-phase-1');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'

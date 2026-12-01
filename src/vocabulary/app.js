@@ -1547,6 +1547,17 @@ async function initialise() {
     showStudentLoading('Loading your vocabulary progress…');
     state.profile = profile; state.preview = staff && previewRequested; if (!state.preview) installStudentIdentityObserver(); if (!state.preview) void trackVocabularyEvent(state.client, { event_type:'app_open', mode:'practice' }).catch(() => {}); if (!state.preview) startActiveTime(); await showHome();
     if (!state.preview) {
+      const params = new URLSearchParams(window.location.search);
+      const requestedUnit = Number(params.get('unit'));
+      const requestedPathway = params.get('pathway');
+      if (Number.isInteger(requestedUnit) && requestedUnit >= 1 && requestedUnit <= 20 &&
+          VOCABULARY_PATHWAYS.some(pathway => pathway.id === requestedPathway)) {
+        await openUnit(requestedUnit);
+        if (state.currentUnitNumber === requestedUnit && pathwayStep(requestedPathway).available) {
+          runAfterSaves(() => startPathwaySession(requestedPathway));
+        }
+        return;
+      }
       const pathway = readAdaptiveJourneyRoute(globalThis.localStorage,state.userKey);
       if (pathway) {
         await openUnit(4);

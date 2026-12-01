@@ -35,7 +35,7 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
@@ -69,7 +69,7 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework');
       await import('./unit-check-controller.js?v=workspace-v5');
       const {startBattleInvitations}=await import('./battle-invitations.js');
       startBattleInvitations(client,profile);
