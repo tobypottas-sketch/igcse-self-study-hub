@@ -705,6 +705,13 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     .eq('student_id',legacyLearner.id),'legacy purchase history')).length,2);
   ownerSql(`update public.vocabulary_set_members set occurrence_id='${held}'
     where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;`);
+  assert.equal(ownerSql(`select count(*) from vocabulary_xp_private.learning_commits j
+    join public.vocabulary_adaptive_challenges c on c.challenge_id=j.source_id and c.student_id=j.student_id
+    where j.student_id='${legacyLearner.id}' and j.source='adaptive_completion'
+      and j.evidence->'membership_snapshot'=to_jsonb(c.membership_snapshot)
+      and jsonb_array_length(j.evidence->'membership_snapshot')=10
+      and not ((j.evidence->'membership_snapshot') ? '${held}');`),'1',
+    'The legacy completion journal retains its original ten members after revision');
   const revisedLegacySync=await legacySync();
   const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
     .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
