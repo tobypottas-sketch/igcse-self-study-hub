@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -24,6 +24,14 @@ async function checked(p,label) {
   return result.data;
 }
 const db=(table,rows)=>checked(admin.from(table).insert(rows),table);
+// Only the disposable database owner can start a cutover. Application sessions
+// below exercise the real authenticated mission and adaptive entry points.
+function ownerSql(sql) {
+  assert.match(process.env.DB_URL ?? '', /@127\.0\.0\.1:54322\/postgres$/);
+  return execFileSync('psql', [process.env.DB_URL, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+    { encoding: 'utf8' }).trim();
+}
+
 
 test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const password='Synthetic-runner-only-5!';
@@ -147,6 +155,8 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     beforeClick?.();
     await page.getByRole('button',{name:'Check answer'}).click();
   }
+  ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${profiles.interrupted.id}',0);
+    select vocabulary_xp_private.start_cutover('${profiles.interrupted.id}');`);
   for(const [name,pathway,wrongStage,wrongAt] of [
     ['strong','meaning'],['interrupted','context'],['developing','meaning','recall',1],
     ['inconsistent','context','mastery',3],['incorrect','context','recall',1]
@@ -305,6 +315,50 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.deepEqual(awards,[{merit_number:1}]);
   console.log('wallet XP',sync.verifiedLifetimeXp,'concurrent merit requests',race.slice(0,2).map(r=>r.error?.context?.status??200),'one award after retry');
   console.log('standard mission, recorded practice, teacher report and RLS passed');
+  const adaptiveJournal = JSON.parse(ownerSql(`
+    select evidence from vocabulary_xp_private.learning_commits
+    where student_id = '${profiles.interrupted.id}' and source = 'adaptive_completion';`));
+  assert.equal(adaptiveJournal.classification, 'verified_accelerated');
+  assert.equal(adaptiveJournal.membership_snapshot.length, 10);
+
+  const learner = profiles.unenrolled.id;
+  ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);
+    update public.vocabulary_reward_wallets set spent_xp = 35 where student_id = '${learner}';
+    select vocabulary_xp_private.start_cutover('${learner}');`);
+  const postCutover = await checked(student.rpc('start_vocabulary_mission', {
+    p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'meaning',p_pathway_stage:'recognise',
+    p_mission_phase:'stage',p_set_progression:true,p_set_number:1,p_new:true
+  }), 'post-cutover mission issuance');
+  const targets = await checked(admin.from('vocabulary_set_members').select('occurrence_id')
+    .eq('unit_number',4).eq('pathway_id','meaning').eq('set_number',1),'published meaning targets');
+  assert.equal(targets.length, 10);
+  // Seed server-side grading facts in the test database. The student uses the
+  // unmodified authenticated recorder to commit and retry the finished mission.
+  await db('activity_events', targets.map(({occurrence_id}) => ({
+    user_id:learner, app_key:'vocabulary_paraphrase', event_type:'question_attempt', set_id:'unit-4',
+    metadata:{unit_number:4,occurrence_id,attempt_number:1,outcome:'correct',recovery:false,
+      mission_id:postCutover.mission_id,mission_size:10,mission_kind:'pathway',
+      practice_family:'meaning:recognise',pathway_id:'meaning',pathway_stage:'recognise'}
+  })));
+  const missionInput = {p_mission_id:postCutover.mission_id};
+  const recorded = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission');
+  const duplicate = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission retry');
+  assert.equal(recorded.score, 10);
+  assert.equal(recorded.duplicate, false);
+  assert.equal(duplicate.duplicate, true);
+  const pending = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${learner}');`));
+  assert.equal(pending.openingEarned, 225);
+  assert.equal(pending.openingSpent, 35);
+  assert.equal(pending.ledgerEarned, 20);
+  assert.equal(pending.pending, 20);
+  const settled = JSON.parse(ownerSql(`select vocabulary_xp_private.settle_wallet('${learner}');`));
+  assert.equal(settled.verifiedEarned, 245);
+  assert.equal(settled.available, 210);
+  assert.equal(settled.pending, 0);
+  const crossStudent = await (await authenticated('outside')).rpc('record_vocabulary_mission_with_sets', missionInput);
+  assert.ok(crossStudent.error);
+  console.log('XP cutover preserved the opening wallet, captured adaptive evidence and reconciled an authenticated mission retry');
+
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
   const deniedMerit=await invoke('teacher','vocabulary-merit-atomic',{
