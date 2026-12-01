@@ -895,4 +895,11 @@ export async function bootApp(clientOverride = null) {
   if (currentState.view === 'home') clearReturnTarget(getSessionStorage());
 }
 
-if (typeof document !== 'undefined') bootApp();
+if (typeof document !== 'undefined') {
+  bootApp().then(() => {
+    window.dispatchEvent(new Event('hub:startup-complete'));
+  }).catch(error => {
+    // The page-level watchdog still offers recovery when startup rejects unexpectedly.
+    console.error('Hub startup failed', error);
+  });
+}
