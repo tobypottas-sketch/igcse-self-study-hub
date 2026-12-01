@@ -19,7 +19,7 @@ async function open(page, { populated = false, staff = true, url = hub } = {}) {
     const due = new Date(Date.now() + 86400000 * 7).toISOString();
     const assignment = {
       id: 'a1', title: 'Vocabulary review', instructions: '', class_name: classes[0].name, class_id: 'c1',
-      unit_number: 1, pathway_id: 'meaning', mission_target: 3, due_at: due, assigned_at: '2026-01-01',
+      unit_number: 1, pathway_id: 'meaning', mission_target: 3, due_at: due, assigned_at: '2026-01-03',
       summary: { assigned: 2, completed: 1, not_started: 1 },
       students: [{ student_id: 's1', display_name: student.name, mission_count: 0, status: 'not_started', active: true }]
     };
@@ -96,8 +96,8 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   const board = page.locator('.hw-board');
   const titles = board.locator('article h3');
   await expect(titles).toHaveText(['Context practice', 'Vocabulary review']);
-  await expect(board.getByRole('progressbar')).toHaveAttribute('value', '1');
-  await board.getByLabel('Class').selectOption('c1');
+  await expect(board.locator('article').filter({ hasText: 'Vocabulary review' }).getByRole('progressbar')).toHaveAttribute('value', '1');
+  await board.getByLabel('Class', { exact: true }).selectOption('c1');
   await expect(titles).toHaveText(['Vocabulary review']);
   await board.getByLabel('Search').fill('missing');
   await expect(board.getByText('No matching assignments')).toBeVisible();
@@ -106,7 +106,7 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   await expect(titles).toHaveText(['Context practice']);
   await board.getByLabel('Status').selectOption('');
   await board.getByLabel('Sort').selectOption('new');
-  await expect(titles).toHaveText(['Context practice', 'Vocabulary review']);
+  await expect(titles).toHaveText(['Vocabulary review', 'Context practice']);
   await page.screenshot({ path: info.outputPath('after-populated.png'), fullPage: true });
   await board.getByRole('button', { name: 'View details for Vocabulary review' }).click();
   await page.getByRole('button', { name: '1 not started' }).click();
@@ -131,7 +131,7 @@ for (const selected of [false, true]) {
     await open(page);
     await page.getByRole('button', { name: 'Create homework' }).click();
     await page.getByLabel('Title').fill('Context homework');
-    await page.getByLabel('Class').selectOption('c1');
+    await page.getByLabel('Class', { exact: true }).selectOption('c1');
     if (selected) {
       await page.getByRole('radio', { name: 'Selected students' }).check();
       await page.getByRole('checkbox', { name: 'Example Student' }).check();
