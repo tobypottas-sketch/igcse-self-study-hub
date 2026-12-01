@@ -33,6 +33,7 @@ const releaseModules = new Map([
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 const lazyHomework = 'src/homework/centre.js';
+const homeworkReference = 'src/reporting/homework-progress.js';
 function pathsAt(base) {
   return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
     cwd: root, encoding: 'utf8'
@@ -132,7 +133,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     const requestCount = requests.length;
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
-      assert.ok(!hits.some(url => url.startsWith('/' + lazyHomework)), 'Homework stays off the startup path');
+      assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
       const homeworkRevision = await page.evaluate(async () => {
         const url = '/src/app.js?v=battle-invitations-release-v1-homework';
         const entry = await (await fetch(url)).text();
@@ -140,7 +141,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       });
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-phase-1');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly && path !== lazyHomework)) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
