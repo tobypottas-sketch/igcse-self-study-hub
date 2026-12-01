@@ -14,8 +14,8 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'home-merits-ci-cache-v1';
-const hubVersion = 'hub-startup-recovery-v1';
+const homeVersion = 'compact-merit-dialog-v2';
+const hubVersion = 'merit-confirmation-repair-v2';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
@@ -54,7 +54,7 @@ for (const [label, previousRelease, priorHubVersion] of [
   ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
   ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
   ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion],
-  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', homeVersion]
+  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', 'home-merits-ci-cache-v1']
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -143,7 +143,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
-    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + homeVersion));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
     if (previousRelease === currentProduction) {
       await exerciseMeritPopup(warm, origin);
       await exerciseAdaptiveStudent(warm, origin);
@@ -218,10 +218,19 @@ async function exerciseMeritPopup(page, origin) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
+  assert.equal(await dialog.getByRole('heading').innerText(),'Merits pending (3)');
+  const desktopBounds = await dialog.boundingBox();
+  assert.ok(desktopBounds.width <= 460);
+  await page.setViewportSize({width:768,height:600});
+  const tabletBounds = await dialog.boundingBox();
+  assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
   const initial = await calls();
+  const clearBounds = await clear.boundingBox();
   await clear.click();
   await awaitWrites(1);
-  assert.equal(await clear.innerText(),'Clearing…');
+  assert.equal(await clear.getAttribute('aria-busy'),'true');
+  assert.equal(await clear.innerText(),'Clear');
+  assert.deepEqual(await clear.boundingBox(),clearBounds);
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)]]});
@@ -239,7 +248,8 @@ async function exerciseMeritPopup(page, origin) {
   const expectedBulk = [row('student-a',2),row('student-b',1),row('student-c',1)];
   await all.click();
   await awaitWrites(2);
-  assert.equal(await all.innerText(),'Clearing…');
+  assert.equal(await all.getAttribute('aria-busy'),'true');
+  assert.match(await all.innerText(),/^Clear all/);
   await all.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual((await calls()).writes[1],expectedBulk);
   await page.evaluate(() => window.meritBatch.complete({message:'Synthetic failure'}));
