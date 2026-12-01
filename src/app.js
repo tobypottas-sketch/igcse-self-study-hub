@@ -1,4 +1,4 @@
-import {startBattleInvitations} from './vocabulary/battle-invitations.js';
+import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=adaptive-v3-2c-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
