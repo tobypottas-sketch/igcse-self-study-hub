@@ -7,18 +7,24 @@ try {
     create role anon;
     create role authenticated;
     create role service_role;
-    create table public.profiles (id uuid primary key);
-    create table public.vocabulary_reward_wallets (student_id uuid primary key, verified_earned_xp bigint, spent_xp bigint);
+    create table public.profiles (id uuid primary key, role text default 'student', active boolean default true);
+    create table public.vocabulary_reward_wallets (student_id uuid primary key, verified_earned_xp bigint, spent_xp bigint, updated_at timestamptz);
+    create table public.vocabulary_missions (mission_id uuid primary key, student_id uuid not null, score integer);
+    create table public.vocabulary_adaptive_challenges (challenge_id uuid primary key, student_id uuid not null, membership_snapshot text[]);
+    create table public.vocabulary_adaptive_completions (challenge_id uuid primary key, student_id uuid not null);
   `);
   for (const file of [
     '../supabase/migrations/20261130203000_vocabulary_adaptive_xp_credit_ledger.sql',
     '../tests/db/vocabulary-xp-credit-ledger.scenario.sql',
     '../supabase/migrations/20261130210000_vocabulary_adaptive_xp_legacy_baseline.sql',
-    '../tests/db/vocabulary-xp-legacy-baseline.scenario.sql'
+    '../tests/db/vocabulary-xp-legacy-baseline.scenario.sql',
+    '../supabase/migrations/20261130213000_vocabulary_xp_writer_boundary.sql',
+    '../supabase/sql/rewards-verified-wallet-sync.sql',
+    '../tests/db/vocabulary-xp-writer-boundary.scenario.sql'
   ]) {
     await db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
   }
-  console.log('XP ledger identity, atomic rollback and role isolation checks passed');
+  console.log('XP ledger identity, opening balance, wallet fencing, atomic rollback and role isolation checks passed');
 } finally {
   await db.close();
 }

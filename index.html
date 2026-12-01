@@ -21,13 +21,81 @@
   <link rel="stylesheet" href="login-adventure.css">
 </head>
 <body>
-  <main id="app" aria-live="polite"></main>
+  <main id="app" aria-live="polite"><div class="loading">Loading Self-Study Hub…</div></main>
+  <section id="hub-startup-error" class="auth-shell" hidden style="display:none">
+    <div class="auth-card">
+      <h1>Unable to start the Hub</h1>
+      <p class="notice" role="alert">Check your connection and try again. If this continues, tell your teacher the code <span id="hub-startup-code"></span>.</p>
+      <p id="hub-startup-details"></p>
+      <button class="button" id="hub-startup-retry" type="button">Try again</button>
+    </div>
+  </section>
+  <noscript><p>Enable JavaScript and reload to open the Self-Study Hub.</p></noscript>
+  <script>
+    (function () {
+      var app = document.getElementById('app');
+      var errorPanel = document.getElementById('hub-startup-error');
+      var errorCode = document.getElementById('hub-startup-code');
+      var details = document.getElementById('hub-startup-details');
+      var retry = document.getElementById('hub-startup-retry');
+      var timeout = window.setTimeout(function () {
+        showError('HUB-START-03');
+      }, 20000);
+
+      function browserLabel() {
+        var ua = navigator.userAgent || '';
+        var match = ua.match(/(?:Edg|EdgA|EdgiOS)\/([\d.]+)/);
+        if (match) return 'Edge ' + match[1];
+        match = ua.match(/(?:Chrome|CriOS)\/([\d.]+)/);
+        if (match) return 'Chrome ' + match[1];
+        match = ua.match(/(?:Firefox|FxiOS)\/([\d.]+)/);
+        if (match) return 'Firefox ' + match[1];
+        match = ua.match(/Version\/([\d.]+).*Safari\//);
+        return match ? 'Safari ' + match[1] : 'Unknown browser';
+      }
+
+      function showError(code) {
+        errorCode.textContent = code;
+        var build = document.getElementById('hub-build');
+        details.textContent = 'Browser: ' + browserLabel() + ' · ' + (build ? build.textContent : 'Build unavailable');
+        app.hidden = true;
+        errorPanel.hidden = false;
+        errorPanel.style.display = '';
+      }
+
+      function onScriptError(event) {
+        if (!event.target || event.target.id !== 'hub-app-entry') return;
+        window.clearTimeout(timeout);
+        showError('HUB-START-02');
+      }
+
+      function finishStartup() {
+        window.clearTimeout(timeout);
+        window.removeEventListener('error', onScriptError, true);
+        window.removeEventListener('hub:startup-complete', finishStartup);
+        var retryFocused = document.activeElement === retry;
+        errorPanel.hidden = true;
+        errorPanel.style.display = 'none';
+        app.hidden = false;
+        if (retryFocused) {
+          app.tabIndex = -1;
+          app.focus();
+        }
+      }
+
+      window.addEventListener('hub:startup-complete', finishStartup);
+      window.addEventListener('error', onScriptError, true);
+      retry.addEventListener('click', function () {
+        window.location.reload();
+      });
+    })();
+  </script>
   <script type="module" src="src/password-recovery.js"></script>
-  <script type="module" src="src/app.js?v=home-merits-ci-cache-v1"></script>
+  <script type="module" id="hub-app-entry" src="src/app.js?v=hub-startup-recovery-v1"></script>
   <script type="module" src="src/student-password-controller.js?v=student-password-v1"></script>
   <script type="module" src="src/class-order-enhancer.js?v=class-order-v1"></script>
   <script type="module" src="src/admin/credential-print.js?v=credential-failure-details-v1"></script>
   <script type="module" src="src/admin/merit-threshold-ui.js"></script>
-  <footer style="text-align:center;padding:8px 12px;font:11px system-ui,sans-serif;opacity:.65" aria-label="Hub release">Build home-merits-ci-cache-v1</footer>
+  <footer id="hub-build" style="text-align:center;padding:8px 12px;font:11px system-ui,sans-serif;opacity:.65" aria-label="Hub release">Build hub-startup-recovery-v1</footer>
 </body>
 </html>

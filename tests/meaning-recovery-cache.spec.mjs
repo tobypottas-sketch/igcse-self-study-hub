@@ -14,10 +14,11 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const hubVersion = 'home-merits-ci-cache-v1';
+const homeVersion = 'home-merits-ci-cache-v1';
+const hubVersion = 'hub-startup-recovery-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
-  ['src/views/home.js', hubVersion],
+  ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
@@ -46,7 +47,8 @@ for (const [label, previousRelease, priorHubVersion] of [
   ['pre-merit-popup', classesProduction, 'classes-navigation-v1'],
   ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
   ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
-  ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion]
+  ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion],
+  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', homeVersion]
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -127,6 +129,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + homeVersion));
     if (previousRelease === currentProduction) {
       await exerciseMeritPopup(warm, origin);
       await exerciseAdaptiveStudent(warm, origin);

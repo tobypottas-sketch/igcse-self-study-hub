@@ -12,8 +12,10 @@ test('Hub boots to the sign-in screen without browser errors', async ({ page }) 
   page.on('pageerror', error => pageErrors.push(error.message));
 
   await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
-  await expect(page.locator('h1')).toContainText('iGCSE');
-  await expect(page.locator('h1')).toContainText('Self-Study Hub');
+  const heading = page.getByRole('main').getByRole('heading', { level: 1 });
+  await expect(heading).toBeVisible();
+  await expect(heading).toContainText('iGCSE');
+  await expect(heading).toContainText('Self-Study Hub');
   await expect(page.getByRole('link', { name:'Sign in with Microsoft' })).toBeVisible();
   await expect(page.locator('form[data-form="login"]')).toBeHidden();
   await page.getByText('Use your Hub password', { exact:true }).click();
