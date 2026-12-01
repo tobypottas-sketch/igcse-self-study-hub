@@ -100,7 +100,8 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await search.fill('');
         assert.equal(await page.locator('.sp-table tbody tr').count(),2);
         await page.locator('.sp-tabs').getByRole('button',{name:'Learning areas',exact:true}).click();
-        assert.equal(await page.locator('.sp-module-grid article').count(),7);
+        assert.equal(await page.locator('.sp-areas article.sp-area-tile').count(),7);
+        assert.equal(await page.locator('.sp-areas [data-action="writing-activity"]').count(),3);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         await page.getByLabel('Reporting period').selectOption('custom');
         await page.getByLabel('From',{exact:true}).fill('2026-11-24');
