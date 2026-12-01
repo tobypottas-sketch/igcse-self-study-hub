@@ -18,12 +18,31 @@ create table vocabulary_xp_private.legacy_unpaid_unit4_identities (
   earning_key text not null,
   evidence_reference text not null check (length(btrim(evidence_reference)) > 0),
   verified_at timestamptz not null default clock_timestamp(),
+  after_sequence bigint not null,
   primary key (student_id,category,earning_key),
   check ((category='pathway_mastery' and earning_key in ('4:meaning','4:context'))
     or (category='achievement' and earning_key in ('meaning_maker','context_expert')))
 );
 alter table vocabulary_xp_private.legacy_unpaid_unit4_identities enable row level security;
 revoke all on vocabulary_xp_private.legacy_unpaid_unit4_identities from public,anon,authenticated,service_role;
+
+create function vocabulary_xp_private.set_legacy_unit4_proof_boundary()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if vocabulary_xp_private.lock_writer_boundary(new.student_id) is null then
+    raise exception 'Legacy reward proof requires an active cutover boundary';
+  end if;
+  select coalesce(max(commit_sequence),0) into new.after_sequence
+    from vocabulary_xp_private.learning_commits where student_id=new.student_id;
+  return new;
+end;
+$$;
+
+create trigger vocabulary_xp_lock_legacy_unit4_proof
+  before insert on vocabulary_xp_private.legacy_unpaid_unit4_identities
+  for each row execute function vocabulary_xp_private.set_legacy_unit4_proof_boundary();
+revoke all on function vocabulary_xp_private.set_legacy_unit4_proof_boundary()
+  from public,anon,authenticated,service_role;
 
 create or replace function vocabulary_xp_private.credit_mastery(p_student uuid, p_unit integer)
 returns void language plpgsql set search_path = '' as $$
@@ -115,11 +134,11 @@ begin
         where exists (
           select 1 from vocabulary_xp_private.learning_commits j
           where j.student_id=p_student and j.source='adaptive_completion'
-            and j.captured_at>boundary and j.captured_at>proof.verified_at
+            and j.commit_sequence>proof.after_sequence
             and not exists (
               select 1 from vocabulary_xp_private.learning_commits prior
               where prior.student_id=p_student and prior.source='adaptive_completion'
-                and prior.captured_at<=boundary and prior.evidence->>'unit_number'='4'
+                and prior.commit_sequence<=proof.after_sequence and prior.evidence->>'unit_number'='4'
                 and prior.evidence->>'pathway_id'=j.evidence->>'pathway_id'
             )
             and j.evidence->>'unit_number'='4'
