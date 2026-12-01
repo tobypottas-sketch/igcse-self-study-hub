@@ -37,7 +37,23 @@ begin
     raise exception 'Revised adaptive route duplicated a standard pathway award';
   end if;
 
-  -- Switch back to standard evidence for five genuinely new pathways.
+  -- A new adaptive pathway does earn XP. Its later standard completion must
+  -- reuse the pathway key while recording its explicit standard stages.
+  challenge := gen_random_uuid();
+  insert into public.vocabulary_adaptive_challenges values(challenge,student,ids);
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id,pathway_id)
+    values(challenge,student,'context');
+  challenge := gen_random_uuid();
+  insert into public.vocabulary_adaptive_challenges values(challenge,student,ids[1:9]||array['u4_replacement']);
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id,pathway_id)
+    values(challenge,student,'word_families');
+  if (select xp from vocabulary_xp_private.credit_totals where student_id=student) is distinct from 475::bigint
+    or exists(select 1 from vocabulary_xp_private.credits where student_id=student and category='stage_clear'
+      and earning_key like '4:context:%') then
+    raise exception 'Adaptive award or stale membership handling failed';
+  end if;
+
+  -- Switch back to standard evidence for the remaining eligible awards.
   foreach target in array ids loop
     update public.vocabulary_unit_mastery
       set contextual_evidence=jsonb_build_object('pathwayProgress',

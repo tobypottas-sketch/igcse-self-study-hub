@@ -397,6 +397,61 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const crossStudent = await (await authenticated('outside')).rpc('record_vocabulary_mission_with_sets', missionInput);
   assert.ok(crossStudent.error);
   console.log('XP cutover preserved the opening wallet, captured adaptive evidence and reconciled an authenticated mission retry');
+  // The purchase Edge release flag remains off. Exercise its actual restricted
+  // purchase RPC as the trusted server in the disposable database.
+  const buyer = profiles.outside.id;
+  ownerSql(`
+    insert into public.vocabulary_reward_catalog(reward_id,name,category,xp_price,description,icon,enabled)
+      values ('xp-fixture-before','Fixture before','titles',11,'Fixture','F',true),
+             ('xp-fixture-during','Fixture during','titles',13,'Fixture','F',true),
+             ('xp-fixture-after','Fixture after','titles',17,'Fixture','F',true);
+    select public.sync_verified_vocabulary_reward_wallet('${buyer}',100);`);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-before'
+  }),'purchase before cutover')).balance,89);
+  const cutover = spawn('psql',[process.env.DB_URL,'-XAtq','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','inherit']});
+  const finished = new Promise((resolve,reject)=>{
+    cutover.once('error',reject);
+    cutover.once('exit',code=>code===0?resolve():reject(new Error('Purchase cutover fixture failed')));
+  });
+  const locked = new Promise(resolve=>cutover.stdout.on('data',chunk=>{
+    if(String(chunk).includes('purchase-fixture-locked'))resolve();
+  }));
+  cutover.stdin.write(`set idle_in_transaction_session_timeout='10s'; begin;
+    select vocabulary_xp_private.start_cutover('${buyer}');
+\\echo purchase-fixture-locked
+`);
+  await Promise.race([locked,finished]);
+  const start = performance.now();
+  const concurrentPurchase = admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-during'
+  }).then(result=>result);
+  let waited = false;
+  try {
+    for(let attempt=0;attempt<30&&!waited;attempt++){
+      waited = ownerSql(`select exists(select from pg_stat_activity
+        where wait_event_type='Lock' and query like '%redeem_vocabulary_reward%');`) === 't';
+      if(!waited)await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(waited,true,'Purchase must wait for the existing wallet lock');
+  } finally {
+    cutover.stdin.end('commit;\n');
+  }
+  await finished;
+  assert.equal((await checked(concurrentPurchase,'purchase waiting on cutover')).balance,76);
+  console.log('Purchase RPC queued during cutover and completed in',Math.round(performance.now()-start),'ms');
+  const after = await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-after'
+  }),'purchase after cutover');
+  assert.equal(after.balance,59);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-after'
+  }),'purchase retry')).balance,59);
+  const spent = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${buyer}');`));
+  assert.equal(spent.openingSpent,11);
+  assert.equal(spent.spent,41);
+  assert.equal(spent.available,59);
+
 
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
