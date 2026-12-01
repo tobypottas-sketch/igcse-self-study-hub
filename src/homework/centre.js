@@ -27,7 +27,7 @@ function progressBar(count, target) {
 
 export async function openHomework({ mount, client, staff, onBack }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
-  mount.innerHTML = `<main class="hw-centre"><header><button type="button" class="button" data-hw-back>← Hub home</button><h1 tabindex="-1">${title}</h1></header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.innerHTML = `<main class="hw-centre"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${title}</h1><p>${staff ? 'Set vocabulary practice and see who has completed it.' : 'See what’s due and continue your vocabulary practice.'}</p></div></header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
   mount.querySelector('h1').focus();
   const content = mount.querySelector('[data-hw-content]');
@@ -70,20 +70,23 @@ export async function openHomework({ mount, client, staff, onBack }) {
   const create = () => {
     let requestId = crypto.randomUUID();
     content.innerHTML = `<button class="button" data-hw-list>← Assignments</button><h2>Create homework</h2>
-      <form class="hw-form">
+      <form class="hw-form hw-composer">
+        <section class="hw-form-panel" aria-labelledby="hw-assignment-details"><h3 id="hw-assignment-details">Assignment details</h3>
         <label>Title<input name="title" required maxlength="120"></label>
-        <label>Instructions<textarea name="instructions" maxlength="4000"></textarea></label>
+        <label>Instructions (optional)<textarea name="instructions" maxlength="4000" rows="3"></textarea></label></section>
+        <section class="hw-form-panel" aria-labelledby="hw-audience"><h3 id="hw-audience">Who is it for?</h3>
         <label>Class<select name="class" required>${option('', 'Select a class')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
         <fieldset><legend>Recipients</legend>
           <label class="hw-check"><input type="radio" name="scope" value="class" checked> Entire class</label>
           <label class="hw-check"><input type="radio" name="scope" value="selected"> Selected students</label>
-          <div data-hw-roster hidden></div>
-        </fieldset>
+          <div data-hw-roster hidden>Choose a class first.</div>
+        </fieldset></section>
+        <section class="hw-form-panel hw-practice" aria-labelledby="hw-practice"><h3 id="hw-practice">Practice and deadline</h3><div class="hw-fields">
         <label>Unit<select name="unit" required>${catalogue.map(unit => option(unit.unit_number, `Unit ${unit.unit_number} — ${unit.title}`)).join('')}</select></label>
         <label>Pathway<select name="pathway" required></select></label>
         <label>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
         <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
-        <button type="submit" class="button button--primary">Preview</button>
+        </div></section><footer class="hw-form-footer"><button type="submit" class="button button--primary">Preview</button></footer>
       </form><div data-hw-preview hidden></div>`;
     content.querySelector('[data-hw-list]').onclick = overview;
     const form = content.querySelector('form');
@@ -129,12 +132,12 @@ export async function openHomework({ mount, client, staff, onBack }) {
       const names = students.filter(s => !selected || selected.includes(s.id)).map(s => s.name);
       form.hidden = true;
       preview.hidden = false;
-      preview.innerHTML = `<section class="hw-card"><h3 tabindex="-1">${h(args.p_title)}</h3>
+      preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview"><p class="hw-kicker">Ready to publish</p><h3 tabindex="-1">${h(args.p_title)}</h3>
         <p>${h(requirements({ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target }))}</p>
         <p>Due ${h(dateLabel(args.p_due))} (China time)</p><p>${h(args.p_instructions)}</p>
         <p>${names.length} recipients · ${h(classes.find(c => c.id === args.p_class)?.name ?? '')}</p><p>${h(names.join(', '))}</p>
-        <button type="button" class="button" data-hw-edit>Edit</button>
-        <form><button type="submit" class="button button--primary">Publish homework</button></form></section>`;
+        <div class="hw-actions"><button type="button" class="button" data-hw-edit>Edit</button>
+        <form><button type="submit" class="button button--primary">Publish homework</button></form></div></section>`;
       preview.querySelector('h3').focus();
       preview.querySelector('[data-hw-edit]').onclick = () => {
         form.hidden = false; preview.hidden = true; form.elements.title.focus();
@@ -154,8 +157,8 @@ export async function openHomework({ mount, client, staff, onBack }) {
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
     const editable = !assignment.cancelled_at && !assignment.archived_at;
     content.innerHTML = `<button class="button" data-hw-list>← Assignments</button>
-      <h2>${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
-      <p>Due ${h(dateLabel(assignment.due_at))} (China time) · ${percentage}% complete</p>
+      <section class="hw-detail-heading"><h2>${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
+      <p>Due ${h(dateLabel(assignment.due_at))} (China time) · ${percentage}% complete</p></section>
       ${assignment.cancelled_at ? '<p>Cancelled</p>' : ''}${assignment.archived_at ? '<p>Archived</p>' : ''}
       <div class="hw-actions" aria-label="Filter students">
         <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button>
@@ -233,15 +236,15 @@ export async function openHomework({ mount, client, staff, onBack }) {
       }
       const headings = { upcoming: 'Upcoming', overdue: 'Overdue', completed: 'History' };
       content.innerHTML = Object.entries(groups).map(([group, cards]) =>
-        `<section><h2>${headings[group]}</h2>${cards.join('') || '<p>No assignments.</p>'}</section>`).join('');
+        `<section class="hw-student-group"><h2>${headings[group]} <span>${cards.length}</span></h2>${cards.join('') || '<p class="hw-empty-inline">No assignments.</p>'}</section>`).join('');
       return;
     }
-    content.innerHTML = `<div class="hw-actions"><button class="button button--primary" data-hw-create>Create homework</button>
+    content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">Assignments <span>${assignments.length}</span></h2><button class="button button--primary" data-hw-create>Create homework</button></header><div class="hw-actions hw-filters">
       <label>Class<select data-hw-class>${option('', 'All classes')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
       <label>Search<input type="search" data-hw-search></label>
       <label>Status<select data-hw-filter>${option('', 'All assignments')}${['Upcoming','Overdue','Completed','Cancelled','Archived'].map(s => option(s,s)).join('')}</select></label>
       <label>Sort<select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}</select></label></div>
-      <div data-hw-results></div>`;
+      <div data-hw-results></div></section>`;
     content.querySelector('[data-hw-create]').onclick = create;
     const classFilter = content.querySelector('[data-hw-class]');
     const search = content.querySelector('[data-hw-search]');
@@ -261,10 +264,20 @@ export async function openHomework({ mount, client, staff, onBack }) {
         if ((classFilter.value && a.class_id !== classFilter.value) ||
             (statusFilter.value && status !== statusFilter.value) ||
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
-        return `<article class="hw-card hw-row"><div><h2>${h(a.title)}</h2><p>${h(a.class_name)} · ${h(requirements(a))}</p>
-          <p>${status} · Due ${h(dateLabel(a.due_at))} · ${done}/${assigned} complete${assigned ? ` (${Math.round(100*done/assigned)}%)` : ''} · ${remaining} outstanding</p></div>
+        return `<article class="hw-card hw-row"><div><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><h3>${h(a.title)}</h3><p>${h(a.class_name)} · ${h(requirements(a))}</p>
+          <p>Due ${h(dateLabel(a.due_at))} · ${done}/${assigned} complete${assigned ? ` (${Math.round(100*done/assigned)}%)` : ''} · ${remaining} outstanding</p></div>
           <button class="button" data-hw-id="${h(a.id)}">View details<span class="hw-sr"> for ${h(a.title)}</span></button></article>`;
-      }).join('') || '<p>No assignments match your filters.</p>';
+      }).join('') || (assignments.length
+        ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
+        : '<div class="hw-empty"><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>Create your first assignment</button></div>');
+      const first = results.querySelector('[data-hw-first]');
+      if (first) first.onclick = create;
+      const reset = results.querySelector('[data-hw-reset]');
+      if (reset) reset.onclick = () => {
+        classFilter.value = search.value = statusFilter.value = '';
+        draw();
+        search.focus();
+      };
       for (const button of results.querySelectorAll('[data-hw-id]')) button.onclick = () => detail(button.dataset.hwId);
     };
     search.oninput = draw;
