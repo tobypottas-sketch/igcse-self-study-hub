@@ -14,8 +14,8 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'compact-merit-dialog-v1';
-const hubVersion = 'merit-confirmation-repair-v1';
+const homeVersion = 'compact-merit-dialog-v2';
+const hubVersion = 'merit-confirmation-repair-v2';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
