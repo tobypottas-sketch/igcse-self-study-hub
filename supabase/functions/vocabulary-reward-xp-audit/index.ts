@@ -57,6 +57,13 @@ Deno.serve(async request => {
     if (profileError || profile?.role !== 'student' || profile?.active !== true)
       return response({ok:false,error:'Student account required'},403);
 
+    const {data:entitlement,error:ledgerError}=await client.rpc('vocabulary_xp_self_audit');
+    if(ledgerError)throw new Error('Ledger audit unavailable');
+    if(entitlement)return response({
+      ok:true,auditOnly:true,readyForWalletFunding:false,entitlement,
+      lifetimeXp:entitlement.entitledEarned,calendarTimezone:'Asia/Shanghai'
+    });
+
     // Request exactly the same owned rows used by the existing client model.
     // Every query is filtered by authenticated RLS and paginated with a count
     // check: no XP can be silently undercounted by the 1000-row API limit.

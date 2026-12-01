@@ -109,3 +109,17 @@ test('the authenticated audit validates timezone input and can never fund wallet
   assert.match(edge,/const computed=calculateXp\(\{missions,snapshot,timeZone:clientZone \?\? 'Asia\/Shanghai'\}\)/);
   assert.match(edge,/readyForWalletFunding:false/);
 });
+
+test('ledger audit reconciles preserved balances and visibly reports ambiguous legacy milestones', async () => {
+  const {compareRewardsXp}=await import('../src/vocabulary/rewards-xp-parity.js');
+  const {renderXpParityReport,buildXpParityReportText}=await import('../src/vocabulary/rewards-xp-report.js');
+  const entitlement={openingEarned:225,ledgerEarned:20,entitledEarned:245,verifiedEarned:225,pending:20,spent:35,available:190,
+    historicalMilestones:'potential_credit_withheld_unresolved'};
+  const server={ok:true,auditOnly:true,entitlement};
+  const report=compareRewardsXp(null,server);
+  assert.equal(report.status,'ledger');
+  assert.equal(report.canFundWallet,false);
+  assert.match(renderXpParityReport(report),/Some legacy milestone XP may have been withheld/);
+  assert.match(buildXpParityReportText(report),/Available XP: 190/);
+  assert.equal(compareRewardsXp(null,{...server,entitlement:{...entitlement,available:191}}).status,'invalid');
+});

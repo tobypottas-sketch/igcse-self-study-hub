@@ -6,6 +6,9 @@ const setup = `
     create role authenticated;
     create role service_role;
     create schema auth;
+    create function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
     create table auth.users (id uuid primary key, created_at timestamptz, last_sign_in_at timestamptz);
     create table auth.sessions (user_id uuid not null);
     create table public.activity_events (user_id uuid not null);
@@ -38,6 +41,7 @@ const files = [
     '../supabase/migrations/20261130224000_vocabulary_xp_opening_eligibility.sql',
     '../supabase/migrations/20261130225000_vocabulary_xp_mission_achievements.sql',
     '../supabase/migrations/20261130230000_vocabulary_xp_individual_wallet.sql',
+    '../supabase/migrations/20261130231000_vocabulary_xp_individual_audit.sql',
     '../tests/db/vocabulary-xp-opening-eligibility.scenario.sql'
   ];
 const scenario = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));

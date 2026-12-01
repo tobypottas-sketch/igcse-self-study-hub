@@ -361,11 +361,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   }), 'ledger preview');
   assert.equal(preview.readOnly, true);
   assert.deepEqual(preview.entitlement, pending);
+  assert.deepEqual(await checked(student.rpc('vocabulary_xp_self_audit'), 'student ledger audit'), pending);
+  const outsideStudent = await authenticated('outside');
+  assert.equal(await checked(outsideStudent.rpc('vocabulary_xp_self_audit'), 'outside student ledger'), null);
+  assert.ok((await teacher.rpc('vocabulary_xp_self_audit')).error);
+  assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_self_audit')).error);
   const confirmed = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
     body:{action:'sync'}
   }), 'authenticated ledger wallet settlement');
   const settled = confirmed.entitlement;
   assert.equal(confirmed.available, settled.available);
+  assert.deepEqual(await checked(student.rpc('vocabulary_xp_self_audit'), 'settled ledger audit'), settled);
   assert.equal(settled.verifiedEarned, 245);
   assert.equal(settled.available, 210);
   assert.equal(settled.pending, 0);
