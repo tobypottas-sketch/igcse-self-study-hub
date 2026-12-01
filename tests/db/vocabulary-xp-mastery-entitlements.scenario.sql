@@ -1,0 +1,70 @@
+do $$
+declare
+  student uuid := '00000000-0000-0000-0000-000000000301';
+  challenge uuid := '00000000-0000-0000-0000-000000000302';
+  ids text[] := array(select 'u4_test_'||i from generate_series(1,10) i);
+  cleared jsonb := '{"completedStages":["recognise","match","apply","recall","mastery"]}';
+  pathway text;
+  target text;
+begin
+  insert into auth.users values(student, clock_timestamp(), null);
+  insert into public.profiles values(student);
+  perform vocabulary_xp_private.start_empty_cutover(student);
+  insert into public.vocabulary_unit_occurrences(occurrence_id,unit_number)
+    select id,4 from unnest(ids||array['u4_replacement']) as words(id);
+  foreach pathway in array array['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'] loop
+    insert into public.vocabulary_set_members
+      select 4,pathway,1,n::integer,id from unnest(ids) with ordinality as words(id,n);
+  end loop;
+  foreach target in array ids loop
+    insert into public.vocabulary_unit_mastery(student_id,occurrence_id,contextual_evidence)
+      values(student,target,jsonb_build_object('pathwayProgress',jsonb_build_object('meaning',cleared)));
+  end loop;
+  if (select xp from vocabulary_xp_private.credit_totals where student_id=student) is distinct from 350::bigint then
+    raise exception 'Standard mastery did not award five stages, pathway and achievements';
+  end if;
+
+  -- Replace a target. A committed adaptive Set now clears the revised Meaning
+  -- coverage, but uses the same pathway identity and never credits skipped stages.
+  update public.vocabulary_set_members set occurrence_id='u4_replacement'
+    where unit_number=4 and pathway_id='meaning' and position=10;
+  insert into public.vocabulary_adaptive_challenges values(challenge,student,ids[1:9]||array['u4_replacement']);
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id)
+    values(challenge,student) on conflict do nothing;
+  insert into public.vocabulary_adaptive_completions(challenge_id,student_id)
+    values(challenge,student) on conflict do nothing;
+  if (select xp from vocabulary_xp_private.credit_totals where student_id=student) is distinct from 350::bigint then
+    raise exception 'Revised adaptive route duplicated a standard pathway award';
+  end if;
+
+  -- Switch back to standard evidence for five genuinely new pathways.
+  foreach target in array ids loop
+    update public.vocabulary_unit_mastery
+      set contextual_evidence=jsonb_build_object('pathwayProgress',
+        jsonb_build_object('meaning',cleared,'context',cleared,'word_families',cleared,
+          'paraphrasing',cleared,'precision_use',cleared,'spelling_recall',cleared))
+      where student_id=student and occurrence_id=target;
+  end loop;
+  if (select count(*) from vocabulary_xp_private.credits where student_id=student and category='pathway_mastery')<>6
+    or (select count(*) from vocabulary_xp_private.credits where student_id=student and category='unit_mastery')<>1
+    or (select xp from vocabulary_xp_private.credit_totals where student_id=student) is distinct from 2200::bigint then
+    raise exception 'Revised mixed route did not preserve old and award new eligible identities';
+  end if;
+  if (select entitlement->>'pending' from public.vocabulary_xp_cohort_entitlements(array[student]))
+      is distinct from '2200' then
+    raise exception 'Cohort read did not match entitlement';
+  end if;
+  begin
+    perform public.vocabulary_xp_cohort_settle(student,2100);
+    raise exception 'Stale settlement accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'Ledger entitlement changed since the cohort audit' then raise; end if;
+  end;
+  if public.vocabulary_xp_cohort_settle(student,2200)->>'available' is distinct from '2200'
+    or public.vocabulary_xp_cohort_settle(student,2200)->>'pending' is distinct from '0'
+    or has_function_privilege('authenticated','public.vocabulary_xp_cohort_entitlements(uuid[])','execute')
+    or has_function_privilege('authenticated','public.vocabulary_xp_cohort_settle(uuid,bigint)','execute') then
+    raise exception 'Cohort settlement or permission failed';
+  end if;
+end;
+$$;

@@ -50,23 +50,23 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/rewards-verified-wallet-sync.s
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/hotfix-teacher-class-row-access.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 deno cache --node-modules-dir=none \
-  supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}/index.ts
-export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544}'
-for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544; do
+  supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund}/index.ts
+export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544,"vocabulary-reward-cohort-audit":4545,"vocabulary-reward-cohort-fund":4546}'
+for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544 vocabulary-reward-cohort-audit:4545 vocabulary-reward-cohort-fund:4546; do
   PORT="${route#*:}" deno run --node-modules-dir=none --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "supabase/functions/${route%:*}/index.ts" >"/tmp/${route%:*}.log" 2>&1 &
   pids+=("$!")
 done
-for port in 4541 4542 4543 4544; do
+for port in 4541 4542 4543 4544 4545 4546; do
   for _ in {1..45}; do
     if curl -fsS -X OPTIONS "http://127.0.0.1:$port" >/dev/null; then break; fi
     sleep 2
   done
   if ! curl -fsS -X OPTIONS "http://127.0.0.1:$port" >/dev/null; then
-    cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}.log
+    cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund}.log
     exit 1
   fi
 done
 node --test tests/authenticated-adaptive/journey.spec.mjs || {
-  cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync}.log
+  cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund}.log
   exit 1
 }

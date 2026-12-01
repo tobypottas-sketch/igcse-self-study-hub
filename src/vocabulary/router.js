@@ -22,7 +22,7 @@ async function routeVocabulary() {
     }
     const cohortAuditRequested = new URLSearchParams(window.location.search).get('xp-cohort-audit') === '1';
     if (cohortAuditRequested && profile.role === 'admin') {
-      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js');
+      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js?v=xp-ledger-v1');
       await startVocabularyCohortAudit({root,client,profile});
       return;
     }

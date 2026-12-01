@@ -15,6 +15,7 @@ test('cohort audit is read only and uses canonical vocabulary engagement engine'
  assert.match(source,/clearPathwayCoverage/);
  assert.match(source,/coverageFromServerSetMembers/);
  assert.match(source,/readyForWalletFunding:false/);
+ assert.match(source,/readCohortEntitlements\(admin,ids\)/);
  assert.doesNotMatch(source,/\.rpc\(|\.insert\(|\.update\(|\.upsert\(|\.delete\(/);
 });
 test('cohort audit returns aggregate results without student identifiers',()=>{

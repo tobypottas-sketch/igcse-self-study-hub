@@ -47,6 +47,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await checked(admin.from('profiles').upsert(Object.entries(profiles).map(([name,p])=>({
     id:p.id,school_email:p.email,display_name:name,role:p.role,active:true,must_change_password:false
   }))), 'profiles');
+  ownerSql(`select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
   const classes=await checked(admin.from('classes').insert([{class_name:'Pilot class'},{class_name:'Outside class'}]).select('id,class_name'),'classes');
   const inClass=classes.find(c=>c.class_name==='Pilot class').id;
   const outside=classes.find(c=>c.class_name==='Outside class').id;
@@ -155,8 +156,6 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     beforeClick?.();
     await page.getByRole('button',{name:'Check answer'}).click();
   }
-  ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${profiles.interrupted.id}',0);
-    select vocabulary_xp_private.start_cutover('${profiles.interrupted.id}');`);
   for(const [name,pathway,wrongStage,wrongAt] of [
     ['strong','meaning'],['interrupted','context'],['developing','meaning','recall',1],
     ['inconsistent','context','mastery',3],['incorrect','context','recall',1]
@@ -366,6 +365,26 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(await checked(outsideStudent.rpc('vocabulary_xp_self_audit'), 'outside student ledger'), null);
   assert.ok((await teacher.rpc('vocabulary_xp_self_audit')).error);
   assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_self_audit')).error);
+  const cohort = await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner,profiles.strong.id]}), 'cohort ledger');
+  assert.equal(cohort.length,1);
+  assert.equal(cohort[0].student_id,learner);
+  assert.deepEqual(cohort[0].entitlement,pending);
+  assert.equal(cohort[0].components.mission,20);
+  assert.ok((await teacher.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner]})).error);
+  assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:245})).error);
+  assert.ok((await admin.rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:225})).error);
+  const adminSession = await authenticated('administrator');
+  const audit = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}), 'cohort audit endpoint');
+  assert.equal(audit.summary.ledger.openingEarned,225);
+  assert.equal(audit.summary.ledger.pending,20);
+  assert.equal(audit.summary.ledger.ambiguousStudents,1);
+  assert.equal((await teacher.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}})).error?.context?.status,403);
+  const funded = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-fund',{body:{page:0,action:'initialize',
+    expected:{totalStudents:audit.totalStudents,examined:audit.examined,earnedXpSum:audit.summary.earnedXpSum,
+      components:audit.summary.components,openingEarned:audit.summary.ledger.openingEarned}
+  }}), 'cohort funding endpoint');
+  assert.equal(funded.synchronised,audit.examined);
+  assert.equal(funded.verifiedEarned,audit.summary.earnedXpSum);
   const confirmed = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
     body:{action:'sync'}
   }), 'authenticated ledger wallet settlement');

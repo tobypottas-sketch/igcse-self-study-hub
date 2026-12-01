@@ -79,3 +79,37 @@ try {
   }
 }
 console.log('PostgreSQL verified same-student settlement serialization and independent student funding');
+
+// Twenty distinct synthetic learners submit an authoritative mission row and
+// settle while the other learners are active. Measure actual server round trips.
+const cohort = Array.from({length:20}, (_, i) =>
+  '00000000-0000-0000-0000-' + String(900 + i).padStart(12, '0'));
+const cohortValues = cohort.map(id => "('" + id + "')").join(',');
+query(`
+  insert into public.profiles(id) values ${cohortValues};
+  insert into auth.users(id,created_at) select id,clock_timestamp()
+    from public.profiles where id in (${cohort.map(id=>"'"+id+"'").join(',')});
+  select vocabulary_xp_private.start_empty_cutover(id)
+    from auth.users where id in (${cohort.map(id=>"'"+id+"'").join(',')});
+`);
+const classroomStart = performance.now();
+const observations = await Promise.all(cohort.map(async (id, i) => {
+  const worker = session('xp-classroom-' + i);
+  const start = performance.now();
+  worker.child.stdin.end(`
+    set statement_timeout = '15s';
+    insert into public.vocabulary_missions(mission_id,student_id,score,best_streak,completed_at)
+      values(gen_random_uuid(),'${id}',10,10,clock_timestamp());
+    select public.vocabulary_xp_cohort_settle('${id}',95);
+  `);
+  const result = await worker.closed;
+  assert.equal(result.code, 0, result.errors);
+  const wallet = JSON.parse(result.output);
+  assert.equal(wallet.available, 95);
+  assert.equal(wallet.pending, 0);
+  return performance.now() - start;
+}));
+observations.sort((a,b)=>a-b);
+console.log('XP classroom SQL: '+cohort.length+' learners; wall '+Math.round(performance.now()-classroomStart)
+  +' ms, p50 '+Math.round(observations[9])+' ms, p95 '+Math.round(observations[18])
+  +' ms, max '+Math.round(observations[19])+' ms');

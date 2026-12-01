@@ -20,6 +20,8 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger'],
+  ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
@@ -97,6 +99,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
         const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
         const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
+        const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
+        if (cohort) scripts.push(directory + cohort);
         await Promise.all([...scripts, ...routes].map(path => import(path)));
         return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.pathname.startsWith('/src/'))
