@@ -30,11 +30,19 @@ export function startBattleInvitations(client,profile){
     const note=document.createElement('p');note.textContent='Your practice stays open in this tab.';
     const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',gap:'8px',flexWrap:'wrap'});
     const button=(label,fn)=>{const el=document.createElement('button');el.type='button';el.textContent=label;Object.assign(el.style,{padding:'10px',borderRadius:'8px',cursor:'pointer'});el.addEventListener('click',fn);actions.append(el);return el;};
-    button('Accept challenge',()=>{
-      // Open the existing authenticated Arena in a separate tab, leaving
-      // in-memory questions and answers untouched. Accept in Arena.
-      const link=document.createElement('a');link.href='./vocabulary-battles.html?invite='+encodeURIComponent(inv.id)+'&accept=1';link.target='_blank';link.rel='noopener';link.click();
-      dismissed.add(inv.id);clear();
+    button('Accept challenge',async()=>{
+      if(busy)return;
+      const tab=window.open('about:blank','_blank');
+      if(!tab){note.textContent='Allow pop-ups to accept without leaving your practice.';return;}
+      tab.opener=null;
+      busy=true;
+      for(const el of actions.children)el.disabled=true;
+      try{
+        await api({action:'accept',battleId:inv.id});
+        tab.location.replace(new URL('./vocabulary-battles.html?invite='+encodeURIComponent(inv.id),location.href).href);
+        dismissed.add(inv.id);clear();
+      }catch{tab.close();note.textContent='Could not accept. Please try again.';}
+      finally{busy=false;for(const el of actions.children)el.disabled=false;}
     });
     button('Decline',async()=>{
       if(busy)return;
