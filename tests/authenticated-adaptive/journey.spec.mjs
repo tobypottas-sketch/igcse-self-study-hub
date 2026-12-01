@@ -340,7 +340,9 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     practice_family:'meaning:recognise',pathway_id:'meaning',pathway_stage:'recognise'
   }));
   const fixtureJson = JSON.stringify(attemptMetadata).replaceAll("'", "''");
-  ownerSql(`insert into public.activity_events (user_id, app_key, event_type, set_id, metadata)
+  ownerSql(`select set_config('request.jwt.claims',
+      jsonb_build_object('role', 'service_role', 'sub', '${learner}')::text, true);
+    insert into public.activity_events (user_id, app_key, event_type, set_id, metadata)
     select '${learner}', 'vocabulary_paraphrase', 'question_attempt', 'unit-4', metadata
     from jsonb_array_elements('${fixtureJson}'::jsonb) as attempt(metadata);`);
   const missionInput = {p_mission_id:postCutover.mission_id};
