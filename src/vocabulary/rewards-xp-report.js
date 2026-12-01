@@ -1,5 +1,5 @@
 // Opt-in, read-only XP reconciliation display; no student identity or wallet writes.
-import { XP_COMPONENTS } from './rewards-xp-parity.js';
+import { XP_COMPONENTS } from './rewards-xp-parity.js?v=xp-student-ledger-v1';
 const labels={missions:'Mission practice',personalBests:'Personal bests',weeklyGoals:'Weekly goals',achievements:'Achievements',stageClears:'Passed stages',pathwayMasteries:'Pathway mastery',unitMasteries:'Unit mastery'};
 const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function buildXpParityReportText(report,client,server,timeZone='') {
@@ -13,6 +13,17 @@ export function buildXpParityReportText(report,client,server,timeZone='') {
  return lines.join('\n');
 }
 export function renderXpParityReport(report,client,server) {
+ if(report?.status==='ledger'){
+   const {earned,spent,available,pending,recentAwards}=report.wallet;
+   const awardNames={mission:'Mission practice',personal_best:'Personal best',weekly_goal:'Weekly goal',
+     achievement:'Achievement',stage_clear:'Stage completed',pathway_mastery:'Pathway mastery',unit_mastery:'Unit mastery'};
+   const awards=recentAwards.filter(award=>Number.isSafeInteger(award?.xp)&&award.xp>0)
+     .map(award=>`<li>${safe(awardNames[award.category]??'Verified award')} · ${award.xp} XP</li>`).join('');
+   return `<div class="vocab-xp-audit__head"><strong>Your verified XP</strong></div>
+     <dl><dt>Total earned</dt><dd>${earned} XP</dd><dt>Spent</dt><dd>${spent} XP</dd>
+     <dt>Available</dt><dd>${available} XP</dd>${pending?`<dt>Pending settlement</dt><dd>${pending} XP</dd>`:''}</dl>
+     <strong>Recent verified awards</strong>${awards?`<ul>${awards}</ul>`:'<p>No recent awards.</p>'}`;
+ }
  const status=report?.status??'unavailable',matched=status==='match';
  const headline=matched?'XP calculations agree':status==='mismatch'?'XP discrepancy found':'XP comparison unavailable';
  const explanation=matched?'Displayed and server totals match across all seven components. This is one check, not wallet funding approval.':status==='mismatch'?'The results disagree. Share this anonymous report with your teacher.':'Unable to compare right now. Your XP is unchanged.';

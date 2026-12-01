@@ -15,7 +15,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=home-merits-ci-cache-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=merit-celebration-v1';
 import { renderAdmin } from './views/admin.js';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=adaptive-v3-2c-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -284,8 +284,9 @@ export async function bootApp(clientOverride = null) {
     if (bulk && !globalThis.confirm('Confirm all ' + entries.length + ' outstanding merits have been recorded in Engage?')) return;
     popupClearBusy = true;
     target.disabled = true;
-    const originalLabel = target.textContent;
-    target.textContent = 'Clearing…';
+    target.setAttribute('aria-busy','true');
+    const pendingStatus = mount.querySelector('[data-merit-clear-status]');
+    if (pendingStatus) pendingStatus.textContent = 'Confirming merits…';
     const confirmed = [];
     let failed = false;
     try {
@@ -310,7 +311,7 @@ export async function bootApp(clientOverride = null) {
       void refreshMerits({immediate:true});
     } finally {
       popupClearBusy = false;
-      if (target.isConnected) { target.disabled = false; target.textContent = originalLabel; }
+      if (target.isConnected) { target.disabled = false; target.removeAttribute('aria-busy'); }
     }
   };
   meritMount?.addEventListener('click',async event => {

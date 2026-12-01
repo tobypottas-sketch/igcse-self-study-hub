@@ -7,6 +7,8 @@ import {coverageFromServerSetMembers} from '../_shared/vocabulary-pathway-sets.j
 import {fetchAllRows} from '../../../src/vocabulary/teacher-paging.js';
 import {filterCurrentVerifiedAdaptiveEvidence} from '../../../src/vocabulary/adaptive-current-membership.js';
 
+import {emptyLedgerSummary,readCohortEntitlements,recordLedgerTotals} from '../_shared/vocabulary-xp-cohort.ts';
+
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{...cors,'Cache-Control':'no-store'}});
 function key(primary:string,fallback:string):string|undefined{
@@ -66,8 +68,19 @@ Deno.serve(async req=>{
   const adaptiveByStudent=group(filterCurrentVerifiedAdaptiveEvidence(adaptiveRows,members),'student_id');
   const byWallet=index(wallets,'student_id'),units=group(occurrences,'unit_number');
   const memberByUnit=group(members,'unit_number');
-  const summary={withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0}};
+  const summary={ledger:emptyLedgerSummary(),withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0}};
+  const entitlements=await readCohortEntitlements(admin,ids);
   for(const id of ids){
+   const ledger=entitlements.get(id);
+   if(ledger){
+    recordLedgerTotals(summary,ledger);
+    if((byMission.get(id)||[]).length)summary.withMissions++;
+    else {
+     if((byGlobal.get(id)||[]).length||(byUnit.get(id)||[]).length)summary.masteryWithoutMissions++;
+     if(ledger.entitlement.entitledEarned>0)summary.withoutMissionsWithXp++;
+    }
+    continue;
+   }
    // Rebuild canonical coverage independently, with no shared state between students.
    clearPathwayCoverage();
    const masterUnit=index(byUnit.get(id)||[],'occurrence_id');
@@ -81,7 +94,7 @@ Deno.serve(async req=>{
     registerPathwayCoverage(Number(number),coverageFromServerSetMembers(memberByUnit.get(number)||[],rows));
    }
    const snapshot=progressSnapshot({occurrences,unitMastery:masterUnit,globalMastery:masterGlobal,
-     adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any);
+     preserveStandardRewards:true, adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any);
    const studentMissions=byMission.get(id)||[];
    if(studentMissions.length)summary.withMissions++;
    else if((byGlobal.get(id)||[]).length||(byUnit.get(id)||[]).length)summary.masteryWithoutMissions++;
@@ -99,7 +112,7 @@ Deno.serve(async req=>{
      Number(wallet.spent_xp)>china)summary.walletDiscrepancies++;
   }
   clearPathwayCoverage();
-  if(Object.values(summary.components).reduce((a,b)=>a+b,0)!==summary.earnedXpSum)throw new Error('XP breakdown does not reconcile to lifetime total');
+  if(Object.values(summary.components).reduce((a,b)=>a+b,summary.ledger.openingEarned)!==summary.earnedXpSum)throw new Error('XP breakdown does not reconcile to lifetime total');
   return reply({ok:true,auditOnly:true,readyForWalletFunding:false,page,pageSize:size,totalStudents:profiles.count??0,
    examined:ids.length,more:(page+1)*size<(profiles.count??0),calendarTimezone:'Asia/Shanghai',summary,
    note:'Aggregated server XP only. Never authorizes or performs wallet crediting.'});

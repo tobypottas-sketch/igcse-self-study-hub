@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
@@ -24,6 +24,14 @@ async function checked(p,label) {
   return result.data;
 }
 const db=(table,rows)=>checked(admin.from(table).insert(rows),table);
+// Only the disposable database owner can start a cutover. Application sessions
+// below exercise the real authenticated mission and adaptive entry points.
+function ownerSql(sql) {
+  assert.match(process.env.DB_URL ?? '', /@127\.0\.0\.1:54322\/postgres$/);
+  return execFileSync('psql', [process.env.DB_URL, '-XAtq', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+    { encoding: 'utf8' }).trim();
+}
+
 
 test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const password='Synthetic-runner-only-5!';
@@ -50,7 +58,6 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await db('vocabulary_adaptive_pilot_enrollment',eligible.flatMap(name=>['meaning','context'].map(pathway_id=>({
     student_id:profiles[name].id,unit_number:4,pathway_id,route_version:1
   }))));
-  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
   const terms=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,sense_id,vocabulary_items(term,senses)').eq('unit_number',4),'catalogue');
   const catalogue=new Map(terms.map(r=>[r.occurrence_id,r]));
 
@@ -123,7 +130,33 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
-  async function submit(page,name,pathway,stage,position,value,beforeClick){
+  const disabled=await authenticated('outside');
+  assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
+  const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
+  assert.equal(disabledWallet.verifiedLifetimeXp,0);
+  assert.equal(disabledWallet.available,0);
+  assert.equal(disabledWallet.entitlement,undefined);
+  const disabledAdmin=await authenticated('administrator');
+  const disabledAudit=await checked(disabledAdmin.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'disabled cohort audit');
+  assert.equal(disabledAudit.summary.ledger.students,0);
+  assert.equal(ownerSql('select count(*) from vocabulary_xp_private.writer_boundaries where started_at is not null'),'0');
+
+  ownerSql(`select vocabulary_xp_private.set_pilot_enabled(true,'Disposable fixture');
+    select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
+    select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
+  await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
+  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
+  assert.equal(blocked.eligible,false);
+  assert.equal(blocked.route,'standard');
+  assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
+  // All accelerated fixtures must have a durable opening before issuance.
+  for(const name of eligible.filter(name=>name!=='interrupted')){
+    const client=await authenticated(name);
+    const wallet=await checked(client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'fixture opening '+name);
+    ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
+  }
+
+  async function submit(page,name,pathway,stage,position,value,beforeClick,setNumber=1){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
     try{
@@ -137,7 +170,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       throw new Error(`${name} ${pathway} ${stage} ${position}: ${error.message}\n`+JSON.stringify({screen,challenges:challenges.data??challenges.error,
         attempts:(attempts.data??[]).map(({raw_answer,...row})=>row),attemptsError:attempts.error},null,1).slice(0,12000));
     }
-    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',1).single(),'issued control');
+    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',setNumber).single(),'issued control');
     const target=catalogue.get(assignments.occurrence_id);
     const item=target.vocabulary_items;
     const sense=item.senses.find(s=>s.senseId===target.sense_id);
@@ -305,6 +338,444 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.deepEqual(awards,[{merit_number:1}]);
   console.log('wallet XP',sync.verifiedLifetimeXp,'concurrent merit requests',race.slice(0,2).map(r=>r.error?.context?.status??200),'one award after retry');
   console.log('standard mission, recorded practice, teacher report and RLS passed');
+  const adaptiveJournal = JSON.parse(ownerSql(`
+    select evidence from vocabulary_xp_private.learning_commits
+    where student_id = '${profiles.interrupted.id}' and source = 'adaptive_completion';`));
+  assert.equal(adaptiveJournal.classification, 'verified_accelerated');
+  assert.equal(adaptiveJournal.membership_snapshot.length, 10);
+
+  const learner = profiles.unenrolled.id;
+  ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);
+    update public.vocabulary_reward_wallets set spent_xp = 35 where student_id = '${learner}';
+    select vocabulary_xp_private.initialize_boundary_internal('${learner}');`);
+  const postCutover = await checked(student.rpc('start_vocabulary_mission', {
+    p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'meaning',p_pathway_stage:'recognise',
+    p_mission_phase:'stage',p_set_progression:true,p_set_number:1,p_new:true
+  }), 'post-cutover mission issuance');
+  const targets = await checked(admin.from('vocabulary_set_members').select('occurrence_id')
+    .eq('unit_number',4).eq('pathway_id','meaning').eq('set_number',1),'published meaning targets');
+  assert.equal(targets.length, 10);
+  // Seed server-side grading facts in the test database. The student uses the
+  // unmodified authenticated recorder to commit and retry the finished mission.
+  const attemptMetadata = targets.map(({occurrence_id}) => ({
+    unit_number:4,occurrence_id,attempt_number:1,outcome:'correct',recovery:false,
+    mission_id:postCutover.mission_id,mission_size:10,mission_kind:'pathway',
+    practice_family:'meaning:recognise',pathway_id:'meaning',pathway_stage:'recognise'
+  }));
+  const fixtureJson = JSON.stringify(attemptMetadata).replaceAll("'", "''");
+  ownerSql(`select set_config('request.jwt.claims',
+      jsonb_build_object('role', 'service_role', 'sub', '${learner}')::text, true);
+    insert into public.activity_events (user_id, app_key, event_type, set_id, metadata)
+    select '${learner}', 'vocabulary_paraphrase', 'question_attempt', 'unit-4', metadata
+    from jsonb_array_elements('${fixtureJson}'::jsonb) as attempt(metadata);`);
+  const missionInput = {p_mission_id:postCutover.mission_id};
+  const recorded = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission');
+  const duplicate = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission retry');
+  assert.equal(recorded.score, 10);
+  assert.equal(recorded.duplicate, false);
+  assert.equal(duplicate.duplicate, true);
+  const pending = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${learner}');`));
+  assert.equal(pending.openingEarned, 225);
+  assert.equal(pending.openingSpent, 35);
+  assert.equal(pending.ledgerEarned, 20);
+  assert.equal(pending.pending, 20);
+  const preview = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
+    body:{action:'preview', studentId:profiles.outside.id}
+  }), 'ledger preview');
+  assert.equal(preview.readOnly, true);
+  assert.deepEqual(preview.entitlement, pending);
+  assert.deepEqual(await checked(student.rpc('vocabulary_xp_self_audit'), 'student ledger audit'), pending);
+  const outsideStudent = await authenticated('outside');
+  assert.equal(await checked(outsideStudent.rpc('vocabulary_xp_self_audit'), 'outside student ledger'), null);
+  assert.ok((await teacher.rpc('vocabulary_xp_self_audit')).error);
+  assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_self_audit')).error);
+  const cohort = await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner,profiles.strong.id]}), 'cohort ledger');
+  assert.equal(cohort.length,2);
+  const learnerCohort=cohort.find(row=>row.student_id===learner);
+  assert.deepEqual(learnerCohort.entitlement,pending);
+  assert.equal(learnerCohort.components.mission,20);
+  assert.ok((await teacher.rpc('vocabulary_xp_cohort_entitlements',{p_students:[learner]})).error);
+  assert.ok((await (await authenticated('administrator')).rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:245})).error);
+  assert.ok((await admin.rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:225})).error);
+  const adminSession = await authenticated('administrator');
+  const audit = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}), 'cohort audit endpoint');
+  // Reconcile the full cohort, including the newly transitioned fixtures,
+  // against individual authoritative entitlements. Keep the exact learner
+  // assertions above, so an incorrect individual award cannot be hidden.
+  const ledgerRows=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{
+    p_students:Object.values(profiles).filter(p=>p.role==='student').map(p=>p.id)
+  }),'all fixture ledger entitlements');
+  assert.equal(ledgerRows.length,eligible.length+1);
+  assert.equal(audit.summary.ledger.openingEarned,225);
+  assert.equal(audit.summary.ledger.openingEarned,ledgerRows.reduce((sum,row)=>sum+row.entitlement.openingEarned,0));
+  assert.equal(audit.summary.ledger.pending,ledgerRows.reduce((sum,row)=>sum+row.entitlement.pending,0));
+  assert.equal(audit.summary.ledger.ambiguousStudents,eligible.length);
+  assert.equal((await teacher.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}})).error?.context?.status,403);
+  const funded = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-fund',{body:{page:0,action:'initialize',
+    expected:{totalStudents:audit.totalStudents,examined:audit.examined,earnedXpSum:audit.summary.earnedXpSum,
+      components:audit.summary.components,openingEarned:audit.summary.ledger.openingEarned}
+  }}), 'cohort funding endpoint');
+  assert.equal(funded.synchronised,audit.examined);
+  assert.equal(funded.verifiedEarned,audit.summary.earnedXpSum);
+  const confirmed = await checked(student.functions.invoke('vocabulary-reward-wallet-sync', {
+    body:{action:'sync'}
+  }), 'authenticated ledger wallet settlement');
+  const settled = confirmed.entitlement;
+  assert.equal(confirmed.available, settled.available);
+  assert.deepEqual(await checked(student.rpc('vocabulary_xp_self_audit'), 'settled ledger audit'), settled);
+  assert.equal(settled.verifiedEarned, 245);
+  assert.equal(settled.available, 210);
+  assert.equal(settled.pending, 0);
+  const crossStudent = await (await authenticated('outside')).rpc('record_vocabulary_mission_with_sets', missionInput);
+  assert.ok(crossStudent.error);
+  console.log('XP cutover preserved the opening wallet, captured adaptive evidence and reconciled an authenticated mission retry');
+  // The purchase Edge release flag remains off. Exercise its actual restricted
+  // purchase RPC as the trusted server in the disposable database.
+  const buyer = profiles.outside.id;
+  ownerSql(`
+    insert into public.vocabulary_reward_catalog(reward_id,name,category,xp_price,description,icon,enabled)
+      values ('xp-fixture-before','Fixture before','titles',11,'Fixture','F',true),
+             ('xp-fixture-during','Fixture during','titles',13,'Fixture','F',true),
+             ('xp-fixture-after','Fixture after','titles',17,'Fixture','F',true);
+    select public.sync_verified_vocabulary_reward_wallet('${buyer}',100);`);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-before'
+  }),'purchase before cutover')).balance,89);
+  const cutover = spawn('psql',[process.env.DB_URL,'-XAtq','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','inherit']});
+  const finished = new Promise((resolve,reject)=>{
+    cutover.once('error',reject);
+    cutover.once('exit',code=>code===0?resolve():reject(new Error('Purchase cutover fixture failed')));
+  });
+  const locked = new Promise(resolve=>cutover.stdout.on('data',chunk=>{
+    if(String(chunk).includes('purchase-fixture-locked'))resolve();
+  }));
+  cutover.stdin.write(`set idle_in_transaction_session_timeout='10s'; begin;
+    select vocabulary_xp_private.initialize_boundary_internal('${buyer}');
+\\echo purchase-fixture-locked
+`);
+  await Promise.race([locked,finished]);
+  const start = performance.now();
+  const concurrentPurchase = admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-during'
+  }).then(result=>result);
+  let waited = false;
+  try {
+    for(let attempt=0;attempt<30&&!waited;attempt++){
+      waited = ownerSql(`select exists(select from pg_stat_activity
+        where wait_event_type='Lock' and query like '%redeem_vocabulary_reward%');`) === 't';
+      if(!waited)await new Promise(resolve=>setTimeout(resolve,100));
+    }
+    assert.equal(waited,true,'Purchase must wait for the existing wallet lock');
+  } finally {
+    cutover.stdin.end('commit;\n');
+  }
+  await finished;
+  assert.equal((await checked(concurrentPurchase,'purchase waiting on cutover')).balance,76);
+  console.log('Purchase RPC queued during cutover and completed in',Math.round(performance.now()-start),'ms');
+  const after = await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-after'
+  }),'purchase after cutover');
+  assert.equal(after.balance,59);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:buyer,p_reward_id:'xp-fixture-after'
+  }),'purchase retry')).balance,59);
+  const spent = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${buyer}');`));
+  assert.equal(spent.openingSpent,11);
+  assert.equal(spent.spent,41);
+  assert.equal(spent.available,59);
+
+  // The interrupted learner has already mastered Context Set 1 and opened
+  // Set 2 through the browser. Keep those two published Sets in this isolated
+  // catalogue, then finish Set 2 through authenticated, server-graded answers.
+  const replacement = ownerSql(`select occurrence_id from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='context' and set_number=3 and position=1;`);
+  assert.match(replacement,/^u4_[a-z0-9_]+$/);
+  ownerSql(`delete from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='context' and set_number>2;`);
+  const {page:masteryPage}=await session('interrupted','context');
+  await masteryPage.evaluate(()=>window.startJourney(2));
+  for(const stage of ['recall','mastery']){
+    for(let position=1;position<=10;position++){
+      await submit(masteryPage,'interrupted','context',stage,position,undefined,undefined,2);
+    }
+  }
+  await masteryPage.waitForFunction(()=>window.outcome==='mastered');
+  await masteryPage.close();
+
+  const learnerId=profiles.interrupted.id;
+  const learnerClient=await authenticated('interrupted');
+  const beforeRevision=await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'adaptive mastery entitlement');
+  assert.equal(beforeRevision.openingEarned,0);
+  assert.equal(beforeRevision.ledgerEarned,125);
+  const contextKeys=()=>JSON.parse(ownerSql(`select coalesce(jsonb_agg(earning_key order by earning_key),'[]'::jsonb)
+    from vocabulary_xp_private.credits where student_id='${learnerId}'
+      and (category='pathway_mastery' or category='stage_clear');`));
+  assert.deepEqual(contextKeys(),['4:context']);
+  ownerSql(`update public.vocabulary_set_members set occurrence_id='${replacement}'
+    where unit_number=4 and pathway_id='context' and set_number=1 and position=10;`);
+  assert.deepEqual(await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'audit after catalogue revision'),beforeRevision);
+
+  // Switch to a standard review mission on the revised Context material.
+  // The disposable owner seeds trusted grading facts. The learner uses the
+  // real authenticated issuance and recording contracts and cannot set XP.
+  const review=await checked(learnerClient.rpc('start_vocabulary_mission',{
+    p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'context',p_pathway_stage:'recognise',
+    p_mission_phase:'stage',p_set_progression:false,p_new:true
+  }), 'standard route after revision');
+  ownerSql(`select set_config('request.jwt.claims',
+      jsonb_build_object('role','service_role','sub','${learnerId}')::text,true);
+    insert into public.activity_events(user_id,app_key,event_type,set_id,metadata)
+    select '${learnerId}','vocabulary_paraphrase','question_attempt','unit-4',
+      jsonb_build_object('unit_number',4,'occurrence_id',occurrence_id,'attempt_number',1,
+        'outcome','correct','recovery',false,'mission_id','${review.mission_id}','mission_size',10,
+        'mission_kind','pathway','practice_family','context:recognise',
+        'pathway_id','context','pathway_stage','recognise')
+    from public.vocabulary_set_members where unit_number=4 and pathway_id='context' and set_number=1;`);
+  const reviewArgs={p_mission_id:review.mission_id};
+  assert.equal((await checked(learnerClient.rpc('record_vocabulary_mission_with_sets',reviewArgs),
+    'standard mission after revision')).duplicate,false);
+  assert.equal((await checked(learnerClient.rpc('record_vocabulary_mission_with_sets',reviewArgs),
+    'standard mission replay after revision')).duplicate,true);
+  const afterRevision=await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'audit after standard credit');
+  assert.equal(afterRevision.ledgerEarned,220);
+  assert.deepEqual(contextKeys(),['4:context']);
+  console.log('Authenticated adaptive mastery earned 125 XP, revision retained it, and standard review added 95 XP only once');
+
+
+
+  // The preceding journey exercised real Set revision. Use one complete
+  // published Meaning Set for the classroom so adaptive mastery is measurable.
+  ownerSql("delete from public.vocabulary_set_members where unit_number=4 and pathway_id='meaning' and set_number>1");
+  const classroomTargets=await checked(admin.from('vocabulary_set_members').select('occurrence_id').eq('unit_number',4)
+    .eq('pathway_id','meaning').eq('set_number',1).order('position'),'classroom targets');
+  assert.equal(classroomTargets.length,10);
+  const classroom=[];
+  for(let i=0;i<20;i++){
+    const name='xp-classroom-'+i, email=name+'@synthetic.invalid';
+    const {user}=await checked(admin.auth.admin.createUser({email,password,email_confirm:true}),'classroom Auth');
+    profiles[name]={id:user.id,email,role:'student'};
+    classroom.push({name,id:user.id,adaptive:i<10});
+  }
+  await db('profiles',classroom.map(({name,id})=>({id,school_email:profiles[name].email,
+    display_name:name,role:'student',active:true,must_change_password:false})));
+  await db('student_class_memberships',classroom.map(({id})=>({student_id:id,class_id:inClass})));
+  await db('vocabulary_adaptive_pilot_enrollment',classroom.filter(row=>row.adaptive)
+    .map(({id})=>({student_id:id,unit_number:4,pathway_id:'meaning',route_version:1})));
+  ownerSql(classroom.map(({id})=>`select vocabulary_xp_private.set_pilot_account('${id}',true,'Disposable fixture'); select vocabulary_xp_private.start_empty_cutover('${id}');`).join('\n'));
+  for(const row of classroom)row.client=await authenticated(row.name);
+
+  const latency=[];
+  let rejected=0, retries=0, discrepancies=0;
+  async function measured(client,fn,body){
+    const start=performance.now();
+    try{
+      const result=await client.functions.invoke(fn,{body});
+      if(result.error)rejected++;
+      return result;
+    }finally{latency.push(performance.now()-start);}
+  }
+  async function answer(client,body,retry){
+    const result=await checked(measured(client,'vocabulary-attempt-action',body),'classroom answer');
+    assert.equal(result.correct,true);
+    assert.equal(result.duplicate,false);
+    if(retry){
+      retries++;
+      assert.equal((await checked(measured(client,'vocabulary-attempt-action',body),'classroom retry')).duplicate,true);
+    }
+  }
+  async function wallet(client){
+    return await checked(measured(client,'vocabulary-reward-wallet-sync',{action:'sync'}),'classroom funding');
+  }
+  const startedAt=performance.now();
+  const firstChallenge = await checked(measured(classroom[0].client,'vocabulary-adaptive-action',
+    {action:'start',pathway:'meaning',setNumber:1}),'classroom isolation challenge');
+  const ownQuestion=firstChallenge.questions[0];
+  const cross=await measured(classroom[1].client,'vocabulary-attempt-action',{
+    attemptId:crypto.randomUUID(),adaptiveChallengeId:firstChallenge.challengeId,adaptiveQuestionId:ownQuestion.questionId,
+    occurrenceId:ownQuestion.occurrenceId,questionType:ownQuestion.questionFamily,contextId:ownQuestion.contextId,
+    contentSource:ownQuestion.contentSource,pathwayId:'meaning',pathwayStage:'recall',servedPathwayStage:'recall',rawAnswer:'synthetic'
+  });
+  assert.equal(cross.error?.context?.status,403);
+  assert.deepEqual(await checked(classroom[1].client.from('vocabulary_adaptive_attempts').select('attempt_id')
+    .eq('challenge_id',firstChallenge.challengeId),'classroom RLS'),[]);
+  const outcomes=await Promise.allSettled(classroom.map(async ({client,adaptive,id})=>{
+    if(adaptive){
+      const route=action=>({action,pathway:'meaning',setNumber:1});
+      let round=await checked(measured(client,'vocabulary-adaptive-action',route('start')),'classroom adaptive start');
+      for(const stage of ['recall','mastery']){
+        assert.equal(round.stage,stage);
+        assert.equal(round.questions.length,10);
+        for(const [position,q] of round.questions.entries()){
+          const target=catalogue.get(q.occurrenceId), item=target.vocabulary_items;
+          const sense=item.senses.find(value=>value.senseId===target.sense_id);
+          const rawAnswer=stage==='recall'?item.term:glossInContextMarking({item,sense,contextRow:q}).acceptedAnswers[0];
+          await Promise.all([
+            answer(client,{attemptId:crypto.randomUUID(),adaptiveChallengeId:round.challengeId,adaptiveQuestionId:q.questionId,
+              occurrenceId:q.occurrenceId,questionType:q.questionFamily,contentSource:q.contentSource,contextId:q.contextId,
+              pathwayId:'meaning',pathwayStage:stage,servedPathwayStage:stage,rawAnswer,firstAttempt:true,productive:true,supportLevel:'none'},
+              stage==='recall'&&position===0),
+            position===0?wallet(client):null
+          ]);
+        }
+        const settled=await checked(measured(client,'vocabulary-adaptive-action',
+          {...route('settle'),challengeId:round.challengeId,stage}),'classroom adaptive settlement');
+        assert.equal(settled.nextAction,stage==='recall'?'start_mastery':'set_completed');
+        if(stage==='recall')round=await checked(measured(client,'vocabulary-adaptive-action',route('resume')),'classroom mastery start');
+      }
+    }else{
+      const mission=await checked(client.rpc('start_vocabulary_mission',{p_unit_number:4,p_mission_kind:'mixed'}),'classroom standard start');
+      for(const [position,{occurrence_id:occurrenceId}] of classroomTargets.entries()){
+        await Promise.all([
+          answer(client,{attemptId:crypto.randomUUID(),occurrenceId,questionType:'type_word_from_definition',contentSource:'item',
+            rawAnswer:catalogue.get(occurrenceId).vocabulary_items.term,firstAttempt:true,
+            missionId:mission.mission_id,missionSize:10,missionKind:'mixed',practiceFamily:'mixed'},position===0),
+          position===0?wallet(client):null
+        ]);
+      }
+      const result=await checked(client.rpc('record_vocabulary_mission_with_sets',{p_mission_id:mission.mission_id}),'classroom standard mission');
+      assert.equal(result.score,10);
+    }
+    const expected=adaptive?125:95;
+    const settled=await wallet(client);
+    assert.equal(settled.available,expected);
+    // The real purchase RPC stays service-only. Its production Edge release
+    // flag remains off. These requests overlap the remaining classroom routes.
+    const purchase=await checked(admin.rpc('redeem_vocabulary_reward',{
+      p_student_id:id,p_reward_id:'xp-fixture-before'
+    }),'classroom purchase');
+    const final=await checked(client.rpc('vocabulary_xp_student_activity'),'classroom read-only audit');
+    if(purchase.balance!==expected-11 || final.earned!==expected || final.spent!==11 ||
+       final.available!==expected-11 || final.pending!==0)discrepancies++;
+  }));
+  latency.sort((a,b)=>a-b);
+  console.log('Authenticated XP classroom: '+JSON.stringify({students:classroom.length,requests:latency.length,
+    wallMs:Math.round(performance.now()-startedAt),p95Ms:Math.round(latency[Math.ceil(latency.length*.95)-1]),
+    maxMs:Math.round(latency.at(-1)),failedRequests:rejected,expectedDenials:1,retries,reconciliationDiscrepancies:discrepancies}));
+  for(const result of outcomes)if(result.status==='rejected')throw result.reason;
+  assert.equal(rejected,1);
+  assert.equal(retries,20);
+  assert.equal(discrepancies,0);
+
+  // A legacy student earned all 825 XP through standard progress on a
+  // live word outside published Sets. Their first adaptive Set is genuine.
+  const legacyEmail='legacy-standard-825@synthetic.invalid';
+  const {user:legacyLearner}=await checked(admin.auth.admin.createUser({
+    email:legacyEmail,password,email_confirm:true
+  }),'legacy reward fixture account');
+  profiles.legacy825={id:legacyLearner.id,email:legacyEmail,role:'student'};
+  await db('profiles',{id:legacyLearner.id,school_email:legacyEmail,display_name:'Legacy reward fixture',
+    role:'student',active:true,must_change_password:false});
+  await db('student_class_memberships',{student_id:legacyLearner.id,class_id:inClass});
+  await db('vocabulary_adaptive_pilot_enrollment',{student_id:legacyLearner.id,unit_number:4,pathway_id:'meaning',route_version:1});
+  ownerSql("delete from public.vocabulary_set_members where unit_number=4 and set_number>1");
+  const held=ownerSql(`select o.occurrence_id from public.vocabulary_unit_occurrences o
+    where o.unit_number=4 and o.active and o.status='live'
+      and not exists(select 1 from public.vocabulary_set_members m where m.unit_number=4 and m.occurrence_id=o.occurrence_id)
+    order by o.occurrence_id limit 1;`);
+  assert.match(held,/^u4_[a-z0-9_]+$/);
+  const priorStages={completedStages:['recognise','match','apply','recall']};
+  const standardEvidence={pathwayProgress:Object.fromEntries(
+    ['context','word_families','paraphrasing','precision_use','spelling_recall'].map(path=>[path,priorStages]))};
+  await db('vocabulary_unit_mastery',{student_id:legacyLearner.id,occurrence_id:held,contextual_evidence:standardEvidence});
+  const legacyClient=await authenticated('legacy825');
+  const legacySync=()=>legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}});
+  const initialLegacy=await checked(legacySync(),'legacy pre-completion XP sync');
+  assert.equal(initialLegacy.verifiedLifetimeXp,825);
+  assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
+    p_student_id:legacyLearner.id,p_reward_id:'xp-fixture-before'
+  }),'legacy pre-completion purchase')).balance,814);
+  // The synthetic fixture has a known complete payment history: only the
+  // five non-Meaning pathways contributed stage XP and stage_climber.
+  // This owner attestation is not inferred from an aggregate real wallet.
+  ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${legacyLearner.id}',825,11,'Disposable known-history pilot');
+    insert into vocabulary_xp_private.legacy_unpaid_unit4_identities(student_id,category,earning_key,evidence_reference)
+    values ('${legacyLearner.id}','pathway_mastery','4:meaning','Synthetic controlled payment history'),
+           ('${legacyLearner.id}','achievement','meaning_maker','Synthetic controlled payment history');`);
+  const opening=await checked(legacySync(),'legacy transitioned opening');
+  assert.equal(opening.entitlement.openingEarned,825);
+  assert.equal(opening.entitlement.ledgerEarned,0);
+  assert.equal(opening.available,814);
+  const readLegacyCohort=()=>checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{
+    body:{page:1}
+  }),'legacy cohort audit');
+  // Sum both pages so UUID ordering does not influence the assertion.
+  const cohortTotal=async()=> {
+    const first=await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}),'first cohort page');
+    return first.summary.earnedXpSum+(await readLegacyCohort()).summary.earnedXpSum;
+  };
+  const strongBefore=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[profiles.strong.id]}),'strong opening cohort entitlement');
+  assert.equal(strongBefore.length,1);
+  const beforeLegacyCohort=await cohortTotal();
+  const {page:legacyPage}=await session('legacy825');
+  await legacyPage.evaluate(()=>window.startJourney());
+  for(const stage of ['recall','mastery']){
+    for(let position=1;position<=10;position++)await submit(legacyPage,'legacy825','meaning',stage,position);
+  }
+  await legacyPage.waitForFunction(()=>window.outcome==='mastered');
+  await legacyPage.close();
+  const legacyPreview=await checked(legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{
+    body:{action:'preview'}
+  }),'legacy entitlement breakdown after adaptive completion');
+  assert.equal(legacyPreview.entitlement.openingEarned,825);
+  assert.equal(legacyPreview.entitlement.ledgerEarned,125);
+  assert.equal(legacyPreview.verifiedLifetimeXp,950);
+  const afterLegacy=await checked(legacySync(),'legacy wallet sync after first adaptive completion');
+  assert.equal(afterLegacy.verifiedLifetimeXp,950);
+  assert.equal(afterLegacy.spent,11);
+  assert.equal(afterLegacy.available,939);
+  const legacyReplay=await checked(legacySync(),'legacy wallet sync retry');
+  assert.equal(legacyReplay.verifiedLifetimeXp,950);
+  assert.equal(legacyReplay.available,939);
+  assert.equal(await cohortTotal(),beforeLegacyCohort+125);
+  const shop=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{body:{action:'status'}}),'legacy shop entry');
+  assert.deepEqual(shop.wallet,{verifiedEarned:950,spent:11,available:939});
+  const purchased=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{
+    body:{action:'buy',rewardId:'xp-fixture-during'}
+  }),'legacy post-completion purchase');
+  assert.deepEqual(purchased.wallet,{verifiedEarned:950,spent:24,available:926});
+  assert.equal((await checked(admin.from('vocabulary_reward_purchases').select('reward_id')
+    .eq('student_id',legacyLearner.id),'legacy purchase history')).length,2);
+  ownerSql(`update public.vocabulary_set_members set occurrence_id='${held}'
+    where unit_number=4 and pathway_id='meaning' and set_number=1 and position=10;`);
+  assert.equal(ownerSql(`select count(*) from vocabulary_xp_private.learning_commits j
+    join public.vocabulary_adaptive_challenges c on c.challenge_id=j.source_id and c.student_id=j.student_id
+    where j.student_id='${legacyLearner.id}' and j.source='adaptive_completion'
+      and j.evidence->'membership_snapshot'=to_jsonb(c.membership_snapshot)
+      and jsonb_array_length(j.evidence->'membership_snapshot')=10
+      and not ((j.evidence->'membership_snapshot') ? '${held}');`),'1',
+    'The legacy completion journal retains its original ten members after revision');
+  const revisedPreview=await checked(legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{
+    body:{action:'preview'}
+  }),'legacy entitlement breakdown after catalogue revision');
+  const revisedLegacySync=await legacySync();
+  const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
+    .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
+  assert.deepEqual(legacyWallet,{verified_earned_xp:950,spent_xp:24});
+  assert.equal(revisedPreview.entitlement.ledgerEarned,125);
+  assert.equal(revisedPreview.verifiedLifetimeXp,950);
+  assert.equal(ownerSql(`select count(*) from vocabulary_xp_private.credits
+    where student_id='${legacyLearner.id}' and category='stage_clear' and earning_key='4:meaning:recognise';`),'0',
+    'Skipped standard stage must not be awarded');
+  assert.equal(revisedLegacySync.error?.context?.status ?? 200,200,
+    'Catalogue revision must allow authenticated legacy wallet synchronisation');
+  const revisedLegacy=revisedLegacySync.data;
+  assert.equal(revisedLegacy.verifiedLifetimeXp,950);
+  assert.equal(revisedLegacy.spent,24);
+  assert.equal(revisedLegacy.available,926);
+  const revisedShop=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{
+    body:{action:'status'}
+  }),'legacy shop entry after catalogue revision');
+  assert.deepEqual(revisedShop.wallet,{verifiedEarned:950,spent:24,available:926});
+  const revisedCohortRows=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{p_students:[profiles.strong.id,legacyLearner.id]}),'revised cohort ledger rows');
+  assert.equal(revisedCohortRows.length,2);
+  const strongAfter=revisedCohortRows.find(row=>row.student_id===profiles.strong.id);
+  const legacyAfter=revisedCohortRows.find(row=>row.student_id===legacyLearner.id);
+  assert.deepEqual(strongAfter,strongBefore[0],'Already-paid adaptive opening must survive catalogue revision');
+  assert.equal(legacyAfter.entitlement.entitledEarned,950);
+  assert.equal(legacyAfter.entitlement.ledgerEarned,125);
+  assert.equal(legacyAfter.entitlement.available,926);
+  assert.equal(await cohortTotal(),beforeLegacyCohort+125,'Cohort audit must retain the same entitlement after revision');
+
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
   const deniedMerit=await invoke('teacher','vocabulary-merit-atomic',{

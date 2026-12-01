@@ -14,12 +14,18 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'home-merits-ci-cache-v1';
-const hubVersion = 'hub-startup-recovery-v1';
+const homeVersion = 'merit-celebration-v1';
+const hubVersion = 'merit-celebration-release-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
+  ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
@@ -48,7 +54,7 @@ for (const [label, previousRelease, priorHubVersion] of [
   ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
   ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
   ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion],
-  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', homeVersion]
+  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', 'home-merits-ci-cache-v1']
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -97,6 +103,12 @@ for (const [label, previousRelease, priorHubVersion] of [
         if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
         const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
         const scripts = [hubEntry, router, credentialEntry].filter(Boolean).map(path => '/' + path);
+        const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
+        if (cohort) scripts.push(directory + cohort);
+        const student = routes.find(path=>path.startsWith(directory+'app.js?'));
+        const studentSource = await (await fetch(student)).text();
+        for (const match of studentSource.matchAll(/import\('\.\/(rewards-xp-(?:parity|report)\.js\?[^']+)'\)/g))
+          scripts.push(directory + match[1]);
         await Promise.all([...scripts, ...routes].map(path => import(path)));
         return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
           .filter(url => url.pathname.startsWith('/src/'))
@@ -119,8 +131,10 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && path !== edgeOnly)) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))],
-          [expected], `${label}: ${path}`);
+        const expectedUrls = path === 'src/vocabulary/engagement-model.js'
+          ? [expected, '/' + path + '?v=' + adaptiveVersion] : [expected];
+        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
+          expectedUrls.sort(), `${label}: ${path}`);
       }
     }
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
@@ -129,7 +143,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
-    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + homeVersion));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
     if (previousRelease === currentProduction) {
       await exerciseMeritPopup(warm, origin);
       await exerciseAdaptiveStudent(warm, origin);
@@ -204,10 +218,19 @@ async function exerciseMeritPopup(page, origin) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
+  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
+  const desktopBounds = await dialog.boundingBox();
+  assert.ok(desktopBounds.width <= 460);
+  await page.setViewportSize({width:768,height:600});
+  const tabletBounds = await dialog.boundingBox();
+  assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
   const initial = await calls();
+  const clearBounds = await clear.boundingBox();
   await clear.click();
   await awaitWrites(1);
-  assert.equal(await clear.innerText(),'Clearing…');
+  assert.equal(await clear.getAttribute('aria-busy'),'true');
+  assert.equal(await clear.innerText(),'Clear');
+  assert.deepEqual(await clear.boundingBox(),clearBounds);
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)]]});
@@ -225,7 +248,8 @@ async function exerciseMeritPopup(page, origin) {
   const expectedBulk = [row('student-a',2),row('student-b',1),row('student-c',1)];
   await all.click();
   await awaitWrites(2);
-  assert.equal(await all.innerText(),'Clearing…');
+  assert.equal(await all.getAttribute('aria-busy'),'true');
+  assert.match(await all.innerText(),/^Clear all/);
   await all.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual((await calls()).writes[1],expectedBulk);
   await page.evaluate(() => window.meritBatch.complete({message:'Synthetic failure'}));

@@ -1,5 +1,6 @@
 // Candidate V3.2c non-production endpoint. All writes must be based on
 // fresh server-scoped evidence and same-transaction PostgreSQL revalidation.
+import {validateMeritCoverageSnapshot} from '../../../src/reporting/merit-coverage-snapshot.js';
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
 import {atomicMeritCoverage,evaluateAtomicMeritInputs,isAtomicMeritAwardEligible,wasAtomicMeritAlreadyRecorded} from '../../../src/vocabulary/merit-atomic-evaluation.js';
 
@@ -40,11 +41,14 @@ Deno.serve(async(request)=>{
         selection.set(entry.studentId,numbers);
       }
       if (selection.size > 256) return json({error:'Invalid merit selection'},400);
-      const {data:batchInputs,error:inputError} = await service.rpc('vocabulary_atomic_merit_batch_inputs_v2',{
+      const {data:batchInputs,error:inputError} = await service.rpc('vocabulary_atomic_merit_batch_inputs_v3',{
         p_actor:user.id,p_students:[...selection.keys()]
       });
       if (inputError) throw inputError;
-      const coverageByUnit = atomicMeritCoverage(batchInputs?.catalogue);
+      const snapshot = batchInputs?.coverageSnapshot;
+      if (snapshot && !validateMeritCoverageSnapshot(snapshot,batchInputs?.catalogue?.occurrences ?? []))
+        throw new Error('Invalid merit catalogue coverage');
+      const coverageByUnit = snapshot ? snapshot.units : atomicMeritCoverage(batchInputs?.catalogue);
       const groups = [];
       for (const [studentId,numbers] of selection) {
         const evidence = batchInputs?.students?.[studentId];

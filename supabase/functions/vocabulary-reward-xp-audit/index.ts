@@ -21,7 +21,7 @@ const response = (body: unknown, status = 200) =>
 // never[] and default null as the only accepted snapshot type; the runtime
 // contract is broader, and the same canonical implementation is still called.
 const calculateProgress = progressSnapshot as unknown as (args:{
-  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[]
+  occurrences:any[];unitMastery:Record<string,unknown>;globalMastery:Record<string,unknown>;adaptiveCompletions?:any[];preserveStandardRewards?:boolean
 })=>any;
 const calculateXp = computeXp as unknown as (args:{missions:any[];snapshot:unknown;timeZone?:string})=>any;
 const indexBy = (rows: any[], field: string) =>
@@ -56,6 +56,13 @@ Deno.serve(async request => {
       .select('role,active').eq('id',studentId).single();
     if (profileError || profile?.role !== 'student' || profile?.active !== true)
       return response({ok:false,error:'Student account required'},403);
+
+    const {data:entitlement,error:ledgerError}=await client.rpc('vocabulary_xp_student_activity');
+    if(ledgerError)throw new Error('Ledger audit unavailable');
+    if(entitlement)return response({
+      ok:true,auditOnly:true,readyForWalletFunding:false,entitlement,
+      lifetimeXp:entitlement.earned,calendarTimezone:'Asia/Shanghai'
+    });
 
     // Request exactly the same owned rows used by the existing client model.
     // Every query is filtered by authenticated RLS and paginated with a count
@@ -119,7 +126,7 @@ Deno.serve(async request => {
       occurrences,
       unitMastery,
       globalMastery,
-      adaptiveCompletions
+      preserveStandardRewards:true, adaptiveCompletions
     });
     // Show both explicit calendar interpretations; do not choose a wallet credit
     // before the browser and server are known to agree for each student.

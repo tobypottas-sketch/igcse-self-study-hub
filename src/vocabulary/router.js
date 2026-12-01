@@ -22,7 +22,7 @@ async function routeVocabulary() {
     }
     const cohortAuditRequested = new URLSearchParams(window.location.search).get('xp-cohort-audit') === '1';
     if (cohortAuditRequested && profile.role === 'admin') {
-      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js');
+      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js?v=xp-ledger-v1');
       await startVocabularyCohortAudit({root,client,profile});
       return;
     }
@@ -35,7 +35,7 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=adaptive-v3-2c-v1');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
@@ -69,7 +69,7 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      await import('./app.js?v=adaptive-v3-2c-v1');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4');
       await import('./unit-check-controller.js?v=workspace-v5');
       const {startBattleInvitations}=await import('./battle-invitations.js');
       startBattleInvitations(client,profile);

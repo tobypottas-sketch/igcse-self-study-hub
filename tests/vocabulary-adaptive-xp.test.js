@@ -58,3 +58,36 @@ test('home and Unit screens use the same verified adaptive completion evidence',
  assert.equal(unit.units[4].masteredPathways,home.units[4].masteredPathways);
  assert.deepEqual(computeXp({missions:[],snapshot:unit}),computeXp({missions:[],snapshot:home}));
 });
+
+test('first adaptive completion cannot replace the standard XP coverage', async () => {
+ const {registerPathwayCoverage}=await import('../src/vocabulary/pathway-coverage-store.js');
+ const {coverageFromServerSetMembers}=await import('../supabase/functions/_shared/vocabulary-pathway-sets.js');
+ const held={occurrence_id:'u4_held',vocabulary_id:'held',unit_number:4};
+ const live=[...occurrences,held];
+ const pathways=['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'];
+ const unitMastery={u4_held:{contextual_evidence:{pathwayProgress:Object.fromEntries(
+   pathways.slice(1).map(path=>[path,{completedStages:stages.slice(0,4)}])
+ )}}};
+ clearPathwayCoverage();
+ assert.equal(computeXp({snapshot:progressSnapshot({occurrences:live,unitMastery})}).total,825);
+ const members=pathways.flatMap(pathway_id=>occurrences.map(({occurrence_id},i)=>({
+   unit_number:4,pathway_id,occurrence_id,set_number:1,position:i+1
+ })));
+ registerPathwayCoverage(4,coverageFromServerSetMembers(members,live));
+ try {
+  const adaptiveCompletions=[evidence('meaning')];
+  const inputs={occurrences:live,unitMastery,adaptiveCompletions};
+  assert.equal(computeXp({snapshot:progressSnapshot(inputs)}).total,125);
+  const verified=computeXp({snapshot:progressSnapshot({...inputs,preserveStandardRewards:true})});
+  assert.equal(verified.parts.stageClears,800);
+  assert.equal(verified.total,950);
+  const {filterCurrentVerifiedAdaptiveEvidence}=await import('../src/vocabulary/adaptive-current-membership.js');
+  const revised=members.map(row=>row.pathway_id==='meaning'&&row.position===10
+    ? {...row,occurrence_id:held.occurrence_id} : row);
+  const current=filterCurrentVerifiedAdaptiveEvidence(adaptiveCompletions,revised);
+  assert.deepEqual(current,[]);
+  // Reproduces the independent legacy-payments issue. The current evidence
+  // filter is correct for learning, but it cannot serve as paid XP history.
+  assert.equal(computeXp({snapshot:progressSnapshot({...inputs,adaptiveCompletions:current,preserveStandardRewards:true})}).total,825);
+ } finally { clearPathwayCoverage(); }
+});
