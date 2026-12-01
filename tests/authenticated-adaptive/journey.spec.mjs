@@ -334,12 +334,15 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(targets.length, 10);
   // Seed server-side grading facts in the test database. The student uses the
   // unmodified authenticated recorder to commit and retry the finished mission.
-  await db('activity_events', targets.map(({occurrence_id}) => ({
-    user_id:learner, app_key:'vocabulary_paraphrase', event_type:'question_attempt', set_id:'unit-4',
-    metadata:{unit_number:4,occurrence_id,attempt_number:1,outcome:'correct',recovery:false,
-      mission_id:postCutover.mission_id,mission_size:10,mission_kind:'pathway',
-      practice_family:'meaning:recognise',pathway_id:'meaning',pathway_stage:'recognise'}
-  })));
+  const attemptMetadata = targets.map(({occurrence_id}) => ({
+    unit_number:4,occurrence_id,attempt_number:1,outcome:'correct',recovery:false,
+    mission_id:postCutover.mission_id,mission_size:10,mission_kind:'pathway',
+    practice_family:'meaning:recognise',pathway_id:'meaning',pathway_stage:'recognise'
+  }));
+  const fixtureJson = JSON.stringify(attemptMetadata).replaceAll("'", "''");
+  ownerSql(`insert into public.activity_events (user_id, app_key, event_type, set_id, metadata)
+    select '${learner}', 'vocabulary_paraphrase', 'question_attempt', 'unit-4', metadata
+    from jsonb_array_elements('${fixtureJson}'::jsonb) as attempt(metadata);`);
   const missionInput = {p_mission_id:postCutover.mission_id};
   const recorded = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission');
   const duplicate = await checked(student.rpc('record_vocabulary_mission_with_sets', missionInput), 'ledger mission retry');
