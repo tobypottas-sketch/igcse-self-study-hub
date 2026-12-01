@@ -7,6 +7,7 @@ import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
 import {createClient} from '../../src/vendor/supabase-2.117.3.js';
 import {loadVocabularyTeacherData} from '../../src/vocabulary/teacher-data.js';
+import {buildUnitPathwayStates} from '../../src/vocabulary/pathway-view-model.js';
 import {unitCheckFor} from '../../content/vocabulary/checks/index.js';
 import {trackVocabularyEvent} from '../../src/vocabulary/tracking.js';
 import {glossInContextMarking,typeInPassageMarking} from '../../supabase/functions/_shared/vocabulary-stage-marking.js';
@@ -662,6 +663,25 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const legacySync=()=>legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}});
   const initialLegacy=await checked(legacySync(),'legacy pre-completion XP sync');
   assert.equal(initialLegacy.verifiedLifetimeXp,825);
+  const readStandardStageKeys=()=>ownerSql(`select coalesce(jsonb_agg(jsonb_build_array(
+    o.occurrence_id,o.vocabulary_id,o.unit_number,
+    (select to_jsonb(u) from public.vocabulary_unit_mastery u
+      where u.student_id='${legacyLearner.id}' and u.occurrence_id=o.occurrence_id),
+    (select to_jsonb(g) from public.vocabulary_global_mastery g
+      where g.student_id='${legacyLearner.id}' and g.vocabulary_id=o.vocabulary_id)
+    )),'[]'::jsonb) from public.vocabulary_unit_occurrences o
+    where o.unit_number=4 and o.active and o.status='live';`);
+  const standardStageKeys=()=>{
+    const rows=JSON.parse(readStandardStageKeys());
+    const states=buildUnitPathwayStates({
+      occurrences:rows.map(([occurrence_id,vocabulary_id,unit_number])=>({occurrence_id,vocabulary_id,unit_number})),
+      unitMastery:Object.fromEntries(rows.map(([id,,,row])=>[id,row??{}])),
+      globalMastery:Object.fromEntries(rows.map(([,id,,,row])=>[id,row??{}])),
+      coverageByPathway:{}
+    });
+    return Object.entries(states).flatMap(([path,state])=>state.completedStages.map(stage=>'4:'+path+':'+stage));
+  };
+  const openingStageKeys=new Set(standardStageKeys());
   assert.equal((await checked(admin.rpc('redeem_vocabulary_reward',{
     p_student_id:legacyLearner.id,p_reward_id:'xp-fixture-before'
   }),'legacy pre-completion purchase')).balance,814);
@@ -712,10 +732,32 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       and jsonb_array_length(j.evidence->'membership_snapshot')=10
       and not ((j.evidence->'membership_snapshot') ? '${held}');`),'1',
     'The legacy completion journal retains its original ten members after revision');
+  const revisedPreview=await checked(legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{
+    body:{action:'preview'}
+  }),'legacy entitlement breakdown after catalogue revision');
   const revisedLegacySync=await legacySync();
   const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
     .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
   assert.deepEqual(legacyWallet,{verified_earned_xp:990,spent_xp:24});
+  const newStageKeys=standardStageKeys().filter(key=>!openingStageKeys.has(key));
+  const explicitMeaningRecognise=Number(ownerSql(`select count(*) from public.vocabulary_unit_mastery
+    where student_id='${legacyLearner.id}' and vocabulary_xp_private.explicit_stage_clear(
+      coalesce(contextual_evidence->'pathwayProgress'->'meaning',
+        contextual_evidence->'pathway_progress'->'meaning'),1);`));
+  let rpcError;
+  if(revisedLegacySync.error && revisedPreview.verifiedLifetimeXp < legacyWallet.verified_earned_xp){
+    const probe=await admin.rpc('sync_verified_vocabulary_reward_wallet',{
+      p_student_id:legacyLearner.id,p_verified_earned_xp:revisedPreview.verifiedLifetimeXp
+    });
+    rpcError=probe.error?.message;
+  }
+  console.log('Legacy revision settlement',JSON.stringify({
+    expected:{earned:990,spent:24,available:966,parts:legacyPreview.parts},
+    calculated:{earned:revisedPreview.verifiedLifetimeXp,parts:revisedPreview.parts},
+    settled:{earned:legacyWallet.verified_earned_xp,spent:legacyWallet.spent_xp,
+      available:legacyWallet.verified_earned_xp-legacyWallet.spent_xp},
+    newStageKeys,explicitMeaningRecognise,rpcError
+  }));
   assert.equal(revisedLegacySync.error?.context?.status ?? 200,200,
     'Catalogue revision must allow authenticated legacy wallet synchronisation');
   const revisedLegacy=revisedLegacySync.data;
