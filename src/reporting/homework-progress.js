@@ -1,4 +1,4 @@
-// Input must be server-verified mission records, never browser-submitted scores.
+// Reference calculation for server-verified evidence only. The read RPC enforces access and calculates live progress.
 export function homeworkProgress(assignment, studentId, missions, asOf = Date.now()) {
   const start = Date.parse(assignment.assigned_at);
   const due = Date.parse(assignment.due_at);
@@ -7,6 +7,7 @@ export function homeworkProgress(assignment, studentId, missions, asOf = Date.no
       !Number.isInteger(target) || target < 1 || !Number.isFinite(asOf)) {
     throw new Error('Invalid homework assignment');
   }
+  if (missions == null) return { completed: null, target, completedAt: null, status: 'unavailable' };
   const matching = new Map();
   for (const mission of missions) {
     const time = Date.parse(mission.completed_at);

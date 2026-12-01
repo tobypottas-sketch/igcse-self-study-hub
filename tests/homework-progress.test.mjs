@@ -19,3 +19,11 @@ test('empty and partial assignments before deadline',()=>{
  assert.equal(homeworkProgress(a,'s',[],t).status,'not_started');
  assert.equal(homeworkProgress(a,'s',[m('1','2026-12-03T00:00:00Z')],t).status,'in_progress');
 });
+
+test('missing evidence is distinct from an authoritative empty result', () => {
+  const asOf = Date.parse('2026-12-03T00:00:00Z');
+  assert.deepEqual(homeworkProgress(a, 's', null, asOf), {
+    completed: null, target: 2, completedAt: null, status: 'unavailable'
+  });
+  assert.equal(homeworkProgress(a, 's', [], asOf).status, 'not_started');
+});

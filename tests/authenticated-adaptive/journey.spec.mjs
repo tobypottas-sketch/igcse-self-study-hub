@@ -155,6 +155,27 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.ok((await homeworkStudent.from('homework_recipients').select('student_id')).error);
   assert.equal((await readHomework(homeworkStudent,homeworkId))[0].students[0].status,'not_started');
   assert.equal((await readHomework(homeworkTeacher,classHomeworkId))[0].summary.assigned,eligible.length+1);
+  const {page: teacherHomeworkPage} = await session('teacher');
+  await teacherHomeworkPage.evaluate(async ({anon}) => {
+    const {createClient} = await import('/src/vendor/supabase-2.117.3.js');
+    const {openHomework} = await import('/src/homework/centre.js');
+    await openHomework({mount:document.querySelector('#fixture'),client:createClient(location.origin,anon),staff:true,onBack(){}});
+  },{anon});
+  await teacherHomeworkPage.getByRole('button',{name:'Create homework'}).click();
+  await teacherHomeworkPage.getByLabel('Title').fill('Browser-published homework');
+  await teacherHomeworkPage.locator('select[name=class]').selectOption(inClass);
+  await teacherHomeworkPage.getByLabel('Selected students').check();
+  await teacherHomeworkPage.getByRole('checkbox',{name:'interrupted',exact:true}).check();
+  await teacherHomeworkPage.locator('select[name=unit]').selectOption('4');
+  await teacherHomeworkPage.locator('select[name=pathway]').selectOption('context');
+  await teacherHomeworkPage.getByLabel('Deadline (China time)').fill(
+    new Date(Date.parse(due)+8*3600000).toISOString().slice(0,16));
+  await teacherHomeworkPage.getByRole('button',{name:'Preview',exact:true}).click();
+  await teacherHomeworkPage.getByRole('button',{name:'Publish homework'}).click();
+  await teacherHomeworkPage.getByRole('heading',{name:'Browser-published homework'}).waitFor();
+  await teacherHomeworkPage.getByRole('button',{name:'1 not started'}).click();
+  assert.equal(await teacherHomeworkPage.getByRole('rowheader',{name:'interrupted'}).count(),1);
+  await teacherHomeworkPage.close();
   for (const viewport of [{width:1280,height:800},{width:820,height:1180},{width:390,height:844}]) {
     const {page} = await session('interrupted');
     await page.setViewportSize(viewport);
@@ -164,6 +185,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       const {openHomework} = await import('/src/homework/centre.js');
       await openHomework({mount:document.querySelector('#fixture'),client:createClient(location.origin,anon),staff:false,onBack(){}});
     },{anon});
+    await page.getByRole('heading',{name:'Browser-published homework'}).waitFor();
     const card = page.locator('article').filter({hasText:'Unit 4 recall'});
     assert.equal(await card.getByRole('link',{name:'Start'}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
@@ -520,6 +542,11 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const adaptiveFinishedAt = ownerSql(`select verified_at from public.vocabulary_adaptive_completions
     where student_id = '${profiles.interrupted.id}' and pathway_id = 'context' limit 1;`);
   assert.equal(Date.parse(adaptiveHomework.completed_at),Date.parse(adaptiveFinishedAt));
+  // Move only a disposable assignment's deadline into the evidence window.
+  // The authoritative completion and its timestamp remain as committed.
+  ownerSql(`update public.homework_assignments set due_at = assigned_at + interval '1 microsecond'
+    where id = '${homeworkId}';`);
+  assert.equal((await readHomework(homeworkStudent,homeworkId))[0].students[0].status,'completed_late');
   const manageHomework = (id,action,fields={}) => checked(homeworkTeacher.rpc('homework_manage',{
     p_id:id,p_action:action,...fields
   }), 'manage homework '+action);

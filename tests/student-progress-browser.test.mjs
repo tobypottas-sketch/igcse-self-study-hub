@@ -22,7 +22,7 @@ function fixture(role, active, reset) {
     hold(){let release;deferred=new Promise(resolve=>{release=resolve});this.release=release;},
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
-    queries:0
+    queries:0, homeworkQueries:0
   };
   const client={
     auth:{
@@ -31,7 +31,13 @@ function fixture(role, active, reset) {
       signOut:async()=>window.progressFixture.signOut()
     },
     from(table){return query(table);},
-    rpc(){return query('rpc');}
+    rpc(name, args){
+      if(name==='homework_read' && args?.p_count_only===true){
+        window.progressFixture.homeworkQueries++;
+        return Promise.resolve({data:1,error:null});
+      }
+      return query('rpc');
+    }
   };
   function query(table) {
     let columns='', params={};
@@ -153,6 +159,12 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.locator('#app .loading').waitFor({state:'hidden'});
         assert.equal(await page.locator('[data-action="student-progress"]').count(),0);
         assert.equal(await page.evaluate(()=>window.progressFixture.queries),0);
+        if(role==='student' && active && !reset){
+          await page.getByRole('button',{name:'My Homework · 1 outstanding'}).waitFor();
+          assert.equal(await page.evaluate(()=>window.progressFixture.homeworkQueries),1);
+        } else {
+          assert.equal(await page.evaluate(()=>window.progressFixture.homeworkQueries),0);
+        }
       } finally {await page.close();}
     }
   } finally {
