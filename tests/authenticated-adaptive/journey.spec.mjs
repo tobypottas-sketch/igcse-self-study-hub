@@ -399,9 +399,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.ok((await admin.rpc('vocabulary_xp_cohort_settle',{p_student:learner,p_expected:225})).error);
   const adminSession = await authenticated('administrator');
   const audit = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}}), 'cohort audit endpoint');
+  // Reconcile the full cohort, including the newly transitioned fixtures,
+  // against individual authoritative entitlements. Keep the exact learner
+  // assertions above, so an incorrect individual award cannot be hidden.
+  const ledgerRows=await checked(admin.rpc('vocabulary_xp_cohort_entitlements',{
+    p_students:Object.values(profiles).filter(p=>p.role==='student').map(p=>p.id)
+  }),'all fixture ledger entitlements');
+  assert.equal(ledgerRows.length,eligible.length+1);
   assert.equal(audit.summary.ledger.openingEarned,225);
-  assert.equal(audit.summary.ledger.pending,20);
-  assert.equal(audit.summary.ledger.ambiguousStudents,1);
+  assert.equal(audit.summary.ledger.openingEarned,ledgerRows.reduce((sum,row)=>sum+row.entitlement.openingEarned,0));
+  assert.equal(audit.summary.ledger.pending,ledgerRows.reduce((sum,row)=>sum+row.entitlement.pending,0));
+  assert.equal(audit.summary.ledger.ambiguousStudents,eligible.length);
   assert.equal((await teacher.functions.invoke('vocabulary-reward-cohort-audit',{body:{page:0}})).error?.context?.status,403);
   const funded = await checked(adminSession.functions.invoke('vocabulary-reward-cohort-fund',{body:{page:0,action:'initialize',
     expected:{totalStudents:audit.totalStudents,examined:audit.examined,earnedXpSum:audit.summary.earnedXpSum,
