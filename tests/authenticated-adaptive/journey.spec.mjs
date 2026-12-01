@@ -132,7 +132,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
-  async function submit(page,name,pathway,stage,position,value,beforeClick){
+  async function submit(page,name,pathway,stage,position,value,beforeClick,setNumber=1){
     const selector=page.locator('[data-challenge-progress]');
     await selector.waitFor();
     try{
@@ -146,7 +146,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       throw new Error(`${name} ${pathway} ${stage} ${position}: ${error.message}\n`+JSON.stringify({screen,challenges:challenges.data??challenges.error,
         attempts:(attempts.data??[]).map(({raw_answer,...row})=>row),attemptsError:attempts.error},null,1).slice(0,12000));
     }
-    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',1).single(),'issued control');
+    const assignments=await checked(admin.from('vocabulary_adaptive_assignments').select('occurrence_id,context_id,vocabulary_adaptive_challenges!inner(student_id,pathway_id,set_number)').eq('stage',stage).eq('position',position).eq('vocabulary_adaptive_challenges.student_id',profiles[name].id).eq('vocabulary_adaptive_challenges.pathway_id',pathway).eq('vocabulary_adaptive_challenges.set_number',setNumber).single(),'issued control');
     const target=catalogue.get(assignments.occurrence_id);
     const item=target.vocabulary_items;
     const sense=item.senses.find(s=>s.senseId===target.sense_id);
@@ -451,6 +451,64 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(spent.openingSpent,11);
   assert.equal(spent.spent,41);
   assert.equal(spent.available,59);
+
+  // The interrupted learner has already mastered Context Set 1 and opened
+  // Set 2 through the browser. Keep those two published Sets in this isolated
+  // catalogue, then finish Set 2 through authenticated, server-graded answers.
+  const replacement = ownerSql(`select occurrence_id from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='context' and set_number=3 and position=1;`);
+  assert.match(replacement,/^u4_[a-z0-9_]+$/);
+  ownerSql(`delete from public.vocabulary_set_members
+    where unit_number=4 and pathway_id='context' and set_number>2;`);
+  const {page:masteryPage}=await session('interrupted','context');
+  await masteryPage.evaluate(()=>window.startJourney(2));
+  for(const stage of ['recall','mastery']){
+    for(let position=1;position<=10;position++){
+      await submit(masteryPage,'interrupted','context',stage,position,undefined,undefined,2);
+    }
+  }
+  await masteryPage.waitForFunction(()=>window.outcome==='mastered');
+  await masteryPage.close();
+
+  const learnerId=profiles.interrupted.id;
+  const learnerClient=await authenticated('interrupted');
+  const beforeRevision=await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'adaptive mastery entitlement');
+  assert.equal(beforeRevision.openingEarned,0);
+  assert.equal(beforeRevision.ledgerEarned,125);
+  const contextKeys=()=>JSON.parse(ownerSql(`select coalesce(jsonb_agg(earning_key order by earning_key),'[]'::jsonb)
+    from vocabulary_xp_private.credits where student_id='${learnerId}'
+      and (category='pathway_mastery' or category='stage_clear');`));
+  assert.deepEqual(contextKeys(),['4:context']);
+  ownerSql(`update public.vocabulary_set_members set occurrence_id='${replacement}'
+    where unit_number=4 and pathway_id='context' and set_number=1 and position=10;`);
+  assert.deepEqual(await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'audit after catalogue revision'),beforeRevision);
+
+  // Switch to a standard review mission on the revised Context material.
+  // The disposable owner seeds trusted grading facts. The learner uses the
+  // real authenticated issuance and recording contracts and cannot set XP.
+  const review=await checked(learnerClient.rpc('start_vocabulary_mission',{
+    p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'context',p_pathway_stage:'recognise',
+    p_mission_phase:'stage',p_set_progression:false,p_new:true
+  }), 'standard route after revision');
+  ownerSql(`select set_config('request.jwt.claims',
+      jsonb_build_object('role','service_role','sub','${learnerId}')::text,true);
+    insert into public.activity_events(user_id,app_key,event_type,set_id,metadata)
+    select '${learnerId}','vocabulary_paraphrase','question_attempt','unit-4',
+      jsonb_build_object('unit_number',4,'occurrence_id',occurrence_id,'attempt_number',1,
+        'outcome','correct','recovery',false,'mission_id','${review.mission_id}','mission_size',10,
+        'mission_kind','pathway','practice_family','context:recognise',
+        'pathway_id','context','pathway_stage','recognise')
+    from public.vocabulary_set_members where unit_number=4 and pathway_id='context' and set_number=1;`);
+  const reviewArgs={p_mission_id:review.mission_id};
+  assert.equal((await checked(learnerClient.rpc('record_vocabulary_mission_with_sets',reviewArgs),
+    'standard mission after revision')).duplicate,false);
+  assert.equal((await checked(learnerClient.rpc('record_vocabulary_mission_with_sets',reviewArgs),
+    'standard mission replay after revision')).duplicate,true);
+  const afterRevision=await checked(learnerClient.rpc('vocabulary_xp_self_audit'),'audit after standard credit');
+  assert.equal(afterRevision.ledgerEarned,220);
+  assert.deepEqual(contextKeys(),['4:context']);
+  console.log('Authenticated adaptive mastery earned 125 XP, revision retained it, and standard review added 95 XP only once');
+
 
 
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
