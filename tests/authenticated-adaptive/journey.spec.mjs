@@ -681,20 +681,26 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   }
   await legacyPage.waitForFunction(()=>window.outcome==='mastered');
   await legacyPage.close();
+  const legacyPreview=await checked(legacyClient.functions.invoke('vocabulary-reward-wallet-sync',{
+    body:{action:'preview'}
+  }),'legacy entitlement breakdown after adaptive completion');
+  assert.equal(legacyPreview.parts.stageClears,840,'Preserve 800 standard stage XP and credit the completed Recall and Mastery stages');
+  assert.equal(legacyPreview.parts.pathwayMasteries,100);
+  assert.equal(legacyPreview.parts.achievements,50);
   const afterLegacy=await checked(legacySync(),'legacy wallet sync after first adaptive completion');
-  assert.equal(afterLegacy.verifiedLifetimeXp,950);
+  assert.equal(afterLegacy.verifiedLifetimeXp,990);
   assert.equal(afterLegacy.spent,11);
-  assert.equal(afterLegacy.available,939);
+  assert.equal(afterLegacy.available,979);
   const legacyReplay=await checked(legacySync(),'legacy wallet sync retry');
-  assert.equal(legacyReplay.verifiedLifetimeXp,950);
-  assert.equal(legacyReplay.available,939);
-  assert.equal(await cohortTotal(),beforeLegacyCohort+125);
+  assert.equal(legacyReplay.verifiedLifetimeXp,990);
+  assert.equal(legacyReplay.available,979);
+  assert.equal(await cohortTotal(),beforeLegacyCohort+165);
   const shop=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{body:{action:'status'}}),'legacy shop entry');
-  assert.deepEqual(shop.wallet,{verifiedEarned:950,spent:11,available:939});
+  assert.deepEqual(shop.wallet,{verifiedEarned:990,spent:11,available:979});
   const purchased=await checked(legacyClient.functions.invoke('vocabulary-reward-production',{
     body:{action:'buy',rewardId:'xp-fixture-during'}
   }),'legacy post-completion purchase');
-  assert.deepEqual(purchased.wallet,{verifiedEarned:950,spent:24,available:926});
+  assert.deepEqual(purchased.wallet,{verifiedEarned:990,spent:24,available:966});
   assert.equal((await checked(admin.from('vocabulary_reward_purchases').select('reward_id')
     .eq('student_id',legacyLearner.id),'legacy purchase history')).length,2);
   // The ledger already protects durable credits for eligible cutovers. This
@@ -705,8 +711,8 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(afterRevisionLegacy.error?.context?.status,503);
   const legacyWallet=await checked(admin.from('vocabulary_reward_wallets').select('verified_earned_xp,spent_xp')
     .eq('student_id',legacyLearner.id).single(),'legacy wallet retained after revision');
-  assert.deepEqual(legacyWallet,{verified_earned_xp:950,spent_xp:24});
-  console.log('Legacy first adaptive completion preserved 825 standard XP and added 125 XP. Revision still blocks legacy sync.');
+  assert.deepEqual(legacyWallet,{verified_earned_xp:990,spent_xp:24});
+  console.log('Legacy first adaptive completion preserved 825 standard XP and added 165 XP. Revision still blocks legacy sync.');
 
   const denied=await invoke('teacher','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1});
   assert.equal(denied.error?.context?.status,403);
