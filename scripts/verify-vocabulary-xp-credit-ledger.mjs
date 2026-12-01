@@ -7,7 +7,13 @@ const setup = `
     create role service_role;
     create table public.profiles (id uuid primary key, role text default 'student', active boolean default true);
     create table public.vocabulary_reward_wallets (student_id uuid primary key, verified_earned_xp bigint, spent_xp bigint, updated_at timestamptz);
-    create table public.vocabulary_missions (mission_id uuid primary key, student_id uuid not null, score integer);
+    create table public.vocabulary_missions (
+      mission_id uuid primary key, student_id uuid not null, score integer,
+      unit_number integer default 4, mission_kind text default 'pathway',
+      pathway_id text default 'meaning', pathway_stage text default 'recognise',
+      practice_family text default 'default', mission_size integer default 10,
+      best_streak integer default 0, completed_at timestamptz default '2000-01-01T00:00:00Z'
+    );
     create table public.vocabulary_adaptive_challenges (challenge_id uuid primary key, student_id uuid not null, membership_snapshot text[]);
     create table public.vocabulary_adaptive_completions (challenge_id uuid primary key, student_id uuid not null);
   `;
@@ -19,7 +25,9 @@ const files = [
     '../supabase/migrations/20261130213000_vocabulary_xp_writer_boundary.sql',
     '../supabase/sql/rewards-verified-wallet-sync.sql',
     '../supabase/migrations/20261130220000_vocabulary_xp_wallet_settlement.sql',
-    '../tests/db/vocabulary-xp-writer-boundary.scenario.sql'
+    '../supabase/migrations/20261130223000_vocabulary_xp_mission_credit.sql',
+    '../tests/db/vocabulary-xp-writer-boundary.scenario.sql',
+    '../tests/db/vocabulary-xp-mission-credit.scenario.sql'
   ];
 const scenario = await Promise.all(files.map(file => readFile(new URL(file, import.meta.url), 'utf8')));
 if (process.argv.includes('--sql')) {
