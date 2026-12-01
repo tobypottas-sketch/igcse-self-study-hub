@@ -90,22 +90,22 @@
 
 
 /* Compact staff merit review dialog. */
-.merit-dialog { box-sizing:border-box; width:min(460px,calc(100vw - 24px)); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow:auto; padding:18px; border:1px solid #bcd7e9; border-radius:14px; background:#f6fbff; color:#183448; box-shadow:0 18px 54px #15283b38; }
+.merit-dialog { box-sizing:border-box; width:min(460px,calc(100vw - 24px)); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow:auto; padding:18px; border:1px solid #bcd7e9; border-radius:14px; background:linear-gradient(145deg,#fff 15%,#edf8fc 100%); color:#102f49; box-shadow:0 18px 54px #15283b38; }
 .merit-dialog::backdrop { background:#12355260; }
-.merit-dialog h2 { margin:0 0 12px; color:#17384b; font-size:20px; font-weight:750; line-height:1.25; }
+.merit-dialog h2 { margin:0 0 12px; color:#0b304b; font-size:20px; font-weight:800; line-height:1.25; }
 .merit-dialog__intro,.merit-dialog__note { margin:10px 0 0; font-size:13px; color:#36566f; line-height:1.4; }
 .merit-dialog__list { max-height:min(320px,44dvh); margin:0; padding:0; overflow:auto; list-style:none; border:1px solid #cae0ef; border-radius:8px; background:#fff; }
 .merit-dialog__list li { display:grid; grid-template-columns:minmax(0,1fr) auto 62px; align-items:center; gap:8px; min-height:40px; padding:4px 9px; }
 .merit-dialog__list li+li { border-top:1px solid #dcecf6; }
 .merit-dialog__list li div { min-width:0; overflow-wrap:anywhere; }
 .merit-dialog__list li strong { font-size:13px; font-weight:650; }
-.merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; min-height:0; padding:5px 9px; background:#e2f1fb; }
+.merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; min-height:0; padding:5px 9px; background:#deedf3; }
 .merit-dialog__class-heading span,.merit-dialog__count { color:#36566f; font-size:12px; white-space:nowrap; }
-.merit-dialog__count { display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border-radius:5px; background:linear-gradient(110deg,#e0f2ff,#dbf4ee); font-variant-numeric:tabular-nums; }
-.merit-dialog__count::before { content:""; flex:0 0 10px; height:10px; background:#086a7a; clip-path:polygon(50% 0,65% 34%,100% 38%,74% 62%,81% 100%,50% 80%,19% 100%,26% 62%,0 38%,35% 34%); }
+.merit-dialog__count { display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border-radius:99px; background:linear-gradient(115deg,#d2f9ed,#c1e3ff); color:#073b65; font-variant-numeric:tabular-nums; }
+.merit-dialog__count::before { content:""; flex:0 0 10px; height:10px; background:linear-gradient(145deg,#00c4a9,#007f9c); clip-path:polygon(50% 0,65% 34%,100% 38%,74% 62%,81% 100%,50% 80%,19% 100%,26% 62%,0 38%,35% 34%); }
 .merit-dialog__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-top:3px; }
-.merit-dialog .button { box-sizing:border-box; position:relative; min-width:0; min-height:34px; padding:5px 9px; border:1px solid #b8d4e7; border-radius:7px; background:#fff; color:#213d52; font-size:13px; font-weight:650; white-space:nowrap; touch-action:manipulation; }
-.merit-dialog .button--primary { background:linear-gradient(110deg,#076c73,#205da5); border-color:#225e89; color:#fff; box-shadow:0 2px 6px #164b7030; }
+.merit-dialog .button { box-sizing:border-box; position:relative; min-width:0; min-height:34px; padding:5px 9px; border:1px solid #b8d4e7; border-radius:9px; background:#fff; color:#213d52; font-size:13px; font-weight:650; white-space:nowrap; touch-action:manipulation; }
+.merit-dialog .button--primary { background:linear-gradient(120deg,#008a91,#00acb6 40%,#0757c4); border-color:#69cbd6; color:#fff; box-shadow:0 4px 10px #0084b833; }
 @media(hover:hover) {
   .merit-dialog .button:not(:disabled):hover { border-color:#7eacc9; background-color:#edf7ff; }
   .merit-dialog .button--primary:not(:disabled):hover { border-color:#174d85; filter:brightness(.94); }
@@ -120,6 +120,10 @@
 @keyframes merit-confirm-spin { to { transform:rotate(1turn); } }
 @media(prefers-reduced-motion:reduce) { .merit-dialog .button[aria-busy="true"]::after { animation:none; } }
 @media(max-width:420px) { .merit-dialog { padding:12px; } .merit-dialog__actions .button { flex-grow:1; } }
+
+.merit-dialog .button--primary { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.merit-dialog .button--primary::before { content:none; }
+.merit-dialog .button--primary::after { content:""; width:7px; height:7px; border-top:2px solid currentColor; border-right:2px solid currentColor; transform:rotate(45deg); }
 
 /* Staff home: a dedicated, responsive workspace. Student home retains its existing layout. */
 .shell--staff-home { max-width:1260px; }
