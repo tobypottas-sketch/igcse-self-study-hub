@@ -7,7 +7,7 @@ const isLocal = host => host === '127.0.0.1:4173';
 
 async function blockThirdParty(page) {
   const blocked = [];
-  await page.route(url => !isLocal(url.host) && !REQUIRED.some(rule => rule.test(url.hostname)), route => {
+  await page.route(url => ['http:', 'https:'].includes(url.protocol) && !isLocal(url.host) && !REQUIRED.some(rule => rule.test(url.hostname)), route => {
     blocked.push(route.request().url());
     return route.abort('blockedbyclient');
   });
