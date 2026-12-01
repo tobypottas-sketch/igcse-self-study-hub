@@ -14,8 +14,8 @@ const entryPoints = ['index.html', 'vocabulary.html'];
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'compact-merit-dialog-v2';
-const hubVersion = 'merit-confirmation-repair-v2';
+const homeVersion = 'merit-celebration-v1';
+const hubVersion = 'merit-celebration-release-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/views/home.js', homeVersion],
@@ -218,7 +218,7 @@ async function exerciseMeritPopup(page, origin) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
-  assert.equal(await dialog.getByRole('heading').innerText(),'Merits pending (3)');
+  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
   const desktopBounds = await dialog.boundingBox();
   assert.ok(desktopBounds.width <= 460);
   await page.setViewportSize({width:768,height:600});
