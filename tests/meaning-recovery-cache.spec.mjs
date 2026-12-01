@@ -15,15 +15,15 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'merit-celebration-v1';
-const hubVersion = 'battle-invitations-release-v1';
+const hubVersion = 'battle-invitations-release-v1-homework';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],

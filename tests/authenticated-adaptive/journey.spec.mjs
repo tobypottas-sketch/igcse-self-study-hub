@@ -520,6 +520,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const adaptiveFinishedAt = ownerSql(`select verified_at from public.vocabulary_adaptive_completions
     where student_id = '${profiles.interrupted.id}' and pathway_id = 'context' limit 1;`);
   assert.equal(Date.parse(adaptiveHomework.completed_at),Date.parse(adaptiveFinishedAt));
+  const manageHomework = (id,action,fields={}) => checked(homeworkTeacher.rpc('homework_manage',{
+    p_id:id,p_action:action,...fields
+  }), 'manage homework '+action);
+  const extended = new Date(Date.parse(due)+3600000).toISOString();
+  await manageHomework(homeworkId,'edit',{p_title:'Unit 4 extended',p_due:extended});
+  assert.equal(Date.parse((await readHomework(homeworkStudent,homeworkId))[0].due_at),Date.parse(extended));
+  assert.ok((await homeworkTeacher.rpc('homework_manage',{p_id:homeworkId,p_action:'edit',p_due:due})).error);
+  await manageHomework(homeworkId,'cancel');
+  await manageHomework(homeworkId,'archive');
+  assert.deepEqual(await readHomework(homeworkStudent,homeworkId),[]);
+  assert.ok((await readHomework(homeworkTeacher,homeworkId))[0].archived_at);
 
   const learner = profiles.unenrolled.id;
   ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);

@@ -1554,7 +1554,7 @@ async function initialise() {
           VOCABULARY_PATHWAYS.some(pathway => pathway.id === requestedPathway)) {
         await openUnit(requestedUnit);
         if (state.currentUnitNumber === requestedUnit && pathwayStep(requestedPathway).available) {
-          await runAfterSaves(() => startPathwaySession(requestedPathway));
+          runAfterSaves(() => startPathwaySession(requestedPathway));
         }
         return;
       }
