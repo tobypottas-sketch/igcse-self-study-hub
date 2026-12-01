@@ -536,7 +536,14 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
       if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
       if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
+      if(action==='sp-checker-mode'){
+        progressState={...progressState,checkerMode:target.dataset.mode,checkerPaths:target.dataset.mode==='any'?[]:(progressState.checkerPaths??[])};drawProgress();return;
+      }
+      if(action==='sp-checker-count'){
+        progressState={...progressState,checkerMode:'any',checkerTarget:target.dataset.count,checkerPaths:[]};drawProgress();return;
+      }
       if(action==='sp-checker-run'){
+        if(progressState.checkerMode==='specific'&&!progressState.checkerPaths?.length)return;
         const classId=progressState.classId, period=progressState.period, actor=currentState.profile.id;
         const unit=progressState.checkerUnit??String([...(progressState.snapshot?.vocabUnits??[])].sort((a,b)=>Number(a.unitNumber)-Number(b.unitNumber))[0]?.unitNumber??1);
         if(!period||!classId||progressState.checkerLoading)return;
