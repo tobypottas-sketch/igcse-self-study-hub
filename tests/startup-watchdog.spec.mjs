@@ -1,0 +1,95 @@
+import { test, expect } from 'playwright/test';
+
+const base = 'http://127.0.0.1:4173/';
+const panel = page => page.locator('#hub-startup-error');
+const microsoft = page => page.getByRole('link', { name: 'Sign in with Microsoft' });
+
+async function freezeClock(page) {
+  const time = new Date('2026-01-01T10:00:00Z');
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(time.getTime() + 60_000));
+}
+
+test('main module failure immediately shows diagnostics and retry recovers', async ({ page, browserName }) => {
+  await freezeClock(page);
+  let fail = true;
+  await page.route('**/src/app.js?*', route => fail ? route.abort('internetdisconnected') : route.continue());
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('HUB-START-02');
+
+  const product = browserName === 'webkit' ? 'Safari' : 'Chrome';
+  const versionPattern = browserName === 'webkit' ? /Version\/([\d.]+)/ : /Chrome\/([\d.]+)/;
+  const userAgent = await page.evaluate(() => navigator.userAgent);
+  const version = versionPattern.exec(userAgent)?.[1];
+  expect(version).toBeTruthy();
+  const build = await page.locator('#hub-build').innerText();
+  expect(build).toBe('Build hub-startup-recovery-v1');
+  await expect(page.locator('#hub-startup-details')).toHaveText('Browser: ' + product + ' ' + version + ' · ' + build);
+
+  fail = false;
+  await page.clock.resume();
+  await panel(page).getByRole('button', { name: 'Try again' }).click();
+  await expect(microsoft(page)).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+});
+
+test('intermediate content stays under the 20-second watchdog and late startup restores the Hub', async ({ page }) => {
+  await freezeClock(page);
+  let resume;
+  const pending = new Promise(resolve => { resume = resolve; });
+  let requested;
+  const bundleRequested = new Promise(resolve => { requested = resolve; });
+  await page.route('**/src/vendor/supabase-*.js', async route => {
+    requested();
+    await pending;
+    await route.continue();
+  });
+
+  try {
+    await page.goto(base, { waitUntil: 'domcontentloaded' });
+    await bundleRequested;
+    await page.locator('#app').evaluate(app => {
+      app.innerHTML = '<div class="notice">Checking your connection…</div>';
+    });
+    await page.clock.runFor(19_999);
+    await expect(panel(page)).toBeHidden();
+    await page.clock.runFor(1);
+    await expect(panel(page)).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('HUB-START-03');
+    await expect(page.locator('#app')).toBeHidden();
+    await panel(page).getByRole('button', { name: 'Try again' }).focus();
+  } finally {
+    resume();
+  }
+
+  await expect(microsoft(page)).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await expect(page.locator('#app')).toBeFocused();
+});
+
+test('healthy cold and warm starts keep the watchdog inactive through sign-in navigation', async ({ page }) => {
+  await page.clock.install();
+  // Keep routing disabled so Playwright leaves the real HTTP cache enabled.
+  await page.goto(base);
+  for (const pass of ['cold', 'warm']) {
+    if (pass === 'warm') await page.reload();
+    await expect(microsoft(page), pass).toBeVisible();
+    await expect(panel(page), pass).toBeHidden();
+    await page.getByText('Use your Hub password', { exact: true }).click();
+    await expect(page.locator('input[name="password"]'), pass).toBeEditable();
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true }), pass).toBeEnabled();
+    await page.clock.fastForward(20_001);
+    await expect(panel(page), pass).toBeHidden();
+  }
+
+  await microsoft(page).click();
+  await expect(page).toHaveURL(/microsoft-sign-in\.html\?mode=standalone$/);
+  const signIn = page.getByRole('button', { name: 'Sign in with Microsoft' });
+  await expect(signIn).toBeVisible();
+  await expect(signIn).toBeEnabled();
+  await page.goBack();
+  await expect(microsoft(page)).toBeVisible();
+  await page.clock.fastForward(20_001);
+  await expect(panel(page)).toBeHidden();
+});
