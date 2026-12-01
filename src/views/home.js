@@ -97,7 +97,7 @@ function groupedMeritRows(alerts) {
 function meritPopupMarkup(model, profile, loaded) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return '';
   const pending = model.pendingMerits > 0;
-  const heading = !loaded ? 'Merit notifications' : pending ? `Merits pending (${model.pendingMerits})` : 'All caught up';
+  const heading = !loaded ? 'Merit notifications' : pending ? `${plural(model.pendingMerits, 'merit')} ready to award` : 'All caught up';
   return `<dialog id="merit-notifications" class="merit-dialog" data-merit-dialog aria-labelledby="merit-dialog-title">
     <h2 id="merit-dialog-title">${escapeHtml(heading)}</h2>
     ${!loaded || !pending ? `<p class="merit-dialog__intro">${loaded ? 'No outstanding merits for your students.' : 'Merit information is unavailable. Open Student Progress to check.'}</p>` : ''}
