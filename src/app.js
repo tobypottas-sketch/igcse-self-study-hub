@@ -663,6 +663,7 @@ export async function bootApp(clientOverride = null) {
       if (cachedHomeState) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
+        showMeritReadNotice();
         refreshHomeworkCount();
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
