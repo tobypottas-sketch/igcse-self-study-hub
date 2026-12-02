@@ -25,7 +25,9 @@ test('live shop renders real wallet and approved PNG art without sandbox labels'
  assert.match(root.innerHTML,/gold-frame-overlay\.png/);
  assert.match(root.innerHTML,/forest\.png/);
  assert.match(root.innerHTML,/shop-stall-scene\.png/);
+ renderProductionShop(root,shop,{category:"effects",progress});
  assert.match(root.innerHTML,/data-action="real-buy"/);
+ renderProductionShop(root,shop,{category:"titles",progress});
  assert.match(root.innerHTML,/data-action="real-equip"/);
  assert.match(root.innerHTML,/data-action="real-filter"/);
  assert.match(root.innerHTML,/data-action="back-real-home"/);
@@ -34,10 +36,14 @@ test('live shop renders real wallet and approved PNG art without sandbox labels'
 test('equipped and affordable/locked cards reflect server wallet',()=>{
  const root={innerHTML:''};
  renderProductionShop(root,{...shop,wallet:{verifiedEarned:900,spent:800,available:100}},{progress});
+ const low={...shop,wallet:{verifiedEarned:900,spent:800,available:100}};
+ renderProductionShop(root,low,{category:"effects",progress});
  assert.match(root.innerHTML,/XP to unlock/);
+ renderProductionShop(root,low,{category:"themes",progress});
  assert.match(root.innerHTML,/Equipped/);
- assert.match(root.innerHTML,/Equip/);
  assert.match(root.innerHTML,/disabled/);
+ renderProductionShop(root,low,{category:"titles",progress});
+ assert.match(root.innerHTML,/>Equip<\/button>/);
 });
 test('production shop refuses incomplete readiness, sandbox renderer remains sandbox-only',()=>{
  const root={innerHTML:''};
