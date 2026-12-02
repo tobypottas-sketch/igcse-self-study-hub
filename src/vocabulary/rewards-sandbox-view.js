@@ -22,7 +22,7 @@ import {applyRewardTheme,studentIdentityView,renderIdentityAvatar} from './rewar
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 })[c]);
-const categories=[['all','All'],['themes','Themes'],['frames','Frames'],['badges','Badges'],['titles','Titles'],['effects','Effects'],['avatars','Avatars']];
+const categories=[['themes','Themes'],['frames','Frames'],['badges','Badges'],['titles','Titles'],['effects','Effects'],['avatars','Avatars']];
 const popular=['midnight','forest','gold-frame','pixel-badge','word-wizard','aurora-frame'];
 const categoryLabel={themes:'Theme',frames:'Frame',badges:'Badge',titles:'Title',effects:'Effect',avatars:'Avatar'};
 // Only render a live demo for effects with shipped, user-visible CSS motion.
@@ -78,15 +78,17 @@ export function renderProductionShop(root,shop,options={}){
  if(shop?.shopMode!=='production'||!shop?.purchasesEnabled||shop?.walletStatus!=='ready')throw Error('Verified production shop not ready');
  return renderSharedShop(root,shop,options,true);
 }
-function renderSharedShop(root,shop,{category='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={}}={},production=false){
+function renderSharedShop(root,shop,{category='themes',ownership='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={}}={},production=false){
  if(!production&&(!shop?.sandboxEnabled||shop.shopMode!=='sandbox'))throw Error('Sandbox not enabled');
   const owned=ownedMap(shop);
   const active={};
   for(const item of shop.owned??[])if(item.equipped)active[item.category]=item.reward_id;
   const rewards=shop.rewards??[];
-  const visibleCategories=categories.filter(([id])=>id==='all'||visibleEquipmentCategories(shop).includes(id));
+  const visibleCategories=categories.filter(([id])=>visibleEquipmentCategories(shop).includes(id));
   const hasAvatars=visibleCategories.some(([id])=>id==='avatars');
-  const visible=rewards.filter(item=>category==='all'||(category==='popular'?popular.includes(item.reward_id):item.category===category));
+  if(!visibleCategories.some(([id])=>id===category))category=visibleCategories[0]?.[0]??'themes';
+  const visible=rewards.filter(item=>item.category===category&&(ownership==='owned'?owned.has(item.reward_id):ownership==='available'?!owned.has(item.reward_id):true));
+  const ownershipTabs=[['all','All in category'],['owned','Owned'],['available','Not owned']].map(([id,label])=>`<button type="button" class="vocab-reward-tab${ownership===id?' is-active':''}" data-action="sandbox-filter" data-category="${category}" data-ownership="${id}" aria-pressed="${ownership===id}">${label}</button>`).join('');
   const tabs=visibleCategories.map(([id,label])=>`<button type="button" data-action="sandbox-filter" data-category="${id}" aria-pressed="${category===id}" class="vocab-reward-tab${category===id?' is-active':''}">${label}${id==='avatars'?' ('+rewards.filter(item=>item.category===id).length+')':''}</button>`).join('');
   const available=num(shop.wallet?.available);
   const level=progress?.level?.level??1;
@@ -135,9 +137,9 @@ function renderSharedShop(root,shop,{category='all',busy=false,message='',progre
         ${busy||!action?'disabled':''}
         class="${purchase?'is-owned':''}">${escapeHtml(label)}</button>`}</div></article>`;
   };
-  const collection=category==='all'?visible.filter(item=>blockverseIds.has(item.reward_id)):[];
+  const collection=visible.filter(item=>blockverseIds.has(item.reward_id));
   const shopCards=(collection.length?visible.filter(item=>!blockverseIds.has(item.reward_id)):visible).map(renderCard).join('');
-  const equipment=visibleCategories.slice(1).map(([id,label])=>{
+  const equipment=visibleCategories.map(([id,label])=>{
     const reward=rewards.find(item=>item.reward_id===active[id]);
     return `<div class="vocab-shop-equipped__item"><small>${escapeHtml(label.slice(0,-1))}</small>
       <div class="vocab-shop-equipped__art">${id==='avatars'?renderIdentityAvatar({initials:studentIdentityView(shop,studentName).initials,active:{avatars:reward?.reward_id}}):reward?shopRewardIllustration(reward.reward_id,reward.category):'<span class="vocab-shop-empty-icon" aria-hidden="true">＋</span>'}</div>
@@ -178,7 +180,7 @@ function renderSharedShop(root,shop,{category='all',busy=false,message='',progre
       <div class="vocab-shop-right">
       <section class="vocab-shop-main" aria-label="Shop rewards">
         <div class="vocab-shop-filter-line"><nav class="vocab-rewards-filters" aria-label="Filter rewards">${tabs}</nav>
-          <button type="button" class="vocab-shop-popular${category==='popular'?' is-active':''}" data-action="sandbox-filter" data-category="popular" aria-pressed="${category==='popular'}">🔥 Popular picks</button></div>
+          </div><nav class="vocab-rewards-filters" aria-label="Filter ownership">${ownershipTabs}</nav>
         ${collection.length?`<section class="vocab-shop-blockverse" aria-labelledby="vocab-shop-blockverse-title">
           <h2 id="vocab-shop-blockverse-title">${escapeHtml(blockverse.label)}</h2>
           <div class="vocab-rewards-grid">${collection.map(renderCard).join('')}</div>
@@ -186,7 +188,7 @@ function renderSharedShop(root,shop,{category='all',busy=false,message='',progre
         ${shopCards||!collection.length?`<div class="vocab-rewards-grid">${shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>'}</div>`:''}
       </section>
       <section class="vocab-shop-equipped" aria-label="Equipped rewards">
-        <div class="vocab-shop-equipped__heading"><span class="vocab-shop-equipped__eyebrow">YOUR COLLECTION</span><h2>Equipped now</h2><p>${visibleCategories.length-1} slots · Your current look</p></div>
+        <div class="vocab-shop-equipped__heading"><span class="vocab-shop-equipped__eyebrow">YOUR COLLECTION</span><h2>Equipped now</h2><p>${visibleCategories.length} slots · Your current look</p></div>
         <div class="vocab-shop-equipped__list${hasBadgeCatalog(shop)?' has-badges':''}${hasAvatars?' has-avatars':''}">${equipment}</div>
       </section>
       </div>
