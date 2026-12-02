@@ -8,6 +8,7 @@ on:
       - 'tests/microsoft-staff-sign-in.test.js'
       - 'supabase/migrations/20261126160000_microsoft_pilot_signup_hook.sql'
       - 'supabase/migrations/20261127025357_microsoft_student_pilot.sql'
+      - 'supabase/migrations/20261202050000_student_sso_onboarding.sql'
 permissions:
   contents: read
 concurrency:
@@ -155,6 +156,24 @@ jobs:
           reject_azure_update("update auth.identities set last_sign_in_at=now() where provider='azure' and user_id='"+other+"'")
           assert request("/token?grant_type=password",{"email":student_email,"password":password})["user"]["id"]==other
           print("PASS: administrator and explicitly approved student identity guards, UUID continuity, role changes and password fallback on real local Auth. Microsoft OAuth callback NOT tested.")
+          # Apply the onboarding migration after verifying the original pilot boundary.
+          sql("create table public.classes(id uuid primary key, active boolean); create table public.student_class_memberships(student_id uuid, class_id uuid, ended_at timestamptz)")
+          migration=open(os.environ["GITHUB_WORKSPACE"]+"/supabase/migrations/20261202050000_student_sso_onboarding.sql").read()
+          sql(migration)
+          cls="6e7280e2-75f1-41db-b330-111111111111"
+          sql("insert into public.classes values ('"+cls+"',true); insert into public.student_class_memberships values ('"+other+"','"+cls+"',null)")
+          assert sql("select approved_role from microsoft_pilot_private.allowed_accounts where user_id='"+other+"'")=="student"
+          subprocess.check_call(auth_sql("update auth.identities set last_sign_in_at=now() where provider='azure' and user_id='"+other+"'"))
+          sql("update public.profiles set active=false where id='"+other+"'")
+          assert sql("select count(*) from microsoft_pilot_private.allowed_accounts where user_id='"+other+"'")=="0"
+          reject_azure_update("update auth.identities set last_sign_in_at=now() where provider='azure' and user_id='"+other+"'")
+          sql("update public.profiles set active=true where id='"+other+"'")
+          assert sql("select approved_role from microsoft_pilot_private.allowed_accounts where user_id='"+other+"'")=="student"
+          sql("update public.student_class_memberships set ended_at=now() where student_id='"+other+"'")
+          assert sql("select count(*) from microsoft_pilot_private.allowed_accounts where user_id='"+other+"'")=="0"
+          assert sql("select approved_role from microsoft_pilot_private.allowed_accounts where user_id='"+uid+"'")=="admin"
+          print("PASS: onboarding membership approval, deactivation, reactivation and membership removal.")
+
           PY
       - name: Record Auth database failure before teardown
         if: failure()
