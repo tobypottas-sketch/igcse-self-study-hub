@@ -1,10 +1,10 @@
 import {getSupabaseClient} from '../supabase.js';
 import {getCurrentProfile} from '../auth.js';
-import {renderSandboxShop} from '../vocabulary/rewards-sandbox-view.js';
+import {renderSandboxShop} from '../vocabulary/rewards-sandbox-view.js?v=compact-categories-v1';
 const root=document.getElementById('vocabularyApp');
-let client,shop,category='all',busy=false;
+let client,shop,category='themes',ownership='all',busy=false;
 function draw(message=''){
-  renderSandboxShop(root,shop,{category,busy,message,studentName:'TEST STUDENT'});
+  renderSandboxShop(root,shop,{category,ownership,busy,message,studentName:'TEST STUDENT'});
   root.querySelector('[data-action="back-sandbox-home"]')?.remove();
   root.querySelector('.vocab-shop-leaderboard-slot')?.remove();
 }
@@ -25,7 +25,7 @@ root.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if(!button||!shop||busy)return;
   const {action,rewardId}=button.dataset;
-  if(action==='sandbox-filter'){category=button.dataset.category;draw();return;}
+  if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw();return;}
   if(action==='sandbox-preview-effect'){
     const stage=button.closest('article')?.querySelector('.vocab-effect-demo-stage');
     if(stage){stage.hidden=!stage.hidden;button.setAttribute('aria-pressed',String(!stage.hidden));}

@@ -261,7 +261,7 @@ async function runRewardsXpParityDiagnostic() {
 // Sandbox shop is enabled only by a server-side allowance for a designated
 // test account. It never modifies student learning XP or real reward ownership.
 let sandboxShop=null;
-let sandboxCategory='all';
+let sandboxCategory='themes',sandboxOwnership='all';
 let sandboxBusy=false;
 let sandboxLeaderboard=null;
 let sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false};
@@ -304,8 +304,8 @@ function scrollToShopCategory(){
 }
 async function renderCurrentSandboxShop(message='',busy=sandboxBusy){
  if(!sandboxShop?.sandboxEnabled)return;
- const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=player-avatars-v1');
- renderSandboxShop(root,sandboxShop,{category:sandboxCategory,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
+ const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=compact-categories-v1');
+ renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
   if(state.preview||!state.client)return null;
@@ -457,7 +457,7 @@ function focusShopReward(rewardId){
  });
 }
 // Production reward controls are deliberately isolated from the test shop.
-let realShop=null,realCategory='all',realBusy=false,realLeaderboard=null;
+let realShop=null,realCategory='themes',realOwnership='all',realBusy=false,realLeaderboard=null;
 let realLeaderboardView={scope:'class',period:'weekly',expanded:false};
 async function fetchRealShop(){
  if(state.preview||state.profile?.role!=='student'||!state.client)return null;
@@ -468,8 +468,8 @@ async function fetchRealShop(){
 }
 async function renderRealShop(message='',busy=realBusy){
  if(!realShop)return;
- const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=player-avatars-v1');
- renderProductionShop(root,realShop,{category:realCategory,busy,message,progress:homeEngagement(),
+ const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=compact-categories-v1');
+ renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,progress:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
  await updateLiveCosmetics(realShop);
 }
@@ -492,7 +492,7 @@ async function showRealShop(){
   const shop=await fetchRealShop();
   if(!shop)throw Error('The Rewards Shop is temporarily unavailable.');
   realShop=shop;
-  realCategory='all';realLeaderboard=null;
+  realCategory='themes';realOwnership='all';realLeaderboard=null;
   realLeaderboardView={scope:'class',period:'weekly',expanded:false};
   await renderRealShop();
   scrollToShopTop();
@@ -1453,9 +1453,9 @@ root?.addEventListener('click', event => {
   }
   else if (action === 'open-real-shop' && !state.preview) { void showRealShop(); }
   else if (action === 'real-filter' && !state.preview && realShop && !realBusy) {
-    const category=target.dataset.category??'all';
-    if(['all','themes','frames','badges','titles','effects','avatars','popular'].includes(category)){
-      realCategory=category;
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
+    if(['themes','frames','badges','titles','effects','avatars'].includes(category)){
+      realCategory=category;realOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
       const featured=target.dataset.focusReward;
       const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
       void renderRealShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--production'))scrollToShopCategory();});
@@ -1479,7 +1479,7 @@ root?.addEventListener('click', event => {
   else if (action === 'back-real-home' && !state.preview){
     realShop=null;void showHome().catch(error=>renderVocabularyError(root,error.message));
   }
-  else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
+  else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='themes';sandboxOwnership='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
   else if ((action === 'sandbox-preview-effect' || action === 'real-preview-effect') && !state.preview) {
     const card=target.closest('.vocab-reward-card');
     const stage=card?.querySelector('.vocab-effect-demo-stage');
@@ -1494,9 +1494,9 @@ root?.addEventListener('click', event => {
     target.setAttribute('aria-label',(opening?'Close animation preview for ':'Preview animation for ')+(card.querySelector('h3')?.textContent||'effect'));
   }
   else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
-    const category=target.dataset.category??'all';
-    if(!['all','themes','frames','badges','titles','effects','avatars','popular'].includes(category))return;
-    sandboxCategory=category;
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
+    if(!['themes','frames','badges','titles','effects','avatars'].includes(category))return;
+    sandboxCategory=category;sandboxOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
     const featured=target.dataset.focusReward;
     const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
     void renderCurrentSandboxShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--sandbox'))scrollToShopCategory();});

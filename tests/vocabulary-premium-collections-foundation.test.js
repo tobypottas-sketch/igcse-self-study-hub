@@ -62,10 +62,10 @@ test('live click router accepts Badges on both shop filters and permits Badge un
  // include the category too or the click silently does nothing.
  const fs=requireRead();
  const app=fs('src/vocabulary/app.js');
- const list="['all','themes','frames','badges','titles','effects','avatars','popular']";
+ const list="['themes','frames','badges','titles','effects','avatars']";
  assert.match(app,/action === 'real-filter'/);
  assert.match(app,/action === 'sandbox-filter'/);
- assert.equal(app.split(list).length-1,2,'Both production and sandbox filters must admit badges');
+ assert.equal(app.split(list).length-1,3,'Both production and sandbox filters must admit badges');
  assert.match(app,/function removeEquippedReward\(category,production,clickedButton=null\)/);
  assert.ok(app.includes("['themes','frames','badges','titles','effects','avatars'].includes(category)"));
  const router=fs('src/vocabulary/router.js');

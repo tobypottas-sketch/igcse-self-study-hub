@@ -53,5 +53,5 @@ test('Existing equipped animations, real CSS motion and reduced-motion support r
  assert.match(previewCss,/@keyframes vocab-stardust-trail-flow/);
  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=player-avatars-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=compact-categories-v1/);
 });
