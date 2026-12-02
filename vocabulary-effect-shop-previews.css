@@ -23,21 +23,13 @@
 /* The reward artwork has display:block in shop CSS: explicitly honour
    the hidden attribute so the live demo NEVER overlaps the PNG. */
 #vocabularyApp .vocab-shop-redesign .vocab-reward-picture > .vocab-shop-illustration[hidden]{display:none!important}
-#vocabularyApp .vocab-shop-redesign .vocab-shop-card--effects .vocab-reward-picture{gap:6px;align-content:start}
-#vocabularyApp .vocab-shop-redesign .vocab-shop-card--effects .vocab-effect-demo-toggle{
-  margin:4px 0 0;justify-self:start;border-radius:6px;
-  font-size:.78rem;min-height:35px;
+#vocabularyApp .vocab-shop-redesign .vocab-reward-picture > .vocab-effect-demo-stage{
+ position:absolute;inset:0;pointer-events:none;
 }
-#vocabularyApp .vocab-shop-redesign .vocab-reward-picture .vocab-effect-demo-stage{
-  grid-column:1;min-width:0;
-}
-
-#vocabularyApp .vocab-shop-redesign .vocab-reward-picture:has(.vocab-effect-demo-stage:not([hidden])) > .vocab-shop-illustration{display:none}
 #vocabularyApp .vocab-shop-redesign .vocab-effect-demo-stage{
- width:100%;min-height:0;aspect-ratio:12 / 7;display:grid;place-items:center;
+ width:100%;min-height:0;display:grid;place-items:center;
  padding:10px 18px;box-sizing:border-box;overflow:hidden;
  border-radius:12px;
- background:radial-gradient(circle at 50% 53%,#ffffff 0%,#e8f4ff 52%,#d9e5fc 100%);
 }
 #vocabularyApp .vocab-shop-redesign .vocab-effect-preview{
  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -153,9 +145,6 @@
  #vocabularyApp .vocab-effect-demo-toggle{display:none!important}
 }
 
-#vocabularyApp .vocab-shop-redesign .vocab-effect-demo-stage[data-preview-effect="golden-sunrays"]{
-  background:radial-gradient(ellipse at 55% 34%,#63513a,#282d29 64%,#161c1c);
-}
 #vocabularyApp .vocab-shop-redesign .vocab-effect-preview[data-preview-effect="golden-sunrays"] .vocab-student-identity__avatar{
   background:radial-gradient(circle,#565549,#30372e 77%,#242b27);
   box-shadow:0 0 1.2rem #e6a95463;
@@ -164,10 +153,6 @@
 #vocabularyApp .vocab-shop-redesign .vocab-effect-preview[data-preview-effect="golden-sunrays"]{
   gap:10px;
   overflow:visible;
-}
-#vocabularyApp .vocab-shop-redesign .vocab-effect-demo-stage[data-preview-effect="golden-sunrays"]{
-  padding:12px;
-  background:radial-gradient(ellipse at 50% 35%,#5a5039,#292f2b 66%,#17201d);
 }
 #vocabularyApp .vocab-shop-redesign .vocab-effect-preview[data-preview-effect="golden-sunrays"] .vocab-student-identity__avatar{
   width:clamp(115px,14vw,166px);
@@ -191,8 +176,8 @@
    This applies to ALL effect cards via their shared stage, without changing
    the equipped student's actual avatar/initials. */
 #vocabularyApp .vocab-shop-redesign .vocab-reward-picture .vocab-effect-demo-stage{
-  background:#17202c!important;
-  padding:12px 18px;
+  background:transparent!important;
+  padding:0;
   overflow:hidden;
 }
 #vocabularyApp .vocab-shop-redesign .vocab-reward-picture .vocab-effect-preview{
@@ -205,7 +190,7 @@
 #vocabularyApp .vocab-shop-redesign .vocab-reward-picture .vocab-effect-preview .vocab-student-identity__avatar{
   display:block;
   width:min(64%,220px)!important;
-  height:85%!important;
+  height:100%!important;
   max-height:none!important;
   min-height:0;
   flex:none;
@@ -231,9 +216,6 @@
   filter:none;
   max-width:none!important;
   pointer-events:none;
-}
-#vocabularyApp .vocab-shop-redesign .vocab-effect-demo-stage[data-preview-effect="golden-sunrays"]{
-  background:#17202c!important;
 }
 #vocabularyApp .vocab-shop-redesign .vocab-reward-picture .vocab-effect-preview[data-preview-effect="rainbow-aura"] .vocab-student-identity__effect{
   animation:vocab-rainbow-preview-art 3.8s ease-in-out infinite alternate!important;

@@ -81,10 +81,10 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
     assert.equal(await shop.locator('.vocab-rewards-grid .vocab-shop-card').count(),1);
     const card=shop.locator(`.vocab-shop-card[data-reward-id="${item.reward_id}"]`);
     const artSelector=`.vocab-shop-card[data-reward-id="${item.reward_id}"] .vocab-reward-picture > img`;
-    await shop.locator(artSelector).scrollIntoViewIfNeeded();
     // Tab updates can replace the lazy image while its first decode is pending.
     await page.waitForFunction(async selector=>{
       const image=document.querySelector(selector);
+      image?.scrollIntoView({block:"nearest"});
       if(!image?.complete||!image.naturalWidth)return false;
       try { await image.decode(); } catch { return false; }
       return image.isConnected && image.naturalWidth>0;
@@ -122,7 +122,7 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   assert.notEqual(frames[0][1],frames[1][1]);
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await pixel.evaluate(el=>getComputedStyle(el).animationName),'none');
-  await shop.getByRole('button',{name:/Close animation preview for Pixel Burst/}).click();
+  await shop.getByRole('button',{name:/Stop preview for Pixel Burst/}).click();
   await demo.waitFor({state:'hidden'});
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

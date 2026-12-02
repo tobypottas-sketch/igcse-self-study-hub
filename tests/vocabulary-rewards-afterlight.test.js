@@ -129,7 +129,6 @@ test('all nine previews show original effect art without a YOU placeholder or fa
   }
   const css=read('vocabulary-effect-shop-previews.css').toString();
   assert.ok(css.includes('opacity:1!important'));
-  assert.ok(css.includes('background:#17202c!important'));
   assert.ok(css.includes('background:transparent!important'));
 });
 

@@ -24,7 +24,7 @@ test('student and staff preview load the check controller, while teacher analyti
 });
 
 test('Vocabulary entry point cache-busts compact Unit Check workspace assets', () => {
-  assert.match(page, /src="src\/vocabulary\/router\.js\?v=adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop"/);
+  assert.match(page, /src="src\/vocabulary\/router\.js\?v=adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2"/);
   assert.match(page, /href="vocabulary-unit-check\.css\?v=unit10-mobile-flow-v1"/);
   assert.match(controller, /unit-check-view\.js\?v=workspace-v5/);
 });

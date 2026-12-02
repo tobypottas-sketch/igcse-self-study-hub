@@ -44,16 +44,16 @@ test('demo contains the equipped-avatar effect classes and six actual particles'
 
 test('preview toggles locally, never purchases or equips',()=>{
  assert.match(app,/action === 'sandbox-preview-effect'/);
- assert.match(app,/stage\.hidden=!opening/);
- assert.match(app,/art\.hidden=opening/);
- assert.match(app,/target\.setAttribute\('aria-pressed',String\(opening\)\)/);
+ assert.match(shop,/stage\.hidden=!opening/);
+ assert.match(shop,/art\.hidden=opening/);
+ assert.match(shop,/button\.setAttribute\('aria-pressed',String\(opening\)\)/);
  assert.match(css,/\.vocab-shop-illustration\[hidden\]\{display:none!important\}/);
  assert.match(css,/\.vocab-effect-demo-stage\[hidden\]\{display:none!important\}/);
 });
 
 test('cache version and reduced motion are safe',()=>{
- assert.match(app,/rewards-sandbox-view\.js\?v=compact-categories-v1/);
- assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v2/);
+ assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effect-preview-layout-v2/);
  assert.match(css,/prefers-reduced-motion:reduce/);
  assert.match(animations,/prefers-reduced-motion:reduce/);
 });

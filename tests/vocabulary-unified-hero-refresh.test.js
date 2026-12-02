@@ -57,5 +57,5 @@ test('new source and CSS must refresh through browser module chain',()=>{
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
  assert.match(router,/app\.js\?v=adaptive-v3-2c-v1/);
  assert.match(app,/views\.js\?v=unit10-bank-count-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=compact-categories-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v2/);
 });

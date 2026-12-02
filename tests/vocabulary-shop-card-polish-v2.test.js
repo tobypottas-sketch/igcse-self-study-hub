@@ -28,7 +28,7 @@ const render=production=>{
 };
 
 test('new card density sheet is loaded after the entire theme stack',()=>{
- const pos=html.indexOf('vocabulary-shop-card-polish-v2.css?v=compact-equipment-v7');
+ const pos=html.indexOf('vocabulary-shop-card-polish-v2.css?v=effect-preview-layout-v3');
  assert.ok(pos>0);
  for(const file of ['vocabulary-rewards.css','vocabulary-premium-blockverse.css','vocabulary-blockverse-legibility-v3.css','vocabulary-shop-theme-glass.css','vocabulary-study-two-tier-header.css']){
   assert.ok(html.indexOf(file)>=0&&html.indexOf(file)<pos,file+' loaded before card polish');
@@ -56,7 +56,7 @@ test('titles and descriptions remain readable without fixed reserved whitespace'
  assert.match(finalRules,/\.vocab-shop-card > h3\{[^}]*display:block!important[^}]*max-height:none/);
  assert.match(finalRules,/\.vocab-shop-card > p\{[^}]*display:block!important[^}]*max-height:none/);
  assert.match(finalRules,/object-fit:contain!important/);
- assert.match(finalRules,/\.vocab-shop-card--effects/);
+ assert.match(finalRules,/\.vocab-shop-card:has\(> \.vocab-effect-card-actions\)/);
  assert.match(finalRules,/\.vocab-shop-illustration\[hidden\]\{display:none!important\}/);
  assert.match(finalRules,/data-reward-id="neon-hacker-badge"[^}]*clip-path:inset\(0 0 6\.5% 0\)/);
 });

@@ -71,21 +71,6 @@
   max-height:192px;
   border-radius:12px;
 }
-/* Previews belong below the product image, and should never stretch cards. */
-#vocabularyApp .vocab-shop-redesign .vocab-shop-main .vocab-shop-card .vocab-effect-demo-toggle{
-  flex:0 0 auto;
-  align-self:flex-start;
-  min-height:40px;
-  border-radius:10px;
-  padding:9px 13px;
-  font-size:.91rem;
-  font-weight:850;
-}
-#vocabularyApp .vocab-shop-redesign .vocab-shop-main .vocab-shop-card .vocab-effect-demo-stage:not([hidden]){
-  width:100%;
-  max-height:225px;
-}
-
 /* Professional copy hierarchy: the old description was both small and
    flex-growing, causing huge, empty white sections before the button. */
 #vocabularyApp .vocab-shop-redesign .vocab-shop-main .vocab-shop-card > h3{
@@ -279,22 +264,20 @@
   aspect-ratio:auto!important;
 }
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-reward-picture > img.vocab-shop-illustration[hidden]{display:none!important}
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card--effects .vocab-reward-picture:has(.vocab-effect-demo-toggle){
-  justify-content:flex-start!important;
+/* Animated cards keep a dedicated media slot and a compact action row. */
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions){
+  grid-template-rows:24px calc(var(--shop-art-height) - 39px) auto minmax(40px,1fr) auto!important;
 }
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card--effects .vocab-reward-picture:has(.vocab-effect-demo-toggle) > img.vocab-shop-illustration,
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card--effects .vocab-effect-demo-stage:not([hidden]){
-  height:calc(var(--shop-art-height) - 39px)!important;
-  max-height:calc(var(--shop-art-height) - 39px)!important;
-  flex:0 0 auto!important;
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions) .vocab-reward-picture{
+  position:relative;
+  isolation:isolate;
+  contain:paint;
+  height:100%!important;
+  overflow:hidden!important;
 }
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-effect-demo-toggle{
-  align-self:center!important;
-  min-height:35px;
-  max-height:none;
-  padding:6px 10px;
-  margin:0!important;
-  font-size:.82rem;
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions) .vocab-reward-picture > img.vocab-shop-illustration{
+  height:100%!important;
+  max-height:100%!important;
 }
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card > h3{
   display:block!important;
@@ -321,6 +304,37 @@
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-reward-card__bottom button.is-owned:disabled{
   min-height:42px;
   padding:8px 14px!important;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card > .vocab-effect-card-actions{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 72px;
+  align-items:center;
+  column-gap:6px;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-reward-card__bottom:has(> button){
+  flex-wrap:nowrap;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-shop-price{
+  padding:6px;
+  font-size:.82rem!important;
+  white-space:nowrap;
+}
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-reward-card__bottom button{
+  min-width:0;
+  min-height:44px;
+  padding:6px 8px!important;
+  font-size:.82rem!important;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-effect-demo-toggle{
+  box-sizing:border-box;
+  align-self:center;
+  width:100%;
+  min-height:44px;
+  height:auto;
+  padding:6px;
+  margin:0;
+  white-space:nowrap;
+  font-size:.78rem;
 }
 @media(max-width:740px){
   #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card{--shop-art-height:164px;padding:12px!important}
