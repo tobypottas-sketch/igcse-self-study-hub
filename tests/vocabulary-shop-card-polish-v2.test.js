@@ -19,10 +19,12 @@ const makeShop=(production=false)=>({
 });
 const render=production=>{
  const root={innerHTML:''};
- const args={category:'all',studentName:'Test Student'};
+ return ['frames','titles','badges','effects'].map(category=>{
+ const args={category,studentName:'Test Student'};
  if(production)renderProductionShop(root,makeShop(true),args);
  else renderSandboxShop(root,makeShop(),args);
  return root.innerHTML;
+ }).join('');
 };
 
 test('new card density sheet is loaded after the entire theme stack',()=>{
