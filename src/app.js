@@ -168,6 +168,23 @@ export async function bootApp(clientOverride = null) {
   let meritRequest = null;
   let meritTimer = null;
   let meritFirstLoad = true;
+  let meritFailures = 0;
+  let meritNextRead = 0;
+  let meritReadNotice = '';
+  const showMeritReadNotice = () => {
+    const classroom = root.querySelector?.('[data-home-classroom]');
+    if (!classroom || currentState.view !== 'home') return;
+    let notice = classroom.querySelector('[data-merit-read-notice]');
+    if (!meritReadNotice) { notice?.remove(); return; }
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.dataset.meritReadNotice = '';
+      notice.setAttribute('role','status');
+      Object.assign(notice.style,{fontSize:'0.875rem',lineHeight:'1.4',margin:'0.65rem 0 0'});
+      classroom.append(notice);
+    }
+    notice.textContent = meritReadNotice;
+  };
   const eligibleForMerits = () => ['teacher','admin'].includes(currentState.profile?.role)
     && currentState.profile.active === true && !currentState.profile.must_change_password
     && !['login','error','change-password'].includes(currentState.view);
@@ -186,11 +203,16 @@ export async function bootApp(clientOverride = null) {
     meritSnapshot = null;
     meritAccount = null;
     meritFirstLoad = true;
+    meritFailures = 0;
+    meritNextRead = 0;
+    meritReadNotice = '';
+    root.querySelector?.('[data-merit-read-notice]')?.remove();
     if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; }
   };
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
+    if (Date.now() < meritNextRead) { showMeritReadNotice(); return; }
     const generation = meritGeneration;
     const account = currentState.profile.id;
     const legacyMerits = () => loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account});
@@ -198,6 +220,9 @@ export async function bootApp(clientOverride = null) {
     const request = (shouldUsePreviewFixture() ? legacyMerits() : loadFastMeritSnapshot(client,{all:false,fallback:legacyMerits}))
       .then(snapshot => {
         if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
+        meritFailures = 0;
+        meritNextRead = Date.now() + 25000;
+        meritReadNotice = '';
         const previous = meritSnapshot;
         meritSnapshot = snapshot;
         const changed = JSON.stringify(previous) !== JSON.stringify(snapshot);
@@ -213,12 +238,18 @@ export async function bootApp(clientOverride = null) {
           if (changed || meritFirstLoad) updateHomeMerits(root,currentState.profile,snapshot,{autoOpen:meritFirstLoad});
         } else if (changed || meritFirstLoad) syncMeritMount();
         meritFirstLoad = false;
+        showMeritReadNotice();
       })
       .catch(error => {
-        if (generation !== meritGeneration) return;
+        if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
+        meritFailures++;
+        meritNextRead = Date.now() + Math.min(120000, 15000 * 2 ** Math.min(meritFailures - 1, 3));
+        meritReadNotice = meritSnapshot ? 'Merit refresh delayed. Showing the last successful result; retrying automatically.' : 'Merit data temporarily unavailable. Retrying automatically.';
         // A revoked session or permission error must not leave old student names visible.
         if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status) || error?.message==='Unable to verify assigned classes.') {
           meritSnapshot = null;
+          if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
+          meritReadNotice = 'Merit access could not be verified. Retrying automatically.';
           progressCache = null;
           activityLoadPromise = null;
           activityGeneration++;
@@ -230,6 +261,7 @@ export async function bootApp(clientOverride = null) {
           }
           syncMeritMount();
         }
+        showMeritReadNotice();
       })
       .finally(() => { if (meritRequest === request) meritRequest = null; });
     meritRequest = request;
@@ -240,8 +272,9 @@ export async function bootApp(clientOverride = null) {
     if (meritAccount !== currentState.profile.id || meritTimer === null) {
       stopMerits();
       meritAccount = currentState.profile.id;
-      meritTimer = setInterval(() => { void refreshMerits(); },30000);
+      meritTimer = setInterval(() => { void refreshMerits(); },15000 + Math.floor(Math.random()*5000));
     }
+    showMeritReadNotice();
     void refreshMerits({immediate:true});
   };
   // Root renders replace their shell. This observer never watches the notification mount.
