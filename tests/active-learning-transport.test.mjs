@@ -33,3 +33,12 @@ test('an explicit pilot stop is distinct from a temporary endpoint outage', asyn
     assert.equal(disabled,expected);
   }
 });
+
+test('429 exposes Retry-After to the queue without disabling tracking or rejecting a batch', async () => {
+  const client={
+    auth:{getUser:async()=>({data:{user:{id:'s'}}})},
+    functions:{invoke:async()=>({error:{context:new Response(null,{status:429,headers:{'Retry-After':'3'}})}})}
+  };
+  const send=createActiveLearningTransport({client,onTrackingDisabled:()=>assert.fail('Pilot was stopped')});
+  await assert.rejects(send(batch,'s'),error=>error.retryAfterMs===3000&&!error.rejectedBatchId);
+});

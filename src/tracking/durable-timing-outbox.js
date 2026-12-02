@@ -5,7 +5,15 @@ const MAX_QUEUED_BATCHES = 256;
 export function createDurableTimingOutbox({storage, userId, currentUserId, send, id, now=Date.now, maxAgeMs=86400000}) {
   if (!userId || typeof currentUserId !== 'function') throw Error('Identity required');
   const prefix='hub-active-v2:'+encodeURIComponent(userId)+':';
-  let running=null;
+  const cooldownKey='hub-active-v2-retry:'+encodeURIComponent(userId);
+  let running=null, retryAt=0;
+  function cooldown() {
+    try {
+      const stored=Number(storage.getItem(cooldownKey));
+      return Number.isSafeInteger(stored) ? Math.max(retryAt,stored) : retryAt;
+    }
+    catch { return retryAt; }
+  }
   function guard() { if(currentUserId()!==userId) throw Error('Identity changed'); }
   function entries() {
     const keys=[];
@@ -47,11 +55,18 @@ export function createDurableTimingOutbox({storage, userId, currentUserId, send,
         guard();
         for(const key of entries()){
           guard();
+          if(now()<cooldown())return;
           const batch = readBatch(key);
           if (!batch) continue;
           try {
             await send(batch,userId);
           } catch (error) {
+            if(Number.isSafeInteger(error?.retryAfterMs)&&error.retryAfterMs>0){
+              guard();
+              retryAt=Math.max(cooldown(),now()+error.retryAfterMs);
+              try { storage.setItem(cooldownKey,String(retryAt)); } catch { /* In-memory cooldown still applies. */ }
+              return;
+            }
             // Only a definitive rejection of this exact batch permits deletion.
             if(error?.rejectedBatchId!==batch.id)throw error;
           }

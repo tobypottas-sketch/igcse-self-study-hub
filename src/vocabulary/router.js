@@ -35,7 +35,7 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r2');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
@@ -72,7 +72,7 @@ async function routeVocabulary() {
       const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-recovery-v1');
       const stopInvitations=startBattleInvitations(client,profile);
       try {
-        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r2');
+        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3');
         await import('./unit-check-controller.js?v=workspace-v5');
       } catch(error) { stopInvitations(); throw error; }
       return;

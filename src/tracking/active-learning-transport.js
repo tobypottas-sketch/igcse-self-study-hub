@@ -4,6 +4,12 @@ export function createActiveLearningTransport({client,onTrackingDisabled=()=>{}}
    const {data:auth,error:authError}=await client.auth.getUser();
    if(authError||auth?.user?.id!==userId)throw Error('Timing identity changed');
    const {data,error}=await client.functions.invoke('active-learning-ingest',{body:{expectedUserId:userId,batch}});
+   if(error?.context?.status===429){
+     const header=error.context.headers.get('Retry-After') ?? '';
+     const seconds=/^\d+$/.test(header)?Number(header):0;
+     const retryAfterMs=Number.isSafeInteger(seconds)&&seconds>0?Math.min(seconds,60)*1000:5000;
+     throw Object.assign(Error('Timing request rate limited'),{retryAfterMs});
+   }
    if([403,503].includes(error?.context?.status)){
      const rejection=await error.context.json().catch(()=>null);
      if(rejection?.code==='tracking_disabled'||rejection?.code==='pilot_access_required')onTrackingDisabled();

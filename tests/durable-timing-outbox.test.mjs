@@ -64,3 +64,59 @@ test('full queue preserves existing batches and reclaims expired slots', async (
   await secondTab.flush();
   assert.deepEqual(f.sent, [['257', 'a']]);
 });
+
+test('rate limit pauses this account across tabs and reloads, then retries the same batch', async () => {
+  const values=new Map();
+  const storage={get length(){return values.size},key:i=>[...values.keys()][i],
+    getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+  let now=1000, nextId=0, user='a';
+  const sent=[];
+  const make=()=>createDurableTimingOutbox({storage,userId:user,currentUserId:()=>user,
+    now:()=>now,id:()=>String(++nextId),send:async(batch,id)=>{
+      sent.push([batch.id,id]);
+      if(now===1000)throw Object.assign(Error('Throttled'),{retryAfterMs:5000});
+    }});
+  const interval={startMs:50,endMs:100,context:{module:'reading',activity:'a'}};
+  const first=make();
+  first.enqueue([interval]);
+  first.enqueue([interval]);
+  await first.flush();
+  await first.flush();
+  await make().flush();
+  assert.deepEqual(sent,[['1','a']]);
+  user='b';
+  now=5999;
+  const other=make();
+  other.enqueue([interval]);
+  await other.flush();
+  await assert.rejects(first.flush(),/Identity changed/);
+  user='a';
+  await make().flush();
+  assert.deepEqual(sent,[['1','a'],['3','b']]);
+  now=6000;
+  await make().flush();
+  assert.deepEqual(sent,[['1','a'],['3','b'],['1','a'],['2','a']]);
+  assert.equal([...values.keys()].filter(key=>key.startsWith('hub-active-v2:')).length,0);
+});
+
+test('sign-out during an in-flight send leaves the original batch recoverable by that account', async () => {
+  const values=new Map();
+  const storage={get length(){return values.size;},key:index=>[...values.keys()][index],
+    getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  const sent=[];
+  let who='a';
+  const make=id=>createDurableTimingOutbox({storage,userId:id,currentUserId:()=>who,
+    id:()=>`${id}-batch`,now:()=>1000,send:async(batch,owner)=>{
+      sent.push([batch.id,owner]);
+      if(sent.length===1)who='b';
+    }});
+  const own=make('a');
+  own.enqueue([{startMs:900,endMs:950,context:{module:'reading',activity:'a'}}]);
+  await assert.rejects(own.flush(),/Identity changed/);
+  await make('b').flush();
+  assert.deepEqual(sent,[['a-batch','a']]);
+  who='a';
+  await make('a').flush();
+  assert.deepEqual(sent,[['a-batch','a'],['a-batch','a']]);
+  assert.equal(values.size,0);
+});

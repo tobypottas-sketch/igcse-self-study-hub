@@ -90,6 +90,16 @@ async function total(){
   from active_learning_v2_segments($1,$2,$3)`,[iso(boundary),iso(boundary+30000),student])).rows[0].seconds;
 }
 assert.equal(await total(),30);
+// Historical memberships can overlap even though only one can be open.
+await q('insert into student_class_memberships(student_id,class_id,started_at,ended_at) values ($1,$2,$3,$4)',
+  [student,oldClass,iso(boundary+32000),iso(boundary+42000)]);
+const ambiguous=randomUUID();
+const attemptedAttribution={...row(33000,34000),class_id:newClass,student_id:other};
+assert.equal(await put(student,ambiguous,[attemptedAttribution]),1);
+const attribution=(await q('select class_id, student_id from active_learning_intervals_v2 where batch_id=$1',[ambiguous])).rows;
+assert.deepEqual(attribution,[{class_id:null,student_id:student}]);
+assert.deepEqual((await as('authenticated',admin,report,[iso(boundary+32000),iso(boundary+35000),student])).rows,
+  [{pathway_id:'meaning',seconds:1}]);
 console.log('PostgreSQL: replay race, atomic failure, role isolation, transfer attribution and clipped union passed');
 
 const fixtureItem = 'sandbox_word';
@@ -141,6 +151,11 @@ const gateway = createServer(async (req, res) => {
     const body = Buffer.concat(chunks);
     if (url.pathname === '/rest/v1/rpc/active_learning_v2_pilot_enabled') {
       respond(200,(await q(pilotStatus,[JSON.parse(body).p_student])).rows[0].enabled); return;
+    }
+    if (url.pathname === '/rest/v1/rpc/consume_active_learning_v2_request') {
+      const args=JSON.parse(body);
+      respond(200,(await q('select consume_active_learning_v2_request($1) as retry',[args.p_student])).rows[0].retry);
+      return;
     }
     if (url.pathname === '/rest/v1/rpc/persist_active_learning_v2') {
       if(unavailable) { respond(503,{message:'Synthetic persistence outage'}); return; }
@@ -232,6 +247,8 @@ try {
   }
   console.log('Deno endpoint: session, identity, expiry, persistence failure, success and replay HTTP checks passed');
 
+  // Keep the browser timing scenarios independent of the earlier HTTP fault cases.
+  await q('delete from private.active_learning_v2_request_budgets');
   const before=await q('select count(*) from active_learning_intervals_v2');
   browser=await chromium.launch({executablePath:process.env.ACTIVE_TIME_QA_CHROME,headless:true,args:['--no-sandbox']});
   for(const [width,height] of [[1280,840],[820,1080],[390,844]]){
@@ -256,7 +273,16 @@ try {
     if(width===390){
       await offlineFailure;
       await page.waitForFunction(()=>Object.keys(localStorage).some(key=>key.startsWith('hub-active-v2:')));
+      // Keep the queued write offline across a real reload, then rebuild the
+      // browser outbox and verify it sends the original batch ID.
+      const key=await page.evaluate(()=>Object.keys(localStorage).find(key=>key.startsWith('hub-active-v2:')));
+      const abortEndpoint=route=>route.abort();
+      await page.route(endpoint,abortEndpoint);
       await context.setOffline(false);
+      await page.reload();
+      await page.waitForFunction(()=>Boolean(window.qa));
+      assert.equal(await page.evaluate(key=>localStorage.getItem(key)!==null,key),true);
+      await page.unroute(endpoint,abortEndpoint);
       await page.evaluate(async()=>{
         try { await qa.flush(); } catch { await qa.flush(); }
       });
@@ -276,10 +302,11 @@ try {
   }
   const after=await q('select count(*) from active_learning_intervals_v2');
   assert(Number(after.rows[0].count)>Number(before.rows[0].count));
-  console.log('Chromium: authenticated fixture → native Deno Edge code → PostgreSQL, exact five seconds across three viewport widths, including mobile offline recovery');
+  console.log('Chromium: authenticated fixture → native Deno Edge code → PostgreSQL, exact five seconds across three viewport widths, including mobile offline recovery across reload');
 } finally {
   await browser?.close();
   deno.kill();
   gateway.close();
+  gateway.closeAllConnections();
   await pool.end();
 }

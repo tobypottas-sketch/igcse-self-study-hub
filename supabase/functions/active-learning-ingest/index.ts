@@ -2,8 +2,8 @@ import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
 import {InvalidTimingBatch} from '../_shared/timing-ingestion-contract.js';
 import {ingestActiveLearning} from '../_shared/active-learning-ingestion.js';
 import {resolveVocabularyTimingContext} from '../_shared/active-learning-vocabulary-resolver.js';
-const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
-const json=(body:unknown,status=200)=>Response.json(body,{status,headers:CORS});
+const CORS={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Expose-Headers':'Retry-After'};
+const json=(body:unknown,status=200,headers:Record<string,string>={})=>Response.json(body,{status,headers:{...CORS,...headers}});
 class PilotAccessDenied extends Error {}
 function key(name:string,fallback:string){
  const raw=Deno.env.get(name);
@@ -43,15 +43,19 @@ Deno.serve(async(req:Request)=>{
   const {data:profile,error:pe}=await admin.from('profiles').select('id,role,active,must_change_password').eq('id',data.user.id).maybeSingle();
   if(pe)return json({error:'Account lookup unavailable'},503);
   if(profile?.role!=='student'||!profile.active||profile.must_change_password!==false)return json({error:'Student account required'},403);
+  const {data:eligible,error:pilotError}=await admin.rpc('active_learning_v2_pilot_enabled',{p_student:profile.id});
+  if(pilotError)return json({error:'Pilot configuration unavailable'},503);
+  if(eligible!==true)return json({code:'pilot_access_required',error:'Pilot access required'},403);
+  const {data:retryAfter,error:budgetError}=await admin.rpc('consume_active_learning_v2_request',{p_student:profile.id});
+  if(budgetError||typeof retryAfter!=='number'||!Number.isInteger(retryAfter)||retryAfter<0||retryAfter>5)
+    return json({error:'Request budget unavailable'},503);
+  if(retryAfter>0)return json({code:'rate_limited'},429,{'Retry-After':String(retryAfter)});
   let raw;
   try{raw=await readBody(req);}catch{return json({error:'Invalid request body'},400);}
   if(raw===null)return json({error:'Batch too large'},413);
   let body;try{body=JSON.parse(raw);}catch{return json({error:'Invalid JSON'},400);}
   batchId=body?.batch?.id;
   if(body?.expectedUserId!==profile.id)return json({error:'Timing identity mismatch'},403);
-  const {data:eligible,error:pilotError}=await admin.rpc('active_learning_v2_pilot_enabled',{p_student:profile.id});
-  if(pilotError)return json({error:'Pilot configuration unavailable'},503);
-  if(eligible!==true)return json({code:'pilot_access_required',error:'Pilot access required'},403);
   const cache=new Map<string,unknown>();
   async function one(table:string,column:string,id:string,fields:string){
    const k=table+':'+id;if(cache.has(k))return cache.get(k);

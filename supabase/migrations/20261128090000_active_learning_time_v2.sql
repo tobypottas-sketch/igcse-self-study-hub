@@ -163,3 +163,48 @@ revoke all on function public.active_learning_v2_segments(timestamptz,timestampt
   from public, anon, service_role;
 grant execute on function public.active_learning_v2_segments(timestamptz,timestamptz,uuid)
   to authenticated;
+
+-- A shared per-student request budget. Credit is stored in milliseconds:
+-- one request costs 5,000 credit and at most eight requests can accumulate.
+create table private.active_learning_v2_request_budgets (
+  student_id uuid primary key references public.profiles(id) on delete cascade,
+  credit_ms integer not null check (credit_ms between 0 and 40000),
+  updated_at timestamptz not null
+);
+alter table private.active_learning_v2_request_budgets enable row level security;
+revoke all on private.active_learning_v2_request_budgets from public, anon, authenticated, service_role;
+
+-- Zero means admitted. A positive integer is Retry-After in seconds.
+create function public.consume_active_learning_v2_request(p_student uuid)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  credit integer;
+  last_update timestamptz;
+  checked_at timestamptz;
+begin
+  insert into private.active_learning_v2_request_budgets(student_id, credit_ms, updated_at)
+    values (p_student, 35000, clock_timestamp())
+    on conflict (student_id) do nothing;
+  if found then
+    return 0;
+  end if;
+
+  select credit_ms, updated_at into strict credit, last_update
+    from private.active_learning_v2_request_budgets where student_id = p_student for update;
+  checked_at := greatest(clock_timestamp(), last_update);
+  credit := least(40000, credit + least(40000,
+    floor(extract(epoch from checked_at - last_update) * 1000))::integer);
+
+  -- Preserve the original timestamp on denials, so retries cannot delay refill.
+  if credit < 5000 then
+    return (5000 - credit + 999) / 1000;
+  end if;
+
+  update private.active_learning_v2_request_budgets
+     set credit_ms = credit - 5000, updated_at = checked_at
+   where student_id = p_student;
+  return 0;
+end;
+$$;
+revoke all on function public.consume_active_learning_v2_request(uuid) from public, anon, authenticated;
+grant execute on function public.consume_active_learning_v2_request(uuid) to service_role;

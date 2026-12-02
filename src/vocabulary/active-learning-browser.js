@@ -1,7 +1,7 @@
 // Browser lifecycle bridge. No network transport is supplied by default.
-import {createVocabularyTiming} from './active-learning-adapter.js?v=active-learning-v2-r2';
-import {createDurableTimingOutbox} from '../tracking/durable-timing-outbox.js?v=active-learning-v2-r2';
-import {createActiveLearningTransport} from '../tracking/active-learning-transport.js';
+import {createVocabularyTiming} from './active-learning-adapter.js?v=active-learning-v2-r3';
+import {createDurableTimingOutbox} from '../tracking/durable-timing-outbox.js?v=active-learning-v2-r3';
+import {createActiveLearningTransport} from '../tracking/active-learning-transport.js?v=active-learning-v2-r3';
 export const VOCABULARY_ACTIVE_TIME_V2_ENABLED=false;
 export function installVocabularyTiming({enabled=false,root,state,doc,win,outbox,clock,eligible=()=>true,onError=()=>{}}) {
   if(!enabled||state.preview||!root||!outbox)return null;
