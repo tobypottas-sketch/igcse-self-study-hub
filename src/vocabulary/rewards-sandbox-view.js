@@ -86,9 +86,9 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
   const rewards=shop.rewards??[];
   const visibleCategories=categories.filter(([id])=>visibleEquipmentCategories(shop).includes(id));
   const hasAvatars=visibleCategories.some(([id])=>id==='avatars');
-  if(!visibleCategories.some(([id])=>id===category))category=visibleCategories[0]?.[0]??'themes';
+  if(!visibleCategories.some(([id])=>id===category)||!rewards.some(item=>item.category===category))category=visibleCategories.find(([id])=>rewards.some(item=>item.category===id))?.[0]??visibleCategories[0]?.[0]??'themes';
   const visible=rewards.filter(item=>item.category===category&&(ownership==='owned'?owned.has(item.reward_id):ownership==='available'?!owned.has(item.reward_id):true));
-  const ownershipTabs=[['all','All in category'],['owned','Owned'],['available','Not owned']].map(([id,label])=>`<button type="button" class="vocab-reward-tab${ownership===id?' is-active':''}" data-action="sandbox-filter" data-category="${category}" data-ownership="${id}" aria-pressed="${ownership===id}">${label}</button>`).join('');
+  const ownershipTabs=[['all','All in category'],['owned','Owned'],['available','Not owned']].map(([id,label])=>`<button type="button" class="vocab-shop-ownership-tab vocab-reward-tab${ownership===id?' is-active':''}" data-action="sandbox-filter" data-ownership="${id}" data-shop-category="${category}" aria-pressed="${ownership===id}">${label}</button>`).join('');
   const tabs=visibleCategories.map(([id,label])=>`<button type="button" data-action="sandbox-filter" data-category="${id}" aria-pressed="${category===id}" class="vocab-reward-tab${category===id?' is-active':''}">${label}${id==='avatars'?' ('+rewards.filter(item=>item.category===id).length+')':''}</button>`).join('');
   const available=num(shop.wallet?.available);
   const level=progress?.level?.level??1;
