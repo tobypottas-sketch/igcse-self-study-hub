@@ -28,7 +28,7 @@ const render=production=>{
 };
 
 test('new card density sheet is loaded after the entire theme stack',()=>{
- const pos=html.indexOf('vocabulary-shop-card-polish-v2.css?v=effect-preview-layout-v2');
+ const pos=html.indexOf('vocabulary-shop-card-polish-v2.css?v=effect-preview-layout-v3');
  assert.ok(pos>0);
  for(const file of ['vocabulary-rewards.css','vocabulary-premium-blockverse.css','vocabulary-blockverse-legibility-v3.css','vocabulary-shop-theme-glass.css','vocabulary-study-two-tier-header.css']){
   assert.ok(html.indexOf(file)>=0&&html.indexOf(file)<pos,file+' loaded before card polish');

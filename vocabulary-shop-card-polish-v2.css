@@ -307,7 +307,7 @@
 }
 #vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card > .vocab-effect-card-actions{
   display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr) 72px;
   align-items:center;
   column-gap:6px;
 }
@@ -328,7 +328,7 @@
 #vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-effect-demo-toggle{
   box-sizing:border-box;
   align-self:center;
-  min-width:64px;
+  width:100%;
   min-height:44px;
   height:auto;
   padding:6px;

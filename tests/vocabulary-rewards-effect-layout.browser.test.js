@@ -78,7 +78,8 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   for(const asset of ['vocabulary-shop-card-polish-v2.css','vocabulary-effect-shop-previews.css',
     'src/vocabulary/rewards-sandbox-view.js',
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
-    assert.ok(loaded.has(asset+'?v=effect-preview-layout-v2'),asset);
+    const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3':'v2';
+    assert.ok(loaded.has(asset+'?v=effect-preview-layout-'+revision),asset);
   }
   return {page,errors};
 }
@@ -146,7 +147,7 @@ async function verifyEffect(page,id,screenshotDir){
     assert.equal(await toggle.innerText(),'Stop');
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
     const active=await measureCard(page,card);
-    for(const key of ['card','category','media','title','description','footer','purchase','price']){
+    for(const key of ['card','category','media','title','description','footer','purchase','price','toggle']){
       for(const dimension of ['left','right','top','bottom']){
         assert.ok(Math.abs(active[key][dimension]-before[key][dimension])<.5,`${id}: ${key} moved`);
       }
