@@ -9,7 +9,7 @@ test('Vocabulary entry page invalidates cached router and rewards stylesheet',()
 });
 test('router invalidates cached main Vocabulary module on all student routes',()=>{
  const router=read('src/vocabulary/router.js');
- const matches=router.match(/import\('\.\/app\.js\?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2'\)/g)||[];
+ const matches=router.match(/import\('\.\/app\.js\?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3'\)/g)||[];
  assert.equal(matches.length,2);
  assert.doesNotMatch(router,/app\.js\?v=meaning-recognise-v1/);
 });

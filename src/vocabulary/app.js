@@ -1,3 +1,4 @@
+import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
 import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1';
 import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
@@ -220,6 +221,7 @@ async function evaluateUnitsThatLookMastered(dashboard) {
   }
 }
 function showStudentLoading(message) {
+  state.activeLearningV2?.stop();
   const current=root?.querySelector?.('[data-vocab-loading-status]');
   if(current){current.textContent=message;return;}
   if(!root)return;
@@ -671,6 +673,7 @@ async function openMyProgress() {
   }
 }
 function renderCurrentUnit() {
+  state.activeLearningV2?.stop();
   if (!state.currentUnitNumber) return;
   const cachedOccurrences = (state.dashboard?.occurrences ?? []).filter(row => Number(row.unit_number) === Number(state.currentUnitNumber));
   const occurrences = state.content?.occurrences ?? cachedOccurrences;
@@ -793,7 +796,13 @@ function resetSessionState(continueHistory = false) {
 function setMembersFor(unitNumber) {
   state.setMemberCache ??= new Map();
   if (!state.setMemberCache.has(unitNumber)) state.setMemberCache.set(unitNumber, loadSetMembers(state.client, unitNumber));
-  return state.setMemberCache.get(unitNumber);
+  const members = state.setMemberCache.get(unitNumber);
+  if (state.activeLearningV2) members.then(rows => {
+    if (state.currentUnitNumber !== unitNumber || state.setMemberCache.get(unitNumber) !== members) return;
+    state.timingSetMembers = rows ? { unit:unitNumber, rows } : null;
+    if (!rows) state.setMemberCache.delete(unitNumber);
+  });
+  return members;
 }
 async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false, standardOnly = false) {
   if (state.adaptiveJourney) return;
@@ -836,6 +845,7 @@ async function startPathwaySession(pathwayId, continueHistory = false, choice = 
     const drift = compareSetMembership({ pathwayId, setNumber:step.setNumber, clientMembers:step.members, serverRows:await membersPromise });
     if (drift.status === MEMBERSHIP.MISMATCH) {
       state.setMemberCache.delete(state.currentUnitNumber);
+      if (state.activeLearningV2) state.timingSetMembers = null;
       throw new Error('This Set is being updated and cannot be started right now. Your progress is safe. Please tell your teacher.');
     }
   }
@@ -894,6 +904,7 @@ function missionSlotFor(request) {
 // the learner sees a plain "try again" message, or resumes the cached open mission with the same id.
 function beginSession(request) {
   state.setRowsFresh = null;
+  if (state.activeLearningV2) void setMembersFor(state.currentUnitNumber);
   const { kind, familyId = null, selected, forceNew = false, mode } = request;
   // A normal Set-based pathway mission must carry Set identity. Only a student-chosen activity (familyId) is free practice without a Set; a
   // pathway mission with neither can never start, so Continue cannot silently fall back to a null-Set (legacy, evidence-derived) mission.
@@ -1101,7 +1112,7 @@ function nextQuestion() {
   if (!current) { if (state.session.mode === 'timed') { void finishSessionWhenSaved(); return; } if (Number(state.session.summary?.practised) > 0 || state.session.completedTargetIds?.length) { void finishSessionWhenSaved(); return; } throw new Error('No suitable curated activity is available for this practice mode yet.'); }
   state.current = current; renderCurrentQuestion();
 }
-function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.attempts?.blocked) renderSyncWarning(); }
+function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.attempts?.blocked) renderSyncWarning(); state.activeLearningV2?.sync(); }
 function markVocabularyAttemptLocally(current, rawAnswer) {
   const sense = Array.isArray(current.item?.senses) ? current.item.senses.find(candidate => candidate?.senseId === current.target.senseId) : null; if (!sense) throw new Error('This vocabulary question is missing its marking data.');
   const reference = current.question.markingReference ?? {}; const markingContext = { contextId:current.context?.contextId ?? current.question.contentId, activityContentId:current.activityRecord?.activityContentId ?? null, acceptedAnswers:reference.acceptedAnswers ?? [], distractors:reference.distractors ?? [], ...(Array.isArray(reference.slotAnswers) ? { slotAnswers:reference.slotAnswers } : {}) };
@@ -1128,6 +1139,7 @@ function persistVocabularyAttempt(current, rawAnswer, flags, localResult) {
   return attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId } });
 }
 async function returnToCurrentUnit() {
+  state.activeLearningV2?.stop();
   // Leaving is independent of saving; keep the queued attempt and its sync guard intact.
   clearClock();
   state.current = null;
@@ -1283,6 +1295,7 @@ function finishModelForSet(context, finished, projection = context.projection) {
     setInfo:{ setNumber:step.setNumber, setCount:step.setCount, score, completedStages:step.completedStages, next:describeNext({ step, projection }) } });
 }
 function finishSession() {
+  state.activeLearningV2?.stop();
   if (!state.session) return;
   state.setRowsFresh = null;
   if (state.session.mode === 'timed') state.session = expireSession(state.session, new Date());
@@ -1378,6 +1391,7 @@ function showFinishSaving(saving) {
 async function finishSessionWhenSaved() {
   if (!state.session || state.finishPending) return;
   state.finishPending = true;
+  state.activeLearningV2?.stop();
   const session = state.session;
   const current = state.current;
   clearClock();
@@ -1536,7 +1550,14 @@ async function initialise() {
     if (profileError || !profile?.active || (profile.role !== 'student' && !(staff && previewRequested))) { window.location.replace('./'); return; }
     window.addEventListener('beforeunload', event => { if (attempts().pending) { event.preventDefault(); event.returnValue = ''; } });
     showStudentLoading('Loading your vocabulary progress…');
-    state.profile = profile; state.preview = staff && previewRequested; if (!state.preview) installStudentIdentityObserver(); if (!state.preview) void trackVocabularyEvent(state.client, { event_type:'app_open', mode:'practice' }).catch(() => {}); if (!state.preview) startActiveTime(); await showHome();
+    state.profile = profile; state.preview = staff && previewRequested; if (!state.preview) installStudentIdentityObserver(); if (!state.preview) void trackVocabularyEvent(state.client, { event_type:'app_open', mode:'practice' }).catch(() => {}); if (!state.preview) startActiveTime();
+    // Disabled until isolated database and browser verification plus release approval.
+    if (VOCABULARY_ACTIVE_TIME_V2_ENABLED && !state.preview) {
+      void startGatedVocabularyTiming({enabled:true,root,state,doc:document,win:window})
+        .then(timing => { state.activeLearningV2 = timing; })
+        .catch(() => console.warn('Active learning timing unavailable.'));
+    }
+    await showHome();
     if (!state.preview) {
       const params = new URLSearchParams(window.location.search);
       const requestedUnit = Number(params.get('unit'));
