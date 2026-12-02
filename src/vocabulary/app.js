@@ -1453,7 +1453,7 @@ root?.addEventListener('click', event => {
   }
   else if (action === 'open-real-shop' && !state.preview) { void showRealShop(); }
   else if (action === 'real-filter' && !state.preview && realShop && !realBusy) {
-    const category=target.dataset.category??'all';
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
     if(['themes','frames','badges','titles','effects','avatars'].includes(category)){
       realCategory=category;realOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
       const featured=target.dataset.focusReward;
@@ -1494,7 +1494,7 @@ root?.addEventListener('click', event => {
     target.setAttribute('aria-label',(opening?'Close animation preview for ':'Preview animation for ')+(card.querySelector('h3')?.textContent||'effect'));
   }
   else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
-    const category=target.dataset.category??'all';
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
     if(!['themes','frames','badges','titles','effects','avatars'].includes(category))return;
     sandboxCategory=category;sandboxOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
     const featured=target.dataset.focusReward;
