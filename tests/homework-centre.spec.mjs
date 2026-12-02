@@ -153,7 +153,22 @@ for (const selected of [false, true]) {
     const preview = page.getByRole('region', { name: 'Homework preview' });
     await expect(preview.getByText(`${selected ? 1 : 2} recipients · Example Class`)).toBeVisible();
     await expect(preview.getByText(/18:00.*China time/)).toBeVisible();
+    const roster = preview.locator('details');
+    await expect(roster).not.toHaveAttribute('open', '');
+    await expect(roster.getByText('Example Student', { exact: true })).toBeHidden();
+    await roster.locator('summary').click();
+    await expect(roster.getByText('Example Student', { exact: true })).toBeVisible();
+    await expect(roster.locator('li')).toHaveCount(selected ? 1 : 2);
+    await roster.locator('summary').click();
+    await verifyLayout(page);
     if (selected) await page.screenshot({ path: info.outputPath('after-preview.png'), fullPage: true });
+    page.once('dialog', dialog => dialog.dismiss());
+    await preview.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(preview).toBeVisible();
+    await preview.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(page.getByLabel('Title')).toHaveValue('Context homework');
+    await expect(target).toHaveValue('3');
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await preview.getByRole('button', { name: 'Publish homework' }).click();
     await expect(page.getByRole('heading', { name: 'Context homework' })).toBeVisible();
     const [publish] = await page.evaluate(() => window.homeworkCalls.filter(call => call.name === 'homework_publish'));
@@ -170,4 +185,19 @@ test('student can see progress and reach vocabulary practice', async ({ page }, 
   await expect(page.getByRole('link', { name: 'Start' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning');
   await verifyLayout(page);
   await page.screenshot({ path: info.outputPath('after-student-390.png'), fullPage: true });
+});
+
+test('discard unpublished homework returns to assignments without publishing', async ({ page }) => {
+  await open(page, { populated: true, staff: true });
+  await page.getByRole('button', { name: 'Create homework' }).click();
+  await page.getByLabel('Title').fill('Discard me');
+  await page.locator('select[name="class"]').selectOption('c1');
+  await page.getByLabel('Deadline (China time)').fill(new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10) + 'T18:00');
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Assignments/ })).toBeVisible();
+  expect(await page.evaluate(() => window.homeworkCalls.filter(call => call.name === 'homework_publish').length)).toBe(0);
+  await page.getByRole('button', { name: 'Create homework' }).click();
+  await expect(page.getByLabel('Title')).toHaveValue('');
 });
