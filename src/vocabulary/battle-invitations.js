@@ -3,7 +3,7 @@ let stopCurrent;
 export function startBattleInvitations(client,profile){
   stopCurrent?.();
   if(profile?.role!=='student'||!profile.active||typeof document?.createElement!=='function'||!document.body?.append||!client?.functions?.invoke)return ()=>{};
-  let stopped=false,suspended=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=12000;
+  let stopped=false,suspended=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=8000;
   const dismissed=new Set();
   const host=document.createElement('aside');
   host.setAttribute('aria-label','Vocabulary battle invitations');
@@ -20,8 +20,8 @@ export function startBattleInvitations(client,profile){
     return data;
   };
   function show(inv){
-    const key=JSON.stringify(inv);
-    if(signature===key)return;
+    const key=JSON.stringify([inv.id,inv.challengerName,inv.unitNumber,inv.expiresAt]);
+    if(signature===key){clearTimeout(expiry);expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},inv.remainingMs);return;}
     clear();signature=key;current=inv;
     card=document.createElement('section');
     Object.assign(card.style,{pointerEvents:'auto',background:'#17243b',color:'#fff',border:'1px solid #64748b',borderRadius:'14px',padding:'16px',boxShadow:'0 8px 24px #0004',font:'15px system-ui'});
@@ -58,7 +58,7 @@ export function startBattleInvitations(client,profile){
     });
     button('Dismiss',()=>{if(busy)return;epoch++;dismissed.add(inv.id);clear();});
     card.append(heading,message,note,actions);host.append(card);
-    expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},Math.max(0,Date.parse(inv.expiresAt)-Date.now()));
+    expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},inv.remainingMs);
   }
   async function refresh(){
     if(stopped||suspended||busy||polling||document.hidden)return;
@@ -67,12 +67,16 @@ export function startBattleInvitations(client,profile){
       const data=await api({action:'incoming'});
       if(stopped||busy||generation!==epoch)return;
       const invitations=Array.isArray(data.invitations)?data.invitations:[];
-      const live=invitations.filter(i=>typeof i.id==='string'&&Date.parse(i.expiresAt)>Date.now());
+      // The endpoint already filters expired invitations on the server. Prefer its clock when supplied.
+      const serverNow=Number.isFinite(data.serverNow)?data.serverNow:null;
+      const live=invitations.filter(i=>typeof i.id==='string'&&Number.isFinite(Date.parse(i.expiresAt)))
+        .map(i=>({...i,remainingMs:serverNow===null?Math.max(1000,Math.min(60000,Date.parse(i.expiresAt)-Date.now())):Math.max(0,Date.parse(i.expiresAt)-serverNow)}))
+        .filter(i=>i.remainingMs>0);
       for(const id of dismissed)if(!live.some(i=>i.id===id))dismissed.delete(id);
       const next=live.find(i=>i.id===current?.id&&!dismissed.has(i.id))??live.find(i=>!dismissed.has(i.id));
       if(next)show(next);else clear();
-      delay=12000;
-    }catch{delay=Math.min(delay*2,60000);}
+      delay=8000;
+    }catch{delay=Math.min(delay*2,20000);}
     finally{polling=false;}
   }
   async function tick(){
@@ -80,16 +84,18 @@ export function startBattleInvitations(client,profile){
     clearTimeout(timer);
     if(!stopped&&!suspended)timer=setTimeout(tick,delay+Math.random()*2000);
   }
-  const visible=()=>{if(!document.hidden)void refresh();};
+  const visible=()=>{if(!document.hidden){clearTimeout(timer);void tick();}};
   const hide=event=>{
     if(!event.persisted){stop();return;}
     suspended=true;epoch++;clearTimeout(timer);clear();
   };
   const restore=event=>{if(event.persisted&&!stopped){suspended=false;clearTimeout(timer);void tick();}};
   let authSubscription;
-  const stop=()=>{if(stopped)return;stopped=true;authSubscription?.unsubscribe();clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);};
+  const stop=()=>{if(stopped)return;stopped=true;authSubscription?.unsubscribe();clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',visible);window.removeEventListener('online',visible);};
   document.addEventListener('visibilitychange',visible);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',restore);
+  window.addEventListener('focus',visible);
+  window.addEventListener('online',visible);
   authSubscription=client.auth?.onAuthStateChange?.((event,session)=>{
     if(event==='SIGNED_OUT'||(profile.id&&session?.user?.id&&session.user.id!==profile.id))stop();
   })?.data?.subscription;
