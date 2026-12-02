@@ -25,7 +25,7 @@ root.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if(!button||!shop||busy)return;
   const {action,rewardId}=button.dataset;
-  if(action==='sandbox-filter'){category=button.dataset.category;ownership=button.dataset.ownership??'all';draw();return;}
+  if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw();return;}
   if(action==='sandbox-preview-effect'){
     const stage=button.closest('article')?.querySelector('.vocab-effect-demo-stage');
     if(stage){stage.hidden=!stage.hidden;button.setAttribute('aria-pressed',String(!stage.hidden));}
