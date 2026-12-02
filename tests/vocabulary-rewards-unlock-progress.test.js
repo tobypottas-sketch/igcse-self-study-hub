@@ -11,10 +11,12 @@ const rewards=[
 const production={shopMode:'production',purchasesEnabled:true,walletStatus:'ready',wallet:{verifiedEarned:320,spent:0,available:320},rewards,owned:[]};
 test('production shop shows precise XP remaining and accessible progress meters',()=>{
  const root={innerHTML:''};renderProductionShop(root,production);
- assert.match(root.innerHTML,/30 XP to unlock/);
- assert.match(root.innerHTML,/280 XP to unlock/);
- assert.match(root.innerHTML,/80 XP to unlock/);
- assert.equal((root.innerHTML.match(/class="vocab-shop-unlock__track"/g)||[]).length,3);
+ for(const [category,remaining] of [["titles",30],["themes",280],["effects",80]]){
+  renderProductionShop(root,production,{category});
+  assert.ok(root.innerHTML.includes(`${remaining} XP to unlock`));
+  assert.equal((root.innerHTML.match(/class="vocab-shop-unlock__track"/g)||[]).length,1);
+ }
+ renderProductionShop(root,production,{category:"titles"});
  assert.match(root.innerHTML,/aria-valuemax="350" aria-valuenow="320"/);
  assert.doesNotMatch(root.innerHTML,/Not enough XP/);
  assert.doesNotMatch(root.innerHTML,/data-action="real-buy"/);
@@ -23,13 +25,14 @@ test('affordable reward keeps its clickable buy button and owned rewards keep eq
  const root={innerHTML:''};
  renderProductionShop(root,{...production,wallet:{verifiedEarned:700,spent:0,available:700},
   owned:[{reward_id:'forest',category:'themes',equipped:false}]});
- assert.match(root.innerHTML,/data-action="real-buy"/);
  assert.match(root.innerHTML,/data-action="real-equip"/);
+ renderProductionShop(root,{...production,wallet:{verifiedEarned:700,spent:0,available:700},owned:[{reward_id:"forest",category:"themes",equipped:false}]},{category:"titles"});
+ assert.match(root.innerHTML,/data-action="real-buy"/);
  assert.doesNotMatch(root.innerHTML,/Not enough XP/);
 });
 test('sandbox keeps the same progress display without changing sandbox spending',()=>{
  const root={innerHTML:''};
- renderSandboxShop(root,{sandboxEnabled:true,shopMode:'sandbox',wallet:{granted:320,spent:0,available:320},rewards,owned:[]});
+ renderSandboxShop(root,{sandboxEnabled:true,shopMode:'sandbox',wallet:{granted:320,spent:0,available:320},rewards,owned:[]},{category:"titles"});
  assert.match(root.innerHTML,/30 XP to unlock/);
  assert.match(root.innerHTML,/data-action="open-sandbox-shop"|data-action="back-sandbox-home"/);
 });
