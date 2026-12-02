@@ -56,6 +56,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     const {action}=route.request().postDataJSON();
     let data={ok:false};
     if(name==='vocabulary-diagnostic')data={completed:true};
+    if(name==='vocabulary-practice-leaderboard')data={ok:true,rows:[]};
     if(name==='vocabulary-reward-wallet-sync')data={ok:true,synchronised:true};
     const production=name==='vocabulary-reward-production';
     const sandbox=name==='vocabulary-reward-sandbox'&&mode!=='production';
@@ -70,6 +71,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   await page.goto(origin+(mode==='admin-sandbox'?'/admin-sandbox.html':'/vocabulary.html'));
   if(mode!=='admin-sandbox'){
     await page.locator(mode==='production'?'[data-action="open-real-shop"]':'[data-action="open-sandbox-shop"]').click();
+    await page.locator('.vocab-shop-leaderboard__list').waitFor({state:'attached'});
   }
   await page.locator('.vocab-reward-tab[data-category="effects"]').click();
   await page.locator('.vocab-shop-card[data-reward-id="pixel-burst"]').waitFor();
@@ -116,6 +118,16 @@ function within(inner,outer){
     inner.top>=outer.top-.5&&inner.bottom<=outer.bottom+.5;
 }
 
+async function measureCard(page,card){
+  await page.mouse.move(1,1);
+  await card.evaluate(async el=>{
+    // Measure the resting boxes, independent of shared button hover/press transitions.
+    await Promise.allSettled(el.getAnimations({subtree:true})
+      .filter(animation=>animation instanceof CSSTransition).map(animation=>animation.finished));
+  });
+  return card.evaluate(geometry);
+}
+
 async function verifyEffect(page,id,screenshotDir){
   const card=page.locator(`.vocab-shop-card[data-reward-id="${id}"]`);
   const art=card.locator('.vocab-reward-picture > img');
@@ -125,13 +137,13 @@ async function verifyEffect(page,id,screenshotDir){
   assert.ok(await stage.isHidden(),id);
   for(let cycle=0;cycle<2;cycle++){
     await toggle.scrollIntoViewIfNeeded();
-    const before=await card.evaluate(geometry);
+    const before=await measureCard(page,card);
     await toggle.click();
     await stage.waitFor();
     assert.ok(await art.isHidden(),id);
     assert.equal(await toggle.innerText(),'Stop preview');
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
-    const active=await card.evaluate(geometry);
+    const active=await measureCard(page,card);
     for(const key of ['card','category','media','title','description','footer','purchase','price']){
       for(const dimension of ['left','right','top','bottom']){
         assert.ok(Math.abs(active[key][dimension]-before[key][dimension])<.5,`${id}: ${key} moved`);
@@ -143,7 +155,8 @@ async function verifyEffect(page,id,screenshotDir){
     assert.ok(within(active.stage,active.media),`${id}: stage outside media`);
     assert.ok(active.clips&&active.pointerEvents==='none');
     assert.ok(active.stage.bottom<=active.title.top&&active.stage.bottom<=active.description.top);
-    assert.ok(active.footer.bottom<=active.toggle.top&&active.toggle.height>=44);
+    assert.ok(active.footer.bottom<=active.toggle.top&&active.toggle.height>=44,
+      `${id}: footer ${active.footer.bottom}, toggle top ${active.toggle.top} and height ${active.toggle.height}`);
     assert.ok(active.purchase.right<=active.price.left||active.price.right<=active.purchase.left||
       active.price.bottom<=active.purchase.top||active.purchase.bottom<=active.price.top);
     assert.ok(!active.overflow&&!active.pageOverflow,`${id}: overflow`);
@@ -212,7 +225,7 @@ test('Every equipped theme keeps the effect media contained',{skip:!playwright},
     const {page,errors}=await openShop(browser,origin,390,'admin-sandbox',theme);
     try{
       assert.equal(await page.locator('.vocab-shop-redesign').getAttribute('data-equipped-theme'),theme);
-      await verifyEffect(page,'forest-fireflies');
+      await t.test(theme||'default',()=>verifyEffect(page,'forest-fireflies'));
       assert.deepEqual(errors,[]);
     }finally{await page.close();}
   }
