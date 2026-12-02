@@ -14,13 +14,13 @@ const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html']
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'homework-phase-1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2';
+const homeVersion = 'admin-sandbox-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
   ['src/admin/activity-data.js', 'merit-notification-revision-v1'],
-  ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
+  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
@@ -146,8 +146,9 @@ for (const [label, previousRelease, priorHubVersion] of [
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-detail-v2');
+      assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js'].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
