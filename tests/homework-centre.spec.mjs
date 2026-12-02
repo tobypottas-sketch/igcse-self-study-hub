@@ -111,21 +111,28 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   await expect(titles).toHaveText(['Vocabulary review', 'Context practice']);
   await page.screenshot({ path: info.outputPath('after-populated.png'), fullPage: true });
   await board.getByRole('button', { name: 'View details for Vocabulary review' }).click();
+  await expect(page.locator('.hw-detail-heading .hw-status')).toBeVisible();
+  await expect(page.locator('#hw-manage-actions')).toBeHidden();
   await page.getByRole('button', { name: '1 not started' }).click();
   await expect(page.getByRole('rowheader', { name: 'Example Student' })).toBeVisible();
+  await page.getByRole('button', { name: 'Assignment actions' }).click();
   await page.getByText('Edit title, instructions or deadline').click();
   await page.getByLabel('Title').fill('Updated title');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('heading', { name: 'Updated title' })).toBeVisible();
+  await page.getByRole('button', { name: 'Assignment actions' }).click();
   await page.getByText('Add students', { exact: true }).click();
   await page.getByRole('checkbox', { name: 'Other Student' }).check();
   await page.getByRole('button', { name: 'Add selected students' }).click();
   await expect.poll(() => page.evaluate(() => window.homeworkCalls.filter(call => call.args?.p_action === 'add_recipients').length)).toBe(1);
+  await page.getByRole('button', { name: 'Assignment actions' }).click();
   await page.getByText('Cancel assignment', { exact: true }).click();
   await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await page.getByRole('button', { name: 'Assignment actions' }).click();
   await page.getByText('Archive assignment', { exact: true }).click();
   await page.getByRole('button', { name: 'Confirm archive' }).click();
-  await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+  await expect(page.locator('.hw-detail-heading .hw-status')).toHaveText('Archived');
+  await expect(page.getByRole('button', { name: 'Assignment actions' })).toHaveCount(0);
 });
 
 for (const selected of [false, true]) {
