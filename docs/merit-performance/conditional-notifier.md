@@ -8,8 +8,12 @@ reads and three for attempt commits during that interval. The workloads
 overlapped. PostgreSQL cancellation contexts attributed 12 timeouts to the
 full merit RPC, including eight while returning the scoped JSON. Two attempt
 cancellations occurred during the unit mastery upsert. Other cancellations
-included mission start, mission settlement and a diagnostic write. Both
-mastery tables recorded autovacuum at 08:54 and autoanalyze
+included mission start, mission settlement and a diagnostic write. Successful
+attempts came from one or two classes per minute, with up to seven distinct
+learners per minute visible in committed events. The attempt Edge Function's
+successful request P95 rose from 1.3 seconds at 08:45 to 51.4 seconds at 08:55
+and returned to 1.5 seconds at 09:05. The current catalogue snapshot was
+generated on 29 November. Both mastery tables recorded autovacuum at 08:54 and autoanalyze
 at 09:01. A later activity snapshot showed zero blockers and zero idle
 transactions. The logs and cumulative query statistics cannot attribute the
 spikes to autovacuum, locks, pool pressure or another shared resource. Historical
@@ -47,7 +51,7 @@ award rules use their existing implementations.
 
 The local run used native PostgreSQL with the repository migrations, the
 existing disposable wallet prerequisites, a minimal Auth schema, Unit 4
-catalogue data and synthetic actors. Three teacher sessions polled alongside
+catalogue data with canonical coverage, and synthetic actors. Three teacher sessions polled alongside
 each student cohort. The baseline ran the existing read with the candidate's
 mastery update trigger disabled. The candidate ran with the trigger enabled.
 Both ran 120 polls per cohort and wrote 12 attempts per learner. The benchmark
@@ -56,18 +60,19 @@ and production pool and network effects.
 
 | Concurrent students | Unchanged P95 | Full read P95 before → after | Attempt P95 before → after | Full reads before → after |
 | --- | ---: | ---: | ---: | ---: |
-| 13 | 7.68 ms | 76.65 → 68.74 ms | 18.84 → 4.69 ms | 120 → 59 |
-| 20 | 8.24 ms | 73.32 → 63.85 ms | 7.07 → 6.17 ms | 120 → 66 |
-| 40 | 10.63 ms | 76.81 → 61.78 ms | 16.31 → 11.49 ms | 120 → 74 |
+| 13 | 13.93 ms | 83.78 → 80.70 ms | 16.92 → 8.27 ms | 120 → 65 |
+| 20 | 7.52 ms | 67.15 → 66.86 ms | 9.07 → 5.86 ms | 120 → 73 |
+| 40 | 9.63 ms | 64.21 → 59.64 ms | 13.33 → 9.21 ms | 120 → 78 |
 
 There were zero statement timeouts across 2,472 measured RPC round trips.
 Both runs persisted every attempt, with 876 writes per implementation. The
 harness replayed the same attempt IDs after simulated ambiguous responses
 and verified idempotency. Median unchanged response size was 164 bytes, versus
-approximately 209 KB for the full snapshot. A warm authenticated
-`EXPLAIN (ANALYZE, BUFFERS)` after the load run measured 13,650 shared-buffer
-hits for the original full read, 960 for an unchanged check and 14,604 for
-the conditional full read. Full reads add scope and revision checks. Individual
+approximately 214 KB for the full snapshot. A warm authenticated
+`EXPLAIN (ANALYZE, BUFFERS)` after the load run measured 13,623 shared-buffer
+hits for the original full read, 954 for an unchanged check and 14,577 for
+the conditional full read. In this run, unchanged checks cut full reads by
+40%. Full reads add scope and revision checks. Individual
 latency results vary with scheduling and cache conditions. The harness prints
 P50, P95, P99, maximum, timeout rate, request counts and payload sizes.
 

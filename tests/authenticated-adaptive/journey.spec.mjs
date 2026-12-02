@@ -9,6 +9,7 @@ import {createClient} from '../../src/vendor/supabase-2.117.3.js';
 import {loadVocabularyTeacherData} from '../../src/vocabulary/teacher-data.js';
 import {unitCheckFor} from '../../content/vocabulary/checks/index.js';
 import {trackVocabularyEvent} from '../../src/vocabulary/tracking.js';
+import {publishMeritCoverage} from '../../scripts/publish-merit-coverage.mjs';
 import {glossInContextMarking,typeInPassageMarking} from '../../supabase/functions/_shared/vocabulary-stage-marking.js';
 
 const api=process.env.SUPABASE_URL;
@@ -487,8 +488,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   }),'standard mission for unenrolled learner');
   assert.equal(started.set_number ?? started.setNumber,1);
   const teacher=await authenticated('teacher');
-  ownerSql(`select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{}')
-    from public.merit_catalogue_revision where singleton`);
+  await publishMeritCoverage((name,args)=>checked(admin.rpc(name,args),name));
   const readMeritRevision=(revision=null)=>checked(
     teacher.rpc('read_conditional_merit_inputs',{p_all:false,p_revision:revision}),'conditional merit inputs'
   );

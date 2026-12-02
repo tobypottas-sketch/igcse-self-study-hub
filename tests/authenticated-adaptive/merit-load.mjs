@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
+import {buildMeritCoverageSnapshot,validateMeritCoverageSnapshot} from '../../src/reporting/merit-coverage-snapshot.js';
 
 const url = new URL(process.env.DB_URL);
 assert.equal(url.hostname, '127.0.0.1');
@@ -14,6 +15,8 @@ const teachers = [id(101),id(102),id(103)];
 const outsider = id(111);
 const administrator = id(112);
 const classroom = id(201);
+const publish = `select public.publish_merit_catalogue(revision,$1,$2)
+  from public.merit_catalogue_revision where singleton`;
 const outsideClass = id(202);
 const read = (db, all, revision = null) => db.query(
   'select public.read_conditional_merit_inputs($1,$2) as result',[all,revision]
@@ -71,13 +74,16 @@ async function seed() {
   await query(`insert into public.vocabulary_global_mastery(student_id,vocabulary_id,status)
     select distinct student_id,vocabulary_id,'building' from public.vocabulary_unit_mastery
     join public.vocabulary_unit_occurrences using(occurrence_id) where student_id=any($1)`,[students]);
-  await query(`select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{}')
-    from public.merit_catalogue_revision where singleton`);
-  return (await query(`select occurrence_id,vocabulary_id from public.vocabulary_unit_occurrences
-    where active and status='live' and unit_number=4 order by occurrence_id limit 32`)).rows;
+  const {rows:[{catalogue}]}=await query("select public.export_merit_catalogue()->'catalogue' as catalogue");
+  const coverage=buildMeritCoverageSnapshot(catalogue);
+  assert.equal(validateMeritCoverageSnapshot(coverage,catalogue.occurrences),true);
+  await query(publish,[coverage.version,coverage.units]);
+  const {rows:words}=await query(`select occurrence_id,vocabulary_id from public.vocabulary_unit_occurrences
+    where active and status='live' and unit_number=4 order by occurrence_id limit 32`);
+  return {words,coverage};
 }
 
-async function checkInvalidation(words) {
+async function checkInvalidation(words,coverage) {
   let snapshot=await equivalent();
   assert.equal(snapshot.inputs.students.length,40);
   const initial=snapshot.revision;
@@ -139,9 +145,12 @@ async function checkInvalidation(words) {
   await query('update public.profiles set active=true where id=$1',[teachers[0]]);
   await query('update public.vocabulary_unit_occurrences set active=active where occurrence_id=$1',[word]);
   assert.equal((await teacherRead(snapshot.revision)).state,'stale');
-  await changed("select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{}') from public.merit_catalogue_revision where singleton");
-  await changed("select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{\"synthetic\":{}}') from public.merit_catalogue_revision where singleton");
-  await changed("select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{}') from public.merit_catalogue_revision where singleton");
+  await changed(publish,[coverage.version,coverage.units]);
+  const corrected=structuredClone(coverage.units);
+  assert.equal(corrected[4].meaning.available,true);
+  corrected[4].meaning={available:false,occurrenceIds:[]};
+  await changed(publish,[coverage.version,corrected]);
+  await changed(publish,[coverage.version,coverage.units]);
   await changed('truncate table public.vocabulary_merit_awards');
   console.log('Scoped payload equivalence, invalidation, and role checks passed');
 }
@@ -250,9 +259,9 @@ async function buffers() {
 }
 
 try {
-  const words=await seed();
+  const {words,coverage}=await seed();
   assert.equal(words.length,32);
-  await checkInvalidation(words);
+  await checkInvalidation(words,coverage);
   for(const size of [13,20,40]){
     await query('alter table public.vocabulary_unit_mastery disable trigger merit_notification_mastery_update');
     try { await benchmark(words,size,false); }
