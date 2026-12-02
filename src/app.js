@@ -341,6 +341,8 @@ export async function bootApp(clientOverride = null) {
       if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
       if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
       if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
+      // A successful write needs immediate reconciliation, even during the ordinary read cooldown.
+      if (confirmed.length) meritNextRead = 0;
       void refreshMerits({immediate:true});
     } finally {
       popupClearBusy = false;
@@ -703,6 +705,7 @@ export async function bootApp(clientOverride = null) {
             meritSnapshot = {...meritSnapshot,students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
             syncMeritMount();
           }
+          meritNextRead = 0;
           void refreshMerits({immediate:true});
           await renderActivitySection({ selectedStudentId:studentId, notice:`Merit ${meritNumber} marked awarded.` },true);
         } catch (error) {
