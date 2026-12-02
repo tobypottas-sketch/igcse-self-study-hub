@@ -15,7 +15,7 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'homework-phase-1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
@@ -135,7 +135,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       const hits = await load(page);
       assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
       const homeworkRevision = await page.evaluate(async () => {
-        const url = '/src/app.js?v=battle-invitations-release-v1-homework-art-v1';
+        const url = `/src/app.js?v=${hubVersion}`;
         const entry = await (await fetch(url)).text();
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       });
