@@ -134,11 +134,11 @@ for (const [label, previousRelease, priorHubVersion] of [
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
       assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
-      const homeworkRevision = await page.evaluate(async () => {
-        const url = `/src/app.js?v=${hubVersion}`;
+      const homeworkRevision = await page.evaluate(async revision => {
+        const url = `/src/app.js?v=${revision}`;
         const entry = await (await fetch(url)).text();
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
-      });
+      }, hubVersion);
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-art-v1');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
       for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference].includes(path))) {
