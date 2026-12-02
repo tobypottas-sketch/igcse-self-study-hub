@@ -70,7 +70,9 @@ test('visual refresh remains isolated from server-scored learning and permission
  assert.doesNotMatch(ui,/\.from\('vocabulary_battles'\)/);
  assert.doesNotMatch(ui,/reward_wallet|computeXp|settleMission|client\.from\('vocabulary_(?:attempts|mastery|reward_wallets)'\)/);
  assert.match(backend,/student_class_memberships/);
- assert.match(backend,/role!=='student'/);
+ assert.match(backend,/!\['student','admin'\]\.includes\(profile\.role\)/);
+ assert.match(backend,/!await sandboxEnabled\(uid\)/);
+ assert.match(backend,/\.eq\('sandbox_match',false\)/);
  assert.match(backend,/const LIMIT=10,DURATION=60000/);
 });
 
