@@ -327,15 +327,27 @@ try {
         await page.locator(`[data-action="start-recommended"][data-pathway="${pathway}"]`).click();
         const question=page.locator('[data-study-question]');
         await question.waitFor();
-        if(pathway==='context'&&stage==='recognise'){
-          const second=await page.context().newPage();
-          try {
-            await second.bringToFront();
-            await page.waitForFunction(()=>!document.hasFocus());
-            await page.bringToFront();
-            await page.waitForFunction(()=>document.hasFocus());
-          } finally { await second.close(); }
-        }
+        // Headless Chromium does not model OS focus reliably. Exercise the
+        // actual browser listeners with controlled document state and check
+        // the resulting intervals in PostgreSQL.
+        const hiddenWindow=pathway==='context'&&stage==='recognise'?await page.evaluate(async()=>{
+          Object.defineProperties(document,{
+            hasFocus:{configurable:true,value:()=>false},
+            hidden:{configurable:true,value:true},
+            visibilityState:{configurable:true,value:'hidden'}
+          });
+          window.dispatchEvent(new Event('blur'));
+          document.dispatchEvent(new Event('visibilitychange'));
+          const start=Date.now();
+          await new Promise(resolve=>setTimeout(resolve,650));
+          const end=Date.now();
+          delete document.hasFocus;
+          delete document.hidden;
+          delete document.visibilityState;
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.dispatchEvent(new Event('focus'));
+          return {start,end};
+        }):null;
         if(realMission){
           for(let step=0;step<10;step++){
             const answer=await page.evaluate(()=>globalThis.__qaAnswer);
@@ -425,8 +437,17 @@ try {
         });
         assert.equal(authoritative.error,null);
         assert(authoritative.data.length>0&&authoritative.data.every(row=>row.unit_id==='2'&&row.pathway_id===pathway));
+        if(hiddenWindow){
+          const hiddenCredit=await q(`select count(*) from active_learning_intervals_v2
+            where student_id=$1 and started_at<to_timestamp($2/1000.0) and ended_at>to_timestamp($3/1000.0)`,
+            [account.id,hiddenWindow.end-50,hiddenWindow.start+50]);
+          assert.equal(hiddenCredit.rows[0].count,'0');
+        }
         console.log(`Vocabulary browser ${pathway}/${stage}/${phase} (${width}px) stored attributed timing${realMission?' and completed a real mission':''}.`);
-      } finally { await browserContext.close(); }
+      } finally {
+        await page.unrouteAll({behavior:'ignoreErrors'});
+        await browserContext.close();
+      }
     }
   }
   const accounts=[];
