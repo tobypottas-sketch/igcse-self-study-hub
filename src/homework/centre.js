@@ -111,23 +111,6 @@ export async function openHomework({ mount, client, staff, onBack }) {
         </div></section><footer class="hw-form-footer"><button type="submit" class="button button--primary">${icon('preview')} Preview</button></footer>
       </form><div data-hw-preview hidden></div>`;
     content.querySelector('[data-hw-list]').onclick = overview;
-    const menuButton = content.querySelector('[data-hw-manage]');
-    const menu = content.querySelector('#hw-manage-actions');
-    if (menuButton) {
-      const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
-      menuButton.onclick = () => {
-        if (!menu.hidden) { closeMenu(); return; }
-        menu.hidden = false;
-        menuButton.setAttribute('aria-expanded', 'true');
-      };
-      menu.onkeydown = event => {
-        if (event.key === 'Escape') { closeMenu(); menuButton.focus(); }
-      };
-      menuButton.onkeydown = event => { if (event.key === 'Escape') closeMenu(); };
-      for (const panel of menu.querySelectorAll('details')) panel.addEventListener('toggle', () => {
-        if (panel.open) for (const other of menu.querySelectorAll('details[open]')) if (other !== panel) other.open = false;
-      });
-    }
     content.querySelector('h1').focus();
     const form = content.querySelector('form');
     const recipientList = form.querySelector('[data-hw-roster]');
@@ -245,6 +228,23 @@ export async function openHomework({ mount, client, staff, onBack }) {
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
       <p data-hw-none hidden>No students match this status.</p>`;
     content.querySelector('[data-hw-list]').onclick = overview;
+    const menuButton = content.querySelector('[data-hw-manage]');
+    const menu = content.querySelector('#hw-manage-actions');
+    if (menuButton) {
+      const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+      menuButton.onclick = () => {
+        if (!menu.hidden) { closeMenu(); return; }
+        menu.hidden = false;
+        menuButton.setAttribute('aria-expanded', 'true');
+      };
+      menu.onkeydown = event => {
+        if (event.key === 'Escape') { closeMenu(); menuButton.focus(); }
+      };
+      menuButton.onkeydown = event => { if (event.key === 'Escape') closeMenu(); };
+      for (const panel of menu.querySelectorAll('details')) panel.addEventListener('toggle', () => {
+        if (panel.open) for (const other of menu.querySelectorAll('details[open]')) if (other !== panel) other.open = false;
+      });
+    }
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
     for (const button of filters) button.onclick = () => {
