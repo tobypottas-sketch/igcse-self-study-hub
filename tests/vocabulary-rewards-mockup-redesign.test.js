@@ -22,7 +22,8 @@ test('approved shop layout contains real progress, sandbox balance and equipped 
  assert.match(root.innerHTML,/1 \/ 8/);
  assert.match(root.innerHTML,/TEST STUDENT/);
  assert.match(root.innerHTML,/Equipped now/);
- assert.match(root.innerHTML,/Popular picks/);
+ assert.doesNotMatch(root.innerHTML,/Popular picks/);
+ assert.match(root.innerHTML,/Filter ownership/);
  assert.match(root.innerHTML,/Next unlock/);
  assert.match(root.innerHTML,/data-equipped-theme="midnight"/);
  assert.match(root.innerHTML,/TEST XP ONLY/);
@@ -33,10 +34,11 @@ test('shop card actions continue to work after redesign and filters are genuine'
  renderSandboxShop(root,shop,{category:'themes',progress});
  assert.equal((root.innerHTML.match(/class="vocab-reward-card vocab-shop-card/g)||[]).length,1);
  assert.match(root.innerHTML,/Equipped/);
- renderSandboxShop(root,shop,{category:'popular',progress});
+ renderSandboxShop(root,shop,{category:'frames',progress});
  assert.ok(root.innerHTML.includes('Golden Frame'));
- assert.ok(root.innerHTML.includes('Word Wizard'));
+ assert.equal((root.innerHTML.match(/class="vocab-reward-card vocab-shop-card/g)||[]).length,1);
  assert.match(root.innerHTML,/data-action="sandbox-buy"/);
+ renderSandboxShop(root,shop,{category:"effects",ownership:"owned",progress});
  assert.match(root.innerHTML,/data-action="sandbox-equip"/);
 });
 test('all 12 rewards and the banner use genuine committed PNGs, not vector placeholders',async()=>{
