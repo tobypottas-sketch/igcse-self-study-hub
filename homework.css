@@ -318,3 +318,7 @@
   .hw-preview-footer form { flex: 1; }
   .hw-preview-footer form .button { width: 100%; }
 }
+
+.hw-centre .hw-preview-footer .hw-discard { margin-inline-end: auto; color: #963b32; background: #fff; border-color: #e5c4be; }
+.hw-centre .hw-preview-footer .hw-discard:hover:not(:disabled) { background: #fff3f0; box-shadow: 0 0 0 2px #e5c4be; }
+.hw-centre .hw-preview-footer .hw-discard:disabled { opacity: .55; }
