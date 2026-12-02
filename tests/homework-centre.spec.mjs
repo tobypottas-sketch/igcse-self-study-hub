@@ -153,6 +153,14 @@ for (const selected of [false, true]) {
     const preview = page.getByRole('region', { name: 'Homework preview' });
     await expect(preview.getByText(`${selected ? 1 : 2} recipients · Example Class`)).toBeVisible();
     await expect(preview.getByText(/18:00.*China time/)).toBeVisible();
+    const roster = preview.locator('details');
+    await expect(roster).not.toHaveAttribute('open', '');
+    await expect(roster.getByText('Example Student', { exact: true })).toBeHidden();
+    await roster.locator('summary').click();
+    await expect(roster.getByText('Example Student', { exact: true })).toBeVisible();
+    await expect(roster.locator('li')).toHaveCount(selected ? 1 : 2);
+    await roster.locator('summary').click();
+    await verifyLayout(page);
     if (selected) await page.screenshot({ path: info.outputPath('after-preview.png'), fullPage: true });
     await preview.getByRole('button', { name: 'Publish homework' }).click();
     await expect(page.getByRole('heading', { name: 'Context homework' })).toBeVisible();
