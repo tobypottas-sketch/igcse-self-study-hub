@@ -7,14 +7,13 @@ test('printable login cards contain only the student login details needed for ha
   const html = renderLoginCards([
     { displayName:'Synthetic Student', email:'student@example.test', temporaryPassword:'TigerRiver42' }
   ], 'G9 ESL', 'https://hub.example.test/');
-  assert.match(html, /iGCSE Self-Study Hub/);
-  assert.match(html, /Synthetic Student/);
-  assert.match(html, /student@example\.test/);
-  assert.match(html, /TigerRiver42/);
-  assert.match(html, /https:\/\/hub\.example\.test\//);
-  assert.match(html, /Keep this card safe/);
-  assert.match(html, /Print class login cards/);
-  assert.doesNotMatch(html, /teacher note|admin note/i);
+  const card = html.match(/<article class="student-login-card">([\s\S]*?)<\/article>/)?.[1];
+  assert.ok(card);
+  assert.deepEqual(card.replace(/<[^>]+>/g, ' ').trim().split(/\s+/), [
+    'Synthetic', 'Student', 'Email', '/', 'username', 'student@example.test', 'Password', 'TigerRiver42'
+  ]);
+  assert.match(html, /data-action="admin-print-credentials"/);
+  assert.doesNotMatch(card, /teacher note|admin note|hub\.example\.test/i);
 });
 
 test('printable login cards escape credential text before rendering', () => {
@@ -34,8 +33,20 @@ test('partial class credential issuance clearly lists failed students outside th
   assert.match(html, /Failed Student/);
   assert.match(html, /Unable to set student password/);
   assert.match(html, /data-credential-failures/);
-  const printableGrid = html.match(/<div class="student-login-grid">([\s\S]*?)<\/div>\s*<\/section>/)?.[1] ?? '';
-  assert.doesNotMatch(printableGrid, /Failed Student/);
+  const printablePage = html.match(/<section class="student-login-page">([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(printablePage);
+  assert.doesNotMatch(printablePage, /Failed Student|failed@example\.test/);
+  assert.doesNotMatch(html, /failed@example\.test/);
+});
+
+test('failure details escape student names and omit raw backend diagnostics', () => {
+  const html = renderLoginCards([], 'Class', '', [{
+    displayName:'<img src=x onerror=1>', email:'private@example.test',
+    reason:'database exception: internal_account_table'
+  }]);
+  assert.match(html, /&lt;img src=x onerror=1&gt;/);
+  assert.match(html, /Unable to finish updating the account/);
+  assert.doesNotMatch(html, /<img src=x|private@example\.test|internal_account_table/);
 });
 
 test('normal login tells students to ask their teacher instead of offering self-service reset', () => {

@@ -37,7 +37,7 @@ test('teacher overview leads with interpreted 0511 signals and quick actions', (
   assert.match(target.innerHTML, /Changes quantities/i);
   assert.match(target.innerHTML, /significant/i);
   assert.match(target.innerHTML, /Recommend Hub Practice/i);
-  assert.match(target.innerHTML, /Create Teams Target List/i);
+  assert.match(target.innerHTML, /data-action="teacher-follow-up-plan">Plan follow-up practice<\/button>/i);
   assert.doesNotMatch(target.innerHTML, /raw answer|student answer/i);
   assert.doesNotMatch(target.innerHTML, /%/);
 });

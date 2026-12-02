@@ -141,6 +141,13 @@ function wordPathwayState({ pathwayId, occurrence, unitMastery, globalMastery })
   return { currentStage, completedStages:stagesBefore(currentStage), mastered:false, needsPractice:false };
 }
 
+// A merit requires explicit completion of every rung for every serviceable word.
+ // Legacy placement, review flags and stage scores cannot change this predicate.
+export function isWordPathwayMastered(row, pathwayId) {
+  const persisted = persistedPathway(row,pathwayId);
+  return Boolean(persisted) && contiguousCompletedStages(persisted).length === STAGE_IDS.length;
+}
+
 export function buildWordPathwayStates({ occurrence, unitMastery = {}, globalMastery = {} } = {}) {
   if (!occurrence) return Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway => [pathway.id,{ currentStage:'recognise', completedStages:[], needsPractice:false, mastered:false }]));
   return Object.fromEntries(VOCABULARY_PATHWAYS.map(pathway => [pathway.id,wordPathwayState({ pathwayId:pathway.id, occurrence, unitMastery, globalMastery })]));

@@ -73,8 +73,15 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"][aria-pressed="true"]`).waitFor();
     assert.equal(await shop.locator('.vocab-rewards-grid .vocab-shop-card').count(),1);
     const card=shop.locator(`.vocab-shop-card[data-reward-id="${item.reward_id}"]`);
-    const art=card.locator('.vocab-reward-picture > img');
-    assert.ok(await art.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+    const artSelector=`.vocab-shop-card[data-reward-id="${item.reward_id}"] .vocab-reward-picture > img`;
+    // Tab updates can replace the lazy image while its first decode is pending.
+    await page.waitForFunction(async selector=>{
+      const image=document.querySelector(selector);
+      image?.scrollIntoView({block:"nearest"});
+      if(!image?.complete||!image.naturalWidth)return false;
+      try { await image.decode(); } catch { return false; }
+      return image.isConnected && image.naturalWidth>0;
+    },artSelector,{timeout:10000});
     assert.ok((await card.locator('.vocab-shop-price').innerText()).includes(item.xp_price.toLocaleString('en')));
     await card.getByRole('button',{name:'Buy'}).click();
     if(item.category!=='themes') await card.getByRole('button',{name:'Equip',exact:true}).click();
@@ -99,7 +106,7 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   assert.equal(await rays.evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(await dust.evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(await demo.locator('.vocab-effect-preview__caption').count(),0);
-  await shop.getByRole('button',{name:/Close animation preview for Golden Sunrays/}).click();
+  await shop.getByRole('button',{name:/Stop preview for Golden Sunrays/}).click();
   await demo.waitFor({state:'hidden'});
   assert.ok(await shop.locator('[data-reward-id="golden-sunrays"] .vocab-reward-picture > img').isVisible());
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -128,7 +135,10 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   const pathway=page.locator('.vocab-pathway-card').first();
   assert.match(await pathway.evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(23, 29, 30\)/);
   assert.equal(await pathway.locator('.vocab-pathway-card__head strong').evaluate(el=>getComputedStyle(el).color),'rgb(246, 250, 255)');
-  assert.match(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage),/sports-free-time-overview.*afterlight\.png/);
+  const overviewBackdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(overviewBackdrop,/afterlight\.png/);
+  assert.equal((overviewBackdrop.match(/url\(/g) ?? []).length, 1, 'equipped theme owns the entire backdrop');
+  assert.doesNotMatch(overviewBackdrop,/sports-free-time-overview/);
   await page.evaluate(async()=>{
     const {renderVocabularyQuestion}=await import('/src/vocabulary/views.js');
     renderVocabularyQuestion(document.querySelector('#vocabularyApp'),{
@@ -140,6 +150,9 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   });
   assert.equal(await page.locator('.vocab-question-card').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 244, 234)');
   assert.ok(await page.locator('.vocab-question-prompt').isVisible());
-  assert.match(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage),/sports-free-time-wallpaper.*afterlight\.png/);
+  const wallpaperBackdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(wallpaperBackdrop,/afterlight\.png/);
+  assert.equal((wallpaperBackdrop.match(/url\(/g) ?? []).length, 1, 'equipped theme owns the entire backdrop');
+  assert.doesNotMatch(wallpaperBackdrop,/sports-free-time-wallpaper/);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
 });

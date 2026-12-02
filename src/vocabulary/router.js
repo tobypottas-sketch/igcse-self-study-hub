@@ -22,7 +22,7 @@ async function routeVocabulary() {
     }
     const cohortAuditRequested = new URLSearchParams(window.location.search).get('xp-cohort-audit') === '1';
     if (cohortAuditRequested && profile.role === 'admin') {
-      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js');
+      const {startVocabularyCohortAudit}=await import('./cohort-xp-audit-screen.js?v=xp-ledger-v1');
       await startVocabularyCohortAudit({root,client,profile});
       return;
     }
@@ -35,14 +35,14 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=player-avatars-v1');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r1');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
     if (staff) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening teacher analytics…';
-      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=teacher-dashboard-v2');
+      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=adaptive-v3-2c-v1');
       await initialiseVocabularyTeacher({ root, client, profile });
       return;
     }
@@ -69,8 +69,12 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      await import('./app.js?v=player-avatars-v1');
-      await import('./unit-check-controller.js?v=workspace-v5');
+      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-recovery-v1');
+      const stopInvitations=startBattleInvitations(client,profile);
+      try {
+        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r1');
+        await import('./unit-check-controller.js?v=workspace-v5');
+      } catch(error) { stopInvitations(); throw error; }
       return;
     }
     window.location.replace('./');

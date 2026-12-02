@@ -37,7 +37,7 @@ test('students and teachers see correct / wrong / unsure with no effect on exist
  assert.match(report,/Not sure<\/th>/);
  assert.match(report,/r\.result\?\.unsure\?\?''/);
  assert.match(html,/diagnostic-student\.css\?v=ngsl-legend-width-v5/);
- assert.match(html,/router\.js\?v=ngsl-normal-scroll-v4/);
+ assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
  assert.match(router,/ngsl-student\.js\?v=ngsl-normal-scroll-v4/);
 });
 

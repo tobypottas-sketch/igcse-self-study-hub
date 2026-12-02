@@ -29,6 +29,8 @@ export function buildHomeModel(profile, apps, activityDashboard = null) {
     showActivityControls: canSeeTeacherActivity,
     showStaffTools: canSeeTeacherActivity,
     pendingMerits,
+    classroomLoaded:activityDashboard !== null && activityDashboard !== undefined,
+    assignedClassCount:canSeeTeacherActivity && Number.isInteger(activityDashboard?.assignedClassCount) ? activityDashboard.assignedClassCount : null,
     meritAlerts
   };
 }
@@ -61,6 +63,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const meritBell = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>';
 
+
 function renderMeritPopup(root, model, profile, autoOpen = true) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return;
   const dialog = root.querySelector?.('[data-merit-dialog]');
@@ -76,19 +79,31 @@ function renderMeritPopup(root, model, profile, autoOpen = true) {
   if (autoOpen && model.pendingMerits && model.meritAlerts.length && !seenMeritAlerts.has(key)) open();
 }
 
+function groupedMeritRows(alerts) {
+  const groups = new Map();
+  const compare = (a, b) => a.localeCompare(b, 'en', { numeric:true, sensitivity:'base' });
+  for (const student of alerts) {
+    const name = student.className || 'Unassigned class';
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(student);
+  }
+  return [...groups].sort(([a], [b]) => compare(a,b)).map(([name, students]) => {
+    const total = students.reduce((sum, student) => sum + student.meritNumbers.length, 0);
+    return `<li class="merit-dialog__class-heading"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(plural(total, 'merit'))}</span></li>` +
+      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" data-merit-numbers="${escapeHtml(JSON.stringify(s.meritNumbers))}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
+  }).join('');
+}
+
 function meritPopupMarkup(model, profile, loaded) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return '';
   const pending = model.pendingMerits > 0;
-  const heading = !loaded ? 'Merit notifications' : pending ? plural(model.pendingMerits, 'merit') + ' ready to award' : 'All caught up';
+  const heading = !loaded ? 'Merit notifications' : pending ? `${plural(model.pendingMerits, 'merit')} ready to award` : 'All caught up';
   return `<dialog id="merit-notifications" class="merit-dialog" data-merit-dialog aria-labelledby="merit-dialog-title">
-    <div class="merit-dialog__header">
-      <span class="merit-dialog__icon">${meritBell}</span>
-      <div><p class="merit-dialog__eyebrow">Student recognition</p><h2 id="merit-dialog-title">${escapeHtml(heading)}</h2></div>
-    </div>
-    <p class="merit-dialog__intro">${!loaded ? 'Merit information is not available yet. Open Student Activity to check.' : pending ? 'Your students have earned recognition through independent practice.' : 'No outstanding merits for your students.'}</p>
-    ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${model.meritAlerts.map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong><span>${escapeHtml(s.className)}</span></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span></li>`).join('')}</ul>` : ''}
-    ${pending ? '<p class="merit-dialog__note">Outstanding merits remain visible until awarded.</p>' : ''}
-    <div class="merit-dialog__actions"><button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
+    <h2 id="merit-dialog-title">${escapeHtml(heading)}</h2>
+    ${!loaded || !pending ? `<p class="merit-dialog__intro">${loaded ? 'No outstanding merits for your students.' : 'Merit information is unavailable. Open Student Progress to check.'}</p>` : ''}
+    ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${groupedMeritRows(model.meritAlerts)}</ul>` : ''}
+    ${pending ? '<p class="merit-dialog__note">Record merits in Engage before clearing them here.</p>' : ''}
+    <p data-merit-clear-status role="status" aria-live="polite"></p><div class="merit-dialog__actions">${pending && model.meritAlerts.length ? `<button type="button" class="button" data-action="merit-popup-clear-all">Clear all (${escapeHtml(model.pendingMerits)})</button>` : ''}<button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
   </dialog>`;
 }
 
@@ -113,6 +128,11 @@ function renderMeritAlert(model) {
     </aside>`;
 }
 
+function classroomSummary(model) {
+  const loaded=model.classroomLoaded;
+  const count=model.pendingMerits;
+  return `<div class="home-classroom-summary"><p class="home-classroom-summary__eyebrow">MY CLASSROOM</p><div class="home-classroom-summary__metrics"><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 6a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></svg></span><div><strong>${model.assignedClassCount??'—'}</strong><small>My classes</small></div></div><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon home-classroom-summary__icon--merit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></span><div><strong>${loaded?escapeHtml(count):'—'}</strong><small>Pending merits</small></div></div></div><button type="button" class="button button--primary home-classroom-summary__action" data-action="activity" data-review-mode="${loaded&&count===0?'classes':'merits'}">${loaded&&count===0?'View my classes':'Review merits'} <span aria-hidden="true">→</span></button></div>`;
+}
 export function renderHome(root, profile, apps, activityDashboard = null, { registry = DEFAULT_REGISTRY, autoOpenMerits = true } = {}) {
   const model = buildHomeModel(profile, apps, activityDashboard);
   const skills = skillSummaries(model.apps, registry);
@@ -149,7 +169,10 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
   const heading = selectedSkill === 'all' ? 'All apps' : (skills.find(skill => skill.id === selectedSkill)?.name ?? '');
   const shownCount = selectedSkill === 'all' ? model.apps.length : (skills.find(skill => skill.id === selectedSkill)?.count ?? 0);
 
+  const staffWorkspace = model.showStaffTools && profile.active === true && !profile.must_change_password;
   const activityLabel = model.pendingMerits ? `Student Progress · ${model.pendingMerits} new` : 'Student Progress';
+  const staffTile = (action, title, desc, glyph, extra = '') => `<button type="button" class="home-workspace-tile" data-action="${action}" aria-label="${escapeHtml(action === 'student-progress' ? 'Student Progress' : title)}"><span class="home-workspace-tile__icon" aria-hidden="true">${glyph}</span><span class="home-workspace-tile__copy"><strong ${extra}>${action === 'student-progress' ? studentProgressTileLabel(model.pendingMerits) : escapeHtml(title)}</strong><small>${escapeHtml(desc)}</small></span><span class="home-workspace-tile__arrow" aria-hidden="true">↗</span></button>`;
+  const staffTools = staffWorkspace ? `<section class="home-workspace" aria-labelledby="staff-workspace-title"><div class="home-workspace__heading"><div><p class="eyebrow">TEACHER WORKSPACE</p><h2 id="staff-workspace-title">Your classroom</h2></div><span class="home-workspace__label">Staff access</span></div><div class="home-workspace__grid">${staffTile('student-progress',activityLabel,'Track learning and achievements', '<svg viewBox="0 0 24 24"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>','data-home-activity-label')}${staffTile('homework-centre','Homework Centre','Assign and track vocabulary homework',icon('pen'))}${staffTile('writing-activity','Writing Activity','Review student submissions',icon('pen'))}${staffTile('writing-assessor','Writing assessor','Assess and give feedback', '<svg viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 8h8M8 12h8m-8 4h4"/></svg>')}${model.showAdminControls?staffTile('admin','Manage accounts','Classes and user access','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 6a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></svg>'):''}</div></section>` : '';
   const accountControls = [
     model.showActivityControls ? `<button class="button button--primary" data-action="student-progress" data-home-activity-label>${escapeHtml(activityLabel)}</button>` : '',
     model.showAdminControls ? '<button class="button" data-action="admin">Manage accounts</button>' : '',
@@ -159,7 +182,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
   ].filter(Boolean).join(' ');
 
   root.innerHTML = `
-    <section class="shell shell--home">
+    <section class="shell shell--home${staffWorkspace?' shell--staff-home':''}">
       <header class="home-hero">
         <div class="home-hero__topbar">
           <div class="home-brand">
@@ -167,10 +190,11 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
           </div>
           <div class="home-account-controls">
             ${meritBellMarkup(model, profile)}
-            <button class="button button--ghost home-logout" data-action="logout">Log out</button>
+            ${staffWorkspace?'<details class="home-account-menu"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>My account <span aria-hidden="true">⌄</span></summary><div class="home-account-menu__panel"><button type="button" class="button button--ghost home-password" data-action="change-password">Change password</button>'+ (model.showAdminControls?'<a class="button button--ghost" href="admin-sandbox.html">Student Sandbox</a>':'') +'<button type="button" class="button button--ghost home-logout" data-action="logout">Log out</button></div></details>':'<button class="button button--ghost home-logout" data-action="logout">Log out</button>'}
           </div>
         </div>
         <div class="home-hero__content">
+          <div class="home-hero__welcome">
           <div class="home-hero__kicker">
             <p class="eyebrow eyebrow--hero">iGCSE Self-Study Hub</p>
             <div class="course-identity" aria-label="Cambridge IGCSE English as a Second Language course 0511" style="margin-left:16px;min-height:38px;">
@@ -181,25 +205,26 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
             </div>
           </div>
           <h1>Welcome, ${escapeHtml(model.displayName)}</h1>
-          <p class="home-hero__lead">Choose a skill and continue your independent practice.</p>
-          <div class="home-hero__note">
-            <span class="home-hero__status" aria-hidden="true"></span>
-            Your activity is linked securely to your account.
+          <p class="home-hero__lead">${staffWorkspace?'Monitor progress. Recognise achievement.':'Choose a skill and continue your independent practice.'}</p>
+          ${!staffWorkspace?'<div class="home-hero__note"><span class="home-hero__status" aria-hidden="true"></span>Your activity is linked securely to your account.</div>':''}
           </div>
+          ${staffWorkspace?`<div data-home-classroom>${classroomSummary(model)}</div>`:''}
         </div>
       </header>
 
-      <div data-merit-banner>${renderMeritAlert(model)}</div>
+      ${!staffWorkspace?`<div data-merit-banner>${renderMeritAlert(model)}</div>`:''}
+      ${profile.role === 'student' ? '<button type="button" class="button" data-action="homework-centre">My Homework <span data-homework-count></span></button>' : ''}
+      ${staffTools}
       ${meritPopupMarkup(model, profile, activityDashboard !== null)}
 
       <section class="study-tools" aria-labelledby="study-tools-title">
         <div class="section-heading section-heading--home">
           <div>
-            <p class="eyebrow">Your study tools</p>
-            <h2 id="study-tools-title">Choose a skill</h2>
-            <p>Pick a skill, then open an app. Focused practice for Cambridge IGCSE English as a Second Language (0511).</p>
+            <p class="eyebrow">${staffWorkspace?'LEARNING LIBRARY':'Your study tools'}</p>
+            <h2 id="study-tools-title">${staffWorkspace?'Explore learning apps':'Choose a skill'}</h2>
+            <p>${staffWorkspace?'Open a subject skill to explore the student practice tools.':'Pick a skill, then open an app. Focused practice for Cambridge IGCSE English as a Second Language (0511).'}</p>
           </div>
-          ${accountControls ? `<div class="admin-actions">${accountControls}</div>` : ''}
+          ${!staffWorkspace && accountControls ? `<div class="admin-actions">${accountControls}</div>` : ''}
         </div>
         ${skills.length ? `<div class="skill-picker" role="group" aria-label="Skills">${skillCards}</div>` : ''}
         <div class="app-results" data-app-results>
@@ -258,16 +283,20 @@ function wireSkillPicker(root, skills, totalApps) {
 // A resize can change how many cards fit per row, so drop any reserved height and let it be measured afresh. Registered once.
 if (typeof window !== 'undefined') window.addEventListener('resize', () => { const results = document.querySelector('[data-app-results]'); if (results) results.style.minHeight = ''; });
 
+function studentProgressTileLabel(count) {
+  return count ? `Student Progress<br>${escapeHtml(count)}&nbsp;new` : 'Student Progress';
+}
+
 const deferredMeritUpdates = new WeakMap();
 
 // Update only notification elements. Preserve the active page, scroll and input state.
-export function updateHomeMerits(root, profile, dashboard, { autoOpen = false } = {}) {
+export function updateHomeMerits(root, profile, dashboard, { autoOpen = false, force = false } = {}) {
   const model = buildHomeModel(profile, [], dashboard);
   const bell = root.querySelector?.('[data-merit-bell]');
   const dialog = root.querySelector?.('[data-merit-dialog]');
   if (!bell || !dialog) return;
   // Never destroy a dialog while the teacher is reading it; refresh on close.
-  if (dialog.open && dashboard !== null) {
+  if (dialog.open && dashboard !== null && !force) {
     if (!deferredMeritUpdates.has(dialog)) dialog.addEventListener('close', () => {
       const latest = deferredMeritUpdates.get(dialog);
       deferredMeritUpdates.delete(dialog);
@@ -276,24 +305,32 @@ export function updateHomeMerits(root, profile, dashboard, { autoOpen = false } 
     deferredMeritUpdates.set(dialog,{profile,dashboard});
     return;
   }
+  const reopen = force && dialog.open && model.pendingMerits > 0;
+  if (force) deferredMeritUpdates.delete(dialog);
   if (dialog.open) dialog.close();
   const focused = bell === root.ownerDocument?.activeElement;
   bell.outerHTML = meritBellMarkup(model,profile);
   dialog.outerHTML = meritPopupMarkup(model,profile,dashboard !== null);
   const banner = root.querySelector('[data-merit-banner]');
   if (banner) banner.innerHTML = renderMeritAlert(model);
+  const classroom=root.querySelector('[data-home-classroom]');
+  if(classroom) classroom.innerHTML=classroomSummary(model);
   const label = root.querySelector('[data-home-activity-label]');
-  if (label) label.textContent = model.pendingMerits ? `Student Progress · ${model.pendingMerits} new` : 'Student Progress';
+  if (label) {
+    if (label.closest('.home-workspace-tile')) label.innerHTML = studentProgressTileLabel(model.pendingMerits);
+    else label.textContent = model.pendingMerits ? `Student Progress · ${model.pendingMerits} new` : 'Student Progress';
+  }
   renderMeritPopup(root,model,profile,autoOpen);
+  if (reopen) root.querySelector('[data-merit-dialog]')?.showModal();
   if (focused) root.querySelector('[data-merit-bell]')?.focus({preventScroll:true});
 }
 
-export function renderExternalMerits(mount, profile, dashboard) {
+export function renderExternalMerits(mount, profile, dashboard, {force = false} = {}) {
   if (!profile || !dashboard || !['teacher','admin'].includes(profile.role) || profile.active === false || profile.must_change_password) {
     mount.replaceChildren(); return;
   }
   const dialog = mount.querySelector('[data-merit-dialog]');
-  if (dialog?.open) {
+  if (dialog?.open && !force) {
     if (!deferredMeritUpdates.has(dialog)) dialog.addEventListener('close', () => {
       const latest = deferredMeritUpdates.get(dialog);
       deferredMeritUpdates.delete(dialog);
@@ -302,7 +339,10 @@ export function renderExternalMerits(mount, profile, dashboard) {
     deferredMeritUpdates.set(dialog,{profile,dashboard});
     return;
   }
+  const reopen = force && dialog?.open;
+  if (force && dialog) { deferredMeritUpdates.delete(dialog); if (dialog.open) dialog.close(); }
   const model = buildHomeModel(profile,[],dashboard);
   mount.innerHTML = meritBellMarkup(model,profile) + meritPopupMarkup(model,profile,true);
   renderMeritPopup(mount,model,profile,false);
+  if (reopen && model.pendingMerits) mount.querySelector('[data-merit-dialog]')?.showModal();
 }

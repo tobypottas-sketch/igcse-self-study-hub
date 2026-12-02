@@ -1,0 +1,359 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const base = '627ec73afa81b2af638c8ee3fe16e8f4584e06eb';
+const version = 'meaning-recovery-v1';
+const root = resolve(import.meta.dirname, '..');
+const directory = '/src/vocabulary/';
+const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html'];
+const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
+const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
+const adaptiveVersion = 'adaptive-v3-2c-v1';
+const homeVersion = 'admin-sandbox-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1';
+const releaseModules = new Map([
+  ['src/app.js', hubVersion],
+  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
+  ['src/admin/activity-data.js', 'merit-notification-revision-v1'],
+  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1'],
+  ['src/views/home.js', homeVersion],
+  ['src/views/student-progress.js', 'chart-alignment-v31'],
+  ['src/admin/credential-print.js', 'credential-failure-details-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1'],
+  ['src/vocabulary/battle-invitations.js', 'invitation-recovery-v1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
+  ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
+  ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
+  ['src/vocabulary/graphics-registry.js', null],
+  ['src/vocabulary/graphics-delivery.js', null]
+]);
+const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
+const lazyHomework = 'src/homework/centre.js';
+const homeworkReference = 'src/reporting/homework-progress.js';
+function pathsAt(base) {
+  return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
+    cwd: root, encoding: 'utf8'
+  }).trim().split('\n').filter(Boolean);
+}
+const adaptiveModules = new Set(pathsAt(currentProduction));
+function releaseFiles(base) {
+  const changed = pathsAt(base);
+  const priorFiles = new Set(execFileSync('git', ['ls-tree', '-r', '--name-only', base], {
+    cwd: root, encoding: 'utf8'
+  }).trim().split('\n'));
+  const previous = new Map(changed.filter(path => priorFiles.has(path)).map(path => [
+    path, execFileSync('git', ['show', base + ':' + path], { cwd: root })
+  ]));
+  return { changed, previous };
+}
+
+for (const [label, previousRelease, priorHubVersion] of [
+  ['pre-Meaning', base, null],
+  ['pre-Classes', 'c75daed884bd17aa70a614b8ff731e2af3e73f6f', version],
+  ['pre-merit-popup', classesProduction, 'classes-navigation-v1'],
+  ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
+  ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
+  ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion],
+  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', 'home-merits-ci-cache-v1'],
+  ['pre-conditional merits', '0698fa4f96682a3e31d786e7284899b86d9de975', 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1']
+]) {
+  test(`cold and returning browsers upgrade from ${label}`, async t => {
+    const { changed, previous } = releaseFiles(previousRelease);
+
+    let oldRelease = true;
+    const requests = [];
+    const server = createServer((req, res) => {
+      const url = new URL(req.url, 'http://localhost');
+      const path = url.pathname.slice(1);
+      requests.push(url.pathname + url.search);
+      if (path === 'fixture.html') {
+        res.writeHead(200, { 'content-type':'text/html', 'cache-control':'no-store' });
+        return res.end('<!doctype html><title>Cache verification without app roots</title>');
+      }
+      try {
+        const file = resolve(root, path);
+        if (!file.startsWith(root + sep)) return res.writeHead(404).end();
+        const body = (oldRelease && previous.get(path)) || readFileSync(file);
+        const script = path.endsWith('.js');
+        res.writeHead(200, {
+          'content-type': script ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',
+          'cache-control': script && url.search ? 'public, max-age=86400, immutable' : 'no-store'
+        });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const origin = `http://127.0.0.1:${server.address().port}`;
+
+    async function load(page) {
+      await page.goto(origin + '/fixture.html');
+      return page.evaluate(async ({ directory, entryPoints }) => {
+        const hub = await (await fetch('/' + entryPoints[0])).text();
+        const vocabulary = await (await fetch('/' + entryPoints[1])).text();
+        const hubEntry = hub.match(/src="(src\/app\.js\?[^"]+)"/)[1];
+        const router = vocabulary.match(/src="(src\/vocabulary\/router\.js\?[^"]+)"/)[1];
+        const routerSource = await (await fetch('/' + router)).text();
+        const routes = Array.from(new Set([...routerSource.matchAll(
+          /import\('\.?\/(app\.js\?[^']+|teacher-app\.js\?[^']+)'\)/g
+        )].map(match => directory + match[1])));
+        if (routes.length !== 2) throw new Error('Expected one student module and one teacher module');
+        const credentialEntry = hub.match(/src="(src\/admin\/credential-print\.js(?:\?[^"]+)?)"/)?.[1];
+        const arena = await (await fetch('/'+entryPoints[2])).text();
+        const arenaEntry = arena.match(/src="(src\/vocabulary\/battles-app\.js\?[^"]+)"/)?.[1];
+        const scripts = [hubEntry, router, credentialEntry, arenaEntry].filter(Boolean).map(path => '/' + path);
+        const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
+        if (cohort) scripts.push(directory + cohort);
+        const invitations = routerSource.match(/import\('\.\/(battle-invitations\.js\?[^']+)'\)/)?.[1];
+        if (invitations) scripts.push(directory + invitations);
+        const student = routes.find(path=>path.startsWith(directory+'app.js?'));
+        const studentSource = await (await fetch(student)).text();
+        for (const match of studentSource.matchAll(/import\('\.\/(rewards-xp-(?:parity|report)\.js\?[^']+)'\)/g))
+          scripts.push(directory + match[1]);
+        await Promise.all([...scripts, ...routes].map(path => import(path)));
+        return performance.getEntriesByType('resource').map(entry => new URL(entry.name))
+          .filter(url => url.pathname.startsWith('/src/'))
+          .map(url => url.pathname + url.search);
+      }, { directory, entryPoints });
+    }
+
+    const warm = await browser.newPage();
+    const before = await load(warm);
+    const priorBuilderVersion = priorHubVersion ? version : 'meaning-recognise-v1';
+    assert.ok(before.includes(directory + 'foundational-activity-builder.js?v=' + priorBuilderVersion));
+    if (priorHubVersion) assert.ok(before.includes('/src/app.js?v=' + priorHubVersion));
+    assert.ok(requests.some(url => url.startsWith(directory + 'question-quality-gate.js')));
+    oldRelease = false;
+
+    const requestCount = requests.length;
+    for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
+      const hits = await load(page);
+      assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
+      const homeworkRevision = await page.evaluate(async revision => {
+        const url = `/src/app.js?v=${revision}`;
+        const entry = await (await fetch(url)).text();
+        return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
+      }, hubVersion);
+      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-detail-v2');
+      assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
+      const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js'].includes(path))) {
+        const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
+        const expected = '/' + path + (revision ? '?v=' + revision : '');
+        const expectedUrls = path === 'src/vocabulary/engagement-model.js'
+          ? [expected, '/' + path + '?v=' + adaptiveVersion] : [expected];
+        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
+          expectedUrls.sort(), `${label}: ${path}`);
+      }
+    }
+    assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + version));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-clear-all-v1'));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=merit-popup-batch-v1'));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
+    assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
+    if (previousRelease === currentProduction) {
+      await exerciseMeritPopup(warm, origin);
+      await exerciseAdaptiveStudent(warm, origin);
+    }
+  });
+}
+
+async function exerciseMeritPopup(page, origin) {
+  await page.goto(origin + '/fixture.html');
+  await page.evaluate(async url => {
+    const {bootApp} = await import(url);
+    const root = document.createElement('main');
+    root.id = 'app';
+    const layout = document.createElement('link');
+    layout.rel = 'stylesheet';
+    layout.href = '/home-skills.css';
+    document.head.append(layout);
+    document.body.append(root);
+    const profile = {id:'teacher', role:'teacher', active:true, display_name:'Test Teacher'};
+    const students = [
+      {id:'student-a',display_name:'Amina',class_name:'Class 1'},
+      {id:'student-b',display_name:'Ben',class_name:'Class 1'},
+      {id:'student-c',display_name:'Chen',class_name:'Class 2'}
+    ];
+    const missions = students.flatMap(({id}) => ['recognise','match','apply'].map(pathway_stage => ({
+      student_id:id, unit_number:1, pathway_id:'meaning', pathway_stage,
+      mission_kind:'pathway', outcome:'pass', completed_at:'2026-11-29T00:00:00Z'
+    })));
+    const awards = [];
+    const calls = {auth:0,writes:[],complete:null,addNewMerit() {
+      for (const pathway_stage of ['recognise','match','apply','recall','mastery']) {
+        missions.push({...missions[0],unit_number:2,pathway_stage});
+      }
+    }};
+    window.meritBatch = calls;
+    await bootApp({
+      auth:{getUser:async () => {calls.auth++;return {data:{user:{id:'teacher'}}};}},
+      from(table) {
+        if (table==='profiles') return {select:()=>({eq:()=>({single:async()=>({data:profile})})})};
+        if (table==='apps') return {select:()=>({order:async()=>({data:[]})})};
+        throw new Error('Unexpected table: ' + table);
+      },
+      functions:{invoke:(name,{body})=>new Promise(resolve=>{
+        if (name!=='vocabulary-merit-atomic' || body.expectedActorId!=='teacher') throw new Error('Unexpected merit request');
+        calls.writes.push(body.entries);
+        calls.complete = error => {
+          if (!error) awards.push(...body.entries.map(e=>({student_id:e.studentId,merit_number:e.number})));
+          resolve({error,data:{ok:!error,recordedCount:body.entries.length}});
+        };
+      })},
+      rpc:async name => {
+        if (name==='read_conditional_merit_inputs') return {error:{code:'PGRST202'}};
+        if (name!=='read_fast_merit_inputs') throw new Error('Unexpected RPC: ' + name);
+        return {data:{state:'ready',version:'canonical-readiness-v1',coverage:{},inputs:{
+          students,missions,awards,mastery:[],occurrences:[],assignedClassCount:2
+        }}};
+      }
+    });
+  }, '/src/app.js?v=' + hubVersion);
+
+  const dialog = page.locator('[data-merit-dialog]');
+  const clear = dialog.locator('[data-student-id="student-a"]');
+  const all = dialog.locator('[data-action="merit-popup-clear-all"]');
+  const badge = page.locator('#app [data-merit-bell]');
+  const calls = () => page.evaluate(() => ({auth:window.meritBatch.auth,writes:window.meritBatch.writes}));
+  const awaitWrites = n => page.waitForFunction(n => window.meritBatch.writes.length===n,n);
+  const count = n => page.waitForFunction(n => document.querySelector('#app .home-merit-bell__count')?.textContent===String(n),n);
+  const row = (studentId,number) => ({studentId,number});
+
+  await clear.waitFor();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[data-student-id="student-a"]')?.closest('li');
+    return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
+  });
+  await count(3);
+  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
+  const desktopBounds = await dialog.boundingBox();
+  assert.ok(desktopBounds.width <= 460);
+  await page.setViewportSize({width:768,height:600});
+  const tabletBounds = await dialog.boundingBox();
+  assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
+  const initial = await calls();
+  const clearBounds = await clear.boundingBox();
+  await clear.click();
+  await awaitWrites(1);
+  assert.equal(await clear.getAttribute('aria-busy'),'true');
+  assert.equal(await clear.innerText(),'Clear');
+  assert.deepEqual(await clear.boundingBox(),clearBounds);
+  assert.equal(await clear.isDisabled(),true);
+  await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)]]});
+  await page.evaluate(() => {window.meritBatch.addNewMerit();window.meritBatch.complete(null);});
+  await count(2);
+  assert.equal(await clear.count(),0);
+  await dialog.locator('[data-merit-dismiss]').click();
+  await count(3);
+  await badge.click();
+  assert.equal(await clear.getAttribute('data-merit-numbers'),'[2]');
+  assert.deepEqual(await dialog.locator('.merit-dialog__class-heading span').allTextContents(),['2 merits','1 merit']);
+  assert.ok(await badge.isVisible());
+
+  page.on('dialog', d => d.accept());
+  const expectedBulk = [row('student-a',2),row('student-b',1),row('student-c',1)];
+  await all.click();
+  await awaitWrites(2);
+  assert.equal(await all.getAttribute('aria-busy'),'true');
+  assert.match(await all.innerText(),/^Clear all/);
+  await all.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
+  assert.deepEqual((await calls()).writes[1],expectedBulk);
+  await page.evaluate(() => window.meritBatch.complete({message:'Synthetic failure'}));
+  await page.getByText('Merits could not be confirmed. Please retry.').waitFor();
+  await count(3);
+
+  await all.click();
+  await awaitWrites(3);
+  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)],expectedBulk,expectedBulk]});
+  await page.evaluate(() => window.meritBatch.complete(null));
+  await page.waitForFunction(() => !document.querySelector('#app .home-merit-bell__count'));
+  assert.equal(await dialog.locator('.merit-dialog__class-heading').count(),0);
+}
+
+async function exerciseAdaptiveStudent(page, origin) {
+  let stage = 'recall';
+  let recorded = [];
+  let interruptFirst = true;
+  let firstAttemptId;
+  let signalFirst;
+  const firstSubmission = new Promise(resolve => { signalFirst=resolve; });
+  const attempts = [];
+  await page.exposeFunction('fixtureAdaptiveAction', (action,fields) => {
+    if (action === 'settle') {
+      assert.equal(fields.stage,stage);
+      assert.equal(recorded.length,10);
+      if (stage === 'mastery') return {ok:true,nextAction:'set_completed'};
+      recorded = [];
+      stage = 'mastery';
+      return {ok:true,nextAction:'start_mastery'};
+    }
+    return {ok:true,route:'accelerated',challengeId:'synthetic-challenge',stage,committedAttempts:recorded,
+      questions:Array.from({length:10},(_,i)=>({
+        questionId:stage+i,occurrenceId:'target'+i,prompt:'Type the word for target '+(i+1),
+        questionFamily:stage==='recall'?'type_word_from_definition':'gloss_in_context_type',
+        contentSource:stage==='recall'?'item':'context',contextId:stage==='recall'?null:'context'+i
+      })).slice(recorded.length)};
+  });
+  await page.exposeFunction('fixtureAdaptiveAttempt', payload => {
+    firstAttemptId ??= payload.attemptId;
+    signalFirst();
+    if (interruptFirst) return new Promise(()=>{});
+    attempts.push(payload);
+    recorded.push({questionId:payload.adaptiveQuestionId,correct:true,assisted:false});
+    return {ok:true,correct:true};
+  });
+
+  const mount = async () => {
+    await page.goto(origin + '/fixture.html');
+    await page.evaluate(async url => {
+      const {createAdaptiveJourney}=await import(url);
+      const journey=createAdaptiveJourney({
+        root:document.body,storage:localStorage,userId:'synthetic-student',pathway:'meaning',setNumber:1,
+        client:{functions:{invoke:async (_name,{body})=>({data:await window.fixtureAdaptiveAction(body.action,body)})}},
+        submit:payload=>window.fixtureAdaptiveAttempt(payload),
+        onExit:()=>{},
+        onComplete:outcome=>{document.body.textContent=outcome;}
+      });
+      await journey.start();
+    }, '/src/vocabulary/adaptive-journey.js?v=' + adaptiveVersion);
+  };
+
+  await mount();
+  const progress=page.locator('[data-challenge-progress]');
+  const answer=page.getByRole('textbox',{name:'Type your answer'});
+  const submit=page.getByRole('button',{name:'Check answer'});
+  await answer.fill('word1');
+  await submit.click();
+  await page.waitForFunction(()=>Boolean(localStorage.getItem('vocabulary-adaptive:v1:synthetic-student:meaning:1')));
+  await firstSubmission;
+  assert.ok(firstAttemptId);
+  interruptFirst=false;
+  await mount();
+  await progress.getByText('Recall · 2 of 10 · Set 1').waitFor();
+  assert.equal(attempts[0].attemptId,firstAttemptId);
+  for (const phase of ['Recall','Mastery']) {
+    for (let i=phase==='Recall'?2:1;i<=10;i++) {
+      await progress.getByText(`${phase} · ${i} of 10 · Set 1`).waitFor();
+      await answer.fill('word'+i);
+      await submit.click();
+    }
+  }
+  await page.getByText('mastered',{exact:true}).waitFor();
+  assert.equal(attempts.length,20);
+  assert.equal(new Set(attempts.map(p=>p.adaptiveQuestionId)).size,20);
+}

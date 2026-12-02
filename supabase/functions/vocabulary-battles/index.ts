@@ -560,9 +560,31 @@ Deno.serve(async req=>{
   if(authError||!identity?.user)return respond({error:'Invalid login session.'},401);
   const uid=identity.user.id;
   const db=createClient(url,secretKey,{auth:{autoRefreshToken:false,persistSession:false}});
-  const {data:profile,error:pError}=await db.from('profiles').select('id,role,active,display_name').eq('id',uid).single();
-  if(pError||profile?.role!=='student'||profile.active!==true)return respond({error:'Active student account required.'},403);
-  const {data:memberships,error:mError}=await db.from('student_class_memberships').select('class_id').eq('student_id',uid).is('ended_at',null);
+  const {data:profile,error:pError}=await db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',uid).single();
+  if(pError||profile?.active!==true||!['student','admin'].includes(profile.role))return respond({error:'Active student or authorised sandbox administrator required.'},403);
+  const sandbox=profile.role==='admin';
+  const teacherName=(name:string)=>name+' (Teacher · Sandbox)';
+  async function sandboxEnabled(id:string){
+    const {data:binding,error}=await db.from('admin_reward_sandbox_bindings').select('student_id').eq('admin_id',id).maybeSingle();
+    if(error||!binding)return false;
+    const {data:wallet,error:wError}=await db.from('vocabulary_reward_sandbox_wallets').select('enabled').eq('student_id',binding.student_id).maybeSingle();
+    return !wError&&wallet?.enabled===true;
+  }
+  if(sandbox&&(profile.must_change_password!==false||!await sandboxEnabled(uid)))return respond({error:'Sandbox access required.'},403);
+  async function participant(id:string,cls:string){
+    const {data:p,error}=await db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',id).maybeSingle();
+    if(error||p?.active!==true)return null;
+    if(p.role==='student'){
+      const {data:m,error:me}=await db.from('student_class_memberships').select('student_id').eq('student_id',id).eq('class_id',cls).is('ended_at',null).maybeSingle();
+      return !me&&m?p:null;
+    }
+    if(p.role!=='admin'||p.must_change_password!==false||!await sandboxEnabled(id))return null;
+    const {data:t,error:te}=await db.from('teacher_classes').select('class_id').eq('teacher_id',id).eq('class_id',cls).maybeSingle();
+    return !te&&t?{...p,display_name:teacherName(p.display_name)}:null;
+  }
+  const {data:memberships,error:mError}=sandbox
+    ?await db.from('teacher_classes').select('class_id').eq('teacher_id',uid)
+    :await db.from('student_class_memberships').select('class_id').eq('student_id',uid).is('ended_at',null);
   if(mError)return respond({error:'Could not check your class.'},503);
   const classIds=[...new Set((memberships??[]).map(m=>m.class_id))];
   if(!classIds.length)return respond({error:'You are not assigned to an active class.'},403);
@@ -571,6 +593,21 @@ Deno.serve(async req=>{
   const allowed=new Map((classes??[]).map(c=>[c.id,c.class_name]));
   const input=await req.json().catch(()=>({}));
   const action=String(input?.action??'lobby');
+  if(action==='incoming'){
+    if(!allowed.size)return respond({ok:true,invitations:[]});
+    const {data:rows,error}=await db.from('vocabulary_battles')
+      .select('id,class_id,challenger_id,unit_number,expires_at,sandbox_match')
+      .eq('opponent_id',uid).eq('status','pending').in('class_id',[...allowed.keys()])
+      .gt('expires_at',new Date(now()).toISOString()).order('created_at',{ascending:true}).limit(20);
+    if(error)return respond({error:'Invitations unavailable.'},503);
+    if(!rows?.length)return respond({ok:true,invitations:[]});
+    const invitations=[];
+    for(const row of rows){
+      const p=await participant(row.challenger_id,row.class_id);
+      if(p&&(row.sandbox_match||p.role==='student'))invitations.push({id:row.id,challengerName:p.display_name,unitNumber:row.unit_number,expiresAt:row.expires_at});
+    }
+    return respond({ok:true,invitations});
+  }
   if(action==='classes')return respond({ok:true,classes:[...allowed].map(([id,name])=>({id,name}))});
   const classId=safeId(input?.classId);
   if(['lobby','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
@@ -586,9 +623,18 @@ Deno.serve(async req=>{
     if(bError)return respond({error:'Challenges unavailable.'},503);
     const pending=(matches??[]).filter(b=>b.status==='pending'&&date(b.expires_at)>now());
     const active=(matches??[]).filter(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now()));
-    const avatars=await equippedAvatars(db,(students??[]).map(s=>s.id));
+    const peers=[...(students??[])];
+    if(!sandbox){
+      const {data:teachers,error:teacherError}=await db.from('teacher_classes').select('teacher_id').eq('class_id',classId);
+      if(teacherError)return respond({error:'Class roster unavailable.'},503);
+      for(const id of new Set((teachers??[]).map(t=>t.teacher_id))){
+        const teacher=await participant(id,classId!);
+        if(teacher?.role==='admin')peers.push(teacher);
+      }
+    }
+    const avatars=await equippedAvatars(db,peers.map(s=>s.id));
     return respond({ok:true,me:uid,avatarId:avatars.get(uid)??null,className:allowed.get(classId),classes:[...allowed].map(([id,name])=>({id,name})),
-      students:(students??[]).filter(s=>s.id!==uid).map(({id,display_name})=>({id,display_name,avatarId:avatars.get(id)??null})).sort((a,b)=>a.display_name.localeCompare(b.display_name)),
+      students:peers.filter(s=>s.id!==uid).map(({id,display_name})=>({id,display_name,avatarId:avatars.get(id)??null})).sort((a,b)=>a.display_name.localeCompare(b.display_name)),
       pending,active});
   }
   if(action==='challenge'){
@@ -596,9 +642,9 @@ Deno.serve(async req=>{
     const unit=Number(input?.unitNumber??1);
     if(!opponent||opponent===uid)return respond({error:'Choose another student.'},400);
     if(!Number.isInteger(unit)||BANK.filter(q=>q.unit===unit).length<LIMIT)return respond({error:'Choose an available vocabulary unit.'},400);
-    const {data:membership}=await db.from('student_class_memberships').select('student_id').eq('student_id',opponent).eq('class_id',classId).is('ended_at',null).maybeSingle();
-    const {data:target}=await db.from('profiles').select('id').eq('id',opponent).eq('role','student').eq('active',true).maybeSingle();
-    if(!membership||!target)return respond({error:'Challenge only active classmates.'},403);
+    const target=await participant(opponent,classId!);
+    if(!target||(sandbox&&target.role==='admin'))return respond({error:'Challenge only active classmates or an authorised sandbox teacher.'},403);
+    const sandboxMatch=sandbox||target.role==='admin';
     const {data:previous}=await db.from('vocabulary_battles').select('id,status,expires_at,ends_at').eq('class_id',classId)
       .or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20);
     if((previous??[]).filter(b=>b.status==='pending'&&date(b.expires_at)>now()).length>=3)
@@ -606,14 +652,14 @@ Deno.serve(async req=>{
     if((previous??[]).some(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now())))
       return respond({error:'Finish your current battle first.'},409);
     const questions=shuffle(BANK.filter(q=>q.unit===unit)).slice(0,LIMIT).map(q=>q.id);
-    const {data:created,error:newError}=await db.from('vocabulary_battles').insert({class_id:classId,challenger_id:uid,opponent_id:opponent,unit_number:unit,question_ids:questions}).select('id').single();
+    const {data:created,error:newError}=await db.from('vocabulary_battles').insert({class_id:classId,challenger_id:uid,opponent_id:opponent,unit_number:unit,question_ids:questions,sandbox_match:sandboxMatch}).select('id').single();
     if(newError||!created)return respond({error:'Could not create the challenge.'},503);
     return respond({ok:true,id:created.id});
   }
   if(action==='leaderboard'){
     const since=new Date(now()-7*24*3600000).toISOString();
     const {data:battles,error:error}=await db.from('vocabulary_battles').select('challenger_id,opponent_id,question_ids,challenger_answers,opponent_answers,ends_at')
-     .eq('class_id',classId).gte('ends_at',since).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}).limit(300);
+     .eq('class_id',classId).eq('sandbox_match',false).gte('ends_at',since).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}).limit(300);
     if(error)return respond({error:'Leaderboard unavailable.'},503);
     const totals=new Map<string,{wins:number;played:number;score:number}>();
     for(const b of battles??[]){
@@ -641,8 +687,9 @@ Deno.serve(async req=>{
   if(!allowed.has(b.class_id)||![b.challenger_id,b.opponent_id].includes(uid))return respond({error:'This is not your battle.'},403);
   const opponentSide=uid===b.opponent_id;
   const other=opponentSide?b.challenger_id:b.opponent_id;
-  const {data:otherMember}=await db.from('student_class_memberships').select('student_id').eq('student_id',other).eq('class_id',b.class_id).is('ended_at',null).maybeSingle();
-  if(!otherMember)return respond({error:'This battle is unavailable because a student changed classes.'},409);
+  const otherMember=await participant(other,b.class_id);
+  if(!otherMember||Boolean(b.sandbox_match)!==(sandbox||otherMember.role==='admin')||(sandbox&&otherMember.role==='admin'))
+    return respond({error:'This battle is unavailable because a participant changed access.'},409);
   if(action==='accept'||action==='decline'||action==='cancel'){
     if(b.status!=='pending'||date(b.expires_at)<=now())return respond({error:'This invitation is no longer available.'},409);
     if(action==='cancel'&&uid!==b.challenger_id)return respond({error:'Only the challenger can cancel.'},403);
@@ -696,14 +743,11 @@ Deno.serve(async req=>{
     return respond({ok:true,correct:map.get(ids[i])?.correct===choice,points:map.get(ids[i])?.correct===choice?100:0});
   }
   if(action!=='status')return respond({error:'Unknown action.'},400);
-  const names=await db.from('profiles').select('id,display_name').in('id',[b.challenger_id,b.opponent_id])
-   .eq('active',true).eq('role','student');
-  if (names.error || names.data?.length!==2) return respond({error:'Battle players unavailable.'},409);
   const avatars=await equippedAvatars(db,[uid,other]);
-  const nameMap=new Map((names.data??[]).map(p=>[p.id,p.display_name]));
+  const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
   const current=ids[own.length]?map.get(ids[own.length]):null;
   return respond({ok:true,id:b.id,status:b.status,unitNumber:b.unit_number,
-   classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,
+   classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,sandboxMatch:Boolean(b.sandbox_match),
    avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null,
    challengerName:nameMap.get(b.challenger_id),opponentName:nameMap.get(b.opponent_id),
    startsAt:b.starts_at,endsAt:b.ends_at,expiresAt:b.expires_at,serverNow:now(),

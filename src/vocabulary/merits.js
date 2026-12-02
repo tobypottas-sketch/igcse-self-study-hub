@@ -1,4 +1,6 @@
-import { buildUnitPathwayStates } from './pathway-view-model.js';
+import { isWordPathwayMastered } from './pathway-view-model.js?v=merit-fast-v1';
+import { VOCABULARY_PATHWAYS } from './pathway-model.js';
+import { registeredPathwayCoverage } from './pathway-coverage-store.js';
 
 export const DEFAULT_PATHWAYS_PER_MERIT = 2;
 export const MIN_PATHWAYS_PER_MERIT = 1;
@@ -15,20 +17,67 @@ export function normalisePathwaysPerMerit(value) {
   return parsed;
 }
 
-export function countMasteredPathways({ occurrences = [], unitMastery = {}, globalMastery = {}, coverageByUnit } = {}) {
+// Compile once per roster, not once per student. Preserve the canonical view
+// model's explicit coverage, registered coverage fallback and empty-path rule.
+export function compileMeritTargets(occurrences = [], coverageByUnit) {
   const byUnit = new Map();
   for (const occurrence of occurrences) {
     const unit = unitNumberOf(occurrence);
     if (unit == null) continue;
     if (!byUnit.has(unit)) byUnit.set(unit, []);
-    byUnit.get(unit).push(occurrence);
+    byUnit.get(unit).push(occurrence.occurrenceId ?? occurrence.occurrence_id);
   }
+  const targets = [];
+  for (const [unit, ids] of byUnit) {
+    const coverage = coverageByUnit?.[unit] ?? registeredPathwayCoverage(unit) ?? {};
+    for (const {id:pathwayId} of VOCABULARY_PATHWAYS) {
+      const row = coverage[pathwayId];
+      if (row?.available === false) continue;
+      const allowed = Array.isArray(row?.occurrenceIds) ? new Set(row.occurrenceIds.map(String)) : null;
+      const served = allowed ? ids.filter(id => allowed.has(String(id))) : ids;
+      if (served.length) targets.push({unit:Number(unit),pathwayId,ids:served});
+    }
+  }
+  return targets;
+}
+
+// Only server-issued, verified completion rows joined to their immutable
+// membership snapshots are accepted. Never infer skipped stages or missions.
+export function verifiedAdaptiveTargets(rows=[]) {
+  const targets=new Map();
+  for(const row of rows){
+    if(row.classification!=='verified_accelerated'||row.unit_number!==4||
+      !['meaning','context'].includes(row.pathway_id)||row.route_version!==1||
+      !Number.isInteger(row.set_number)||row.set_number<1||
+      !Array.isArray(row.membership_snapshot)||row.membership_snapshot.length!==10||
+      new Set(row.membership_snapshot).size!==10||
+      row.membership_snapshot.some(id=>typeof id!=='string'||!id))continue;
+    const key=JSON.stringify([row.unit_number,row.pathway_id]);
+    if(!targets.has(key))targets.set(key,new Set());
+    for(const id of row.membership_snapshot)targets.get(key).add(id);
+  }
+  return targets;
+}
+
+function countCompiledMastery(targets, unitMastery, adaptiveRows=[]) {
   let completed = 0;
-  for (const [unitNumber, unitOccurrences] of byUnit) {
-    const states = buildUnitPathwayStates({ occurrences:unitOccurrences, unitMastery, globalMastery, coverageByPathway:coverageByUnit?.[unitNumber] });
-    for (const state of Object.values(states)) if (state?.available !== false && state?.mastered === true) completed += 1;
+  for (const {unit,pathwayId,ids} of targets) {
+    // Reject the ENTIRE retired/changed Set rather than partially crediting
+    // surviving vocabulary targets against a different current catalogue.
+    const available=new Set(ids.map(String));
+    const matching=adaptiveRows.filter(row=>row.unit_number===unit &&
+      row.pathway_id===pathwayId &&
+      Array.isArray(row.membership_snapshot) &&
+      row.membership_snapshot.length===10 &&
+      row.membership_snapshot.every(id=>available.has(String(id))));
+    const verified=verifiedAdaptiveTargets(matching).get(JSON.stringify([unit,pathwayId]));
+    if (ids.every(id => isWordPathwayMastered(unitMastery?.[id],pathwayId)||verified?.has(id))) completed++;
   }
   return completed;
+}
+
+export function countMasteredPathways({ occurrences = [], unitMastery = {}, coverageByUnit, adaptiveCompletions=[] } = {}) {
+  return countCompiledMastery(compileMeritTargets(occurrences,coverageByUnit),unitMastery,adaptiveCompletions);
 }
 
 export function meritProgress(completedPathways, pathwaysPerMerit = DEFAULT_PATHWAYS_PER_MERIT, awarded = 0) {
@@ -47,7 +96,7 @@ export function meritProgress(completedPathways, pathwaysPerMerit = DEFAULT_PATH
   };
 }
 
-export function buildMeritStatus({ students = [], occurrences = [], unitMastery = [], globalMastery = [], awards = [], coverageByUnit } = {}) {
+export function buildMeritStatus({ students = [], occurrences = [], unitMastery = [], globalMastery = [], awards = [], coverageByUnit, missions = [], adaptiveCompletions=[] } = {}) {
   const awardedByStudent = new Map();
   for (const award of awards) {
     const id = award.studentId ?? award.student_id;
@@ -55,29 +104,66 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
     awardedByStudent.get(id).add(Number(award.meritNumber ?? award.merit_number));
   }
 
+  const targets = compileMeritTargets(occurrences,coverageByUnit);
+  const unitByStudent = new Map(), missionsByStudent = new Map();
+  for (const row of unitMastery) {
+    if (!unitByStudent.has(row.studentId)) unitByStudent.set(row.studentId,Object.create(null));
+    unitByStudent.get(row.studentId)[row.occurrenceId] = row;
+  }
+  for (const row of missions) {
+    const id = row.studentId ?? row.student_id;
+    if (!missionsByStudent.has(id)) missionsByStudent.set(id,[]);
+    missionsByStudent.get(id).push(row);
+  }
+  const adaptiveByStudent=new Map();
+  for(const row of adaptiveCompletions){
+    if(!adaptiveByStudent.has(row.student_id))adaptiveByStudent.set(row.student_id,[]);
+    adaptiveByStudent.get(row.student_id).push(row);
+  }
   return students.map(student => {
-    const unit = Object.fromEntries(unitMastery.filter(row => row.studentId === student.id).map(row => [row.occurrenceId, row]));
-    const global = Object.fromEntries(globalMastery.filter(row => row.studentId === student.id).map(row => [row.vocabularyId, row]));
-    const completedPathways = countMasteredPathways({ occurrences, unitMastery:unit, globalMastery:global, coverageByUnit });
+    const studentMissions = missionsByStudent.get(student.id) ?? [];
+    const completedPathways = countCompiledMastery(targets,unitByStudent.get(student.id),adaptiveByStudent.get(student.id));
     const pathwaysPerMerit = normalisePathwaysPerMerit(student.meritPathwaysRequired ?? student.merit_pathways_required);
-    const eligibleByProgress = Math.floor(completedPathways / pathwaysPerMerit);
+    const missionStatus=missionMeritProgress(studentMissions,completedPathways);
+    const eligibleByProgress = missionStatus.eligibleByProgress;
     const done = awardedByStudent.get(student.id) ?? new Set();
     const highestAwarded = done.size ? Math.max(...done) : 0;
     const earned = Math.max(eligibleByProgress, highestAwarded);
     const pendingNumbers = [];
-    for (let n = highestAwarded + 1; n <= eligibleByProgress; n += 1) pendingNumbers.push(n);
+    // Preserve the historical award high-water mark, including gaps after a class transfer.
+    for (let n = highestAwarded + 1; n <= Math.min(1000,eligibleByProgress); n += 1) pendingNumbers.push(n);
     const nextMeritNumber = earned + 1;
     return {
       studentId:student.id,
       displayName:student.displayName ?? student.display_name ?? student.id,
       completedPathways,
+      passedMissions:missionStatus.passedMissions,
       pathwaysPerMerit,
       earned,
       eligibleByProgress,
       awarded:done.size,
       pendingNumbers,
       nextMeritNumber,
-      pathwaysToNext:Math.max(0, nextMeritNumber * pathwaysPerMerit - completedPathways)
+      pathwaysToNext:Math.max(1,FIRST_MERIT_MISSIONS+(Math.max(1,earned+1-completedPathways)-1)*MISSIONS_PER_MERIT-missionStatus.passedMissions)
     };
   });
+}
+
+export const FIRST_MERIT_MISSIONS=3;
+export const MISSIONS_PER_MERIT=5;
+export const missionMeritsForPasses=passed=>passed<FIRST_MERIT_MISSIONS?0:1+Math.floor((passed-FIRST_MERIT_MISSIONS)/MISSIONS_PER_MERIT);
+export function qualifyingMissions(rows=[]){
+ const unique=new Map();
+ for(const r of rows){
+  const unit=Number(r.unit_number??r.unitNumber),path=r.pathway_id??r.pathwayId,stage=r.pathway_stage??r.stage,kind=r.mission_kind??r.kind,date=r.completed_at??r.completedAt,set=Number(r.set_number??r.setNumber??0);
+  if(r.outcome!=='pass'||kind!=='pathway'||!Number.isInteger(unit)||unit<1||!['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'].includes(path)||!['recognise','match','apply','recall','mastery'].includes(stage)||!Number.isFinite(Date.parse(date))||!Number.isInteger(set)||set<0)continue;
+  const key=[unit,path,stage,set].join('|');if(!unique.has(key))unique.set(key,{unit,path,stage,set});
+ }
+ return [...unique.values()];
+}
+export function missionMeritProgress(missions=[],mastered=0,awarded=0){
+ const passed=qualifyingMissions(missions).length,bonus=Math.max(0,Math.floor(mastered||0)),eligible=missionMeritsForPasses(passed)+bonus,already=Math.max(0,Math.floor(awarded||0)),earned=Math.max(eligible,already);
+ const nextMissionMerit=Math.max(1,earned+1-bonus);
+ const toNext=Math.max(1,FIRST_MERIT_MISSIONS+(nextMissionMerit-1)*MISSIONS_PER_MERIT-passed);
+ return {passedMissions:passed,completedPathways:mastered,eligibleByProgress:eligible,earned,awarded:already,toNext,copy:toNext+' more qualifying passed '+(toNext===1?'mission':'missions')+' toward your next merit'};
 }

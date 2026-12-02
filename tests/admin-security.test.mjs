@@ -34,11 +34,12 @@ test('admin Edge Functions independently enforce active staff authorization', as
     readFile(new URL('../supabase/functions/admin-provision-user/index.ts', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/admin-class-action/index.ts', import.meta.url), 'utf8')
   ]);
-  for (const source of [accountsFn, classFn]) {
-    assert.match(source, /callerProfile\?\.active/);
-    assert.match(source, /!\['teacher','admin'\]\.includes\(callerProfile\.role\)/);
-    assert.match(source, /Staff administration access required/);
-  }
+  assert.match(accountsFn, /profileError \|\| !callerProfile\?\.active \|\| !\['admin','teacher'\]\.includes\(callerProfile\.role\)/);
+  assert.match(accountsFn, /Staff access required/);
+  assert.match(accountsFn, /if \(!isAdmin && !\['teacher_list_students','reset_password','issue_class_credentials'\]\.includes\(input\.action\)\)/);
+  assert.match(accountsFn, /Administrator access required/);
+  assert.match(classFn, /profileError \|\| !callerProfile\?\.active \|\| callerProfile\.role !== 'admin'/);
+  assert.match(classFn, /Administrator access required/);
 });
 
 test('student provisioning checks the target class is active on the server', async () => {

@@ -12,7 +12,7 @@ test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
  assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-recovery-v2/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -70,7 +70,9 @@ test('visual refresh remains isolated from server-scored learning and permission
  assert.doesNotMatch(ui,/\.from\('vocabulary_battles'\)/);
  assert.doesNotMatch(ui,/reward_wallet|computeXp|settleMission|client\.from\('vocabulary_(?:attempts|mastery|reward_wallets)'\)/);
  assert.match(backend,/student_class_memberships/);
- assert.match(backend,/role!=='student'/);
+ assert.match(backend,/!\['student','admin'\]\.includes\(profile\.role\)/);
+ assert.match(backend,/!await sandboxEnabled\(uid\)/);
+ assert.match(backend,/\.eq\('sandbox_match',false\)/);
  assert.match(backend,/const LIMIT=10,DURATION=60000/);
 });
 

@@ -76,7 +76,7 @@ browserTest('match cards: no word is ever split, pairing never adds a row for th
 
 // ---------------------------------------------------------------- static guard
 test('Vocabulary student-facing CSS never breaks words aggressively', () => {
-  const studentFacing = SHEETS.filter(f => !/teacher|games/.test(f));
+  const studentFacing = SHEETS.filter(file => !/teacher|games/.test(file) && file !== 'vocabulary-cohort-audit.css');
   for (const file of studentFacing) {
     const source = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
     assert.doesNotMatch(source, /overflow-wrap\s*:\s*anywhere/i, `${file}: overflow-wrap:anywhere splits words mid-word and lets cards collapse; use break-word`);

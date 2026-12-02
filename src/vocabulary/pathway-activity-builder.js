@@ -1,7 +1,7 @@
 import { shuffleAnswerOptions } from './answer-option-shuffle.js';
 import { unsolvedTileOrder } from './tile-order.js';
 import { activityDefinition, isActivityLive } from './activity-catalogue.js';
-import { grammaticalBlankCandidates, blankDistractorsDetailed, reviewedGapIndex } from './foundational-activity-builder.js';
+import { grammaticalBlankCandidates, blankDistractorsDetailed, reviewedGapIndex } from './foundational-activity-builder.js?v=meaning-recovery-v1';
 import { languageBankContextForItem } from './language-bank.js';
 import { DISTRACTOR_SOURCE, UnreviewedContentError, reviewedSpellingErrors } from './reviewed-content.js';
 import { pickSpellingErrorsDetailed } from './spelling-errors.js';

@@ -1,3 +1,5 @@
+import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-recovery-v1';
+import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
 import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
@@ -7,14 +9,15 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded } from './admin/activity-data.js';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1';
+import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1';
 import { renderAdmin } from './views/admin.js';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js';
+import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -46,9 +49,16 @@ export async function bootApp(clientOverride = null) {
   root.innerHTML = '<div class="loading">Loading Self-Study Hub…</div>';
   let client;
   try { client = clientOverride ?? await getSupabaseClient(); }
-  catch { renderError(root, 'The Self-Study service is unavailable right now.'); return; }
+  catch {
+    renderError(root, 'The Self-Study service could not start. Check your connection and try again. (HUB-START-01)');
+    // Startup failed before the normal delegated click handler was registered.
+    // A full reload also clears a rejected module import/client promise.
+    root.querySelector('[data-action="retry"]')?.addEventListener('click', () => window.location.reload(), { once: true });
+    return;
+  }
 
   let currentState = { view:'login' };
+  let stopBattleInvitations=()=>{};
   let assessorController = null;
   let cachedHomeState = null;
   let adminLoadPromise = null;
@@ -56,6 +66,7 @@ export async function bootApp(clientOverride = null) {
   let activityGeneration = 0;
   let progressGeneration = 0;
   let progressState = null;
+  let progressCache = null;
   let progressReturn = false;
   const staffProgress = () => ['admin','teacher'].includes(currentState.profile?.role) && currentState.profile.active === true && !currentState.profile.must_change_password;
   const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) renderStudentProgress(root,progressState,options); };
@@ -67,12 +78,31 @@ export async function bootApp(clientOverride = null) {
     try { period = reportingPeriod(progressState.kind,{from:progressState.from,to:progressState.to}); if (progressState.kind==='custom' && period.end-period.start > 31*86400000) throw new RangeError('Choose at most 31 calendar days.'); }
     catch(error) { progressGeneration++; progressState={...progressState,error:error.message,snapshot:null,loading:false,period:null,awaitingDates:true}; drawProgress(); return; }
     const generation=++progressGeneration, actor=currentState.profile.id;
-    progressState={...progressState,period,snapshot:null,loading:true,error:null,awaitingDates:false}; drawProgress();
+    const periodKey=JSON.stringify([progressState.kind,progressState.kind==='custom'?progressState.from:null,progressState.kind==='custom'?progressState.to:null,schoolDay(period.asOf)]);
+    const retained=progressState.snapshotKey===periodKey?progressState.snapshot:null;
+    const isCurrent=()=>generation===progressGeneration && currentState.view==='student-progress' && currentState.profile?.id===actor && staffProgress();
+    progressState={...progressState,period:retained?progressState.period:period,snapshot:retained,loading:true,refreshing:Boolean(retained),error:null,awaitingDates:false}; drawProgress();
     try {
-      const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period});
-      if(generation!==progressGeneration || currentState.view!=='student-progress' || currentState.profile?.id!==actor || !staffProgress()) return;
-      progressState={...progressState,snapshot,loading:false}; drawProgress();
-    } catch { if(generation===progressGeneration && currentState.view==='student-progress' && staffProgress()){ progressState={...progressState,snapshot:null,loading:false}; drawProgress(); } }
+      const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,onRosterReady:roster=>{
+        if(!isCurrent())return false;
+        // During refresh retain the existing snapshot until usage is ready.
+        if(retained)return true;
+        progressState={...progressState,period,snapshot:roster,snapshotKey:periodKey,refreshing:false,loading:true};drawProgress();
+        return true;
+      },onUsageReady:usage=>{
+        if(!isCurrent())return false;
+        progressState={...progressState,period,snapshot:usage,snapshotKey:periodKey,refreshing:false,loading:true}; drawProgress();
+        return true;
+      }});
+      if(!isCurrent()||!snapshot)return;
+      progressCache={actor,role:currentState.profile.role,key:periodKey,period,snapshot,savedAt:Date.now()};
+      progressState={...progressState,period,snapshot,snapshotKey:periodKey,refreshing:false,loading:false}; drawProgress();
+    } catch(error) {
+      if(!isCurrent())return;
+      // Fail closed on any access error, and never present stale data as refreshed.
+      progressCache=null;
+      progressState={...progressState,snapshot:null,snapshotKey:null,refreshing:false,loading:false}; drawProgress();
+    }
   };
   const openProgress = async () => {
     if(!staffProgress()) return;
@@ -80,6 +110,10 @@ export async function bootApp(clientOverride = null) {
     progressReturn=false;
     const today=schoolDay(Date.now());
     progressState={kind:'thisWeek',from:today,to:today,classId:null,tab:'overview',search:'',sort:'name',meritsOnly:false};
+    const key=JSON.stringify(['thisWeek',null,null,today]);
+    if(progressCache?.actor===currentState.profile.id && progressCache.role===currentState.profile.role && progressCache.key===key && Date.now()-progressCache.savedAt<30000){
+      progressState={...progressState,snapshot:progressCache.snapshot,snapshotKey:key,period:progressCache.period};
+    }
     currentState={...currentState,view:'student-progress'};
     await loadProgress();
   };
@@ -97,18 +131,25 @@ export async function bootApp(clientOverride = null) {
   };
 
   const preloadAdminData = (force = false) => {
-    if (force) adminLoadPromise = null;
+    if (force) { adminRefreshGeneration += 1; adminLoadPromise = null; }
     if (!adminLoadPromise) {
-      adminLoadPromise = loadAdminData(client)
-        .catch(error => { adminLoadPromise = null; throw error; });
+      const pending = loadAdminData(client).catch(error => {
+        if (adminLoadPromise === pending) adminLoadPromise = null;
+        throw error;
+      });
+      adminLoadPromise = pending;
     }
     return adminLoadPromise;
   };
 
-  const preloadActivityData = (force = false) => {
-    if (force) activityLoadPromise = null;
+  let activityCacheScope = null;
+  const preloadActivityData = (force = false, scope = 'mine') => {
+    const actor=currentState.profile;
+    const key=actor.id+':'+scope;
+    if (force || activityCacheScope !== key) activityLoadPromise = null;
+    activityCacheScope=key;
     if (!activityLoadPromise) {
-      activityLoadPromise = loadTeacherActivityData(client)
+      activityLoadPromise = loadTeacherActivityData(client,{assignedActorId:scope==='mine'?actor.id:null})
         .catch(error => { activityLoadPromise = null; throw error; });
     }
     return activityLoadPromise;
@@ -122,11 +163,30 @@ export async function bootApp(clientOverride = null) {
     root.after(meritMount);
   }
   let meritSnapshot = null;
+  let meritRevision = null;
+  let meritScopeNeedsReload = false;
   let meritAccount = null;
   let meritGeneration = 0;
   let meritRequest = null;
   let meritTimer = null;
   let meritFirstLoad = true;
+  let meritFailures = 0;
+  let meritNextRead = 0;
+  let meritReadNotice = '';
+  const showMeritReadNotice = () => {
+    const classroom = root.querySelector?.('[data-home-classroom]');
+    if (!classroom || currentState.view !== 'home') return;
+    let notice = classroom.querySelector('[data-merit-read-notice]');
+    if (!meritReadNotice) { notice?.remove(); return; }
+    if (!notice) {
+      notice = document.createElement('p');
+      notice.dataset.meritReadNotice = '';
+      notice.setAttribute('role','status');
+      Object.assign(notice.style,{fontSize:'0.875rem',lineHeight:'1.4',margin:'0.65rem 0 0'});
+      classroom.append(notice);
+    }
+    notice.textContent = meritReadNotice;
+  };
   const eligibleForMerits = () => ['teacher','admin'].includes(currentState.profile?.role)
     && currentState.profile.active === true && !currentState.profile.must_change_password
     && !['login','error','change-password'].includes(currentState.view);
@@ -143,26 +203,69 @@ export async function bootApp(clientOverride = null) {
     if (meritTimer !== null) clearInterval(meritTimer);
     meritTimer = null;
     meritSnapshot = null;
+    meritRevision = null;
+    meritScopeNeedsReload = false;
     meritAccount = null;
     meritFirstLoad = true;
+    meritFailures = 0;
+    meritNextRead = 0;
+    meritReadNotice = '';
+    root.querySelector?.('[data-merit-read-notice]')?.remove();
     if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; }
+  };
+  const clearMeritScope = () => {
+    meritSnapshot = null;
+    meritRevision = null;
+    meritScopeNeedsReload = true;
+    if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
+    progressCache = null;
+    activityLoadPromise = null;
+    activityGeneration++;
+    if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
+    if (currentState.view === 'student-progress') {
+      progressGeneration++;
+      if (progressState) {
+        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false};
+        drawProgress();
+      }
+    }
+    if (currentState.view === 'admin' && currentState.section === 'activity') {
+      currentState = { ...currentState, activityDashboard:null, notice:'Activity access is unavailable.' };
+      renderAdmin(root,currentState);
+    }
+    syncMeritMount();
   };
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
+    if (Date.now() < meritNextRead) { showMeritReadNotice(); return; }
     const generation = meritGeneration;
     const account = currentState.profile.id;
-    const request = loadTeacherActivityData(client,{meritOnly:true})
-      .then(snapshot => {
-        if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
+    const isCurrentMeritRead = () => generation === meritGeneration && account === currentState.profile?.id && eligibleForMerits();
+    const onScopeChange = () => { if (isCurrentMeritRead()) clearMeritScope(); };
+    const legacyMerits = () => loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account});
+    const request = (shouldUsePreviewFixture()
+      ? legacyMerits().then(snapshot => ({snapshot,revision:null}))
+      : refreshFastMeritSnapshot(client,{all:false,fallback:legacyMerits,previous:meritSnapshot,revision:meritRevision,onScopeChange}))
+      .then(({snapshot,revision}) => {
+        if (!isCurrentMeritRead()) return;
+        meritFailures = 0;
+        meritNextRead = Date.now() + 25000;
+        meritReadNotice = '';
         const previous = meritSnapshot;
         meritSnapshot = snapshot;
-        const changed = JSON.stringify(previous) !== JSON.stringify(snapshot);
-        if (changed) {
+        meritRevision = revision;
+        const changed = previous !== snapshot && JSON.stringify(previous) !== JSON.stringify(snapshot);
+        const reloadScope = meritScopeNeedsReload;
+        meritScopeNeedsReload = false;
+        if (changed || reloadScope) {
           activityLoadPromise = null;
-          if (currentState.view === 'student-progress' && !progressReturn && progressState?.snapshot && !progressState.loading && !progressState.awaitingDates) {
+          if (currentState.view === 'student-progress' && !progressReturn && progressState && (progressState.snapshot || reloadScope) && !progressState.loading && !progressState.awaitingDates) {
             // Reload the authorised roster as well as merits; never merge an alert-only roster into reporting data.
             void loadProgress();
+          }
+          if (reloadScope && currentState.view === 'admin' && currentState.section === 'activity') {
+            void renderActivitySection({notice:''},true);
           }
         }
         if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:snapshot};
@@ -170,22 +273,19 @@ export async function bootApp(clientOverride = null) {
           if (changed || meritFirstLoad) updateHomeMerits(root,currentState.profile,snapshot,{autoOpen:meritFirstLoad});
         } else if (changed || meritFirstLoad) syncMeritMount();
         meritFirstLoad = false;
+        showMeritReadNotice();
       })
       .catch(error => {
-        if (generation !== meritGeneration) return;
+        if (!isCurrentMeritRead()) return;
+        meritFailures++;
+        meritNextRead = Date.now() + Math.min(120000, 15000 * 2 ** Math.min(meritFailures - 1, 3));
+        meritReadNotice = meritSnapshot ? 'Merit refresh delayed. Showing the last successful result; retrying automatically.' : 'Merit data temporarily unavailable. Retrying automatically.';
         // A revoked session or permission error must not leave old student names visible.
-        if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status)) {
-          meritSnapshot = null;
-          activityLoadPromise = null;
-          activityGeneration++;
-          if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-          if (currentState.view === 'student-progress') { progressGeneration++; if(progressState){progressState={...progressState,snapshot:null,loading:false};drawProgress();} }
-          if (currentState.view === 'admin' && currentState.section === 'activity') {
-            currentState = { ...currentState, activityDashboard:null, notice:'Activity access is unavailable.' };
-            renderAdmin(root,currentState);
-          }
-          syncMeritMount();
+        if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status) || error?.message==='Unable to verify assigned classes.') {
+          clearMeritScope();
+          meritReadNotice = 'Merit access could not be verified. Retrying automatically.';
         }
+        showMeritReadNotice();
       })
       .finally(() => { if (meritRequest === request) meritRequest = null; });
     meritRequest = request;
@@ -196,8 +296,9 @@ export async function bootApp(clientOverride = null) {
     if (meritAccount !== currentState.profile.id || meritTimer === null) {
       stopMerits();
       meritAccount = currentState.profile.id;
-      meritTimer = setInterval(() => { void refreshMerits(); },30000);
+      meritTimer = setInterval(() => { void refreshMerits(); },15000 + Math.floor(Math.random()*5000));
     }
+    showMeritReadNotice();
     void refreshMerits({immediate:true});
   };
   // Root renders replace their shell. This observer never watches the notification mount.
@@ -206,6 +307,7 @@ export async function bootApp(clientOverride = null) {
   globalThis.addEventListener?.('focus',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      progressCache=null;
       activityGeneration++;
       progressGeneration++; progressState=null; progressReturn=false;
       activityLoadPromise = null;
@@ -218,22 +320,81 @@ export async function bootApp(clientOverride = null) {
       }
     }
   });
+  let popupClearBusy = false;
+  const clearPopupMerits = async (target, mount) => {
+    if (popupClearBusy || !eligibleForMerits() || !meritSnapshot || target.disabled) return;
+    const account = currentState.profile.id;
+    const bulk = target.dataset.action === 'merit-popup-clear-all';
+    const buttons = bulk ? [...target.closest('[data-merit-dialog]').querySelectorAll('[data-action="merit-popup-clear"]')] : [target];
+    const entries = [];
+    for (const button of buttons) {
+      const studentId = button.dataset.studentId;
+      const student = meritSnapshot.students.find(s => s.studentId === studentId);
+      let displayed;
+      try { displayed = JSON.parse(button.dataset.meritNumbers); } catch { continue; }
+      if (!Array.isArray(displayed)) continue;
+      for (const number of new Set(displayed)) {
+        if (Number.isInteger(number) && student?.pendingMeritNumbers?.includes(number)) entries.push({studentId,number});
+      }
+    }
+    if (!entries.length) return;
+    if (bulk && !globalThis.confirm('Confirm all ' + entries.length + ' outstanding merits have been recorded in Engage?')) return;
+    popupClearBusy = true;
+    target.disabled = true;
+    target.setAttribute('aria-busy','true');
+    const pendingStatus = mount.querySelector('[data-merit-clear-status]');
+    if (pendingStatus) pendingStatus.textContent = 'Confirming merits…';
+    const confirmed = [];
+    let failed = false;
+    try {
+      if (currentState.profile?.id !== account || !eligibleForMerits()) return;
+      try { await markMeritsAwardedBatch(client, entries, account); confirmed.push(...entries); }
+      catch { failed = true; }
+      if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
+      meritGeneration++; meritRequest = null; meritRevision = null;
+      activityLoadPromise = null; activityGeneration++; progressCache = null;
+      const students = meritSnapshot.students.map(s => {
+        const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.some(c => c.studentId === s.studentId && c.number === n));
+        return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
+      }).filter(s => s.pendingMerits);
+      meritSnapshot = {...meritSnapshot,students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
+      if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot};
+      if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,meritSnapshot,{force:true});
+      else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
+      const status = mount.querySelector('[data-merit-clear-status]');
+      if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
+      if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
+      if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
+      // A successful write needs immediate reconciliation, even during the ordinary read cooldown.
+      if (confirmed.length) meritNextRead = 0;
+      void refreshMerits({immediate:true});
+    } finally {
+      popupClearBusy = false;
+      if (target.isConnected) { target.disabled = false; target.removeAttribute('aria-busy'); }
+    }
+  };
   meritMount?.addEventListener('click',async event => {
+    const clear = event.target?.closest?.('[data-action="merit-popup-clear"],[data-action="merit-popup-clear-all"]');
+    if (clear) { await clearPopupMerits(clear,meritMount); return; }
     if (!event.target?.closest?.('[data-action="activity"]') || !eligibleForMerits()) return;
     meritMount.querySelector('[data-merit-dialog]')?.close();
     assessorController?.dispose(); assessorController = null;
     activityListState = newActivityListState();
-    await renderActivitySection({selectedStudentId:null,notice:''},true);
+    activityListState.state='merits';
+    await renderActivitySection({selectedStudentId:null,notice:'',activityScope:'mine'},true);
   });
 
   const invalidateAdminBackgroundRefreshes = () => { adminRefreshGeneration += 1; };
 
   const refreshAdminCacheInBackground = () => {
     const refreshGeneration = ++adminRefreshGeneration;
-    preloadAdminData(true)
-      .then(({ accounts, classes, teachingAdmins }) => {
-        if (refreshGeneration !== adminRefreshGeneration) return;
-        if (currentState.view === 'admin') currentState = { ...currentState, accounts, classes, teachingAdmins };
+    const actorId = currentState.profile.id;
+    loadAdminData(client)
+      .then(data => {
+        if (refreshGeneration !== adminRefreshGeneration || currentState?.profile?.id !== actorId ||
+            currentState.profile.role !== 'admin' || currentState.profile.active === false) return;
+        adminLoadPromise = Promise.resolve(data);
+        if (currentState.view === 'admin') currentState = { ...currentState, ...data };
       })
       .catch(() => {});
   };
@@ -265,18 +426,31 @@ export async function bootApp(clientOverride = null) {
     if (path) globalThis.location.replace(path);
   };
 
+  const refreshHomeworkCount = () => {
+    const count = root.querySelector('[data-homework-count]');
+    if (!count) return;
+    void Promise.resolve().then(() => client.rpc('homework_read', { p_count_only: true }))
+      .then(({ data, error }) => {
+        if (count.isConnected && !error && Number.isInteger(data)) count.textContent = ' · ' + data + ' outstanding';
+      }).catch(() => {});
+  };
+
   const renderCurrentState = async () => {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;
     assessorController?.dispose(); assessorController = null;
+    stopBattleInvitations();
     currentState = await loadAppState(client);
-    if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
+    if(currentState.view==='home'&&currentState.profile?.role==='student')stopBattleInvitations=startBattleInvitations(client,currentState.profile);
+    if(currentState.view!=='home'||currentState.profile?.id!==progressCache?.actor||currentState.profile?.role!==progressCache?.role||currentState.profile?.active===false)progressCache=null;
+    if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
     if (currentState.view === 'change-password') { stopMerits(); renderChangePassword(root, currentState.profile); return; }
     if (currentState.view === 'home') {
       currentState = { ...currentState, activityDashboard:null };
       cachedHomeState = { ...currentState };
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
+      refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
       return;
@@ -289,17 +463,22 @@ export async function bootApp(clientOverride = null) {
     if (!['admin','teacher'].includes(currentState?.profile?.role) || currentState.profile.active === false) return;
     const generation = ++activityGeneration;
     const actor = currentState.profile.id;
-    const isCurrent = () => generation === activityGeneration && currentState.profile?.id === actor;
+    const scope=currentState.profile.role==='admin'&&(extras.activityScope??currentState.activityScope)==='all'?'all':'mine';
+    const isCurrent = () => generation === activityGeneration && currentState.profile?.id === actor && currentState.view==='admin' && currentState.section==='activity';
+    root.querySelector('[data-merit-dialog]')?.close();
+    progressGeneration++;
+    currentState={...currentState,...extras,view:'admin',section:'activity',activityScope:scope,activityDashboard:null,activityLoading:true};
+    renderAdmin(root,currentState);
     try {
-      const activityDashboard = await preloadActivityData(refresh);
+      const activityDashboard = await preloadActivityData(refresh,scope);
       if (!isCurrent()) return;
       if (cachedHomeState) cachedHomeState = { ...cachedHomeState, activityDashboard };
-      currentState = { ...currentState, ...extras, view:'admin', section:'activity', activityDashboard };
+      currentState = { ...currentState, ...extras, view:'admin', section:'activity', activityScope:scope, activityLoading:false, activityDashboard };
       renderAdmin(root, currentState);
       restoreActivityList();
     } catch {
       if (!isCurrent()) return;
-      currentState = { ...currentState, ...extras, view:'admin', section:'activity', activityDashboard:null, notice:'Unable to load student activity.' };
+      currentState = { ...currentState, ...extras, view:'admin', section:'activity', activityScope:scope, activityLoading:false, activityDashboard:null, notice:'Unable to load student activity.' };
       renderAdmin(root, currentState);
       restoreActivityList();
     }
@@ -322,6 +501,8 @@ export async function bootApp(clientOverride = null) {
   const renderCachedAdminSection = (section = 'accounts', extras = {}) => {
     if (currentState?.profile?.role !== 'admin' || currentState.profile.active === false) return;
     currentState = { ...currentState, ...extras, view:'admin', section };
+    const { accounts, classes, teachingAdmins } = currentState;
+    if (accounts && classes && teachingAdmins) adminLoadPromise = Promise.resolve({ accounts, classes, teachingAdmins });
     renderAdmin(root, currentState);
     enhanceClassRenameControls();
   };
@@ -395,9 +576,15 @@ export async function bootApp(clientOverride = null) {
     } finally { setFormBusy(form, false); }
   });
 
+  document.addEventListener('pointerdown', event => {
+    const menu = root.querySelector('.home-account-menu[open]');
+    if (menu && !menu.contains(event.target)) menu.open = false;
+  }, { capture: true });
+
   root.addEventListener('click', async (event) => {
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,root); return; }
     if (action === 'toggle-login-password') {
       const field = root.querySelector('#hub-login-password');
       if (!field || !root.contains(target)) return;
@@ -410,15 +597,63 @@ export async function bootApp(clientOverride = null) {
     }
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
+    if (action === 'homework-centre') {
+      if (currentState.view !== 'home' || !currentState.profile?.active) return;
+      const staff = staffProgress();
+      if (!staff && currentState.profile.role !== 'student') return;
+      stopMerits();
+      currentState = { ...currentState, view: 'homework' };
+      const mount = document.createElement('div');
+      mount.textContent = 'Loading homework…';
+      root.replaceChildren(mount);
+      try {
+        const { openHomework } = await import('./homework/centre.js?v=homework-detail-v2');
+        if (mount.isConnected) await openHomework({ mount, client, staff, onBack: renderCurrentState });
+      } catch {
+        if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
+      }
+      return;
+    }
     if (action === 'student-progress') { await openProgress(); return; }
     if (action?.startsWith('sp-')) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
-      if (action==='sp-back') { activityGeneration++; if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
+      if (action==='sp-home') {await renderCurrentState();return;}
+      if (action==='sp-all') {progressState={...progressState,classId:null,studentId:null,fullVocabulary:false,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();return;}
+      if (action==='sp-sidebar-toggle') {progressState={...progressState,sidebarCollapsed:!progressState.sidebarCollapsed};drawProgress();root.querySelector('.sp-sidebar-toggle')?.focus({preventScroll:true});return;}
+      if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
       if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
-      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,tab:action==='sp-merits'?'students':'overview',search:'',meritsOnly:action==='sp-merits'};drawProgress();return; }
-      if (action==='sp-tab' && ['overview','students','learning'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab};drawProgress();return;}
-      if (action==='sp-toggle-merits') {progressState={...progressState,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
-      if (action==='sp-student') {progressGeneration++; const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;progressReturn=true;await renderActivitySection({selectedStudentId:id,notice:''},true);return;}
+      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
+      if(action==='sp-checker-mode'){
+        progressState={...progressState,checkerMode:target.dataset.mode,checkerPaths:target.dataset.mode==='any'?[]:(progressState.checkerPaths??[])};drawProgress();return;
+      }
+      if(action==='sp-checker-count'){
+        progressState={...progressState,checkerMode:'any',checkerTarget:target.dataset.count,checkerPaths:[]};drawProgress();return;
+      }
+      if(action==='sp-checker-run'){
+        if(progressState.checkerMode==='specific'&&!progressState.checkerPaths?.length)return;
+        const classId=progressState.classId, period=progressState.period, actor=currentState.profile.id;
+        const unit=progressState.checkerUnit??String([...(progressState.snapshot?.vocabUnits??[])].sort((a,b)=>Number(a.unitNumber)-Number(b.unitNumber))[0]?.unitNumber??1);
+        if(!period||!classId||progressState.checkerLoading)return;
+        const ids=progressState.snapshot.students.filter(s=>s.classId===classId).map(s=>s.studentId);
+        const key=JSON.stringify([classId,unit,period.start,period.end]);
+        const token={};
+        progressState={...progressState,checkerUnit:unit,checkerToken:token,checkerLoading:true,checkerKey:null,checkerError:null};drawProgress();
+        try{
+          const rows=await loadChecker(client,ids,Number(unit),period);
+          if(currentState.view==='student-progress'&&staffProgress()&&currentState.profile.id===actor&&progressState?.checkerToken===token){progressState={...progressState,checkerRows:rows,checkerKey:key,checkerLoading:false};drawProgress();}
+        }catch{
+          if(currentState.view==='student-progress'&&staffProgress()&&currentState.profile.id===actor&&progressState?.checkerToken===token){progressState={...progressState,checkerLoading:false,checkerError:'Activity evidence unavailable. Please try again.'};drawProgress();}
+        }
+        return;
+      }
+      if (action==='sp-tab' && ['overview','students','learning','checker'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab,studentId:null,fullVocabulary:false,inactiveOnly:false,practiceOnly:false};drawProgress();return;}
+      if (action==='sp-overview-day') {progressState={...progressState,overviewDay:target.dataset.day};drawProgress();return;}
+      if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
+      if (action==='sp-toggle-merits') {progressState={...progressState,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
+      if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
+      if (action==='sp-student' || action==='sp-full-student') {const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;
+        if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
+        progressState={...progressState,studentId:id,fullVocabulary:!progressState.fullVocabulary};drawProgress();if(progressState.fullVocabulary){const record=root.querySelector('#sp-full-record');record?.focus?.({preventScroll:true});record?.scrollIntoView({block:'start'});}return;}
       return;
     }
     if (action === 'writing-activity') {
@@ -434,7 +669,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { stopBattleInvitations(); progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
@@ -446,19 +681,22 @@ export async function bootApp(clientOverride = null) {
     else if (action === 'cancel-change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && !currentState.profile.must_change_password) await renderCurrentState();
     }
-    else if (action === 'activity') { activityListState=newActivityListState(); await renderActivitySection({ selectedStudentId:null, notice:'' },true); }
+    else if (action === 'activity') { activityListState=newActivityListState(); activityListState.state=target.dataset.reviewMode==='classes'?'all':'merits'; await renderActivitySection({ selectedStudentId:null, notice:'', activityScope:'mine' },true); }
+    else if (action === 'activity-scope-mine' || action === 'activity-scope-all') { if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return; activityListState=newActivityListState(); activityListState.state='merits'; await renderActivitySection({selectedStudentId:null,notice:'',activityScope:action==='activity-scope-all'?'all':'mine'},true); }
     else if (action === 'admin') await renderAdminSection('accounts', { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     else if (action === 'admin-back') {
       activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;
       if (cachedHomeState) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
+        showMeritReadNotice();
+        refreshHomeworkCount();
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
     }
     else if (action?.startsWith?.('admin-section-')) {
       const section = action.slice('admin-section-'.length);
-      if (section === 'activity') { activityListState=newActivityListState(); await renderActivitySection({ selectedStudentId:null, notice:'' },true); }
+      if (section === 'activity') { activityListState=newActivityListState(); await renderActivitySection({ selectedStudentId:null, notice:'',activityScope:'mine' },true); }
       else if (['accounts','classes','import'].includes(section)) await renderAdminSection(section, { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     } else if (action === 'activity-student') {
       const studentId = target?.dataset?.studentId;
@@ -481,16 +719,17 @@ export async function bootApp(clientOverride = null) {
         try {
           await markMeritAwarded(client,studentId,meritNumber);
           // Invalidate any response started before the successful award.
-          meritGeneration++; meritRequest = null;
+          meritGeneration++; meritRequest = null; meritRevision = null;
           if (meritSnapshot) {
             const students = meritSnapshot.students.map(s => {
               if (s.studentId !== studentId) return s;
               const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => n !== meritNumber);
               return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
             }).filter(s=>s.pendingMerits);
-            meritSnapshot = {students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
+            meritSnapshot = {...meritSnapshot,students,pendingMerits:students.reduce((sum,s)=>sum+s.pendingMerits,0)};
             syncMeritMount();
           }
+          meritNextRead = 0;
           void refreshMerits({immediate:true});
           await renderActivitySection({ selectedStudentId:studentId, notice:`Merit ${meritNumber} marked awarded.` },true);
         } catch (error) {
@@ -723,6 +962,13 @@ export async function bootApp(clientOverride = null) {
   root.addEventListener('change', async event => {
     if (currentState.view==='student-progress' && staffProgress() && progressState) {
       const target=event.target;
+      if(target?.matches?.('[data-sp-checker-unit], [data-sp-checker-target], [data-sp-checker-path]')){
+        if(target.matches('[data-sp-checker-unit]'))progressState={...progressState,checkerUnit:target.value,checkerKey:null,checkerToken:null,checkerLoading:false,checkerError:null};
+        else if(target.matches('[data-sp-checker-target]'))progressState={...progressState,checkerTarget:target.value,checkerPaths:[]};
+        else {const paths=new Set(progressState.checkerPaths??[]);if(target.checked)paths.add(target.value);else paths.delete(target.value);progressState={...progressState,checkerPaths:[...paths]};}
+        drawProgress();return;
+      }
+      if(target?.matches?.('[data-sp-vocab-unit]')){progressState={...progressState,vocabUnit:target.value};drawProgress();return;}
       if (target?.matches?.('[data-sp-period]')) {
         progressState={...progressState,kind:target.value,error:null};
         if (target.value==='custom') {
@@ -752,4 +998,11 @@ export async function bootApp(clientOverride = null) {
   if (currentState.view === 'home') clearReturnTarget(getSessionStorage());
 }
 
-if (typeof document !== 'undefined') bootApp();
+if (typeof document !== 'undefined') {
+  bootApp().then(() => {
+    window.dispatchEvent(new Event('hub:startup-complete'));
+  }).catch(error => {
+    // The page-level watchdog still offers recovery when startup rejects unexpectedly.
+    console.error('Hub startup failed', error);
+  });
+}

@@ -4,12 +4,12 @@ import fs from 'node:fs';
 const read=file=>fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
 test('Vocabulary entry page invalidates cached router and rewards stylesheet',()=>{
  const html=read('vocabulary.html');
- assert.match(html,/src\/vocabulary\/router\.js\?v=ngsl-normal-scroll-v4/);
+ assert.match(html,/src\/vocabulary\/router\.js\?v=adaptive-v3-2c-v1/);
  assert.match(html,/vocabulary-rewards\.css\?v=shop-frame-clean-v1/);
 });
 test('router invalidates cached main Vocabulary module on all student routes',()=>{
  const router=read('src/vocabulary/router.js');
- const matches=router.match(/import\('\.\/app\.js\?v=player-avatars-v1'\)/g)||[];
+ const matches=router.match(/import\('\.\/app\.js\?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r1'\)/g)||[];
  assert.equal(matches.length,2);
  assert.doesNotMatch(router,/app\.js\?v=meaning-recognise-v1/);
 });

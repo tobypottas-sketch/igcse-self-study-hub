@@ -9,10 +9,12 @@ const OPP='22222222-2222-4222-8222-222222222222';
 const OUT='33333333-3333-4333-8333-333333333333';
 const CLASS='44444444-4444-4444-8444-444444444444';
 const OTHER='55555555-5555-4555-8555-555555555555';
+const ADMIN='77777777-7777-4777-8777-777777777777';
+const TEST='88888888-8888-4888-8888-888888888888';
 const MATCH='66666666-6666-4666-8666-666666666666';
 const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 
-function createHarness(){
+function createHarness({sandbox=false}={}){
  let actor=USER,handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
@@ -33,6 +35,10 @@ function createHarness(){
   {id:CLASS,class_name:'G9 ESL 4',active:true},
   {id:OTHER,class_name:'G10 ESL 5',active:true}
  ];
+ const teacher_classes=sandbox?[{teacher_id:ADMIN,class_id:CLASS}]:[];
+ const admin_reward_sandbox_bindings=sandbox?[{admin_id:ADMIN,student_id:TEST}]:[];
+ const vocabulary_reward_sandbox_wallets=sandbox?[{student_id:TEST,enabled:true}]:[];
+ profiles.push({id:ADMIN,role:'admin',active:true,must_change_password:false,display_name:'Teacher'});
  function client(){
   return {
    auth:{getUser:async()=>({data:{user:{id:actor}},error:null})},
@@ -54,7 +60,7 @@ function createHarness(){
      single:async()=>run(true),
      then(resolve,reject){return Promise.resolve(run(false)).then(resolve,reject);}
     };
-    const sources={profiles,classes,student_class_memberships:memberships,vocabulary_battles:matches,vocabulary_reward_owned};
+    const sources={profiles,classes,student_class_memberships:memberships,vocabulary_battles:matches,vocabulary_reward_owned,teacher_classes,admin_reward_sandbox_bindings,vocabulary_reward_sandbox_wallets};
     if(!sources[table])throw Error('Unexpected table '+table);
     function matchesFilters(item){
       if(orText){
@@ -95,7 +101,7 @@ function createHarness(){
    headers:{Authorization:'Bearer test', 'Content-Type':'application/json'},body:JSON.stringify(body)}));
   return {status:response.status,payload:await response.json()};
  }
- return {call,matches};
+ return {call,matches,teacher_classes,admin_reward_sandbox_bindings};
 }
 
 test('class listing contains only the current student own active class',async()=>{
@@ -178,4 +184,36 @@ test('Battle lobby returns only equipped avatars of authorised classmates',async
  const {payload}=await h.call(USER,{action:'lobby',classId:CLASS});
  assert.equal(payload.avatarId,'avatar-pixel-bot');
  assert.deepEqual(payload.students,[{id:OPP,display_name:'Bravo',avatarId:'avatar-shadow-fox'}]);
+});
+
+test('bound administrator can duel assigned student; sandbox battles are unranked',async()=>{
+ const h=createHarness({sandbox:true});
+ assert.equal((await h.call(ADMIN,{action:'classes'})).status,200);
+ assert.equal((await h.call(ADMIN,{action:'lobby',classId:OTHER})).status,403);
+ assert.equal((await h.call(ADMIN,{action:'challenge',classId:CLASS,opponentId:OUT})).status,403);
+ assert.equal((await h.call(ADMIN,{action:'challenge',classId:CLASS,opponentId:OPP})).status,200);
+ assert.equal(h.matches[0].sandbox_match,true);
+ const incoming=await h.call(OPP,{action:'incoming'});
+ assert.match(incoming.payload.invitations[0].challengerName,/Teacher.*Sandbox/);
+ assert.equal((await h.call(OPP,{action:'accept',battleId:MATCH})).status,200);
+ assert.equal((await h.call(ADMIN,{action:'ready',battleId:MATCH})).status,200);
+ assert.equal((await h.call(OPP,{action:'ready',battleId:MATCH})).status,200);
+ assert.equal((await h.call(ADMIN,{action:'status',battleId:MATCH})).payload.sandboxMatch,true);
+ h.matches[0].starts_at=new Date(Date.now()-5000).toISOString();
+ h.matches[0].ends_at=new Date(Date.now()+55000).toISOString();
+ assert.equal((await h.call(ADMIN,{action:'answer',battleId:MATCH,index:0,choice:0})).status,200);
+ assert.equal((await h.call(OPP,{action:'answer',battleId:MATCH,index:0,choice:1})).status,200);
+ h.matches[0].ends_at=new Date(Date.now()-1000).toISOString();
+ assert.equal((await h.call(OPP,{action:'status',battleId:MATCH})).payload.finished,true);
+ assert.deepEqual((await h.call(OPP,{action:'leaderboard',classId:CLASS})).payload.ranking,[]);
+ h.teacher_classes.length=0;
+ assert.equal((await h.call(OPP,{action:'status',battleId:MATCH})).status,409);
+});
+test('student can invite bound teacher but unbound administrator cannot enter',async()=>{
+ const h=createHarness({sandbox:true});
+ assert.equal((await h.call(OPP,{action:'challenge',classId:CLASS,opponentId:ADMIN})).status,200);
+ assert.equal((await h.call(ADMIN,{action:'incoming'})).payload.invitations.length,1);
+ assert.equal((await h.call(ADMIN,{action:'accept',battleId:MATCH})).status,200);
+ h.admin_reward_sandbox_bindings.length=0;
+ assert.equal((await h.call(ADMIN,{action:'status',battleId:MATCH})).status,403);
 });

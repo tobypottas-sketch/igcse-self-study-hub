@@ -42,7 +42,10 @@ test('sandbox uses server prices, locked wallet, idempotence and ownership-only 
 });
 test('API verifies session and only returns shop for an enabled sandbox',()=>{
   assert.match(edge,/client\.auth\.getUser\(token\)/);
-  assert.match(edge,/profile\?\.role!=='student'/);
+  assert.match(edge,/!\['student','admin'\]\.includes\(profile\.role\)/);
+  assert.match(edge,/\.eq\('admin_id',actorId\)/);
+  assert.match(edge,/target\?\.role!=='student'/);
+  assert.match(edge,/studentId=binding\.student_id/);
   assert.match(edge,/if\(!wallet\?\.enabled\)return respond\(\{ok:true,sandboxEnabled:false\}\)/);
   assert.match(edge,/p_student_id:studentId,p_reward_id:rewardId/);
   assert.doesNotMatch(edge,/p_student_id:body|p_price:body|p_xp:body/);
@@ -53,6 +56,7 @@ test('shop displays server balance, owned/equip states, and price',()=>{
   renderSandboxShop(root,sample);
   assert.match(root.innerHTML,/99,400 XP/);
   assert.match(root.innerHTML,/data-action="sandbox-equip"/);
+  renderSandboxShop(root,sample,{category:"frames"});
   assert.match(root.innerHTML,/data-action="sandbox-buy"/);
   assert.match(root.innerHTML,/1,800 XP/);
   assert.match(root.innerHTML,/TEST XP ONLY/);

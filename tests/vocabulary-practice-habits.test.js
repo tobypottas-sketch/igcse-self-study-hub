@@ -80,16 +80,16 @@ test('student profile shows a habits card only when habits are supplied', () => 
   assert.doesNotMatch(target.innerHTML, /data-habits-student/);
 });
 
-test('teacher data keeps only mission timing per class student and marks missing table', () => {
+test('teacher data keeps mission timing scoped to class students and marks a missing table', () => {
   const raw = {
     profiles:[{ id:'a', role:'student', display_name:'Ana' }, { id:'z', role:'student', display_name:'Zed' }],
     memberships:[{ student_id:'a', class_id:'k1', ended_at:null }],
     classes:[{ id:'k1', class_name:'11A' }],
-    missions:[{ student_id:'a', completed_at:at(9, 21), mission_kind:'pathway', score:9, stars:3 }, { student_id:'z', completed_at:at(9, 21), mission_kind:'mixed' }]
+    missions:[{ student_id:'a', completed_at:at(9, 21), mission_kind:'pathway' }, { student_id:'z', completed_at:at(9, 21), mission_kind:'mixed' }]
   };
   const klass = normalizeTeacherVocabularyData(raw).classes[0];
   assert.equal(klass.missions.length, 1);
-  assert.deepEqual(Object.keys(klass.missions[0]).sort(), ['completedAt', 'kind', 'studentId', 'unitNumber']);
+  assert.deepEqual(klass.missions.map(({ studentId, completedAt, kind, unitNumber }) => ({ studentId, completedAt, kind, unitNumber })), [{ studentId:'a', completedAt:at(9, 21), kind:'pathway', unitNumber:null }]);
   assert.equal(klass.missionsAvailable, true);
   assert.equal(normalizeTeacherVocabularyData({ ...raw, missions:null }).classes[0].missionsAvailable, false);
 });

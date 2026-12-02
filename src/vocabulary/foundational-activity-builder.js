@@ -1,3 +1,4 @@
+import { formClass } from './question-quality-gate.js?v=meaning-recovery-v1';
 import { shuffleAnswerOptions } from './answer-option-shuffle.js';
 import { activityDefinition, isActivityLive } from './activity-catalogue.js';
 import { languageBankContextForItem } from './language-bank.js';
@@ -189,6 +190,14 @@ export function definitionWordDistractors(args, count = 3) {
       valid(value)&&value.toLowerCase().endsWith(formEnding)),`${args.seed}:definition-word-form`);
     const replacement=sameForm.find(value=>!selected.some(chosen=>chosen.toLowerCase()===value.toLowerCase()));
     if(replacement)selected[count-1]=replacement;
+  }
+  if (size === 1) {
+    const targetForm = formClass(target.toLowerCase());
+    const firstDistractorForm = formClass(selected[0].toLowerCase());
+    if (targetForm !== firstDistractorForm && selected.every(value => formClass(value.toLowerCase()) === firstDistractorForm)) {
+      const replacement = choices.slice(count).find(value => formClass(value.toLowerCase()) === targetForm);
+      if (replacement) selected[count - 1] = replacement;
+    }
   }
   return {options:selected,source:selected.every(value=>curated.includes(value))
     ? DISTRACTOR_SOURCE.GENERATED_SEMANTIC:DISTRACTOR_SOURCE.GENERATED_SAFE};

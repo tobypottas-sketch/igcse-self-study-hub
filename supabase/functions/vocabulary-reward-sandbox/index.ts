@@ -33,13 +33,29 @@ Deno.serve(async req=>{
       auth:{persistSession:false,autoRefreshToken:false}});
     const {data:userData,error:userError}=await client.auth.getUser(token);
     if(userError||!userData?.user?.id)return respond({ok:false,error:'Invalid session'},401);
-    const studentId=userData.user.id;
+    const actorId=userData.user.id;
+    let studentId=actorId;
     const {data:profile,error:profileError}=await client.from('profiles')
-      .select('role,active').eq('id',studentId).single();
-    if(profileError||profile?.role!=='student'||profile?.active!==true)
-      return respond({ok:false,error:'Student account required'},403);
+      .select('role,active,must_change_password').eq('id',actorId).single();
+    if(profileError||profile?.active!==true||!['student','admin'].includes(profile.role))
+      return respond({ok:false,error:'Sandbox access required'},403);
+    let reader=client;
+    if(profile.role==='admin'){
+      if(profile.must_change_password!==false)return respond({ok:false,error:'Sandbox access required'},403);
+      const key=configuredKey('SUPABASE_SERVICE_ROLE_KEY','SUPABASE_SECRET_KEYS');
+      if(!key)return respond({ok:false,error:'Sandbox unavailable'},503);
+      reader=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+      const {data:binding,error:bindingError}=await reader.from('admin_reward_sandbox_bindings')
+        .select('student_id').eq('admin_id',actorId).maybeSingle();
+      if(bindingError||!binding)return respond({ok:false,error:'Sandbox access not configured'},403);
+      studentId=binding.student_id;
+      const {data:target,error:targetError}=await reader.from('profiles').select('role,active')
+        .eq('id',studentId).single();
+      if(targetError||target?.role!=='student'||target.active!==true)
+        return respond({ok:false,error:'Sandbox unavailable'},403);
+    }
 
-    const {data:wallet,error:walletError}=await client.from('vocabulary_reward_sandbox_wallets')
+    const {data:wallet,error:walletError}=await reader.from('vocabulary_reward_sandbox_wallets')
       .select('granted_xp,spent_xp,enabled').eq('student_id',studentId).maybeSingle();
     if(walletError)return respond({ok:false,error:'Sandbox unavailable'},503);
     if(!wallet?.enabled)return respond({ok:true,sandboxEnabled:false});
@@ -73,11 +89,11 @@ Deno.serve(async req=>{
       }
     }
     const [balance,items,owned]=await Promise.all([
-      client.from('vocabulary_reward_sandbox_wallets').select('granted_xp,spent_xp')
+      reader.from('vocabulary_reward_sandbox_wallets').select('granted_xp,spent_xp')
         .eq('student_id',studentId).single(),
-      client.from('vocabulary_reward_catalog')
+      reader.from('vocabulary_reward_catalog')
         .select('reward_id,name,category,xp_price,description,icon').order('xp_price'),
-      client.from('vocabulary_reward_sandbox_owned')
+      reader.from('vocabulary_reward_sandbox_owned')
         .select('reward_id,category,price_paid,equipped,acquired_at')
         .eq('student_id',studentId)
     ]);

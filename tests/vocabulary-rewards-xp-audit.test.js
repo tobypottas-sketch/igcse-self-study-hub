@@ -95,10 +95,11 @@ test('XP audit cannot authorize funding and identifies timezone sensitivity',()=
   assert.match(edge,/Object.keys\(shanghai.parts\).some/);
 });
 
-test('the server mirrors the student home screen lazy pathway-coverage registration',()=>{
-  assert.match(edge,/import \{ buildUnitPathwayStates \}/);
-  assert.match(edge,/coverageByPathway:\{\}/);
-  assert.match(edge,/if\(!Object\.values\(states\)\.every\(state=>state\.mastered===true\)\)continue/);
+test('the server mirrors home and wallet adaptive-aware lazy pathway coverage',()=>{
+  assert.match(edge,/filterCurrentVerifiedAdaptiveEvidence\(adaptiveRows,membership\)/);
+  assert.match(edge,/const provisional=calculateProgress\(/);
+  assert.match(edge,/adaptiveCompletions/);
+  assert.match(edge,/if\(!\(provisional\?\.releasedComplete\|\|provisional\?\.unitMastered\|\|adaptive\)\)continue/);
   assert.match(edge,/registerPathwayCoverage\(unit,coverageFromServerSetMembers\(members,rows\)\)/);
   assert.match(edge,/const unitMastery=indexBy\(unitRows,'occurrence_id'\)/);
   assert.match(edge,/const globalMastery=indexBy\(globalRows,'vocabulary_id'\)/);
@@ -107,4 +108,17 @@ test('the authenticated audit validates timezone input and can never fund wallet
   assert.match(edge,/new Intl\.DateTimeFormat\('en-US',\{timeZone:clientZone\}\)/);
   assert.match(edge,/const computed=calculateXp\(\{missions,snapshot,timeZone:clientZone \?\? 'Asia\/Shanghai'\}\)/);
   assert.match(edge,/readyForWalletFunding:false/);
+});
+
+test('student ledger shows earned, spent, available and verified awards', async () => {
+  const {compareRewardsXp}=await import('../src/vocabulary/rewards-xp-parity.js');
+  const {renderXpParityReport}=await import('../src/vocabulary/rewards-xp-report.js');
+  const entitlement={earned:245,spent:35,available:190,pending:20,
+    recentAwards:[{category:'stage_clear',xp:40}]};
+  const report=compareRewardsXp(null,{ok:true,auditOnly:true,entitlement});
+  assert.equal(report.status,'ledger');
+  assert.equal(report.canFundWallet,false);
+  const html=renderXpParityReport(report);
+  for(const value of ['245 XP','35 XP','190 XP','20 XP','Stage completed · 40 XP'])assert.ok(html.includes(value));
+  assert.equal(compareRewardsXp(null,{ok:true,auditOnly:true,entitlement:{...entitlement,spent:99}}).status,'invalid');
 });

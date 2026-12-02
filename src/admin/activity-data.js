@@ -1,11 +1,14 @@
-import { buildActivityDashboard } from './activity-model.js';
-import { buildMeritStatus } from '../vocabulary/merits.js';
+import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
 
-import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js';
+import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1';
 import { reportingPeriod } from '../reporting/periods.js';
-import { loadReportingCoverage } from '../reporting/pathway-coverage.js';
-import { fetchAllRows } from '../vocabulary/teacher-paging.js';
-import { saveVocabularyMerits } from '../vocabulary/merit-awards.js';
+import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 
 const previewAwarded = new Set();
 
@@ -13,7 +16,7 @@ function payloads(rows, type) {
   return (rows ?? []).filter(row => row.record_type === type).map(row => row.payload ?? {});
 }
 
-function shouldUsePreviewFixture() {
+export function shouldUsePreviewFixture() {
   if (typeof globalThis.location === 'undefined') return false;
   const host = String(globalThis.location.hostname ?? '');
   const params = new URLSearchParams(String(globalThis.location.search ?? ''));
@@ -35,9 +38,9 @@ function previewDashboard(now, meritOnly) {
     pendingMerits:students[0].pendingMerits, preview:true };
 }
 
-function loadActivityRows(client, meritOnly) {
-  const types = ['student','vocabulary_global_mastery','vocabulary_unit_mastery','merit_award'];
-  if (!meritOnly) types.push('unit_check');
+function loadActivityRows(client, meritOnly, requestedTypes = null) {
+  const types = requestedTypes ?? ['student','vocabulary_global_mastery','vocabulary_unit_mastery','merit_award'];
+  if (!requestedTypes && !meritOnly) types.push('unit_check');
   return fetchAllRows(() => ({
     async range(from, to) {
       const result = await client.rpc('teacher_activity_rows',{}, { count:'exact' })
@@ -60,40 +63,87 @@ async function loadScopedStudentNumbers(client, students) {
   const ids = [...new Set(students.map(s => s.id).filter(Boolean))];
   const numbers = new Map();
   // The activity RPC supplies the authorised roster; profile RLS remains in force.
-  for (let offset = 0; offset < ids.length; offset += 100) {
-    const batch = ids.slice(offset, offset + 100);
+  const batches = Array.from({length:Math.ceil(ids.length/100)},(_,i)=>ids.slice(i*100,i*100+100));
+  // Bounded parallelism avoids a round trip per chunk without an unbounded burst.
+  for (let offset=0;offset<batches.length;offset+=3) await Promise.all(batches.slice(offset,offset+3).map(async batch=>{
     const allowed = new Set(batch);
     try {
       const { data, error } = await client.from('profiles').select('id, school_email').in('id', batch);
-      if (error) continue;
+      if (error) return;
       for (const row of data ?? []) {
         if (allowed.has(row.id)) numbers.set(row.id, studentNumberFromEmail(row.school_email));
       }
     } catch { /* Missing identifiers must never prevent progress or merit access. */ }
-  }
+  }));
   return numbers;
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null } = {}) {
+// Personal notifications are narrower than administrator reporting permissions.
+export async function loadAssignedClassIds(client, actorId) {
+  if (!actorId) throw Object.assign(new Error('Staff identity is required.'),{code:'42501'});
+  const rows = await fetchAllRows(() => ({
+    async range(from,to) {
+      const result=await client.from('teacher_classes').select('class_id',{count:'exact'}).eq('teacher_id',actorId).order('class_id').range(from,to);
+      if(result.error) throw Object.assign(new Error('Unable to verify assigned classes.'),{code:result.error.code,status:result.status});
+      return result;
+    }
+  }),{label:'assigned classes'});
+  return new Set(rows.map(row=>row.class_id).filter(Boolean));
+}
+
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
+  // Student Progress only: fetch the small authorised roster, check and award payload first.
+  // Keep the original full-data path for Staff Administration and the merit notifier.
+  const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
+  const rosterFirst=progressive && typeof onRosterReady==='function';
   const [records, [occurrences, classes]] = await Promise.all([
-    loadActivityRows(client, meritOnly), loadReportingCatalogue(client)
+    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null), loadReportingCatalogue(client)
   ]);
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
-  const rows = records ?? [];
-  const students = payloads(rows,'student').map(row => ({
+  let rows = records ?? [];
+  const assigned = assignedActorId === null ? null : await loadAssignedClassIds(client,assignedActorId);
+  const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
     displayName:row.display_name,
     classId:row.class_id,
     className:row.class_name,
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
-  if (!meritOnly) {
-    const numbers = await loadScopedStudentNumbers(client, students);
-    for (const student of students) student.studentNumber = numbers.get(student.id) ?? null;
+  if(rosterFirst){
+    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:classes.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
+    if(onRosterReady(roster)===false)return null;
+    await new Promise(resolve=>setTimeout(resolve,0));
   }
-  const globalMastery = payloads(rows,'vocabulary_global_mastery').map(row => ({
+  const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
+  const loadAdaptive=async()=>{
+    const evidence=await fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
+      .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
+      .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
+      {label:'scoped verified accelerated completions'}).catch(error=>{
+        if(['PGRST205','42P01'].includes(error?.code))return [];
+        throw error;
+      });
+    if(!evidence.length)return [];
+    // Never let a current merit notification or teacher report count a retired
+    // Set. One bounded shared catalogue query, not one query per learner.
+    const members=await fetchAllRows(()=>client.from('vocabulary_set_members')
+      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'})
+      .eq('unit_number',4).order('pathway_id').order('set_number').order('occurrence_id'),
+      {label:'published adaptive membership'});
+    return filterCurrentVerifiedAdaptiveEvidence(evidence,members);
+  };
+  const adaptiveRequest=loadAdaptive();
+  const missionsRequest=progressive?null:loadMissions();
+  const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
+  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
+  if(rosterFirst){
+    const extra=await loadActivityRows(client,false,['unit_check','merit_award']);
+    rows=[...rows,...extra];
+  }
+  const scopedIds=new Set(students.map(s=>s.id));
+  const normalizeGlobal = source => payloads(source,'vocabulary_global_mastery').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
     vocabularyId:row.vocabulary_id,
     status:row.status,
@@ -101,7 +151,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     recentErrorPattern:row.recent_error_pattern ?? null,
     updatedAt:row.updated_at ?? null
   }));
-  const unitMastery = payloads(rows,'vocabulary_unit_mastery').map(row => ({
+  const normalizeUnit = source => payloads(source,'vocabulary_unit_mastery').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
     occurrenceId:row.occurrence_id,
     status:row.status,
@@ -109,7 +159,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     recentErrorPattern:row.recent_error_pattern ?? null,
     updatedAt:row.updated_at ?? null
   }));
-  const unitChecks = payloads(rows,'unit_check').map(row => ({
+  const unitChecks = payloads(rows,'unit_check').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
     unitNumber:Number(row.unit_number),
     formId:row.form_id,
@@ -118,7 +168,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     maxScore:Number(row.max_score),
     completedAt:row.completed_at
   }));
-  const awards = payloads(rows,'merit_award').map(row => ({
+  const awards = payloads(rows,'merit_award').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
     meritNumber:Number(row.merit_number),
     awardedAt:row.awarded_at
@@ -130,20 +180,32 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     unitTitle:row.unit_title
   }));
 
-  const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
   if (meritOnly) {
-    const status = buildMeritStatus({ students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit });
+    const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
+    const globalMastery=normalizeGlobal(rows),unitMastery=normalizeUnit(rows);
+    const mr=await missionsRequest;if(mr.error)throw mr.error;
+    const adaptiveCompletions=await adaptiveRequest;
+    const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit, adaptiveCompletions });
     const byId = new Map(status.map(row => [row.studentId,row.pendingNumbers]));
-    const alerts = students.map(s => {
+    // A student enrolled in more than one of my classes still earns each merit only once.
+    const uniqueStudents=[...new Map(students.map(s=>[s.id,s])).values()];
+    const alerts = uniqueStudents.map(s => {
       const pendingMeritNumbers = byId.get(s.id) ?? [];
       return {studentId:s.id,displayName:s.displayName,className:s.className,pendingMerits:pendingMeritNumbers.length,pendingMeritNumbers};
     }).filter(s => s.pendingMerits);
-    return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0)};
+    return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0),...(assigned===null?{}:{assignedClassCount:classes.filter(c=>assigned.has(c.id)).length})};
   }
+  const vocabUnits=[...new Map(normalizedOccurrences.map(o=>[o.unitNumber,{unitNumber:o.unitNumber,unitTitle:o.unitTitle}])).values()];
+  const classList=classes.map(c=>({classId:c.id,className:c.class_name}));
+  // Non-progressive callers overlap coverage computation with the evidence and number requests.
+  const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
+  const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);
+  for (const student of students) student.studentNumber = numbers.get(student.id) ?? null;
   let activity = [];
   let engagementAvailable = true;
   try {
-    const { memberships, evidence } = await loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}));
+    if(evidenceResult.error)throw evidenceResult.error;
+    const { memberships, evidence } = evidenceResult.value;
     const current = new Map(memberships.map(row => [row.student_id, row]));
     for (const student of students) {
       const membership = current.get(student.id);
@@ -153,11 +215,28 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   } catch {
     engagementAvailable = false;
   }
-  const dashboard = buildActivityDashboard({
-    students, occurrences:normalizedOccurrences, globalMastery, unitMastery, activity,
-    unitChecks, awards, coverageByUnit, now, engagementAvailable, selectedPeriod
-  });
-  return selectedPeriod ? {...dashboard, classes:classes.map(c=>({classId:c.id,className:c.class_name}))} : dashboard;
+  const common={students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
+  if(progressive){
+    const usage=buildActivityDashboard({...common,detailsPending:true});
+    // A false return means the requesting view/account is no longer current.
+    if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
+    // Yield so the browser can paint usage before the heavier detail calculations.
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
+      loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
+      loadReportingCoverage(client,normalizedOccurrences),
+      loadMissions(),adaptiveRequest
+    ]);
+    if(mr.error)throw mr.error;
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions});
+    return {...dashboard,classes:classList,vocabUnits};
+  }
+  const coverageResult=await coverageRequest;
+  if(coverageResult.error)throw coverageResult.error;
+  const mr=await missionsRequest;if(mr.error)throw mr.error;
+    const adaptiveCompletions=await adaptiveRequest;
+    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
+  return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
 
 export async function markMeritAwarded(client, studentId, meritNumber) {
@@ -167,5 +246,28 @@ export async function markMeritAwarded(client, studentId, meritNumber) {
   }
   const { data:userData, error:userError } = await client.auth.getUser();
   if (userError || !userData?.user?.id) throw userError ?? new Error('Authentication required.');
-  await saveVocabularyMerits(client, userData.user.id, studentId, [Number(meritNumber)]);
+  const merit=Number(meritNumber);
+  if(!Number.isInteger(merit)||merit<1||merit>1000)throw new Error('Invalid merit award');
+  const {data:actor,error:actorError}=await client.from('profiles')
+    .select('role,active,must_change_password').eq('id',userData.user.id).single();
+  if(actorError||!actor?.active||actor.must_change_password||!['teacher','admin'].includes(actor.role))
+    throw new Error('Staff award access required');
+  const all=actor.role==='admin';
+  // Re-read the current authorised progress and catalogue revision rather
+  // than trusting the 30-second homepage notification or a cached UI row.
+  const snapshot=await loadFastMeritSnapshot(client,{
+    all,fallback:()=>loadTeacherActivityData(client,{meritOnly:true,
+      assignedActorId:all?null:userData.user.id})
+  });
+  const pending=snapshot.students?.find(row=>row.studentId===studentId)?.pendingMeritNumbers??[];
+  if(!pending.includes(merit))throw new Error('This merit is no longer eligible; refresh the review');
+  await saveVocabularyMerits(client,userData.user.id,studentId,[merit]);
+}
+
+export async function markMeritsAwardedBatch(client, entries, expectedActorId) {
+  if (shouldUsePreviewFixture()) {
+    for (const entry of entries) previewAwarded.add(`${entry.studentId}:${entry.number}`);
+    return;
+  }
+  await saveVocabularyMeritSelection(client, expectedActorId, entries);
 }

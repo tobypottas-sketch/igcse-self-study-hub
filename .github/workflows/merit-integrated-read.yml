@@ -1,0 +1,45 @@
+name: Merit integrated read
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/vocabulary-builder-ci.yml
+      - 'docs/merit-performance/**'
+      - 'scripts/publish-merit-coverage.mjs'
+      - 'src/admin/fast-merit-snapshot.js'
+      - 'src/app.js'
+      - 'supabase/migrations/20261129*'
+      - 'tests/merit-*'
+  push:
+    branches: ['fix/merit-integrated-read']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/merit-integrated-read.test.mjs tests/fast-merit-calculation.test.mjs tests/merit-coverage-snapshot.test.mjs tests/mission-merit-policy.test.mjs
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/merit-snapshot-db-fixture.sql -f tests/merit-snapshot-db-read-dependency.sql -f docs/merit-performance/candidate-snapshot.sql -f docs/merit-performance/compact-read-candidate.sql -f tests/merit-snapshot-db-checks.sql -f tests/merit-snapshot-db-compact-checks.sql
+          createdb merit_popup_batch_test
+          psql -v ON_ERROR_STOP=1 -d merit_popup_batch_test -f tests/merit-popup-batch-db.test.sql
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: test
+          PGDATABASE: postgres

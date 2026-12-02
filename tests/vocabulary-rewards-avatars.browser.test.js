@@ -80,7 +80,8 @@ for(const width of [1440,768,390]) test(`Player avatar shop and persistence at $
       const classes=[{id:'class',name:'Test Class'}];
       if(action==='classes')data={ok:true,classes};
       if(action==='lobby')data={ok:true,me:profile.id,avatarId:'avatar-pixel-bot',students:[peer],pending:[],active:[
-        {id:'match',unit_number:1,challenger_id:profile.id,opponent_id:peer.id}
+        // A started match stays in the lobby until entered; an accepted unstarted match auto-enters V2.
+        {id:'match',unit_number:1,challenger_id:profile.id,opponent_id:peer.id,starts_at:'2026-11-27T12:00:00Z'}
       ]};
       if(action==='leaderboard')data={ok:true,ranking:[{...peer,name:peer.display_name,wins:1,played:1,score:800}]};
       if(action==='status')data={ok:true,id:'match',status:'accepted',unitNumber:1,className:'Test Class',challengerId:profile.id,
@@ -110,7 +111,24 @@ for(const width of [1440,768,390]) test(`Player avatar shop and persistence at $
   const shop=page.locator('.vocab-shop-redesign');
   await shop.waitFor();
   const tab=shop.locator('.vocab-reward-tab[data-category="avatars"]');
-  await tab.click();
+  await tab.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  const focus = await tab.evaluate(button => {
+    const { outlineColor, outlineStyle, outlineWidth } = getComputedStyle(button);
+    return {
+      focused:document.activeElement === button,
+      visible:button.matches(':focus-visible'),
+      outlineColor, outlineStyle, outlineWidth
+    };
+  });
+  assert.equal(focus.focused, true, 'Tab reaches the Avatars control');
+  assert.equal(focus.visible, true);
+  assert.equal(focus.outlineStyle, 'solid');
+  assert.ok(parseFloat(focus.outlineWidth) >= 2, 'the focus outline has a visible stroke');
+  assert.notEqual(focus.outlineColor, 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Enter');
+  await shop.locator('.vocab-reward-tab[data-category="avatars"][aria-pressed="true"]').waitFor();
   const starter=shop.locator('[data-reward-id="avatar-pixel-bot"].vocab-shop-card');
   const premium=shop.locator('[data-reward-id="avatar-voxel-architect"].vocab-shop-card');
   assert.equal(await shop.locator('.vocab-shop-card--avatars').count(),28);

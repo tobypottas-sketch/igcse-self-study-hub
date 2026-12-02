@@ -34,7 +34,7 @@ async function api(payload){
  return data;
 }
 function shell(){
- return '<header class="battle-top"><a href="./vocabulary.html" class="battle-back">← Vocabulary Builder</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V2</span></span></header>';
+ return '<header class="battle-top"><a href="'+(state.profile?.role==='admin'?'./admin-sandbox.html':'./vocabulary.html')+'" class="battle-back">'+(state.profile?.role==='admin'?'← Student Sandbox':'← Vocabulary Builder')+'</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V2</span></span></header>';
 }
 function message(){
  return '<div class="battle-notices" aria-live="polite">'+(state.error?'<p class="battle-alert" role="alert">'+e(state.error)+'</p>':state.flash?'<p class="battle-alert battle-alert--ok" role="status">'+e(state.flash)+'</p>':'')+'</div>';
@@ -72,7 +72,7 @@ function lobbyMarkup(){
  const podium=state.board.slice(0,3).map((row,index)=>'<div class="battle-podium__entry battle-podium__entry--'+(index+1)+'"><span class="battle-podium__medal">'+['🥇','🥈','🥉'][index]+'</span>'+avatar(row.name,index===0?'gold':'b','sm',row.avatarId)+'<span><strong>'+e(row.name)+'</strong><small>'+row.wins+' win'+(row.wins===1?'':'s')+'</small></span></div>').join('');
  const rows=state.board.map((row,index)=>'<tr'+(row.id===lobby.me?' class="is-you"':'')+'><td><span class="battle-rank">'+(index<3?['🥇','🥈','🥉'][index]:index+1)+'</span></td><th scope="row">'+(row.avatarId?avatar(row.name,'b','sm',row.avatarId):'')+e(row.name)+(row.id===lobby.me?' <span class="battle-you">YOU</span>':'')+'</th><td>'+row.wins+'</td><td>'+row.played+'</td><td>'+row.score.toLocaleString('en')+'</td></tr>').join('')||'<tr><td colspan="5" class="battle-no-ranks">Complete the first duel to claim the top spot!</td></tr>';
  return '<section class="battle-lobby-hero">'+heading('⚔️ CLASS CHALLENGES','Vocabulary Battles','Pick your rival. Ten shared questions. Sixty seconds. One winner.')+'<div class="battle-lobby-hero__info"><span>🎯 10 questions</span><span>⏱ 60 seconds</span><span>🔒 Classmates only</span></div></section>'
- +'<div class="battle-class-controls">'+classSelect+pill('No XP at stake','battle-pill--safe')+'</div>'
+ +'<div class="battle-class-controls">'+classSelect+pill(state.profile?.role==='admin'?'Teacher sandbox · unranked':'No XP at stake','battle-pill--safe')+'</div>'
  +panel('<div class="battle-panel__head"><span class="battle-kicker">01 · NEW CHALLENGE</span><h2>Choose your opponent</h2><p>Invite someone from your own class to a vocabulary showdown.</p></div>'+versus+choice+'<div class="battle-challenge__footer"><p>Both players press Ready before the clock starts. The question set is identical.</p>'+btn('Send Challenge ⚔️','challenge','data-primary',!state.opponent||state.busy)+'</div>','battle-panel--challenge')
  +'<div class="battle-two-column">'+panel('<div class="battle-panel__head"><span class="battle-kicker">02 · MATCHMAKING</span><h2>Challenges <span class="battle-count-chip">'+((lobby.pending??[]).length+(lobby.active??[]).length)+'</span></h2><p>Invitations and ongoing matches from your class.</p></div><div class="battle-request-list">'+invitations+'</div>','battle-panel--invitations')
  +panel('<div class="battle-panel__head"><span class="battle-kicker">03 · CLASS RANKINGS</span><h2>Weekly Champions <span aria-hidden="true">🏆</span></h2><p>Wins and battle points from the last seven days.</p></div><div class="battle-podium">'+podium+'</div><div class="battle-table-wrap"><table><thead><tr><th>RANK</th><th>CLASSMATE</th><th>WINS</th><th>PLAYED</th><th>POINTS</th></tr></thead><tbody>'+rows+'</tbody></table></div>','battle-panel--leaderboard')+'</div>';
@@ -123,7 +123,7 @@ function matchMarkup(){
  const phase=phaseFor(b);
  return '<div class="battle-match-title">'+heading('⚡ LIVE VOCABULARY DUEL','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE MATCH':'MATCH SETUP','battle-pill--phase')+'</div>'
   +matchup(b)+panel(battleContent(b,phase),'battle-panel--play battle-panel--'+phase)
-  +'<footer class="battle-match-footer">'+btn('← Back to challenges','back')+'<small>Private server scoring · No XP gained or lost</small></footer>';
+  +(b.sandboxMatch?'<p role="note">Teacher sandbox battle · not counted in weekly rankings.</p>':'')+'<footer class="battle-match-footer">'+btn('← Back to challenges','back')+'<small>Private server scoring · No XP gained or lost</small></footer>';
 }
 function updateClock(){
  if(!root||!state.battle)return;
@@ -232,12 +232,22 @@ async function start(){
   const {data:{user},error}=await state.client.auth.getUser();
   if(error||!user)throw new Error('Sign in to the Hub to enter the Battle Arena.');
   const {data:profile,error:profileError}=await state.client.from('profiles').select('id,display_name,role,active').eq('id',user.id).single();
-  if(profileError||!profile?.active||profile.role!=='student')throw new Error('Battles are for active student accounts.');
+  if(profileError||!profile?.active||!['student','admin'].includes(profile.role))throw new Error('Battles are for active student accounts.');
   state.profile=profile;
   const response=await api({action:'classes'});
   state.classes=response.classes??[];
   if(!state.classes.length)throw new Error('You need an active class assignment to battle classmates.');
   state.classId=state.classes[0].id;
+  const invite=new URLSearchParams(location.search).get('invite');
+  if(invite){
+   try{
+    const match=await api({action:'status',battleId:invite});
+    if(match.challengerId!==profile.id&&['pending','accepted'].includes(match.status)&&state.classes.some(c=>c.id===match.classId)){
+     state.classId=match.classId;
+     if(match.status==='accepted')state.battleId=match.id;
+    }
+   }catch{/* Expired or inaccessible invitation: show ordinary lobby. */}
+  }
   render(lobbyMarkup(),'lobby-loading');
   await refresh({force:true});
   startTimers();

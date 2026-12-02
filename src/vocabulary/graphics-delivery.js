@@ -73,16 +73,16 @@ export const GRAPHIC_DELIVERY = Object.freeze({
   "units/unit-06.png": {
     "variants": [
       {
-        "src": "assets/vocabulary/delivery/units/unit-06.3049b381721f.webp",
+        "src": "assets/vocabulary/delivery/units/unit-06.59a708278d89.webp",
         "width": 640
       },
       {
-        "src": "assets/vocabulary/delivery/units/unit-06.1f6f89f108cd.webp",
+        "src": "assets/vocabulary/delivery/units/unit-06.006f76b23ed5.webp",
         "width": 960
       }
     ],
-    "originalWidth": 2030,
-    "sourceHash": "f8df470f3072646df94cdfe6abba6e0ab82770465b293e59d59ac2a9e084c09e"
+    "originalWidth": 1400,
+    "sourceHash": "585657f42f4cf4fb28449a296045fca9b898d31fc8f71571d5ad3e59098f360b"
   },
   "units/unit-07.png": {
     "variants": [

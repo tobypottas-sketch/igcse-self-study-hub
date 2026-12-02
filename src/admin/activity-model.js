@@ -1,7 +1,7 @@
-import { buildMeritStatus } from '../vocabulary/merits.js';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
 import { summarizeEngagement } from '../reporting/engagement.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
-import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js';
+import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1';
 
 function indexByStudent(rows) {
   const result = new Map();
@@ -14,16 +14,18 @@ function indexByStudent(rows) {
 
 export function buildActivityDashboard({
   students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
-  unitChecks = [], awards = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null
+  unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false
 } = {}) {
   const period = selectedPeriod ?? reportingPeriod('thisWeek', { now });
-  const merits = new Map(buildMeritStatus({
-    students, occurrences, globalMastery, unitMastery, awards, coverageByUnit
+  const merits = detailsPending ? new Map() : new Map(buildMeritStatus({
+    students, occurrences, globalMastery, unitMastery, awards, coverageByUnit, missions, adaptiveCompletions
   }).map(merit => [merit.studentId, merit]));
+  const awardedByStudent = indexByStudent(awards);
   const events = indexByStudent(activity);
   const checks = indexByStudent(unitChecks);
   const contextual = indexByStudent(unitMastery);
   const global = indexByStudent(globalMastery);
+  const adaptive = indexByStudent(adaptiveCompletions.map(a=>({...a,studentId:a.student_id})));
 
   const rows = students.map(student => {
     const history = summarizeUnitChecks(checks.get(student.id) ?? [], period.asOf);
@@ -46,15 +48,17 @@ export function buildActivityDashboard({
       activeDays:engagement?.sufficient ? engagement.activeDays : null,
       practiceState:!engagement ? 'retrieval-failure' : !engagement.sufficient ? 'insufficient-evidence'
         : engagement.activeDays ? 'recorded' : 'no-records',
+      estimatedSeconds:engagement?.sufficient && [...engagement.modules.values()].some(m=>m.estimatedSeconds>0) ? [...engagement.modules.values()].reduce((n,m)=>n+m.estimatedSeconds,0) : null,
+      completedActivities:engagement?.sufficient ? [...engagement.modules.values()].reduce((n,m)=>n+m.activityCompletions+m.assessmentCompletions+m.writingSubmissions,0) : null,
       learningAreas:engagement?.learningAreas ?? [],
       activeDateKeys:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
       recentModule:engagement?.lastPractice?.appKey ?? null,
-      unitPathways:reportUnitPathways(occurrences, contextual.get(student.id) ?? [], global.get(student.id) ?? [], coverageByUnit),
-      unitChecks:history, awardedMerits:merit.awarded, eligibleMerits:merit.eligibleByProgress,
-      pendingMerits:merit.pendingNumbers.length, pendingMeritNumbers:merit.pendingNumbers,
+      unitPathways:detailsPending?null:reportUnitPathways(occurrences, contextual.get(student.id) ?? [], global.get(student.id) ?? [], coverageByUnit, adaptive.get(student.id) ?? []),
+      unitChecks:history, passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending?null:missions.filter(m=>(m.student_id??m.studentId)===student.id).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?new Set((awardedByStudent.get(student.id)??[]).map(a=>Number(a.meritNumber??a.merit_number))).size:merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
+      pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,
       recentActivity:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)
         .map(row => ({ occurredAt:row.occurredAt, appKey:row.appKey, label:(row.eventType ?? row.source).replaceAll('_',' ') })) ?? []
     };
   });
-  return { students:rows, pendingMerits:rows.reduce((sum,row) => sum + row.pendingMerits,0) };
+  return { students:rows, pendingMerits:detailsPending?null:rows.reduce((sum,row) => sum + row.pendingMerits,0) };
 }

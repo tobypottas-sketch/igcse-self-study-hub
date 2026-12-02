@@ -16,7 +16,9 @@ test('real and sandbox shops render actionable Buy/Equip buttons and disabled Eq
   const shop={shopMode:production?'production':'sandbox',purchasesEnabled:true,walletStatus:'ready',sandboxEnabled:true,wallet:{available:10000},rewards,owned};
   render(root,shop);
   assert.match(root.innerHTML,/>Buy<\/button>/);
+  render(root,shop,{category:'frames'});
   assert.match(root.innerHTML,/>Equip<\/button>/);
+  render(root,shop,{category:'titles'});
   assert.match(root.innerHTML,/disabled[^>]*class="is-owned">Equipped<\/button>/);
  }
 });

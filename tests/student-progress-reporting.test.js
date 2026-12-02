@@ -105,26 +105,29 @@ test('coverage and failed retrieval are distinguished from an empty successful r
   assert.equal(evidenceState({retrieval:'restricted'}),'permission-restricted');
 });
 
-test('repeated and concurrent award requests use the same idempotent unique-ledger write', async () => {
+test('repeated and concurrent merit requests use server confirmation without direct browser writes', async () => {
   const ledger = new Map();
-  const client = { from(table) {
-    assert.equal(table,'vocabulary_merit_awards');
-    return { async upsert(rows,options) {
-      assert.deepEqual(options,{onConflict:'student_id,merit_number',ignoreDuplicates:true});
-      for (const row of rows) {
-        const id = [row.student_id,row.merit_number].join('/');
-        if (!ledger.has(id)) ledger.set(id,row);
+  const client = {
+    from() { throw new Error('Client must never insert merit awards'); },
+    functions:{async invoke(name,{body}) {
+      assert.equal(name,'vocabulary-merit-atomic');
+      assert.equal(body.studentId,'student');
+      assert.deepEqual(body.meritNumbers,[...new Set(body.meritNumbers)].sort((a,b)=>a-b));
+      // Model the database unique key, not client-side credit generation.
+      for (const number of body.meritNumbers) {
+        const id=body.studentId+'/'+number;
+        if (!ledger.has(id)) ledger.set(id,number);
       }
-      return {error:null};
-    }};
-  }};
+      return {data:{ok:true,recorded:body.meritNumbers},error:null};
+    }}
+  };
   await Promise.all([
     saveVocabularyMerits(client,'teacher-a','student',[1,1]),
     saveVocabularyMerits(client,'teacher-b','student',[1,2])
   ]);
   await saveVocabularyMerits(client,'teacher-b','student',[1,2]);
   assert.equal(ledger.size,2);
-  assert.equal(ledger.get('student/1').awarded_by,'teacher-a');
+  assert.deepEqual([...ledger.keys()].sort(),['student/1','student/2']);
 });
 
 test('assessed notes results preserve engagement without inflating whole-assessment completions', () => {

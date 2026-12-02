@@ -15,7 +15,7 @@ function memoryStorage() {
   };
 }
 
-function makeClient({ profile, session, failSignIn = false, failUpdate = false }) {
+function makeClient({ profile, session, authListeners, failSignIn = false, failUpdate = false }) {
   const builder = (table) => {
     const target = {
       select: () => proxy, eq: () => proxy, order: () => proxy, in: () => proxy, limit: () => proxy,
@@ -35,7 +35,8 @@ function makeClient({ profile, session, failSignIn = false, failUpdate = false }
         return { data: { user: { id: profile.id }, session: {} }, error: null };
       },
       updateUser: async () => (failUpdate ? { data: null, error: new Error('fail') } : { data: { user: { id: profile.id } }, error: null }),
-      signOut: async () => { session.signedIn = false; return { error: null }; }
+      signOut: async () => { session.signedIn = false; return { error: null }; },
+      onAuthStateChange: listener => { authListeners.push(listener); return { data: { subscription: { unsubscribe() {} } } }; }
     },
     from: builder
   };
@@ -47,7 +48,7 @@ async function harness({ role = 'teacher', must = false, active = true, signedIn
   const storage = memoryStorage();
   const replaced = [];
   const saved = { document: global.document, sessionStorage: global.sessionStorage, location: global.location, FormData: global.FormData };
-  global.document = { getElementById: id => (id === 'app' ? root : null), querySelector: () => null, querySelectorAll: () => [] };
+  global.document = { addEventListener() {}, getElementById: id => (id === 'app' ? root : null), querySelector: () => null, querySelectorAll: () => [] };
   global.sessionStorage = storage;
   global.location = { replace: target => replaced.push(target) };
   global.FormData = class { constructor(form) { this.fields = form.fields; } get(key) { return this.fields[key]; } };
@@ -56,7 +57,8 @@ async function harness({ role = 'teacher', must = false, active = true, signedIn
   if (raw !== null) storage.setItem(RETURN_TARGET_KEY, raw);
   else if (stored === 'fresh') storeVocabularyReturnTarget(storage);
   else if (stored === 'expired') storeVocabularyReturnTarget(storage, Date.now() - RETURN_TARGET_TTL_MS - 5000);
-  const client = makeClient({ profile, session, failSignIn, failUpdate });
+  const authListeners = [];
+  const client = makeClient({ profile, session, authListeners, failSignIn, failUpdate });
   await bootApp(client);
   const submit = async (kind, fields = {}) => {
     const form = { dataset: { form: kind }, fields, querySelector: () => null };
@@ -66,7 +68,8 @@ async function harness({ role = 'teacher', must = false, active = true, signedIn
     const el = { dataset: { action } };
     for (const handler of handlers.click ?? []) await handler({ target: { closest: () => el, dataset: {} }, preventDefault() {} });
   };
-  const restore = () => { for (const [k, v] of Object.entries(saved)) { delete global[k]; if (v !== undefined) Object.defineProperty(global, k, { value: v, configurable: true, writable: true }); } };
+  // SIGNED_OUT stops the staff merit poll (a 30-second interval) so the test process can exit.
+  const restore = () => { for (const listener of authListeners) listener('SIGNED_OUT', null); for (const [k, v] of Object.entries(saved)) { delete global[k]; if (v !== undefined) Object.defineProperty(global, k, { value: v, configurable: true, writable: true }); } };
   return { submit, click, replaced, storage, root, profile, restore };
 }
 

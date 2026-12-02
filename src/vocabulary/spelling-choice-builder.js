@@ -1,6 +1,6 @@
 import { shuffleAnswerOptions } from './answer-option-shuffle.js';
 import { activityDefinition, isActivityLive } from './activity-catalogue.js';
-import { grammaticalBlankCandidates } from './foundational-activity-builder.js';
+import { grammaticalBlankCandidates } from './foundational-activity-builder.js?v=meaning-recovery-v1';
 import { pickSpellingErrorsDetailed } from './spelling-errors.js';
 
 function text(value) { return String(value ?? '').trim(); }

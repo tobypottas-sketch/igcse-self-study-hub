@@ -74,14 +74,21 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   await page.locator('[data-action="open-real-shop"]').click();
   const shop=page.locator('.vocab-shop-redesign');
   await shop.waitFor();
-  assert.equal(await shop.locator('.vocab-shop-blockverse .vocab-shop-card').count(),5);
+  assert.equal(await shop.locator('.vocab-shop-blockverse .vocab-shop-card').count(),1);
   for(const item of rewards){
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"]`).click();
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"][aria-pressed="true"]`).waitFor();
     assert.equal(await shop.locator('.vocab-rewards-grid .vocab-shop-card').count(),1);
     const card=shop.locator(`.vocab-shop-card[data-reward-id="${item.reward_id}"]`);
-    const art=card.locator('.vocab-reward-picture > img');
-    assert.ok(await art.evaluate(async img=>{await img.decode();return img.naturalWidth>0;}));
+    const artSelector=`.vocab-shop-card[data-reward-id="${item.reward_id}"] .vocab-reward-picture > img`;
+    // Tab updates can replace the lazy image while its first decode is pending.
+    await page.waitForFunction(async selector=>{
+      const image=document.querySelector(selector);
+      image?.scrollIntoView({block:"nearest"});
+      if(!image?.complete||!image.naturalWidth)return false;
+      try { await image.decode(); } catch { return false; }
+      return image.isConnected && image.naturalWidth>0;
+    },artSelector,{timeout:10000});
     assert.ok((await card.locator('.vocab-shop-price').innerText()).includes(item.xp_price.toLocaleString('en')));
     await card.getByRole('button',{name:'Buy'}).click();
     if(item.category!=='themes') await card.getByRole('button',{name:'Equip',exact:true}).click();
@@ -89,7 +96,15 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   }
   assert.equal(available,0);
   await page.locator('#vocabularyApp.vocab-real-theme--blockverse').waitFor();
-  assert.equal(await shop.locator('.vocab-shop-hero').evaluate(el=>getComputedStyle(el).backgroundImage.includes('blockverse.png')),true);
+  const backdrop = await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundImage);
+  assert.match(backdrop, /blockverse\.png/);
+  const hero = await shop.locator('.vocab-shop-hero').evaluate(el=>({
+    image:getComputedStyle(el).backgroundImage,
+    filter:getComputedStyle(el).backdropFilter
+  }));
+  assert.match(hero.image, /linear-gradient/);
+  assert.doesNotMatch(hero.image, /url\(/, 'the hero shows the backdrop through glass without duplicating the theme artwork');
+  assert.equal(hero.filter, 'blur(3px)');
   const demo=shop.locator('.vocab-effect-demo-stage[data-preview-effect="pixel-burst"]');
   await shop.getByRole('button',{name:/Preview animation for Pixel Burst/}).click();
   await demo.waitFor();
@@ -107,7 +122,7 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   assert.notEqual(frames[0][1],frames[1][1]);
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await pixel.evaluate(el=>getComputedStyle(el).animationName),'none');
-  await shop.getByRole('button',{name:/Close animation preview for Pixel Burst/}).click();
+  await shop.getByRole('button',{name:/Stop preview for Pixel Burst/}).click();
   await demo.waitFor({state:'hidden'});
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -151,9 +166,11 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   assert.equal(await page.locator('#vocabularyApp.vocab-real-theme--blockverse').count(),0);
   await page.reload();
   await page.locator('[data-action="open-real-shop"]').click();
-  await shop.locator('.vocab-reward-tab[data-category="all"]').click();
-  await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').first().waitFor();
-  assert.equal(await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').count(),5);
+  for(const item of rewards){
+    await shop.locator(`.vocab-reward-tab[data-category="${item.category}"]`).click();
+    await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').waitFor();
+    assert.equal(await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').count(),1);
+  }
   assert.equal(available,0);
   assert.deepEqual(errors,[]);
 });

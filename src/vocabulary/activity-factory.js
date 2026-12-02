@@ -1,8 +1,8 @@
 import { buildActivity as buildLegacyActivity } from './activity-builder.js';
-import { buildFoundationalActivity, FOUNDATIONAL_ACTIVITY_TYPES } from './foundational-activity-builder.js?v=meaning-recognise-v1';
-import { buildPathwayActivity, buildPrecisionApply, PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js';
-import { buildSpellingChoiceActivity } from './spelling-choice-builder.js';
-import { buildSpellInContextActivity } from './spelling-context-builder.js';
+import { buildFoundationalActivity, FOUNDATIONAL_ACTIVITY_TYPES } from './foundational-activity-builder.js?v=meaning-recovery-v1';
+import { buildPathwayActivity, buildPrecisionApply, PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js?v=meaning-recovery-v1';
+import { buildSpellingChoiceActivity } from './spelling-choice-builder.js?v=meaning-recovery-v1';
+import { buildSpellInContextActivity } from './spelling-context-builder.js?v=meaning-recovery-v1';
 import { AnswerLeakError, findAnswerLeak } from './answer-leak-guard.js';
 
 const PRECISION_ACTIVITY_TYPES = new Set(['precision_choice','precision_match','improve_vocabulary']);

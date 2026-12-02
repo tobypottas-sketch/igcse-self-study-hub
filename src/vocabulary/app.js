@@ -1,18 +1,20 @@
-import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js';
+import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r1';
+import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1';
+import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
-import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=journey-dashboard-v2';
-import { loadVocabularyDashboard, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js';
-import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js';
+import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1';
+import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
+import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
 import { streakMomentum } from './engagement-copy.js';
 import { completeAttempt, createSession, expireSession, isSessionComplete, missionProgress } from './session.js';
-import { buildTargetPracticeQuestion, buildTimedMixedQuestion, selectEligiblePriorityTargets } from './session-targets.js?v=meaning-recognise-v1';
-import { planMixedReviewQuestion } from './mixed-review.js?v=meaning-recognise-v1';
-import { planPathwayQuestion } from './pathway-planner.js?v=meaning-recognise-v1';
+import { buildTargetPracticeQuestion, buildTimedMixedQuestion, selectEligiblePriorityTargets } from './session-targets.js?v=meaning-recovery-v1';
+import { planMixedReviewQuestion } from './mixed-review.js?v=meaning-recovery-v1';
+import { planPathwayQuestion } from './pathway-planner.js?v=meaning-recovery-v1';
 import { buildUnitPathwayStates } from './pathway-view-model.js';
 import { setsFromCoverage, compareSetMembership, MEMBERSHIP } from './pathway-sets.js';
 import { activeSetStep, buildSetPathwayStates, buildWordSetStates, describeNext, groupSetRows, missionTargetIds, projectSettlement } from './set-progress.js';
@@ -27,7 +29,7 @@ import { createAttemptPersistence } from './attempt-persistence.js';
 import { buildMatchSet, checkMatchSet, finishedMatchState, newMatchState, revealMatchSet, tapMatchItem, pairMatchItems } from './match-set.js';
 import { installMatchDrag, matchDragJustEnded } from './match-drag.js';
 import { activityFamily } from './activity-families.js';
-import { MIN_SHORT_MISSION, familyTargets, loadLastChoice, pathwayPracticeOptions, restrictOptionsToStep, saveLastChoice } from './pathway-choice.js';
+import { MIN_SHORT_MISSION, familyTargets, loadLastChoice, pathwayPracticeOptions, restrictOptionsToStep, saveLastChoice } from './pathway-choice.js?v=meaning-recovery-v1';
 import { loadSeenContent, saveSeenContent } from './seen-content.js';
 import { derivePresentationNonce, orderMissionTargets } from './mission-seed.js';
 import { clearMission, loadMission, markTargetComplete, saveMission, usedFromObject, usedToObject } from './mission-cache.js';
@@ -70,12 +72,16 @@ function mapBy(rows, key, transform = value => value) { return Object.fromEntrie
 // The VISIBLE journey (which Set, which stage, which kind of mission comes next) is read from public.vocabulary_pathway_sets and nowhere
 // else. Per-word evidence (globalMastery / unitMastery) keeps being updated and recorded exactly as before, but never picks a stage.
 function unitCoverage() { return registeredPathwayCoverage(state.currentUnitNumber) ?? {}; }
-function setPathwayStates(occurrences = state.content?.occurrences ?? []) { return buildSetPathwayStates({ occurrences, coverageByPathway:unitCoverage(), setRows:state.setRows }); }
+function setPathwayStates(occurrences = state.content?.occurrences ?? []) { return buildSetPathwayStates({ occurrences, coverageByPathway:unitCoverage(), setRows:visibleSetRows() }); }
 function pathwaySets(pathwayId) {
   const authored = (state.content?.occurrences ?? []).map(row => row.occurrenceId);
   return setsFromCoverage(pathwayId, unitCoverage()[pathwayId] ?? { available:true, occurrenceIds:authored }, authored);
 }
-function pathwayStep(pathwayId) { return activeSetStep({ sets:pathwaySets(pathwayId), rowsForPathway:groupSetRows(state.setRows)[pathwayId] ?? {} }); }
+function visibleSetRows() {
+  const verified = (state.dashboard?.adaptiveCompletions ?? []).filter(row => Number(row.unit_number) === state.currentUnitNumber);
+  return [...state.setRows, ...verified.map(row => ({ ...row, stage:'mastery', phase:'stage', status:'maintain', completed_stages:[] }))];
+}
+function pathwayStep(pathwayId) { return activeSetStep({ sets:pathwaySets(pathwayId), rowsForPathway:groupSetRows(visibleSetRows())[pathwayId] ?? {} }); }
 function occurrencesByIds(ids) { const byId = new Map((state.content?.occurrences ?? []).map(row => [row.occurrenceId, row])); return ids.map(id => byId.get(id)).filter(Boolean); }
 async function refreshSetRows() {
   if (state.preview || !state.currentUnitNumber) return;
@@ -88,7 +94,7 @@ async function refreshSetRows() {
 const SET_ROWS_FRESH_MS = 20000;
 function markSetRowsFresh(unitNumber) { state.setRowsFresh = { unitNumber, at:Date.now() }; }
 function setRowsAreFresh() { const fresh = state.setRowsFresh; return Boolean(fresh && fresh.unitNumber === state.currentUnitNumber && Date.now() - fresh.at < SET_ROWS_FRESH_MS); }
-function wordSetStatesFor(pathwayId) { return buildWordSetStates({ occurrences:state.content?.occurrences ?? [], coverageByPathway:unitCoverage(), setRows:state.setRows })[pathwayId] ?? {}; }
+function wordSetStatesFor(pathwayId) { return buildWordSetStates({ occurrences:state.content?.occurrences ?? [], coverageByPathway:unitCoverage(), setRows:visibleSetRows() })[pathwayId] ?? {}; }
 
 function decoratePreview() {
   if (!state.preview || !root) return;
@@ -166,14 +172,17 @@ function buildUnits(dashboard) {
 // Level, weekly goal, merit progress and achievements, all derived from mission rows plus the pathway progress already loaded.
 function engagementData(missions = state.missions ?? []) {
   const dashboard = state.dashboard;
-  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id') }) : null;
+  const snapshot = dashboard ? progressSnapshot({ occurrences:dashboard.occurrences ?? [], unitMastery:mapBy(dashboard.unit ?? [], 'occurrence_id'), globalMastery:mapBy(dashboard.global ?? [], 'vocabulary_id'), adaptiveCompletions:dashboard.adaptiveCompletions ?? [], preserveStandardRewards:true }) : null;
   state.engagementSnapshot = snapshot;
   return { snapshot, xp:computeXp({ missions, snapshot }), list:buildAchievements({ missions, snapshot }) };
 }
 function homeEngagement() {
   if (state.preview || !state.dashboard) return null;
   const { snapshot, xp, list } = engagementData();
-  return { level:xp, weekly:weeklyGoal(state.missions ?? []), merit:meritProgress(snapshot?.passedStages ?? 0, state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
+  const level = state.studentLedgerXp === null ? xp :
+    Number.isSafeInteger(state.studentLedgerXp?.earned) ? levelFor(state.studentLedgerXp.earned) : null;
+  if (!level) return null;
+  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
 }
 function openAchievements() {
   if (root?.querySelector?.('[data-achievements-backdrop]')) return;
@@ -203,8 +212,11 @@ async function evaluateUnitsThatLookMastered(dashboard) {
   for (const row of dashboard.occurrences ?? []) { if (!byUnit.has(row.unit_number)) byUnit.set(row.unit_number, []); byUnit.get(row.unit_number).push(row); }
   for (const [unitNumber, rows] of byUnit.entries()) {
     if (registeredPathwayCoverage(unitNumber)) continue;
-    const states = buildUnitPathwayStates({ occurrences:rows.map(row => ({ ...row, occurrenceId:row.occurrence_id, vocabularyId:row.vocabulary_id, unitNumber:row.unit_number })), unitMastery, globalMastery, coverageByPathway:{} });
-    if (!Object.values(states).every(pathwayState => pathwayState?.mastered === true)) continue;
+    const unitProgress=progressSnapshot({occurrences:rows,unitMastery,globalMastery,
+      adaptiveCompletions:dashboard.adaptiveCompletions ?? []}).units[unitNumber];
+    // Verified accelerated Sets need the published pathway coverage to count, matching the server XP calculation.
+    const adaptive=(dashboard.adaptiveCompletions ?? []).some(row=>Number(row.unit_number)===Number(unitNumber));
+    if (!(unitProgress?.releasedComplete || unitProgress?.unitMastered || adaptive)) continue;
     try { await loadVocabularyUnit(state.client, unitNumber, { occurrences:dashboard.occurrences }); } catch { /* readiness unknown: Unit Mastery simply waits */ }
   }
 }
@@ -232,7 +244,7 @@ async function runRewardsXpParityDiagnostic() {
   else home.prepend(output);
   try {
     const [{compareRewardsXp},{renderXpParityReport,buildXpParityReportText}]=await Promise.all([
-      import('./rewards-xp-parity.js'), import('./rewards-xp-report.js')
+      import('./rewards-xp-parity.js?v=xp-student-ledger-v1'), import('./rewards-xp-report.js?v=xp-student-ledger-v1')
     ]);
     const local=engagementData().xp;
     const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -251,7 +263,7 @@ async function runRewardsXpParityDiagnostic() {
 // Sandbox shop is enabled only by a server-side allowance for a designated
 // test account. It never modifies student learning XP or real reward ownership.
 let sandboxShop=null;
-let sandboxCategory='all';
+let sandboxCategory='themes',sandboxOwnership='all';
 let sandboxBusy=false;
 let sandboxLeaderboard=null;
 let sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false};
@@ -294,8 +306,8 @@ function scrollToShopCategory(){
 }
 async function renderCurrentSandboxShop(message='',busy=sandboxBusy){
  if(!sandboxShop?.sandboxEnabled)return;
- const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=player-avatars-v1');
- renderSandboxShop(root,sandboxShop,{category:sandboxCategory,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
+ const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2');
+ renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
   if(state.preview||!state.client)return null;
@@ -447,7 +459,7 @@ function focusShopReward(rewardId){
  });
 }
 // Production reward controls are deliberately isolated from the test shop.
-let realShop=null,realCategory='all',realBusy=false,realLeaderboard=null;
+let realShop=null,realCategory='themes',realOwnership='all',realBusy=false,realLeaderboard=null;
 let realLeaderboardView={scope:'class',period:'weekly',expanded:false};
 async function fetchRealShop(){
  if(state.preview||state.profile?.role!=='student'||!state.client)return null;
@@ -458,8 +470,8 @@ async function fetchRealShop(){
 }
 async function renderRealShop(message='',busy=realBusy){
  if(!realShop)return;
- const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=player-avatars-v1');
- renderProductionShop(root,realShop,{category:realCategory,busy,message,progress:homeEngagement(),
+ const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2');
+ renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,progress:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
  await updateLiveCosmetics(realShop);
 }
@@ -482,7 +494,7 @@ async function showRealShop(){
   const shop=await fetchRealShop();
   if(!shop)throw Error('The Rewards Shop is temporarily unavailable.');
   realShop=shop;
-  realCategory='all';realLeaderboard=null;
+  realCategory='themes';realOwnership='all';realLeaderboard=null;
   realLeaderboardView={scope:'class',period:'weekly',expanded:false};
   await renderRealShop();
   scrollToShopTop();
@@ -603,7 +615,14 @@ async function showHome() {
   state.unitRequest += 1; state.loadingUnit = null;
   showStudentLoading('Loading your vocabulary progress…');
   clearClock(); state.currentUnitNumber = null; state.currentUnitTitle = null; state.content = null; state.practiceFocus = null; state.pathwayId = null; state.pathwayStage = null; state.pathwayChoice = null; state.mixedReview = false; state.setStep = null;
-  const [dashboard, missions, meritAwarded] = await Promise.all([loadVocabularyDashboard(state.client, { preview:state.preview }), loadVocabularyMissions(state.client, { preview:state.preview }), loadMeritAwardCount(state.client, { preview:state.preview })]);
+  const [dashboard, missions, meritAwarded, ledger] = await Promise.all([
+    loadVocabularyDashboard(state.client, { preview:state.preview }),
+    loadVocabularyMissions(state.client, { preview:state.preview }),
+    loadMeritAwardCount(state.client, { preview:state.preview }),
+    state.preview || !state.client ? Promise.resolve({data:null}) :
+      Promise.resolve().then(()=>state.client.rpc('vocabulary_xp_student_activity')).catch(()=>({error:true}))
+  ]);
+  state.studentLedgerXp = ledger.error ? undefined : ledger.data;
   state.dashboard = dashboard; state.missions = missions; state.meritAwarded = meritAwarded; state.units = buildUnits(state.dashboard);
   await evaluateUnitsThatLookMastered(dashboard);
   renderVocabularyHome(root, { displayName:state.profile.display_name, units:state.units, engagement:homeEngagement(), soundOn:soundEnabled(), preview:state.preview }); decoratePreview();
@@ -664,7 +683,7 @@ function renderCurrentUnit() {
     : { mastered:summary?.mastered ?? 0, total:summary?.total ?? 50, needsAnotherLook:summary?.needsAnotherLook ?? 0, reviewDue:summary?.reviewDue ?? 0, stages:summary?.stages ?? {} };
   const pathwayStates = setPathwayStates(occurrences);
   // Only meaningful once the unit's readiness is known (its content has loaded); until then no completion claim is made.
-  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery }).units?.[state.currentUnitNumber] ?? null : null;
+  const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery, adaptiveCompletions:state.dashboard?.adaptiveCompletions ?? [] }).units?.[state.currentUnitNumber] ?? null : null;
   renderVocabularyUnit(root, { unitNumber:state.currentUnitNumber, unitTitle:state.currentUnitTitle, progress, pathwayStates, contentReady:Boolean(state.content), completion }); decoratePreview();
 }
 // A cold unit open renders the unit screen exactly once, after its content and mastery have loaded. While it
@@ -696,7 +715,7 @@ async function openUnit(unitNumber) {
     // A cached unit paints at once from the Set progression this browser last read; the server's current state replaces it as soon as it arrives.
     const shown = JSON.stringify(state.setRows);
     refreshSetRows().then(() => {
-      if (request === state.unitRequest && state.currentUnitNumber === unitNumber && !state.session && JSON.stringify(state.setRows) !== shown) renderCurrentUnit();
+      if (request === state.unitRequest && state.currentUnitNumber === unitNumber && !state.session && !state.adaptiveJourney && JSON.stringify(state.setRows) !== shown) renderCurrentUnit();
     }).catch(() => { /* keep the last server rows this browser read; the next start re-reads them */ });
     if (attempts().blocked) showSyncWarning(new Error('Vocabulary progress is still unsaved.'));
     return;
@@ -785,7 +804,8 @@ function setMembersFor(unitNumber) {
   });
   return members;
 }
-async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false) {
+async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false, standardOnly = false) {
+  if (state.adaptiveJourney) return;
   if (!state.content) throw new Error('Vocabulary activities are still loading. Please try again.');
   // A mission that has just finished is settled on the server before the next step is read, so Continue can never start the old step again.
   // Set membership does not depend on the settling mission or the Set rows, so its read runs alongside them (and is usually already cached).
@@ -828,6 +848,22 @@ async function startPathwaySession(pathwayId, continueHistory = false, choice = 
       if (state.activeLearningV2) state.timingSetMembers = null;
       throw new Error('This Set is being updated and cannot be started right now. Your progress is safe. Please tell your teacher.');
     }
+  }
+  if (!standardOnly && !state.adaptiveJourney && !state.preview && state.currentUnitNumber === 4 &&
+      ['meaning','context'].includes(pathwayId) && !choice && step.stage === 'recognise' && step.phase === 'stage') {
+    const journey = createAdaptiveJourney({
+      root, client:state.client, userId:state.userKey, pathway:pathwayId, setNumber:step.setNumber,
+      storage:globalThis.localStorage, submit:submitAttempt,
+      onExit:() => { state.adaptiveJourney = null; renderCurrentUnit(); },
+      onComplete:async outcome => {
+        state.adaptiveJourney = null;
+        if (outcome === 'standard') return runAfterSaves(() => startPathwaySession(pathwayId,continueHistory,choice,forceNew,true));
+        state.dashboard.adaptiveCompletions = await loadVerifiedAdaptiveCompletions(state.client);
+        renderCurrentUnit();
+      }
+    });
+    state.adaptiveJourney = journey;
+    return journey.start();
   }
   // A Set is exactly ten words, so a normal mission is exactly those ten: no tail, no padding, no duplicates.
   selected = occurrencesByIds(missionTargetIds({ step }));
@@ -1320,7 +1356,11 @@ async function settleMission(missionId, { finishModel = null, setContext = null,
   const after = engagementData(state.missions);
   const unlocked = newAchievements(after.list, state.userKey);
   markAchievementsSeen(after.list, state.userKey);
-  const info = describeEngagement(evaluation, challenge, { xpGained:Math.max(0, after.xp.total - before.xp.total), level:after.xp.level, levelUp:after.xp.level > before.xp.level, unlocked });
+  // The legacy XP projection may include stage placement or historical
+  // milestones that the active ledger cannot award. Avoid promising that delta.
+  const info = describeEngagement(evaluation, challenge, state.studentLedgerXp === null
+    ? { xpGained:Math.max(0, after.xp.total - before.xp.total), level:after.xp.level, levelUp:after.xp.level > before.xp.level, unlocked }
+    : { xpGained:0, unlocked:[] });
   if (!info) { slot.remove(); return refreshed; }
   slot.innerHTML = renderEngagementStrip(info);
   slot.dataset.engagement = 'ready'; slot.dataset.personalBest = String(info.isPersonalBest); slot.removeAttribute('aria-busy');
@@ -1427,9 +1467,9 @@ root?.addEventListener('click', event => {
   }
   else if (action === 'open-real-shop' && !state.preview) { void showRealShop(); }
   else if (action === 'real-filter' && !state.preview && realShop && !realBusy) {
-    const category=target.dataset.category??'all';
-    if(['all','themes','frames','badges','titles','effects','avatars','popular'].includes(category)){
-      realCategory=category;
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
+    if(['themes','frames','badges','titles','effects','avatars'].includes(category)){
+      realCategory=category;realOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
       const featured=target.dataset.focusReward;
       const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
       void renderRealShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--production'))scrollToShopCategory();});
@@ -1453,24 +1493,15 @@ root?.addEventListener('click', event => {
   else if (action === 'back-real-home' && !state.preview){
     realShop=null;void showHome().catch(error=>renderVocabularyError(root,error.message));
   }
-  else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
+  else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='themes';sandboxOwnership='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
   else if ((action === 'sandbox-preview-effect' || action === 'real-preview-effect') && !state.preview) {
-    const card=target.closest('.vocab-reward-card');
-    const stage=card?.querySelector('.vocab-effect-demo-stage');
-    const art=card?.querySelector('.vocab-reward-picture > .vocab-shop-illustration');
-    if(!stage||!art||card?.dataset.rewardId!==target.dataset.rewardId)return;
-    const opening=stage.hidden;
-    // Pause all particles when closed by taking the stage out of layout.
-    stage.hidden=!opening;
-    art.hidden=opening;
-    target.setAttribute('aria-pressed',String(opening));
-    target.textContent=opening?'✕ Close preview':'▶ Preview animation';
-    target.setAttribute('aria-label',(opening?'Close animation preview for ':'Preview animation for ')+(card.querySelector('h3')?.textContent||'effect'));
+    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2')
+      .then(({toggleShopEffectPreview})=>toggleShopEffectPreview(target));
   }
   else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
-    const category=target.dataset.category??'all';
-    if(!['all','themes','frames','badges','titles','effects','avatars','popular'].includes(category))return;
-    sandboxCategory=category;
+    const category=target.dataset.category??target.dataset.shopCategory??'themes';
+    if(!['themes','frames','badges','titles','effects','avatars'].includes(category))return;
+    sandboxCategory=category;sandboxOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
     const featured=target.dataset.focusReward;
     const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
     void renderCurrentSandboxShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--sandbox'))scrollToShopCategory();});
@@ -1527,6 +1558,27 @@ async function initialise() {
         .catch(() => console.warn('Active learning timing unavailable.'));
     }
     await showHome();
+    if (!state.preview) {
+      const params = new URLSearchParams(window.location.search);
+      const requestedUnit = Number(params.get('unit'));
+      const requestedPathway = params.get('pathway');
+      if (Number.isInteger(requestedUnit) && requestedUnit >= 1 && requestedUnit <= 20 &&
+          VOCABULARY_PATHWAYS.some(pathway => pathway.id === requestedPathway)) {
+        await openUnit(requestedUnit);
+        if (state.currentUnitNumber === requestedUnit && pathwayStep(requestedPathway).available) {
+          runAfterSaves(() => startPathwaySession(requestedPathway));
+        }
+        return;
+      }
+      const pathway = readAdaptiveJourneyRoute(globalThis.localStorage,state.userKey);
+      if (pathway) {
+        await openUnit(4);
+        const step = pathwayStep(pathway);
+        if (step.available && !step.firstPassComplete && step.stage === 'recognise' && step.phase === 'stage') {
+          runAfterSaves(() => startPathwaySession(pathway));
+        }
+      }
+    }
   } catch (error) { renderVocabularyError(root, error instanceof Error ? error.message : 'Vocabulary practice is unavailable right now.'); }
 }
 void initialise();

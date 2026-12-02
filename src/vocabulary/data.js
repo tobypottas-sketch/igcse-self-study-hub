@@ -1,8 +1,9 @@
+import { filterCurrentVerifiedAdaptiveEvidence } from './adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from './pathway-model.js';
-import { evaluateTargetForPathwayStage } from './pathway-planner.js';
-import { withContentMemo } from './session-targets.js';
-import { PAGE_SIZE, fetchAllRows } from './teacher-paging.js';
+import { evaluateTargetForPathwayStage } from './pathway-planner.js?v=meaning-recovery-v1';
+import { withContentMemo } from './session-targets.js?v=meaning-recovery-v1';
+import { PAGE_SIZE, fetchAllRows } from './teacher-paging.js?v=adaptive-v3-2c-v1';
 
 function assertNoError(result, message) {
   if (result?.error) throw new Error(message);
@@ -89,15 +90,38 @@ function withPracticeCoverage(coverage, rawContent) {
   return coverage;
 }
 
+// Read only canonical, RLS-scoped verified adaptive completions.
+// Older live deployments have not installed the pilot schema yet.
+export async function loadVerifiedAdaptiveCompletions(client) {
+  const {data,error}=await client.from('vocabulary_verified_adaptive_evidence')
+    .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot')
+    .eq('unit_number',4).order('pathway_id').order('set_number');
+  if(error) {
+    if(['PGRST205','42P01'].includes(error.code))return [];
+    throw new Error('Unable to load verified adaptive mastery evidence: '+(error.code??'query_failed'));
+  }
+  if (!(data??[]).length) return [];
+  // One bounded, published Set read per dashboard, never per-question calls.
+  // A historical completion with changed membership stays recorded but cannot
+  // count toward current XP, mastery, homework or progress.
+  const {data:members,error:membershipError}=await client.from('vocabulary_set_members')
+    .select('unit_number,pathway_id,set_number,occurrence_id')
+    .eq('unit_number',4).order('pathway_id').order('set_number');
+  if (membershipError) throw new Error('Unable to validate current adaptive Set membership: '+(membershipError.code??'query_failed'));
+  return filterCurrentVerifiedAdaptiveEvidence(data??[],members??[]);
+}
+
 export async function loadVocabularyDashboard(client, options = {}) {
   const occurrencesResult = await client.from('vocabulary_unit_occurrences').select('occurrence_id, vocabulary_id, unit_number, unit_title, set_number, position_in_unit, sense_id, status').eq('status','live').eq('active',true).order('unit_number').order('position_in_unit');
   const occurrences = assertNoError(occurrencesResult, 'Unable to load vocabulary units.');
-  if (options.preview === true) return { occurrences, global:[], unit:[] };
-  const [globalResult, unitResult] = await Promise.all([
+  if (options.preview === true) return { occurrences, global:[], unit:[], adaptiveCompletions:[] };
+  const [globalResult, unitResult, adaptiveCompletions] = await Promise.all([
     client.from('vocabulary_global_mastery').select('vocabulary_id, status, review_due_at, recent_error_pattern, strand_evidence'),
-    client.from('vocabulary_unit_mastery').select('occurrence_id, status, recent_error_pattern, contextual_evidence')
+    client.from('vocabulary_unit_mastery').select('occurrence_id, status, recent_error_pattern, contextual_evidence'),
+    loadVerifiedAdaptiveCompletions(client)
   ]);
-  return { occurrences, global:assertNoError(globalResult, 'Unable to load vocabulary mastery.'), unit:assertNoError(unitResult, 'Unable to load unit mastery.') };
+  return { occurrences, global:assertNoError(globalResult, 'Unable to load vocabulary mastery.'),
+    unit:assertNoError(unitResult, 'Unable to load unit mastery.'), adaptiveCompletions };
 }
 
 export async function loadVocabularyUnit(client, unitNumber, options = {}) {
@@ -141,6 +165,7 @@ export async function submitVocabularyAttempt(client, input = {}) {
   const contentSource = input.contentSource ?? (input.activityContentId ? 'unit_activity' : 'context');
   const body = {
     attemptId:input.attemptId ?? crypto.randomUUID(),
+    ...(input.adaptiveChallengeId ? {adaptiveChallengeId:input.adaptiveChallengeId,adaptiveQuestionId:input.adaptiveQuestionId} : {}),
     occurrenceId:input.occurrenceId,
     contextId:input.contextId ?? null,
     activityContentId:input.activityContentId ?? null,
@@ -186,7 +211,7 @@ export async function loadVocabularyMissions(client, options = {}) {
   if (options.preview === true || typeof client?.from !== 'function') return [];
   try {
     return await fetchAllRows(
-      () => client.from('vocabulary_missions').select('mission_id, unit_number, mission_kind, pathway_id, pathway_stage, practice_family, mission_size, score, stars, best_streak, completed_at', { count:'exact' }).order('completed_at', { ascending:true }).order('mission_id', { ascending:true }),
+      () => client.from('vocabulary_missions').select('mission_id, unit_number, mission_kind, pathway_id, pathway_stage, practice_family, mission_size, score, stars, best_streak, completed_at, outcome, set_number', { count:'exact' }).order('completed_at', { ascending:true }).order('mission_id', { ascending:true }),
       { label:'missions' }
     );
   } catch { return []; }

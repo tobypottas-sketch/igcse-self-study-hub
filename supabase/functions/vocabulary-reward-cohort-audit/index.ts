@@ -2,10 +2,12 @@
 // Uses the exact same XP and mastery engine as the per-student XP audit.
 import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
 import {computeXp,progressSnapshot} from '../../../src/vocabulary/engagement-model.js';
-import {buildUnitPathwayStates} from '../../../src/vocabulary/pathway-view-model.js';
 import {clearPathwayCoverage,registerPathwayCoverage} from '../../../src/vocabulary/pathway-coverage-store.js';
 import {coverageFromServerSetMembers} from '../_shared/vocabulary-pathway-sets.js';
 import {fetchAllRows} from '../../../src/vocabulary/teacher-paging.js';
+import {filterCurrentVerifiedAdaptiveEvidence} from '../../../src/vocabulary/adaptive-current-membership.js';
+
+import {emptyLedgerSummary,readCohortEntitlements,recordLedgerTotals} from '../_shared/vocabulary-xp-cohort.ts';
 
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'};
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{...cors,'Cache-Control':'no-store'}});
@@ -48,36 +50,58 @@ Deno.serve(async req=>{
   const ids=(profiles.data||[]).map(row=>row.id);
   if(ids.length===0)return reply({ok:true,auditOnly:true,readyForWalletFunding:false,page,pageSize:size,totalStudents:profiles.count??0,
    examined:0,more:false,summary:{withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0}}});
-  const [occurrences,members,global,unit,missions,wallets]=await Promise.all([
+  const [occurrences,members,global,unit,missions,wallets,adaptiveRows]=await Promise.all([
    selectAll(()=>admin.from('vocabulary_unit_occurrences').select('occurrence_id,vocabulary_id,unit_number,unit_title,set_number,position_in_unit,sense_id,status',{count:'exact'}).eq('status','live').eq('active',true).order('unit_number').order('position_in_unit').order('occurrence_id'),'live occurrences'),
    selectAll(()=>admin.from('vocabulary_set_members').select('unit_number,pathway_id,set_number,position,occurrence_id',{count:'exact'}).order('unit_number').order('pathway_id').order('set_number').order('position'),'set members'),
    selectAll(()=>admin.from('vocabulary_global_mastery').select('student_id,vocabulary_id,status,review_due_at,recent_error_pattern,strand_evidence',{count:'exact'}).in('student_id',ids).order('student_id').order('vocabulary_id'),'global mastery'),
    selectAll(()=>admin.from('vocabulary_unit_mastery').select('student_id,occurrence_id,status,recent_error_pattern,contextual_evidence',{count:'exact'}).in('student_id',ids).order('student_id').order('occurrence_id'),'unit mastery'),
    selectAll(()=>admin.from('vocabulary_missions').select('student_id,mission_id,unit_number,mission_kind,pathway_id,pathway_stage,practice_family,mission_size,score,stars,best_streak,completed_at',{count:'exact'}).in('student_id',ids).order('student_id').order('completed_at').order('mission_id'),'missions'),
-   selectAll(()=>admin.from('vocabulary_reward_wallets').select('student_id,verified_earned_xp,spent_xp',{count:'exact'}).in('student_id',ids).order('student_id'),'wallets')
+   selectAll(()=>admin.from('vocabulary_reward_wallets').select('student_id,verified_earned_xp,spent_xp',{count:'exact'}).in('student_id',ids).order('student_id'),'wallets'),
+   (async()=>{
+    try{return await selectAll(()=>admin.from('vocabulary_verified_adaptive_evidence')
+      .select('student_id,unit_number,pathway_id,set_number,route_version,classification,membership_snapshot',{count:'exact'})
+      .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),'verified adaptive evidence');}
+    catch(error){if(['PGRST205','42P01'].includes((error as {code?:string})?.code ?? ''))return [];throw error;}
+   })()
   ]);
   const byGlobal=group(global,'student_id'),byUnit=group(unit,'student_id'),byMission=group(missions,'student_id');
+  const adaptiveByStudent=group(filterCurrentVerifiedAdaptiveEvidence(adaptiveRows,members),'student_id');
   const byWallet=index(wallets,'student_id'),units=group(occurrences,'unit_number');
   const memberByUnit=group(members,'unit_number');
-  const summary={withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0}};
+  const summary={ledger:emptyLedgerSummary(),withMissions:0,zeroXp:0,timeZoneSensitive:0,missingWallets:0,walletDiscrepancies:0,earnedXpSum:0,withoutMissionsWithXp:0,masteryWithoutMissions:0,components:{missions:0,personalBests:0,weeklyGoals:0,achievements:0,stageClears:0,pathwayMasteries:0,unitMasteries:0}};
+  const entitlements=await readCohortEntitlements(admin,ids);
   for(const id of ids){
+   const ledger=entitlements.get(id);
+   if(ledger){
+    recordLedgerTotals(summary,ledger);
+    if((byMission.get(id)||[]).length)summary.withMissions++;
+    else {
+     if((byGlobal.get(id)||[]).length||(byUnit.get(id)||[]).length)summary.masteryWithoutMissions++;
+     if(ledger.entitlement.entitledEarned>0)summary.withoutMissionsWithXp++;
+    }
+    continue;
+   }
    // Rebuild canonical coverage independently, with no shared state between students.
    clearPathwayCoverage();
    const masterUnit=index(byUnit.get(id)||[],'occurrence_id');
    const masterGlobal=index(byGlobal.get(id)||[],'vocabulary_id');
    for(const [number,rows] of units){
-    const states=buildUnitPathwayStates({occurrences:rows,unitMastery:masterUnit,globalMastery:masterGlobal,coverageByPathway:{}} as any);
-    if(!Object.values(states).every((state:any)=>state?.mastered===true))continue;
+    const provisional=(progressSnapshot({occurrences:rows,unitMastery:masterUnit,globalMastery:masterGlobal,
+      adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any) as any).units[number];
+    // Verified accelerated Sets need the published pathway coverage to count.
+    const adaptive=(adaptiveByStudent.get(id)||[]).some((row:any)=>Number(row.unit_number)===Number(number));
+    if(!(provisional?.releasedComplete||provisional?.unitMastered||adaptive))continue;
     registerPathwayCoverage(Number(number),coverageFromServerSetMembers(memberByUnit.get(number)||[],rows));
    }
-   const snapshot=progressSnapshot({occurrences,unitMastery:masterUnit,globalMastery:masterGlobal} as any);
+   const snapshot=progressSnapshot({occurrences,unitMastery:masterUnit,globalMastery:masterGlobal,
+     preserveStandardRewards:true, adaptiveCompletions:adaptiveByStudent.get(id)||[]} as any);
    const studentMissions=byMission.get(id)||[];
    if(studentMissions.length)summary.withMissions++;
    else if((byGlobal.get(id)||[]).length||(byUnit.get(id)||[]).length)summary.masteryWithoutMissions++;
    const chinaResult=xp(studentMissions,snapshot,'Asia/Shanghai');
    const utcResult=xp(studentMissions,snapshot,'UTC');
    const china=chinaResult.total;
-   if(china!==utcResult.total || Object.keys(chinaResult.parts).some(key=>chinaResult.parts[key]!==utcResult.parts[key]))summary.timeZoneSensitive++;
+   if(china!==utcResult.total || (Object.keys(chinaResult.parts) as Array<keyof typeof chinaResult.parts>).some(key=>chinaResult.parts[key]!==utcResult.parts[key]))summary.timeZoneSensitive++;
    if(china===0)summary.zeroXp++;
    if(!studentMissions.length && china>0)summary.withoutMissionsWithXp++;
    for(const key of Object.keys(summary.components) as (keyof typeof summary.components)[])summary.components[key]+=chinaResult.parts[key];
@@ -88,7 +112,7 @@ Deno.serve(async req=>{
      Number(wallet.spent_xp)>china)summary.walletDiscrepancies++;
   }
   clearPathwayCoverage();
-  if(Object.values(summary.components).reduce((a,b)=>a+b,0)!==summary.earnedXpSum)throw new Error('XP breakdown does not reconcile to lifetime total');
+  if(Object.values(summary.components).reduce((a,b)=>a+b,summary.ledger.openingEarned)!==summary.earnedXpSum)throw new Error('XP breakdown does not reconcile to lifetime total');
   return reply({ok:true,auditOnly:true,readyForWalletFunding:false,page,pageSize:size,totalStudents:profiles.count??0,
    examined:ids.length,more:(page+1)*size<(profiles.count??0),calendarTimezone:'Asia/Shanghai',summary,
    note:'Aggregated server XP only. Never authorizes or performs wallet crediting.'});

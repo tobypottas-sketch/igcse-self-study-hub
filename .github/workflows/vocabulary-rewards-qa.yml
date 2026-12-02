@@ -2,6 +2,7 @@ name: Vocabulary Rewards Shop QA
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'src/vocabulary/rewards-*.js'
       - 'supabase/migrations/*_vocabulary_player_avatars.sql'
       - 'supabase/functions/_shared/vocabulary-avatar.ts'
@@ -63,6 +64,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   reward-tests:
     runs-on: ubuntu-24.04
@@ -82,7 +86,8 @@ jobs:
         env:
           NODE_PATH: /tmp/avatar-qa/node_modules
           AVATAR_SCREENSHOTS_DIR: /tmp/avatar-screenshots
-        run: node --test tests/vocabulary-rewards-avatars.browser.test.js tests/vocabulary-rewards-avatars.database.test.js
+          EFFECT_SCREENSHOTS_DIR: /tmp/avatar-screenshots/effects
+        run: node --test tests/vocabulary-rewards-avatars.browser.test.js tests/vocabulary-rewards-avatars.database.test.js tests/vocabulary-rewards-effect-layout.browser.test.js tests/vocabulary-rewards-afterlight.browser.test.js tests/vocabulary-rewards-blockverse.browser.test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

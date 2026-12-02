@@ -15,7 +15,15 @@ test('no script owns pathway-card content or geometry after render', () => {
   assert.equal(existsSync(`${root}/src/vocabulary/study-art-runtime.js`), false);
   const model = readFileSync(`${root}/src/vocabulary/pathway-view-model.js`, 'utf8');
   assert.doesNotMatch(model, /getLatestUnitPathwayStates|latestUnitPathwayStates/, 'no module-level state side channel');
-  for (const file of ['views.js', 'app.js']) assert.doesNotMatch(readFileSync(`${root}/src/vocabulary/${file}`, 'utf8'), /MutationObserver|data-pathway-evidence-shell/);
+  const views = readFileSync(`${root}/src/vocabulary/views.js`, 'utf8');
+  const app = readFileSync(`${root}/src/vocabulary/app.js`, 'utf8');
+  // The identity observer decorates the topbar when the screen is replaced.
+  // Watching descendants would also let its own writes fire the observer again.
+  const identityObserver = app.match(/identityObserver\s*=\s*new MutationObserver\([\s\S]*?identityObserver\.observe\(root,\s*\{childList:true\}\);/)?.[0];
+  assert.ok(identityObserver, 'the identity observer watches only direct screen replacement');
+  assert.match(identityObserver, /decorateStudentIdentity\(root,/);
+  assert.doesNotMatch(identityObserver, /pathway|subtree/);
+  assert.doesNotMatch(views + app.replace(identityObserver, ''), /MutationObserver|data-pathway-evidence-shell/);
 });
 
 // ── Real browser: zero geometry change after the first render ─────────────────────────────────────

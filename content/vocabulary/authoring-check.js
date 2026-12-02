@@ -2,9 +2,9 @@
 // answer into an authoring to-do list: which pathways would be live, and for each one that would not, exactly how many more words
 // need content and what each is missing. Nothing here restates a rule: the numbers come from the real builders and the readiness
 // rules, so the list can never ask for more (or less) than the engine actually needs.
-import { evaluateUnitReadiness } from '../../src/vocabulary/pathway-readiness.js';
+import { evaluateUnitReadiness } from '../../src/vocabulary/pathway-readiness.js?v=meaning-recovery-v1';
 import { PATHWAY_STAGES, VOCABULARY_PATHWAYS } from '../../src/vocabulary/pathway-model.js';
-import { releasePlannerContent } from './readiness-report.js';
+import { releasePlannerContent } from './readiness-report.js?v=meaning-recovery-v1';
 import { validateUnit } from './schema.js';
 
 const STAGE_LABEL = Object.freeze(Object.fromEntries(PATHWAY_STAGES.map(stage => [stage.id, stage.label])));

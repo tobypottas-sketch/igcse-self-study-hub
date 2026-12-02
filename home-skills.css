@@ -87,3 +87,131 @@
 .live-merit-mount > .home-merit-bell { background:#fff; border:1px solid #d9e5eb; box-shadow:0 3px 14px #17394c25; border-radius:50%; }
 .live-merit-mount > .home-merit-bell:hover { background:#edf5f8; }
 @media print { .live-merit-mount { display:none !important; } }
+
+
+/* Compact staff merit review dialog. */
+.merit-dialog { box-sizing:border-box; width:min(460px,calc(100vw - 24px)); max-height:calc(100vh - 24px); max-height:calc(100dvh - 24px); overflow:auto; padding:18px; border:1px solid #bcd7e9; border-radius:14px; background:linear-gradient(145deg,#fff 15%,#edf8fc 100%); color:#102f49; box-shadow:0 18px 54px #15283b38; }
+.merit-dialog::backdrop { background:#12355260; }
+.merit-dialog h2 { margin:0 0 12px; color:#0b304b; font-size:20px; font-weight:800; line-height:1.25; }
+.merit-dialog__intro,.merit-dialog__note { margin:10px 0 0; font-size:13px; color:#36566f; line-height:1.4; }
+.merit-dialog__list { max-height:min(320px,44dvh); margin:0; padding:0; overflow:auto; list-style:none; border:1px solid #cae0ef; border-radius:8px; background:#fff; }
+.merit-dialog__list li { display:grid; grid-template-columns:minmax(0,1fr) auto 62px; align-items:center; gap:8px; min-height:40px; padding:4px 9px; }
+.merit-dialog__list li+li { border-top:1px solid #dcecf6; }
+.merit-dialog__list li div { min-width:0; overflow-wrap:anywhere; }
+.merit-dialog__list li strong { font-size:13px; font-weight:650; }
+.merit-dialog__list li.merit-dialog__class-heading { grid-template-columns:minmax(0,1fr) auto; min-height:0; padding:5px 9px; background:#deedf3; }
+.merit-dialog__class-heading span,.merit-dialog__count { color:#36566f; font-size:12px; white-space:nowrap; }
+.merit-dialog__count { display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border-radius:99px; background:linear-gradient(115deg,#d2f9ed,#c1e3ff); color:#073b65; font-variant-numeric:tabular-nums; }
+.merit-dialog__count::before { content:""; flex:0 0 10px; height:10px; background:linear-gradient(145deg,#00c4a9,#007f9c); clip-path:polygon(50% 0,65% 34%,100% 38%,74% 62%,81% 100%,50% 80%,19% 100%,26% 62%,0 38%,35% 34%); }
+.merit-dialog__actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-top:3px; }
+.merit-dialog .button { box-sizing:border-box; position:relative; min-width:0; min-height:34px; padding:5px 9px; border:1px solid #b8d4e7; border-radius:9px; background:#fff; color:#213d52; font-size:13px; font-weight:650; white-space:nowrap; touch-action:manipulation; }
+.merit-dialog .button--primary { background:linear-gradient(120deg,#008a91,#00acb6 40%,#0757c4); border-color:#69cbd6; color:#fff; box-shadow:0 4px 10px #0084b833; }
+@media(hover:hover) {
+  .merit-dialog .button:not(:disabled):hover { border-color:#7eacc9; background-color:#edf7ff; }
+  .merit-dialog .button--primary:not(:disabled):hover { border-color:#174d85; filter:brightness(.94); }
+}
+.merit-dialog .button:not(:disabled):active { box-shadow:inset 0 2px 4px #142b4740; filter:brightness(.91); }
+.merit-dialog .button:focus-visible { outline:2px solid #176aaf; outline-offset:2px; }
+.merit-dialog [data-action="merit-popup-clear"] { width:62px; }
+.merit-dialog [data-action="merit-popup-clear-all"] { width:108px; margin-right:auto; }
+.merit-dialog .button[aria-busy="true"] { color:transparent; }
+.merit-dialog .button[aria-busy="true"]::after { content:""; position:absolute; inset:0; margin:auto; box-sizing:border-box; width:14px; height:14px; border:2px solid #9bbfd6; border-top-color:#086487; border-radius:50%; animation:merit-confirm-spin .7s linear infinite; }
+.merit-dialog [data-merit-clear-status] { min-height:1.4em; margin:4px 0 0; font-size:12px; line-height:1.4; color:#36566f; }
+@keyframes merit-confirm-spin { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce) { .merit-dialog .button[aria-busy="true"]::after { animation:none; } }
+@media(max-width:420px) { .merit-dialog { padding:12px; } .merit-dialog__actions .button { flex-grow:1; } }
+
+.merit-dialog .button--primary { display:inline-flex; align-items:center; justify-content:center; gap:7px; }
+.merit-dialog .button--primary::before { content:none; }
+.merit-dialog .button--primary::after { content:""; width:7px; height:7px; border-top:2px solid currentColor; border-right:2px solid currentColor; transform:rotate(45deg); }
+
+
+/* Compact celebration: visual only; preserve row and action geometry. */
+.merit-dialog { border-color:#8bcbd8; background:linear-gradient(145deg,#fff 20%,#e7f7fc); }
+.merit-dialog h2 { display:flex; align-items:center; gap:12px; min-height:54px; padding:10px 12px; border-radius:11px; color:#fff; background:radial-gradient(circle at 94% 12%,#ffffff35 0 2px,transparent 3px),radial-gradient(circle at 83% 80%,#ffffff30 0 3px,transparent 4px),linear-gradient(115deg,#087d85,#087f9d 48%,#174ba7); box-shadow:0 5px 13px #087d8530; }
+.merit-dialog h2::before { content:"★"; display:grid; place-items:center; flex:0 0 42px; height:42px; box-sizing:border-box; border:2px solid #fff2b8; border-radius:50%; background:radial-gradient(circle at 30% 25%,#fff8cc,#f4bd42 65%,#d18b16); color:#70450b; font-size:26px; line-height:1; box-shadow:0 0 0 3px #ffffff35,0 3px 8px #00365b50; }
+.merit-dialog__list { border-color:#a9d9e2; box-shadow:0 3px 10px #12647b0b; }
+.merit-dialog__list li.merit-dialog__class-heading { background:linear-gradient(100deg,#cceee9,#d7e9ff); }
+.merit-dialog__count { background:linear-gradient(115deg,#baf6e4,#b9dfff); box-shadow:inset 0 0 0 1px #81cbd340; font-weight:750; }
+.merit-dialog [data-action="merit-popup-clear"] { background:linear-gradient(145deg,#fff,#e5faf4); border-color:#8bcac0; color:#075c62; }
+.merit-dialog [data-action="merit-popup-clear-all"] { background:linear-gradient(120deg,#e2f9ef,#dceeff); border-color:#8bbdd1; color:#07536c; }
+.merit-dialog .button[aria-busy="true"] { color:transparent; }
+.merit-dialog .button--primary { background:linear-gradient(120deg,#087d85,#087e9e 45%,#164eaf); }
+
+/* Staff home: a dedicated, responsive workspace. Student home retains its existing layout. */
+.shell--staff-home { max-width:1260px; }
+.shell--staff-home .home-hero { min-height:0; padding:24px 32px 28px; border-radius:24px; background:linear-gradient(115deg,#fff 8%,#f0f9fa 61%,#dcebf9); }
+.shell--staff-home .home-hero__content { max-width:none; padding:22px 0 0; }
+.shell--staff-home .home-hero h1 { font-size:clamp(2rem,4vw,3rem); line-height:1.06; overflow-wrap:anywhere; }
+.shell--staff-home .home-hero__lead { max-width:720px; font-weight:550; }
+.shell--staff-home .home-hero__note { font-size:12px; margin-top:12px; }
+.shell--staff-home .home-password { white-space:nowrap; }
+.shell--staff-home [data-merit-banner]:empty { display:none; }
+.shell--staff-home .home-merit-alert { width:100%; max-width:none; box-sizing:border-box; margin:20px 0 0; padding:18px 22px; border-radius:16px; border:1px solid #b8e1df; background:linear-gradient(115deg,#f0fdf9,#e8f4fc); color:#103e55; box-shadow:0 5px 20px #163d5110; }
+.shell--staff-home .home-merit-alert strong { color:#075b63; font-size:17px; font-weight:800; }
+.shell--staff-home .home-merit-alert p { color:#466676; font-size:13px; }
+.shell--staff-home .home-merit-alert .button { min-height:44px; padding-inline:20px; }
+.home-workspace { margin-top:30px; }
+.home-workspace__heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.home-workspace__heading h2 { margin:4px 0 0; color:#12364b; font-size:clamp(1.45rem,3vw,2rem); letter-spacing:-.04em; }
+.home-workspace__label { color:#5a7484; font-size:12px; font-weight:700; letter-spacing:.05em; }
+.home-workspace__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.home-workspace-tile { display:flex; align-items:center; gap:12px; min-width:0; min-height:110px; padding:17px 15px; border:1px solid #d6e4eb; border-radius:16px; background:#fff; color:#13384f; text-align:left; font:inherit; cursor:pointer; box-shadow:0 4px 15px #153c4f08; }
+.home-workspace-tile:hover { border-color:#70babc; background:#f8fdfd; box-shadow:0 8px 20px #153c4f14; }
+.home-workspace-tile:focus-visible { outline:3px solid #168b9f; outline-offset:3px; }
+.home-workspace-tile__icon { flex:0 0 40px; height:40px; display:grid; place-items:center; color:#087c87; border-radius:12px; background:#e4f4f4; }
+.home-workspace-tile__icon svg { width:23px; height:23px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.home-workspace-tile__copy { display:grid; gap:6px; flex:1; min-width:0; overflow-wrap:anywhere; }
+.home-workspace-tile__copy strong { font-size:15px; line-height:1.25; }
+.home-workspace-tile__copy small { font-size:12px; line-height:1.4; color:#526e80; }
+.home-workspace-tile__arrow { align-self:flex-start; color:#668493; font-size:18px; }
+.home-workspace-tile[data-action="student-progress"] { border-color:#9bcfd0; background:linear-gradient(125deg,#f0fcfa,#fff); }
+.shell--staff-home .study-tools { margin-top:32px; padding-top:26px; border-top:1px solid #d8e5ea; }
+.shell--staff-home .section-heading--home { margin-bottom:18px; }
+.shell--staff-home .section-heading--home h2 { font-size:clamp(1.45rem,3vw,2rem); }
+.shell--staff-home .section-heading--home p:last-child { margin-top:6px; max-width:none; }
+@media(max-width:1050px){.home-workspace__grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){.shell--staff-home .home-hero{padding:18px 16px 22px;}.shell--staff-home .home-hero__topbar{flex-wrap:wrap;gap:10px}.shell--staff-home .home-account-controls{margin-left:auto;flex-wrap:wrap}.shell--staff-home .home-password{font-size:12px}.home-workspace__grid{grid-template-columns:1fr;gap:9px}.home-workspace-tile{min-height:76px;padding:12px}.shell--staff-home .home-merit-alert{padding:15px}.shell--staff-home .home-merit-alert .button{width:100%;}.home-workspace{margin-top:22px;}}
+
+/* Compact staff dashboard: live personal classroom summary, no redundant banner. */
+.shell--staff-home .home-hero { overflow:visible; padding:18px 26px 24px; background:linear-gradient(112deg,#fff 0%,#f0fafb 55%,#dcebf9 100%); }
+.shell--staff-home .home-hero::before,.shell--staff-home .home-hero::after { display:none; }
+.shell--staff-home .home-hero__topbar { padding-bottom:13px; border-bottom:1px solid #d8e6ed; z-index:3; }
+.shell--staff-home .home-brand__logo { width:190px; }
+.shell--staff-home .home-hero__content { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(270px,1fr); align-items:center; gap:24px; padding:18px 0 0; }
+.shell--staff-home .home-hero__welcome { min-width:0; }
+.shell--staff-home .home-hero__kicker { gap:7px; margin-bottom:10px; }
+.shell--staff-home .home-hero__kicker .course-identity { margin-left:0!important; min-height:30px!important; max-width:100%; flex-wrap:wrap; }
+.shell--staff-home .home-hero__kicker .course-identity img { width:100px!important; }
+.shell--staff-home .home-hero h1 { font-size:clamp(1.7rem,3.1vw,2.65rem); line-height:1.12; }
+.shell--staff-home .home-hero__lead { margin:8px 0 0; font-size:15px; line-height:1.45; }
+.home-account-menu { position:relative; }
+.home-account-menu summary { display:flex; align-items:center; gap:8px; list-style:none; cursor:pointer; border:1px solid #ccdde7; border-radius:11px; background:#fff; color:#16394e; padding:9px 12px; font-size:13px; font-weight:750; }
+.home-account-menu summary::-webkit-details-marker { display:none; }
+.home-account-menu summary svg,.home-classroom-summary__icon svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.home-account-menu__panel { position:absolute; right:0; top:calc(100% + 7px); z-index:5; min-width:174px; display:grid; gap:4px; padding:6px; background:#fff; border:1px solid #d5e4eb; border-radius:12px; box-shadow:0 12px 30px #16384c20; }
+.home-account-menu__panel .button { text-align:left; justify-content:flex-start; width:100%; white-space:nowrap; }
+.home-account-menu summary:focus-visible { outline:3px solid #168b9f; outline-offset:3px; }
+.home-classroom-summary { box-sizing:border-box; border:1px solid #d4e4ed; border-radius:16px; padding:15px 17px; background:#ffffffdf; box-shadow:0 8px 24px #17405c0a; }
+.home-classroom-summary__eyebrow { margin:0 0 12px; color:#527185; font-size:11px; font-weight:800; letter-spacing:.12em; }
+.home-classroom-summary__metrics { display:grid; grid-template-columns:1fr 1fr; gap:13px; margin:0 0 13px; }
+.home-classroom-summary__metric { display:flex; align-items:center; gap:9px; min-width:0; }
+.home-classroom-summary__metric+ .home-classroom-summary__metric { border-left:1px solid #deeaef; padding-left:13px; }
+.home-classroom-summary__metric strong { display:block; font-size:28px; color:#12354f; line-height:1.05; font-weight:850; font-variant-numeric:tabular-nums; }
+.home-classroom-summary__metric small { display:block; margin-top:3px; font-size:12px; color:#567083; line-height:1.25; }
+.home-classroom-summary__icon { flex:0 0 34px; height:34px; display:grid; place-items:center; border-radius:10px; background:#e3f4f3; color:#087f83; }
+.home-classroom-summary__icon--merit { background:#fff5df; color:#ad791b; }
+.home-classroom-summary__action.button { display:flex; justify-content:space-between; align-items:center; box-sizing:border-box; width:190px; max-width:100%; min-height:40px; padding:8px 14px; margin-left:auto; gap:12px; font-size:14px; line-height:1.25; font-weight:800; border:0; background:linear-gradient(110deg,#087f83,#1599b1,#2869c8); color:#fff; border-radius:10px; }
+@media(max-width:760px){.shell--staff-home .home-hero__content{grid-template-columns:1fr;gap:16px}.shell--staff-home .home-hero{padding:16px}.shell--staff-home .home-hero__topbar{gap:8px}.shell--staff-home .home-brand__logo{width:155px}.shell--staff-home .home-hero h1{font-size:clamp(1.7rem,6vw,2.4rem)}}
+@media(max-width:380px){.home-classroom-summary{padding:12px}.home-classroom-summary__metrics{gap:8px}.home-classroom-summary__metric{gap:6px}.home-classroom-summary__metric+.home-classroom-summary__metric{padding-left:8px}.home-classroom-summary__icon{flex-basis:28px;height:28px}.home-account-menu summary{padding:8px}.home-account-menu summary svg{display:none}}
+
+/* Staff controls: immediate tactile feedback without changing layout. */
+.home-workspace .home-workspace-tile { touch-action: manipulation; transition: transform 100ms ease-out, box-shadow 100ms ease-out, background-color 120ms ease-out, border-color 120ms ease-out, filter 100ms ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):hover { filter: brightness(0.98); }
+}
+.home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):active { transform: translateY(2px) scale(.97); box-shadow: inset 0 2px 4px #153b4826; filter: brightness(.95); transition-duration: 45ms; }
+@media (prefers-reduced-motion: reduce) {
+  .home-workspace .home-workspace-tile { transition: none; }
+  .home-workspace .home-workspace-tile:not(:disabled):not([aria-disabled="true"]):active { transform: none; }
+}

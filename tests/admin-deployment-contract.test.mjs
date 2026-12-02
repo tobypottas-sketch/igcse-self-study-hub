@@ -10,9 +10,10 @@ test('account and class functions retain JWT and server-side staff gates in sour
   for (const source of [accounts, classes]) {
     assert.match(source, /Authorization/);
     assert.match(source, /auth\.getUser\(\)/);
-    assert.match(source, /!\['teacher','admin'\]\.includes\(callerProfile\.role\)/);
     assert.match(source, /active/);
   }
+  assert.match(accounts, /profileError \|\| !callerProfile\?\.active \|\| !\['admin','teacher'\]\.includes\(callerProfile\.role\)/);
+  assert.match(classes, /profileError \|\| !callerProfile\?\.active \|\| callerProfile\.role !== 'admin'/);
 });
 
 test('browser admin code never contains Supabase secret-key configuration', async () => {

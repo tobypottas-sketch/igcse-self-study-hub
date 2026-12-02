@@ -2,6 +2,7 @@ name: Vocabulary Class Battles MVP
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'supabase/functions/vocabulary-battles/**'
       - 'supabase/migrations/*vocabulary_class_battles.sql'
       - 'src/vocabulary/battles-app.js'
@@ -29,6 +30,9 @@ on:
       - 'tests/vocabulary-battles-banner-animation.test.js'
       - 'vocabulary-home-polish.css'
       - 'vocabulary.html'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   safety-and-types:
     runs-on: ubuntu-latest

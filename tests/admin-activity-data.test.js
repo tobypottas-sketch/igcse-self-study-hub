@@ -83,8 +83,10 @@ test('merit-only refresh uses scoped RPC with no activity logs, unit checks or e
       }};
     },
     from(name) {
-      if (name === 'classes') return occurrenceQuery();
-      assert.equal(name,'vocabulary_unit_occurrences');
+      if (name === 'classes'||name==='vocabulary_missions') return occurrenceQuery();
+      // New verified completion input is one student-scoped, paged RLS view read,
+      // never a per-student loop or a request for activity logs.
+      assert.ok(['vocabulary_unit_occurrences','vocabulary_verified_adaptive_evidence'].includes(name));
       return occurrenceQuery();
     }
   };
@@ -99,4 +101,22 @@ test('merit refresh preserves an access denial for the session-revocation handle
   }};
   await assert.rejects(loadTeacherActivityData({rpc:()=>denied,from:()=>query},{meritOnly:true}),
     {code:'42501',status:403});
+});
+
+test('usage is emitted before mastery reads and permission remains server scoped',async()=>{const calls=[];let ready=false;const client={rpc(name){assert.equal(name,'teacher_activity_rows');let types;return {in(_column,v){types=v;return this},order(){return this},async range(){calls.push(types);if(types.includes('vocabulary_global_mastery'))assert.equal(ready,true);return {data:types.includes('student')?[{record_type:'student',payload:{student_id:'s1',display_name:'Student',class_id:'c1',class_name:'Class 1'}}]:[],error:null}}}},from(){return occurrenceQuery()}};const snapshot=await loadTeacherActivityData(client,{selectedPeriod:{start:0,end:1000,asOf:999},onUsageReady:partial=>{ready=true;assert.equal(partial.detailsPending,true);assert.equal(partial.students[0].pendingMerits,null);assert.equal(partial.students[0].awardedMerits,0);assert.deepEqual(calls,[['student','unit_check','merit_award']]);}});assert.equal(snapshot.students[0].pendingMerits,0);assert.equal(calls.length,2)});
+test('navigation cancellation prevents detailed mastery request',async()=>{let calls=0;const client={rpc(){return {in(){return this},order(){return this},async range(){calls++;return {data:[],error:null}}}},from(){return occurrenceQuery()}};assert.equal(await loadTeacherActivityData(client,{selectedPeriod:{start:0,end:1000,asOf:999},onUsageReady:()=>false}),null);assert.equal(calls,1)});
+
+test('historical qualifying missions appear in merit alerts, already awarded numbers disappear',async()=>{let awarded=false;const student={record_type:'student',payload:{student_id:'s1',display_name:'Fixture',class_id:'c1',class_name:'Class 1'}};const missions=['recognise','match','apply','recognise'].map((stage,i)=>({mission_id:String(i),student_id:'s1',unit_number:4,mission_kind:'pathway',pathway_id:'meaning',pathway_stage:stage,set_number:1,outcome:'pass',completed_at:'2026-11-13T00:00:00Z'}));const client={rpc(){return {in(){return this},order(){return this},async range(){return {data:[student,...(awarded?[{record_type:'merit_award',payload:{student_id:'s1',merit_number:1}}]:[])],error:null}}}},from(name){if(name==='vocabulary_missions')return {select(){return this},in(){return this},order(){return this},async range(){return {data:missions,error:null,count:4}}};return occurrenceQuery()}};let r=await loadTeacherActivityData(client,{meritOnly:true});assert.equal(r.pendingMerits,1);assert.deepEqual(r.students[0].pendingMeritNumbers,[1]);awarded=true;r=await loadTeacherActivityData(client,{meritOnly:true});assert.equal(r.pendingMerits,0)});
+
+test('personal merit feed for a teaching admin restricts roster to assigned classes and counts a student once',async()=>{
+ const roster=[['s1','mine'],['s1','mine2'],['s2','other']].map(([student_id,class_id])=>({record_type:'student',payload:{student_id,class_id,display_name:student_id,class_name:class_id}}));
+ const missions=['s1','s2'].flatMap(student_id=>['recognise','match','apply'].map((pathway_stage,i)=>({mission_id:student_id+i,student_id,unit_number:4,mission_kind:'pathway',pathway_id:'meaning',pathway_stage,set_number:1,outcome:'pass',completed_at:'2026-11-13T00:00:00Z'})));
+ let requested=[];
+ const client={rpc(){return {in(){return this},order(){return this},async range(){return {data:roster,error:null}}}},from(name){if(name==='classes')return {select(){return this},eq(){return this},order(){return this},async range(){return {data:[{id:'mine'},{id:'mine2'},{id:'other'}],count:3,error:null}}};if(name==='teacher_classes')return {select(){return this},eq(key,id){assert.equal(key,'teacher_id');assert.equal(id,'admin1');return this},order(){return this},async range(){return {data:[{class_id:'mine'},{class_id:'mine2'}],count:2,error:null}}};if(name==='vocabulary_missions')return {select(){return this},in(key,ids){requested=ids;return this},order(){return this},async range(){const rows=missions.filter(m=>requested.includes(m.student_id));return {data:rows,count:rows.length,error:null}}};return occurrenceQuery()}};
+ const result=await loadTeacherActivityData(client,{meritOnly:true,assignedActorId:'admin1'});assert.deepEqual(requested,['s1']);assert.equal(result.assignedClassCount,2);assert.equal(result.pendingMerits,1);assert.deepEqual(result.students.map(s=>s.studentId),['s1']);
+ const all=await loadTeacherActivityData(client,{meritOnly:true});assert.equal(all.pendingMerits,2);
+});
+test('personal feed with no class assignments never falls back to school-wide roster',async()=>{
+ const client={rpc(){return {in(){return this},order(){return this},async range(){return {data:[{record_type:'student',payload:{student_id:'s1',class_id:'other'}}],error:null}}}},from(name){if(name==='vocabulary_missions')throw Error('No out-of-scope mission request');return occurrenceQuery()}};
+ const result=await loadTeacherActivityData(client,{meritOnly:true,assignedActorId:'admin1'});assert.deepEqual(result,{students:[],pendingMerits:0,assignedClassCount:0});
 });

@@ -27,7 +27,7 @@ export const PNG_SIZE = Object.freeze({ unit:Object.freeze({ width:1672, height:
 const PNG_REVISIONS = Object.freeze({
   'units/unit-03.png':'riverside-feast-20261104',
   'units/unit-05.png':'seaside-snorkeling-20261104',
-  'units/unit-06.png':'study-group-20261104'
+  'units/unit-06.png':'study-group-optimized-v1'
 });
 
 let shipped = new Set(SHIPPED_PNG);

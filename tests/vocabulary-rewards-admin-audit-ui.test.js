@@ -10,6 +10,7 @@ const second={ok:true,auditOnly:true,readyForWalletFunding:false,page:1,examined
  summary:{withMissions:1,zeroXp:0,timeZoneSensitive:0,missingWallets:2,walletDiscrepancies:0,earnedXpSum:270,withoutMissionsWithXp:1,masteryWithoutMissions:1,components:component(270)}};
 test('read-only scan aggregates complete student cohort',()=>{
  assert.deepEqual(aggregateCohortAudit([first,second]),{
+ ledger:{students:0,openingEarned:0,ledgerEarned:0,pending:0,spent:0,available:0,ambiguousStudents:0},
  examined:10,totalStudents:10,withMissions:7,zeroXp:2,timeZoneSensitive:1,missingWallets:10,walletDiscrepancies:0,earnedXpSum:1840,withoutMissionsWithXp:2,masteryWithoutMissions:3,components:component(1840),pages:2
  });
 });
@@ -48,4 +49,17 @@ test('teacher navigation and router restrict admin audit path',()=>{
 test('component breakdown fails closed on missing or mismatched XP components',()=>{
  assert.throws(()=>aggregateCohortAudit([{...first,summary:{...summary,components:component(1560)}},second]),/reconcile/);
  assert.throws(()=>aggregateCohortAudit([{...first,summary:{...summary,components:null}},second]),/invalid XP component/);
+});
+
+test('mixed cohort audit shows opening balances, ledger awards, and unsettled historical ambiguity',()=>{
+ const ledger={students:1,openingEarned:225,ledgerEarned:20,pending:20,spent:35,available:190,ambiguousStudents:1};
+ const mixed={...second,summary:{...second.summary,ledger,components:component(45)}};
+ const totals=aggregateCohortAudit([first,mixed]);
+ assert.equal(totals.earnedXpSum,1840);
+ assert.equal(totals.ledger.pending,20);
+ const root={innerHTML:''};
+ renderCohortAudit(root,{pages:[first,mixed],complete:true});
+ for(const label of ['Legacy opening balances','Verified ledger awards','Spent XP','Available XP',
+  'Students with potentially withheld historical milestones'])assert.ok(root.innerHTML.includes(label));
+ assert.throws(()=>aggregateCohortAudit([first,{...mixed,summary:{...mixed.summary,ledger:{...ledger,available:191}}}]),/did not reconcile/);
 });
