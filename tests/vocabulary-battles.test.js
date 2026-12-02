@@ -29,7 +29,8 @@ test('Battle Arena is reachable from genuine student home but not staff preview'
  assert.match(make(false),/vocabulary-battles\.html/);
  assert.doesNotMatch(make(true),/vocabulary-battles\.html/);
  assert.match(html,/id="battlesApp"/);
- assert.match(ui,/role!=='student'/);
+ assert.match(ui,/!\['student','admin'\]\.includes\(profile\.role\)/);
+ assert.match(src,/!await sandboxEnabled\(uid\)/);
 });
 test('Battle server alone owns answers and validates every active class membership',()=>{
  assert.match(src,/const BANK:Question\[\]/);
