@@ -69,10 +69,12 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework');
-      await import('./unit-check-controller.js?v=workspace-v5');
-      const {startBattleInvitations}=await import('./battle-invitations.js');
-      startBattleInvitations(client,profile);
+      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-recovery-v1');
+      const stopInvitations=startBattleInvitations(client,profile);
+      try {
+        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework');
+        await import('./unit-check-controller.js?v=workspace-v5');
+      } catch(error) { stopInvitations(); throw error; }
       return;
     }
     window.location.replace('./');

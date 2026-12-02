@@ -15,14 +15,15 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'homework-phase-1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1'],
+  ['src/vocabulary/battle-invitations.js', 'invitation-recovery-v1'],
   ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
@@ -111,6 +112,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         const scripts = [hubEntry, router, credentialEntry, arenaEntry].filter(Boolean).map(path => '/' + path);
         const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
         if (cohort) scripts.push(directory + cohort);
+        const invitations = routerSource.match(/import\('\.\/(battle-invitations\.js\?[^']+)'\)/)?.[1];
+        if (invitations) scripts.push(directory + invitations);
         const student = routes.find(path=>path.startsWith(directory+'app.js?'));
         const studentSource = await (await fetch(student)).text();
         for (const match of studentSource.matchAll(/import\('\.\/(rewards-xp-(?:parity|report)\.js\?[^']+)'\)/g))
