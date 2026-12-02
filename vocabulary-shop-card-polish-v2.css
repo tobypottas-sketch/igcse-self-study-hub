@@ -264,32 +264,20 @@
   aspect-ratio:auto!important;
 }
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-reward-picture > img.vocab-shop-illustration[hidden]{display:none!important}
-/* Animated cards keep a dedicated media slot and an independent control row. */
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-demo-toggle){
-  grid-template-rows:24px calc(var(--shop-art-height) - 39px) auto minmax(40px,1fr) auto auto!important;
+/* Animated cards keep a dedicated media slot and a compact action row. */
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions){
+  grid-template-rows:24px calc(var(--shop-art-height) - 39px) auto minmax(40px,1fr) auto!important;
 }
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-demo-toggle) .vocab-reward-picture{
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions) .vocab-reward-picture{
   position:relative;
   isolation:isolate;
   contain:paint;
   height:100%!important;
   overflow:hidden!important;
 }
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-demo-toggle) .vocab-reward-picture > img.vocab-shop-illustration{
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card:has(> .vocab-effect-card-actions) .vocab-reward-picture > img.vocab-shop-illustration{
   height:100%!important;
   max-height:100%!important;
-}
-#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card > .vocab-effect-demo-toggle{
-  justify-self:start;
-  align-self:end!important;
-  box-sizing:border-box;
-  min-height:44px;
-  max-width:100%;
-  height:auto;
-  padding:8px 12px;
-  margin:0;
-  white-space:normal;
-  font-size:.85rem;
 }
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card > h3{
   display:block!important;
@@ -316,6 +304,37 @@
 #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-reward-card__bottom button.is-owned:disabled{
   min-height:42px;
   padding:8px 14px!important;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card > .vocab-effect-card-actions{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  column-gap:6px;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-reward-card__bottom:has(> button){
+  flex-wrap:nowrap;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-shop-price{
+  padding:6px;
+  font-size:.82rem!important;
+  white-space:nowrap;
+}
+#vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-reward-card__bottom button{
+  min-width:0;
+  min-height:44px;
+  padding:6px 8px!important;
+  font-size:.82rem!important;
+}
+#vocabularyApp .vocab-shop-redesign .vocab-rewards-grid .vocab-shop-card .vocab-effect-card-actions .vocab-effect-demo-toggle{
+  box-sizing:border-box;
+  align-self:center;
+  min-width:64px;
+  min-height:44px;
+  height:auto;
+  padding:6px;
+  margin:0;
+  white-space:nowrap;
+  font-size:.78rem;
 }
 @media(max-width:740px){
   #vocabularyApp .vocab-shop-redesign :is(.vocab-shop-main,.vocab-shop-blockverse) .vocab-rewards-grid .vocab-shop-card{--shop-art-height:164px;padding:12px!important}

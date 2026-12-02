@@ -78,7 +78,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   for(const asset of ['vocabulary-shop-card-polish-v2.css','vocabulary-effect-shop-previews.css',
     'src/vocabulary/rewards-sandbox-view.js',
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
-    assert.ok(loaded.has(asset+'?v=effect-preview-layout-v1'),asset);
+    assert.ok(loaded.has(asset+'?v=effect-preview-layout-v2'),asset);
   }
   return {page,errors};
 }
@@ -89,7 +89,7 @@ function geometry(card){
     return {left:left+scrollX,right:right+scrollX,top:top+scrollY,bottom:bottom+scrollY,width,height};
   };
   const selectors={category:'.vocab-reward-category',media:'.vocab-reward-picture',
-    title:'h3',description:'p',footer:'.vocab-reward-card__bottom',
+    title:'h3',description:'p',footer:'.vocab-effect-card-actions',
     price:'.vocab-shop-price',purchase:'.vocab-reward-card__bottom button',
     toggle:'.vocab-effect-demo-toggle',stage:'.vocab-effect-demo-stage'};
   const elements=Object.fromEntries(Object.entries(selectors).map(([key,selector])=>[key,card.querySelector(selector)]));
@@ -107,6 +107,8 @@ function geometry(card){
     card:rect(card),...Object.fromEntries(Object.entries(elements).map(([key,element])=>[key,rect(element)])),
     overflow:card.scrollWidth>card.clientWidth||card.scrollHeight>card.clientHeight,
     pageOverflow:document.documentElement.scrollWidth>innerWidth,
+    stageBackground:getComputedStyle(elements.stage).backgroundColor,
+    stageBackgroundImage:getComputedStyle(elements.stage).backgroundImage,
     clips:getComputedStyle(elements.media).overflow==='hidden',
     pointerEvents:getComputedStyle(elements.stage).pointerEvents,
     contrast:[elements.title,elements.description,elements.toggle].map(contrast)
@@ -141,7 +143,7 @@ async function verifyEffect(page,id,screenshotDir){
     await toggle.click();
     await stage.waitFor();
     assert.ok(await art.isHidden(),id);
-    assert.equal(await toggle.innerText(),'Stop preview');
+    assert.equal(await toggle.innerText(),'Stop');
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
     const active=await measureCard(page,card);
     for(const key of ['card','category','media','title','description','footer','purchase','price']){
@@ -155,10 +157,13 @@ async function verifyEffect(page,id,screenshotDir){
     assert.ok(within(active.stage,active.media),`${id}: stage outside media`);
     assert.ok(active.clips&&active.pointerEvents==='none');
     assert.ok(active.stage.bottom<=active.title.top&&active.stage.bottom<=active.description.top);
-    assert.ok(active.footer.bottom<=active.toggle.top&&active.toggle.height>=44,
-      `${id}: footer ${active.footer.bottom}, toggle top ${active.toggle.top} and height ${active.toggle.height}`);
-    assert.ok(active.purchase.right<=active.price.left||active.price.right<=active.purchase.left||
-      active.price.bottom<=active.purchase.top||active.purchase.bottom<=active.price.top);
+    assert.equal(active.stageBackground,'rgba(0, 0, 0, 0)',id);
+    assert.equal(active.stageBackgroundImage,'none',id);
+    assert.ok(active.toggle.height>=44&&within(active.toggle,active.footer),id);
+    for(const [left,right] of [[active.price,active.purchase],[active.purchase,active.toggle]]){
+      assert.ok(left.right<=right.left&&left.bottom>right.top&&right.bottom>left.top,
+        `${id}: price, purchase and preview must share a row without overlap`);
+    }
     assert.ok(!active.overflow&&!active.pageOverflow,`${id}: overflow`);
     assert.ok(active.contrast.every(value=>value>=4.5),`${id}: contrast ${active.contrast}`);
     await card.locator('.vocab-reward-card__bottom button').click({trial:true});
@@ -169,13 +174,14 @@ async function verifyEffect(page,id,screenshotDir){
       await page.emulateMedia({reducedMotion:'no-preference'});
       if(screenshotDir&&effects.slice(0,4).includes(id)){
         await mkdir(screenshotDir,{recursive:true});
+        await card.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
         await card.screenshot({path:join(screenshotDir,`${page.viewportSize().width}-${id}.png`)});
       }
     }
     await toggle.click();
     await stage.waitFor({state:'hidden'});
     assert.ok(await art.isVisible(),id);
-    assert.equal(await toggle.innerText(),'Preview animation');
+    assert.equal(await toggle.innerText(),'Preview');
     assert.equal(await stage.evaluate(el=>el.getAnimations({subtree:true}).length),0,id);
   }
 }

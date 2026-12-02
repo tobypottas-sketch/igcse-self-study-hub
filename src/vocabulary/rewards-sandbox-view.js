@@ -59,7 +59,7 @@ export function toggleShopEffectPreview(button){
   stage.hidden=!opening;
   art.hidden=opening;
   const label=opening?'Stop preview':'Preview animation';
-  button.textContent=label;
+  button.textContent=opening?'Stop':'Preview';
   button.setAttribute('aria-pressed',String(opening));
   button.setAttribute('aria-label',label+' for '+card.querySelector('h3').textContent);
 }
@@ -143,6 +143,7 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       <span class="vocab-reward-category">${escapeHtml(tag)}</span>
       <div class="vocab-reward-picture">${shopRewardIllustration(item.reward_id,item.category)}${demo}</div>
       <h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.description)}</p>
+      ${demo?'<div class="vocab-effect-card-actions">':''}
       <div class="vocab-reward-card__bottom"><strong class="vocab-shop-price">${item.xp_price===0?'Free':format(item.xp_price)+' XP'}</strong>
       ${locked?`<div class="vocab-shop-unlock" aria-label="${format(remaining)} XP to unlock ${escapeHtml(item.name)}">
         <strong class="vocab-shop-unlock__label">${format(remaining)} XP to unlock</strong>
@@ -150,7 +151,7 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       </div>`:`<button type="button" ${action?`data-action="${action}" data-reward-id="${escapeHtml(item.reward_id)}"`:''}
         ${busy||!action?'disabled':''}
         class="${purchase?'is-owned':''}">${escapeHtml(label)}</button>`}</div>
-      ${demo?`<button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${escapeHtml(item.reward_id)}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">Preview animation</button>`:''}
+      ${demo?`<button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${escapeHtml(item.reward_id)}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">Preview</button></div>`:''}
     </article>`;
   };
   const collection=visible.filter(item=>blockverseIds.has(item.reward_id));

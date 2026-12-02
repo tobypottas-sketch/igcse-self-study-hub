@@ -14,7 +14,7 @@ test('fresh router and app module versions deliver latest click handler',()=>{
  const html=read('vocabulary.html'),router=read('src/vocabulary/router.js'),app=read('src/vocabulary/app.js');
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
  assert.match(router,/app\.js\?v=adaptive-v3-2c-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v2/);
  assert.match(app,/target\.dataset\.focusReward/);
  assert.match(app,/requestAnimationFrame\(\(\)=>\{/);
  assert.match(app,/card\.scrollIntoView\?\.\(\{behavior:'smooth',block:'center'\}\)/);

@@ -51,7 +51,7 @@ test('Existing equipped animations, real CSS motion and reduced-motion support r
  assert.match(effectsCss,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(previewCss,/@keyframes vocab-sparkle-glimmer/);
  assert.match(previewCss,/@keyframes vocab-stardust-trail-flow/);
- assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effect-preview-layout-v1/);
+ assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effect-preview-layout-v2/);
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v2/);
 });
