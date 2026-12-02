@@ -84,3 +84,33 @@ test('hidden and cached documents do not poll, restoration is single-flight, and
     assert.equal(body.children[0].removed,true);
   }finally{stop();Object.assign(globalThis,original);}
 });
+
+test('active practice receives an invitation after a failed read and reconnect, despite clock skew',async()=>{
+  const original={document:globalThis.document,window:globalThis.window,location:globalThis.location};
+  const body=new Element(), events={}, listeners={};
+  const practice=new Element();practice.answer='unfinished answer';body.append(practice);
+  globalThis.document={body,hidden:false,createElement:()=>new Element(),addEventListener:(n,f)=>listeners[n]=f,removeEventListener(){}};
+  globalThis.window={addEventListener:(n,f)=>events[n]=f,removeEventListener:n=>delete events[n]};
+  globalThis.location={href:'https://example.test/hub/vocabulary.html'};
+  const serverNow=Date.now()-3600000;
+  const inv={id:'clock-skew',challengerName:'Classmate',unitNumber:4,expiresAt:new Date(serverNow+60000).toISOString()};
+  let reads=0,stop;
+  try{
+    stop=startBattleInvitations({functions:{invoke:async()=>{
+      reads++;
+      if(reads===1)return {error:new Error('Network unavailable')};
+      return {data:{ok:true,serverNow,invitations:[inv]}};
+    }}},{role:'student',active:true});
+    await flush();
+    assert.equal(body.children[1].children.length,0);
+    events.online();
+    await flush();
+    assert.equal(reads,2);
+    assert.equal(body.children[1].children[0].children[1].textContent,'Classmate has challenged you · Unit 4');
+    assert.equal(body.children[0],practice);
+    assert.equal(practice.answer,'unfinished answer');
+    stop();
+    assert.equal(events.online,undefined);
+    assert.equal(events.focus,undefined);
+  }finally{stop?.();Object.assign(globalThis,original);}
+});
