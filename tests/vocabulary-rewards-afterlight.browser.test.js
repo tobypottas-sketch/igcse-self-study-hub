@@ -74,10 +74,10 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
     assert.equal(await shop.locator('.vocab-rewards-grid .vocab-shop-card').count(),1);
     const card=shop.locator(`.vocab-shop-card[data-reward-id="${item.reward_id}"]`);
     const artSelector=`.vocab-shop-card[data-reward-id="${item.reward_id}"] .vocab-reward-picture > img`;
-    await shop.locator(artSelector).scrollIntoViewIfNeeded();
     // Tab updates can replace the lazy image while its first decode is pending.
     await page.waitForFunction(async selector=>{
       const image=document.querySelector(selector);
+      image?.scrollIntoView({block:"nearest"});
       if(!image?.complete||!image.naturalWidth)return false;
       try { await image.decode(); } catch { return false; }
       return image.isConnected && image.naturalWidth>0;
@@ -106,7 +106,7 @@ for(const width of [1280,390]) test(`Afterlight shop and equipped profile at ${w
   assert.equal(await rays.evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(await dust.evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(await demo.locator('.vocab-effect-preview__caption').count(),0);
-  await shop.getByRole('button',{name:/Close animation preview for Golden Sunrays/}).click();
+  await shop.getByRole('button',{name:/Stop preview for Golden Sunrays/}).click();
   await demo.waitFor({state:'hidden'});
   assert.ok(await shop.locator('[data-reward-id="golden-sunrays"] .vocab-reward-picture > img').isVisible());
   await page.emulateMedia({reducedMotion:'no-preference'});

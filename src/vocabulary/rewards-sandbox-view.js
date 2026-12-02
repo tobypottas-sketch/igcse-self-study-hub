@@ -47,8 +47,21 @@ function liveEffectDemo(item){
         <span class="vocab-cosmetic-particles" aria-hidden="true">${particles}</span>
       </div>
     </div>
-  </div>
-  <button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${id}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">▶ Preview animation</button>`;
+  </div>`;
+}
+export function toggleShopEffectPreview(button){
+  if(!button.isConnected)return;
+  const card=button.closest('.vocab-shop-card');
+  const stage=card?.querySelector('.vocab-effect-demo-stage');
+  const art=card?.querySelector('.vocab-reward-picture > .vocab-shop-illustration');
+  if(!stage||!art||card.dataset.rewardId!==button.dataset.rewardId)return;
+  const opening=stage.hidden;
+  stage.hidden=!opening;
+  art.hidden=opening;
+  const label=opening?'Stop preview':'Preview animation';
+  button.textContent=label;
+  button.setAttribute('aria-pressed',String(opening));
+  button.setAttribute('aria-label',label+' for '+card.querySelector('h3').textContent);
 }
 const num=value=>Number.isSafeInteger(value)&&value>=0?value:0;
 const format=value=>num(value).toLocaleString('en');
@@ -125,9 +138,10 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
     const remaining=locked?Math.max(0,item.xp_price-available):0;
     const unlockPercent=locked&&item.xp_price>0?Math.min(99,Math.floor(available/item.xp_price*100)):100;
     const tag=AVATAR_COLLECTIONS[item.reward_id]??categoryLabel[item.category]??item.category;
+    const demo=liveEffectDemo(item);
     return `<article class="vocab-reward-card vocab-shop-card vocab-shop-card--${escapeHtml(item.category)}" data-reward-id="${escapeHtml(item.reward_id)}">
       <span class="vocab-reward-category">${escapeHtml(tag)}</span>
-      <div class="vocab-reward-picture">${shopRewardIllustration(item.reward_id,item.category)}${liveEffectDemo(item)}</div>
+      <div class="vocab-reward-picture">${shopRewardIllustration(item.reward_id,item.category)}${demo}</div>
       <h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.description)}</p>
       <div class="vocab-reward-card__bottom"><strong class="vocab-shop-price">${item.xp_price===0?'Free':format(item.xp_price)+' XP'}</strong>
       ${locked?`<div class="vocab-shop-unlock" aria-label="${format(remaining)} XP to unlock ${escapeHtml(item.name)}">
@@ -135,7 +149,9 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
         <div class="vocab-shop-unlock__track" role="progressbar" aria-label="XP saved towards ${escapeHtml(item.name)}" aria-valuemin="0" aria-valuemax="${item.xp_price}" aria-valuenow="${available}"><span style="width:${unlockPercent}%"></span></div>
       </div>`:`<button type="button" ${action?`data-action="${action}" data-reward-id="${escapeHtml(item.reward_id)}"`:''}
         ${busy||!action?'disabled':''}
-        class="${purchase?'is-owned':''}">${escapeHtml(label)}</button>`}</div></article>`;
+        class="${purchase?'is-owned':''}">${escapeHtml(label)}</button>`}</div>
+      ${demo?`<button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${escapeHtml(item.reward_id)}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">Preview animation</button>`:''}
+    </article>`;
   };
   const collection=visible.filter(item=>blockverseIds.has(item.reward_id));
   const shopCards=(collection.length?visible.filter(item=>!blockverseIds.has(item.reward_id)):visible).map(renderCard).join('');

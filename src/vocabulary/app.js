@@ -304,7 +304,7 @@ function scrollToShopCategory(){
 }
 async function renderCurrentSandboxShop(message='',busy=sandboxBusy){
  if(!sandboxShop?.sandboxEnabled)return;
- const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=compact-categories-v1');
+ const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v1');
  renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
@@ -468,7 +468,7 @@ async function fetchRealShop(){
 }
 async function renderRealShop(message='',busy=realBusy){
  if(!realShop)return;
- const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=compact-categories-v1');
+ const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v1');
  renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,progress:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
  await updateLiveCosmetics(realShop);
@@ -1481,17 +1481,8 @@ root?.addEventListener('click', event => {
   }
   else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='themes';sandboxOwnership='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
   else if ((action === 'sandbox-preview-effect' || action === 'real-preview-effect') && !state.preview) {
-    const card=target.closest('.vocab-reward-card');
-    const stage=card?.querySelector('.vocab-effect-demo-stage');
-    const art=card?.querySelector('.vocab-reward-picture > .vocab-shop-illustration');
-    if(!stage||!art||card?.dataset.rewardId!==target.dataset.rewardId)return;
-    const opening=stage.hidden;
-    // Pause all particles when closed by taking the stage out of layout.
-    stage.hidden=!opening;
-    art.hidden=opening;
-    target.setAttribute('aria-pressed',String(opening));
-    target.textContent=opening?'✕ Close preview':'▶ Preview animation';
-    target.setAttribute('aria-label',(opening?'Close animation preview for ':'Preview animation for ')+(card.querySelector('h3')?.textContent||'effect'));
+    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v1')
+      .then(({toggleShopEffectPreview})=>toggleShopEffectPreview(target));
   }
   else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
     const category=target.dataset.category??target.dataset.shopCategory??'themes';

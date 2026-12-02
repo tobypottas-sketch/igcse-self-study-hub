@@ -1,6 +1,6 @@
 import {getSupabaseClient} from '../supabase.js';
 import {getCurrentProfile} from '../auth.js';
-import {renderSandboxShop} from '../vocabulary/rewards-sandbox-view.js?v=compact-categories-v1';
+import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v1';
 const root=document.getElementById('vocabularyApp');
 let client,shop,category='themes',ownership='all',busy=false;
 function draw(message=''){
@@ -27,8 +27,7 @@ root.addEventListener('click',async event=>{
   const {action,rewardId}=button.dataset;
   if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw();return;}
   if(action==='sandbox-preview-effect'){
-    const stage=button.closest('article')?.querySelector('.vocab-effect-demo-stage');
-    if(stage){stage.hidden=!stage.hidden;button.setAttribute('aria-pressed',String(!stage.hidden));}
+    toggleShopEffectPreview(button);
     return;
   }
   const op={'sandbox-buy':'buy','sandbox-equip':'equip','sandbox-unequip':'unequip'}[action];

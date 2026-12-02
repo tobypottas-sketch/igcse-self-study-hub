@@ -40,7 +40,7 @@ test('Demo markup is limited to motion-capable effects and has a functioning tog
  assert.match(view,/rewardArtworkPath\(item\.reward_id\)/);
  assert.match(view,/liveEffectDemo\(item\)/);
  assert.match(app,/action === 'sandbox-preview-effect'/);
- assert.match(app,/stage\.hidden=!opening/);
+ assert.match(view,/stage\.hidden=!opening/);
  assert.match(css,/\.vocab-effect-demo-stage\[hidden\]\{display:none!important\}/);
 });
 test('Existing equipped animations, real CSS motion and reduced-motion support remain intact',()=>{
@@ -51,7 +51,7 @@ test('Existing equipped animations, real CSS motion and reduced-motion support r
  assert.match(effectsCss,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(previewCss,/@keyframes vocab-sparkle-glimmer/);
  assert.match(previewCss,/@keyframes vocab-stardust-trail-flow/);
- assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
+ assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effect-preview-layout-v1/);
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
- assert.match(app,/rewards-sandbox-view\.js\?v=compact-categories-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=effect-preview-layout-v1/);
 });

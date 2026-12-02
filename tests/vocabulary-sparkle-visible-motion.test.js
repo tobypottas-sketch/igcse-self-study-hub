@@ -25,6 +25,6 @@ test('equipped Sparkle reuses motion and reduced-motion is honoured',()=>{
   assert.match(css,/animation:none!important/);
 });
 test('refreshed cache loads new CSS after equipped effects',()=>{
-  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
+  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effect-preview-layout-v1/);
   assert.ok(html.indexOf('vocabulary-effects-animated.css')<html.indexOf('vocabulary-effect-shop-previews.css'));
 });
