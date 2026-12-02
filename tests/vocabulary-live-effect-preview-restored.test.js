@@ -52,7 +52,7 @@ test('preview toggles locally, never purchases or equips',()=>{
 });
 
 test('cache version and reduced motion are safe',()=>{
- assert.match(app,/rewards-sandbox-view\.js\?v=player-avatars-v1/);
+ assert.match(app,/rewards-sandbox-view\.js\?v=compact-categories-v1/);
  assert.match(html,/vocabulary-effect-shop-previews\.css\?v=effects-full-colour-v1/);
  assert.match(css,/prefers-reduced-motion:reduce/);
  assert.match(animations,/prefers-reduced-motion:reduce/);
