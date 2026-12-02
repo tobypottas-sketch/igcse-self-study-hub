@@ -56,6 +56,7 @@ test('shop displays server balance, owned/equip states, and price',()=>{
   renderSandboxShop(root,sample);
   assert.match(root.innerHTML,/99,400 XP/);
   assert.match(root.innerHTML,/data-action="sandbox-equip"/);
+  renderSandboxShop(root,sample,{category:"frames"});
   assert.match(root.innerHTML,/data-action="sandbox-buy"/);
   assert.match(root.innerHTML,/1,800 XP/);
   assert.match(root.innerHTML,/TEST XP ONLY/);
