@@ -155,11 +155,17 @@ export async function openHomework({ mount, client, staff, onBack }) {
       const names = students.filter(s => !selected || selected.includes(s.id)).map(s => s.name);
       form.hidden = true;
       preview.hidden = false;
-      preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview"><p class="hw-kicker">${icon('preview')} Ready to publish</p><h3 tabindex="-1">${h(args.p_title)}</h3>
-        <p>${h(requirements({ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target }))}</p>
-        <p>Due ${h(dateLabel(args.p_due))} (China time)</p><p>${h(args.p_instructions)}</p>
-        <p>${names.length} recipients · ${h(classes.find(c => c.id === args.p_class)?.name ?? '')}</p><p>${h(names.join(', '))}</p>
-        <div class="hw-actions"><button type="button" class="button" data-hw-edit>Edit</button>
+      preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview">
+        <header class="hw-preview-header"><div><p class="hw-kicker">${icon('preview')} Ready to publish</p><h3 tabindex="-1">${h(args.p_title)}</h3><p>Review the assignment before sending it to students.</p></div>${artwork('details')}</header>
+        <div class="hw-preview-facts">
+          <div><span>${icon('book')} Assigned practice</span><strong>${h(requirements({ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target }))}</strong></div>
+          <div><span>${icon('calendar')} Deadline</span><strong>Due ${h(dateLabel(args.p_due))} (China time)</strong></div>
+        </div>
+        <section class="hw-preview-instructions"><h4>${icon('list')} Student instructions</h4><p class="hw-instructions">${h(args.p_instructions || 'No additional instructions.')}</p></section>
+        <details class="hw-preview-roster"><summary>${icon('people')} <strong>${names.length} recipients · ${h(classes.find(c => c.id === args.p_class)?.name ?? '')}</strong><span>View students</span></summary>
+          <ul>${names.map(name => `<li>${h(name)}</li>`).join('')}</ul>
+        </details>
+        <div class="hw-actions hw-preview-footer"><button type="button" class="button" data-hw-edit>Edit</button>
         <form><button type="submit" class="button button--primary">Publish homework</button></form></div></section>`;
       preview.querySelector('h3').focus();
       preview.querySelector('[data-hw-edit]').onclick = () => {
