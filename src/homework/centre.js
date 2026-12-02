@@ -111,6 +111,23 @@ export async function openHomework({ mount, client, staff, onBack }) {
         </div></section><footer class="hw-form-footer"><button type="submit" class="button button--primary">${icon('preview')} Preview</button></footer>
       </form><div data-hw-preview hidden></div>`;
     content.querySelector('[data-hw-list]').onclick = overview;
+    const menuButton = content.querySelector('[data-hw-manage]');
+    const menu = content.querySelector('#hw-manage-actions');
+    if (menuButton) {
+      const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+      menuButton.onclick = () => {
+        if (!menu.hidden) { closeMenu(); return; }
+        menu.hidden = false;
+        menuButton.setAttribute('aria-expanded', 'true');
+      };
+      menu.onkeydown = event => {
+        if (event.key === 'Escape') { closeMenu(); menuButton.focus(); }
+      };
+      menuButton.onkeydown = event => { if (event.key === 'Escape') closeMenu(); };
+      for (const panel of menu.querySelectorAll('details')) panel.addEventListener('toggle', () => {
+        if (panel.open) for (const other of menu.querySelectorAll('details[open]')) if (other !== panel) other.open = false;
+      });
+    }
     content.querySelector('h1').focus();
     const form = content.querySelector('form');
     const recipientList = form.querySelector('[data-hw-roster]');
@@ -198,29 +215,35 @@ export async function openHomework({ mount, client, staff, onBack }) {
     const complete = (totals.completed ?? 0) + (totals.completed_late ?? 0);
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
     const editable = !assignment.cancelled_at && !assignment.archived_at;
-    content.innerHTML = `<button class="button" data-hw-list>← Assignments</button>
-      <section class="hw-detail-heading"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
-      <p>Due ${h(dateLabel(assignment.due_at))} (China time) · ${percentage}% complete</p></section>
-      ${assignment.cancelled_at ? '<p>Cancelled</p>' : ''}${assignment.archived_at ? '<p>Archived</p>' : ''}
-      <div class="hw-actions" aria-label="Filter students">
+    const canArchive = !assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now());
+    const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
+    content.innerHTML = `<button class="button hw-detail-back" data-hw-list>← Assignments</button>
+      <section class="hw-detail-heading">
+        <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
+        <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p></div>
+        <div class="hw-detail-tools"><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span>
+          ${editable || canArchive ? '<button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>' : ''}</div>
+      </section>
+      <div id="hw-manage-actions" class="hw-manage-actions" hidden>
+      ${editable ? `<details class="hw-manage-panel"><summary>Edit title, instructions or deadline</summary><form class="hw-form" data-hw-edit>
+        <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
+        <label>Instructions<textarea name="instructions" maxlength="4000">${h(assignment.instructions)}</textarea></label>
+        <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
+        <button type="submit" class="button button--primary">Save changes</button></form></details>` : ''}
+      ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
+      ${editable ? '<details class="hw-manage-panel"><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
+      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details class="hw-manage-panel"><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}</div>
+      <div class="hw-actions hw-detail-filters" aria-label="Filter students">
         <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button>
         ${Object.entries(labels).map(([status,label]) => `<button class="button" data-hw-status="${status}" aria-pressed="false">${totals[status] ?? 0} ${label.toLowerCase()}</button>`).join('')}
       </div>
-      <table class="hw-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
+      <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
       <tbody>${(assignment.students ?? []).map(student => `<tr data-status="${h(student.status)}">
         <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred'].filter(Boolean).join(' · '))}</small></th>
         <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target)}</td>
         <td data-label="Status">${h(labels[student.status] ?? 'Unavailable')}</td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
-      <p data-hw-none hidden>No students match this status.</p>
-      ${editable ? `<details><summary>Edit title, instructions or deadline</summary><form class="hw-form" data-hw-edit>
-        <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
-        <label>Instructions<textarea name="instructions" maxlength="4000">${h(assignment.instructions)}</textarea></label>
-        <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
-        <button type="submit" class="button button--primary">Save changes</button></form></details>` : ''}
-      ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
-      ${editable ? '<details><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
-      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}`;
+      <p data-hw-none hidden>No students match this status.</p>`;
     content.querySelector('[data-hw-list]').onclick = overview;
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
