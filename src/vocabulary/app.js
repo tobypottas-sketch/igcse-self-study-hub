@@ -1,4 +1,4 @@
-import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r1';
+import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r2';
 import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1';
 import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';

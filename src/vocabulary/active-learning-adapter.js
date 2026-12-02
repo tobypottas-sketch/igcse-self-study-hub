@@ -13,9 +13,10 @@ export function vocabularyTimingContext(state,screen) {
   return {module:'vocabulary_paraphrase',unit,pathway,activity,mode:'practice',occurrence:state.current.target?.occurrenceId??null,questionType:state.current.question?.type??null,source:state.current.activityRecord?'unit_activity':state.current.context?'context':'item'};
 }
 export function createVocabularyTiming({clock=createActiveLearningClock(),outbox,onError=()=>{}}) {
+  const maxRetainedIntervals = 480;
   let key=null, current=null, retained=[];
   function save(){
-    retained.push(...clock.drain());
+    retained = retained.concat(clock.drain()).slice(0, maxRetainedIntervals);
     if(!retained.length)return;
     try{while(retained.length){const chunk=retained.slice(0,120);outbox.enqueue(chunk);retained=retained.slice(chunk.length);}}catch(e){onError(e);}
   }

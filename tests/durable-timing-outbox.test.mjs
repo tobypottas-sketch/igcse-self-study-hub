@@ -50,3 +50,17 @@ test('a definitive rejection removes the poison batch and leaves later batches d
   assert.deepEqual(sent,['1','2']);
   assert.equal(values.size,0);
 });
+
+test('full queue preserves existing batches and reclaims expired slots', async () => {
+  const f = fixture();
+  const firstTab = f.make();
+  for (let i = 0; i < 256; i++) firstTab.enqueue([f.interval]);
+  assert.throws(() => f.make().enqueue([f.interval]), /queue is full/);
+  assert.equal(f.m.size, 256);
+  f.time(86402000);
+  const secondTab = f.make();
+  secondTab.enqueue([{ ...f.interval, startMs:86401000, endMs:86401001 }]);
+  assert.equal(f.m.size, 1);
+  await secondTab.flush();
+  assert.deepEqual(f.sent, [['257', 'a']]);
+});
