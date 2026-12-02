@@ -72,3 +72,5 @@ node --test tests/authenticated-adaptive/journey.spec.mjs || {
   cat /tmp/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund,reward-production,battles}.log
   exit 1
 }
+
+node tests/authenticated-adaptive/merit-load.mjs

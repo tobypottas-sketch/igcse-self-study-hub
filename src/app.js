@@ -9,8 +9,8 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=adaptive-v3-2c-v1';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1';
+import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
@@ -163,6 +163,8 @@ export async function bootApp(clientOverride = null) {
     root.after(meritMount);
   }
   let meritSnapshot = null;
+  let meritRevision = null;
+  let meritScopeNeedsReload = false;
   let meritAccount = null;
   let meritGeneration = 0;
   let meritRequest = null;
@@ -201,6 +203,8 @@ export async function bootApp(clientOverride = null) {
     if (meritTimer !== null) clearInterval(meritTimer);
     meritTimer = null;
     meritSnapshot = null;
+    meritRevision = null;
+    meritScopeNeedsReload = false;
     meritAccount = null;
     meritFirstLoad = true;
     meritFailures = 0;
@@ -209,28 +213,59 @@ export async function bootApp(clientOverride = null) {
     root.querySelector?.('[data-merit-read-notice]')?.remove();
     if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; }
   };
+  const clearMeritScope = () => {
+    meritSnapshot = null;
+    meritRevision = null;
+    meritScopeNeedsReload = true;
+    if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
+    progressCache = null;
+    activityLoadPromise = null;
+    activityGeneration++;
+    if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
+    if (currentState.view === 'student-progress') {
+      progressGeneration++;
+      if (progressState) {
+        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false};
+        drawProgress();
+      }
+    }
+    if (currentState.view === 'admin' && currentState.section === 'activity') {
+      currentState = { ...currentState, activityDashboard:null, notice:'Activity access is unavailable.' };
+      renderAdmin(root,currentState);
+    }
+    syncMeritMount();
+  };
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
     if (Date.now() < meritNextRead) { showMeritReadNotice(); return; }
     const generation = meritGeneration;
     const account = currentState.profile.id;
+    const isCurrentMeritRead = () => generation === meritGeneration && account === currentState.profile?.id && eligibleForMerits();
+    const onScopeChange = () => { if (isCurrentMeritRead()) clearMeritScope(); };
     const legacyMerits = () => loadTeacherActivityData(client,{meritOnly:true,assignedActorId:account});
-    // One scoped read of precomputed coverage; stale coverage never decides eligibility.
-    const request = (shouldUsePreviewFixture() ? legacyMerits() : loadFastMeritSnapshot(client,{all:false,fallback:legacyMerits}))
-      .then(snapshot => {
-        if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
+    const request = (shouldUsePreviewFixture()
+      ? legacyMerits().then(snapshot => ({snapshot,revision:null}))
+      : refreshFastMeritSnapshot(client,{all:false,fallback:legacyMerits,previous:meritSnapshot,revision:meritRevision,onScopeChange}))
+      .then(({snapshot,revision}) => {
+        if (!isCurrentMeritRead()) return;
         meritFailures = 0;
         meritNextRead = Date.now() + 25000;
         meritReadNotice = '';
         const previous = meritSnapshot;
         meritSnapshot = snapshot;
-        const changed = JSON.stringify(previous) !== JSON.stringify(snapshot);
-        if (changed) {
+        meritRevision = revision;
+        const changed = previous !== snapshot && JSON.stringify(previous) !== JSON.stringify(snapshot);
+        const reloadScope = meritScopeNeedsReload;
+        meritScopeNeedsReload = false;
+        if (changed || reloadScope) {
           activityLoadPromise = null;
-          if (currentState.view === 'student-progress' && !progressReturn && progressState?.snapshot && !progressState.loading && !progressState.awaitingDates) {
+          if (currentState.view === 'student-progress' && !progressReturn && progressState && (progressState.snapshot || reloadScope) && !progressState.loading && !progressState.awaitingDates) {
             // Reload the authorised roster as well as merits; never merge an alert-only roster into reporting data.
             void loadProgress();
+          }
+          if (reloadScope && currentState.view === 'admin' && currentState.section === 'activity') {
+            void renderActivitySection({notice:''},true);
           }
         }
         if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:snapshot};
@@ -241,25 +276,14 @@ export async function bootApp(clientOverride = null) {
         showMeritReadNotice();
       })
       .catch(error => {
-        if (generation !== meritGeneration || account !== currentState.profile?.id || !eligibleForMerits()) return;
+        if (!isCurrentMeritRead()) return;
         meritFailures++;
         meritNextRead = Date.now() + Math.min(120000, 15000 * 2 ** Math.min(meritFailures - 1, 3));
         meritReadNotice = meritSnapshot ? 'Merit refresh delayed. Showing the last successful result; retrying automatically.' : 'Merit data temporarily unavailable. Retrying automatically.';
         // A revoked session or permission error must not leave old student names visible.
         if (['42501','PGRST301','PGRST303'].includes(error?.code) || [401,403].includes(error?.status) || error?.message==='Unable to verify assigned classes.') {
-          meritSnapshot = null;
-          if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
+          clearMeritScope();
           meritReadNotice = 'Merit access could not be verified. Retrying automatically.';
-          progressCache = null;
-          activityLoadPromise = null;
-          activityGeneration++;
-          if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-          if (currentState.view === 'student-progress') { progressGeneration++; if(progressState){progressState={...progressState,snapshot:null,loading:false};drawProgress();} }
-          if (currentState.view === 'admin' && currentState.section === 'activity') {
-            currentState = { ...currentState, activityDashboard:null, notice:'Activity access is unavailable.' };
-            renderAdmin(root,currentState);
-          }
-          syncMeritMount();
         }
         showMeritReadNotice();
       })
@@ -327,7 +351,7 @@ export async function bootApp(clientOverride = null) {
       try { await markMeritsAwardedBatch(client, entries, account); confirmed.push(...entries); }
       catch { failed = true; }
       if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
-      meritGeneration++; meritRequest = null;
+      meritGeneration++; meritRequest = null; meritRevision = null;
       activityLoadPromise = null; activityGeneration++; progressCache = null;
       const students = meritSnapshot.students.map(s => {
         const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.some(c => c.studentId === s.studentId && c.number === n));
@@ -695,7 +719,7 @@ export async function bootApp(clientOverride = null) {
         try {
           await markMeritAwarded(client,studentId,meritNumber);
           // Invalidate any response started before the successful award.
-          meritGeneration++; meritRequest = null;
+          meritGeneration++; meritRequest = null; meritRevision = null;
           if (meritSnapshot) {
             const students = meritSnapshot.students.map(s => {
               if (s.studentId !== studentId) return s;

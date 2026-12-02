@@ -15,9 +15,11 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'homework-phase-1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
+  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
+  ['src/admin/activity-data.js', 'merit-notification-revision-v1'],
   ['src/vocabulary/battles-app.js', 'arena-recovery-v2'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
@@ -59,7 +61,8 @@ for (const [label, previousRelease, priorHubVersion] of [
   ['pre-merit-batch', '93fdbb3a208c8b3c4ccb72bb2e20f2dbaed29cf9', 'merit-popup-clear-all-v1'],
   ['pre-adaptive', currentProduction, 'merit-popup-batch-v1'],
   ['pre-Home cache correction', 'a803c3f111032c940c9cd82cf1db7c6fb226fb6b', adaptiveVersion],
-  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', 'home-merits-ci-cache-v1']
+  ['pre-startup recovery', 'd5649775d77cfddb29cbadcc117fa0426d45abef', 'home-merits-ci-cache-v1'],
+  ['pre-conditional merits', '0698fa4f96682a3e31d786e7284899b86d9de975', 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1']
 ]) {
   test(`cold and returning browsers upgrade from ${label}`, async t => {
     const { changed, previous } = releaseFiles(previousRelease);
@@ -211,6 +214,7 @@ async function exerciseMeritPopup(page, origin) {
         };
       })},
       rpc:async name => {
+        if (name==='read_conditional_merit_inputs') return {error:{code:'PGRST202'}};
         if (name!=='read_fast_merit_inputs') throw new Error('Unexpected RPC: ' + name);
         return {data:{state:'ready',version:'canonical-readiness-v1',coverage:{},inputs:{
           students,missions,awards,mastery:[],occurrences:[],assignedClassCount:2
