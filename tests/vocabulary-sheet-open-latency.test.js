@@ -17,7 +17,7 @@ test('structure: freshness is recorded by server reads, cleared by sessions, and
   assert.match(sheet, /if \(!setRowsAreFresh\(\)\) \{ try \{ await refreshSetRows\(\)/);
   assert.match(app, /async function refreshSetRows\(\) \{[\s\S]*?markSetRowsFresh\(state\.currentUnitNumber\)/);
   assert.match(app, /function beginSession\(request\) \{\n  state\.setRowsFresh = null;/);
-  assert.match(app, /function finishSession\(\) \{\n  if \(!state\.session\) return;\n  state\.setRowsFresh = null;/);
+  assert.match(app, /function finishSession\(\) \{\n(?:  state\.activeLearningV2\?\.stop\(\);\n)?  if \(!state\.session\) return;\n  state\.setRowsFresh = null;/);
   const launch = app.match(/async function startPathwaySession\([^)]*\) \{([\s\S]*?)\n\}\n/)?.[1] ?? '';
   assert.match(launch, /await refreshSetRows\(\)/, 'the launch guard still re-reads Set rows');
   assert.doesNotMatch(launch, /setRowsAreFresh/, 'the launch never trusts the display freshness');

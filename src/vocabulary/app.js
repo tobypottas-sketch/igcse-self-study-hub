@@ -903,8 +903,8 @@ function missionSlotFor(request) {
 // seeding and sends no mission fields. A mission-eligible session whose RPC fails does NOT start and never makes a second mission:
 // the learner sees a plain "try again" message, or resumes the cached open mission with the same id.
 function beginSession(request) {
-  if (state.activeLearningV2) void setMembersFor(state.currentUnitNumber);
   state.setRowsFresh = null;
+  if (state.activeLearningV2) void setMembersFor(state.currentUnitNumber);
   const { kind, familyId = null, selected, forceNew = false, mode } = request;
   // A normal Set-based pathway mission must carry Set identity. Only a student-chosen activity (familyId) is free practice without a Set; a
   // pathway mission with neither can never start, so Continue cannot silently fall back to a null-Set (legacy, evidence-derived) mission.
