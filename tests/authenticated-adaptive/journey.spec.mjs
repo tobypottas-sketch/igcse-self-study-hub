@@ -487,6 +487,18 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   }),'standard mission for unenrolled learner');
   assert.equal(started.set_number ?? started.setNumber,1);
   const teacher=await authenticated('teacher');
+  ownerSql(`select public.publish_merit_catalogue(revision,'canonical-readiness-v1','{}')
+    from public.merit_catalogue_revision where singleton`);
+  const readMeritRevision=(revision=null)=>checked(
+    teacher.rpc('read_conditional_merit_inputs',{p_all:false,p_revision:revision}),'conditional merit inputs'
+  );
+  const initialMerits=await readMeritRevision();
+  assert.equal(initialMerits.state,'ready');
+  assert.ok(initialMerits.inputs.adaptiveCompletions.some(
+    row=>row.student_id===profiles.interrupted.id
+  ),'verified adaptive completion is included in the conditional read');
+  assert.equal((await readMeritRevision(initialMerits.revision)).state,'unchanged');
+
   await trackVocabularyEvent(student,{event_type:'active_time',active_seconds:60,mode:'practice'});
   const activity=await checked(admin.from('activity_events').select('active_seconds').eq('user_id',profiles.unenrolled.id).eq('event_type','active_time'),'recorded practice time');
   assert.ok(activity.some(e=>e.active_seconds===60));
@@ -516,6 +528,9 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,mission_phase:'stage'
   })));
   await db('vocabulary_missions',meritRows);
+  const newMerits=await readMeritRevision(initialMerits.revision);
+  assert.equal(newMerits.state,'ready');
+  assert.ok(newMerits.inputs.missions.some(row=>row.student_id===profiles.unenrolled.id));
   const batch={expectedActorId:profiles.teacher.id,entries:['strong','developing'].map(name=>({studentId:profiles[name].id,number:1}))};
   const writer=spawn('psql',[process.env.DB_URL,'-XAtq','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','inherit']});
   const writerDone=new Promise((resolve,reject)=>{
@@ -532,6 +547,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(beforeBatch.length,0);
   const batchResult=await checked(teacher.functions.invoke('vocabulary-merit-atomic',{body:batch}),'recover atomic batch');
   assert.equal(batchResult.recordedCount,2);
+  const afterBatch=await readMeritRevision(newMerits.revision);
+  assert.equal(afterBatch.state,'ready');
+  assert.deepEqual(afterBatch.inputs.awards.map(row=>row.student_id).sort(),
+    [profiles.strong.id,profiles.developing.id].sort());
   const selection={expectedActorId:profiles.teacher.id,entries:[{studentId:profiles.unenrolled.id,number:1}]};
   const confirm=()=>teacher.functions.invoke('vocabulary-merit-atomic',{body:selection});
   const race=await Promise.all([
@@ -544,6 +563,9 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(retry.recordedCount,1);
   const awards=await checked(admin.from('vocabulary_merit_awards').select('merit_number').eq('student_id',profiles.unenrolled.id),'concurrent merit records');
   assert.deepEqual(awards,[{merit_number:1}]);
+  const afterIndividual=await readMeritRevision(afterBatch.revision);
+  assert.equal(afterIndividual.state,'ready');
+  assert.equal(afterIndividual.inputs.awards.filter(row=>row.student_id===profiles.unenrolled.id).length,1);
   console.log('wallet XP',sync.verifiedLifetimeXp,'concurrent merit requests',race.slice(0,2).map(r=>r.error?.context?.status??200),'one award after retry');
   console.log('standard mission, recorded practice, teacher report and RLS passed');
   const adaptiveJournal = JSON.parse(ownerSql(`
