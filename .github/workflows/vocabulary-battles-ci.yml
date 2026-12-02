@@ -2,6 +2,7 @@ name: Vocabulary Class Battles MVP
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'supabase/functions/vocabulary-battles/**'
       - 'supabase/migrations/*vocabulary_class_battles.sql'
       - 'src/vocabulary/battles-app.js'

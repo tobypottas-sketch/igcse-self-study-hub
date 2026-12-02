@@ -5,7 +5,11 @@
 The 2 December 2026 logs show 21 PostgreSQL statement timeouts between 08:50
 and 09:01 Shanghai time. The API logs show ten HTTP 500 responses for merit
 reads and three for attempt commits during that interval. The workloads
-overlapped. Both mastery tables recorded autovacuum at 08:54 and autoanalyze
+overlapped. PostgreSQL cancellation contexts attributed 12 timeouts to the
+full merit RPC, including eight while returning the scoped JSON. Two attempt
+cancellations occurred during the unit mastery upsert. Other cancellations
+included mission start, mission settlement and a diagnostic write. Both
+mastery tables recorded autovacuum at 08:54 and autoanalyze
 at 09:01. A later activity snapshot showed zero blockers and zero idle
 transactions. The logs and cumulative query statistics cannot attribute the
 spikes to autovacuum, locks, pool pressure or another shared resource. Historical

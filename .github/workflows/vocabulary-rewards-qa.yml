@@ -2,6 +2,7 @@ name: Vocabulary Rewards Shop QA
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'src/vocabulary/rewards-*.js'
       - 'supabase/migrations/*_vocabulary_player_avatars.sql'
       - 'supabase/functions/_shared/vocabulary-avatar.ts'

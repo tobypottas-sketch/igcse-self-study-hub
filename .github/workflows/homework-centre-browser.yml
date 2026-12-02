@@ -2,6 +2,7 @@ name: Homework Centre browser QA
 on:
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'assets/homework/**'
       - 'homework.css'
       - 'src/homework/**'

@@ -4,6 +4,7 @@ on:
     branches: [main, design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017, 'fix/**']
   pull_request:
     paths:
+      - 'supabase/migrations/*merit_notification*.sql'
       - 'src/vocabulary/**'
       - 'supabase/migrations/*vocabulary_adaptive*.sql'
       - 'supabase/migrations/*vocabulary_xp*.sql'
