@@ -19,6 +19,7 @@ test('equipped heading and next reward use compact metadata without losing real 
  assert.match(root.innerHTML,/vocab-shop-next__info/);
  assert.match(root.innerHTML,/vocab-shop-next__status is-ready/);
  assert.match(root.innerHTML,/Ready to unlock/);
+ renderSandboxShop(root,sandbox,{category:'titles',studentName:'Test Student'});
  assert.match(root.innerHTML,/Language Ace/);
  assert.match(root.innerHTML,/vocab-shop-equipped__list/);
  assert.match(root.innerHTML,/data-action="sandbox-filter"/);
