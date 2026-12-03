@@ -146,16 +146,53 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
     select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
   await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
-  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
-  assert.equal(blocked.eligible,false);
-  assert.equal(blocked.route,'standard');
+  for (const pathway of ['meaning','context']) {
+    const blocked=await invoke('strong','vocabulary-adaptive-action',{action:'start',pathway,setNumber:1});
+    assert.equal(blocked.error?.context?.status,409);
+    assert.equal((await blocked.error.context.json()).reason,'wallet_opening_required');
+    const {page}=await session('strong',pathway);
+    await page.evaluate(()=>window.startJourney());
+    await page.getByRole('status').filter({hasText:'Your challenge needs to be set up'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.outcome),null);
+    assert.equal(await page.getByRole('button',{name:'Reconnect'}).isVisible(),true);
+    await page.close();
+  }
   assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
+  assert.equal(ownerSql(`select count(*) from public.vocabulary_mission_starts where student_id='${profiles.strong.id}';`),'0');
   // All accelerated fixtures must have a durable opening before issuance.
   for(const name of eligible.filter(name=>name!=='interrupted')){
     const client=await authenticated(name);
     const wallet=await checked(client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'fixture opening '+name);
     ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
   }
+
+  // Open the same untouched Set through both entry points concurrently.
+  const racingStudent=await authenticated('revoked');
+  const [standardStart,adaptiveStart]=await Promise.all([
+    racingStudent.rpc('start_vocabulary_mission',{
+      p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'context',p_pathway_stage:'recognise',
+      p_mission_phase:'stage',p_set_progression:true,p_set_number:1
+    }),
+    racingStudent.functions.invoke('vocabulary-adaptive-action',{
+      body:{action:'start',pathway:'context',setNumber:1}
+    })
+  ]);
+  assert.ifError(adaptiveStart.error);
+  if (adaptiveStart.data.route==='accelerated') {
+    assert.match(standardStart.error?.message ?? '',/adaptive challenge/i);
+  } else {
+    assert.ifError(standardStart.error);
+    assert.equal(standardStart.data.set_number,1);
+    assert.equal(adaptiveStart.data.route,'standard');
+    assert.match(adaptiveStart.data.reason,/^existing_standard_(set|mission)$/);
+  }
+  const competingStarts=ownerSql(`select
+    (select count(*) from vocabulary_adaptive_challenges where student_id='${profiles.revoked.id}'
+      and unit_number=4 and pathway_id='context' and set_number=1)+
+    (select count(*) from vocabulary_mission_starts where student_id='${profiles.revoked.id}'
+      and unit_number=4 and pathway_id='context' and set_number=1);`);
+  assert.equal(competingStarts,'1','Only the winning route can record a start');
+  console.log('Concurrent standard and adaptive starts recorded exactly one route');
 
   const homeworkTeacher = await authenticated('teacher');
   const homeworkStudent = await authenticated('interrupted');
@@ -395,6 +432,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   ]){
     const {page,configure}=await session(name,pathway);
     await page.evaluate(()=>window.startJourney());
+    assert.equal(await page.getByRole('button',{name:'Reconnect'}).count(),0);
     let sent=0;
     for(const stage of ['recall','mastery']){
       for(let pos=1;pos<=10;pos++){

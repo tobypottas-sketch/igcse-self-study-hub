@@ -115,3 +115,34 @@ Production release remains blocked pending the student-facing route and real-aut
 The candidate now uses the Unit 4 Recommended route to start or resume an enrolled Meaning or Context challenge. The browser presents a typed prompt at a time, sends the issued challenge and question identity to the authoritative marking function and settles with the server after a completed stage or a non-qualifying answer. It keeps one submitted answer and its stable attempt ID on the device until acknowledged, reconciles against the server on reconnect, and returns to standard learning when the server directs that outcome. The unit view uses only current-membership-validated completion records to advance the visible Set. Tested synthetic controller outcomes and disposable SQL do not substitute for a browser journey with isolated Supabase Auth.
 
 The Hub keeps #780's exact displayed entries, Clear and Clear all, duplicate-click protection, Clearing feedback and three-column presentation. The new client sends one Edge request. The authentication-bound Edge handler reads the full scoped batch, validates every selected number, and submits one transactional write that rechecks all proofs before inserting. A stale or denied selection must never partially confirm. Existing single-student callers retain their endpoint contract. Old browser writers still use their separately granted production path until the explicitly authorised cutover. The separately controlled supabase/operations/vocabulary-atomic-merit-cutover.sql removes the grant only after the additive migration, Edge and frontend verification. During coexistence the legacy writer still provides its current RLS guarantees. New writes use fresh proofs. At cutover stale browsers must refresh rather than silently retry as legacy writers. Database-only verification does not establish the production contention or rollout envelope.
+
+## Production initiation incident, 3 December 2026
+
+At 08:15:59 and 08:22:34 China time, the production database logged
+`Adaptive XP wallet transition required` immediately before the adaptive Edge
+Function returned HTTP 200. The issue RPC's insert was rejected by the XP
+opening-balance trigger. The deployed Edge Function classified all issue RPC
+errors as `issuance_not_eligible`, which sent Recommended to standard Recognise.
+
+The test account was enrolled in both pilot routes and had a legacy wallet
+without a writer boundary or opening baseline. Both Set 1 standard mission
+starts are now recorded. Each route had six enrollments and five durable wallet
+openings when checked. The production material snapshot passed the deployed
+builder for all four Sets in each pathway, with ten distinct live members,
+ten mapped live items and 20 assignments per Set.
+
+The fix distinguishes the wallet prerequisite and other technical issuance
+failures from the RPC's explicit progression rejections. The client offers a
+bounded reconnect and keeps the intended Set available. Duplicate Recommended
+clicks no longer fall through to the standard route while an adaptive journey
+owns the launch. The existing XP and mission-start guards still apply.
+
+Release requires the Edge Function bundle with JWT verification enabled and
+the cache-revised browser assets. It requires no curriculum update or database
+migration. Before production verification, obtain separate approval for the
+test-account legacy wallet opening and identify an unopened eligible Set.
+Set 2 is eligible only after Set 1 reaches Maintain or has current verified
+adaptive mastery. Preserve both existing Set 1 starts unless a scoped test
+reset is specifically approved. The existing owner-only wallet cutover
+requires exact earned and spent values, and preserves wallet ownership and
+equipment.
