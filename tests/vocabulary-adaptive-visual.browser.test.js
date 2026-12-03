@@ -50,6 +50,12 @@ async function render(page, { theme, pathway = 'meaning', stage = 'recall', mode
     const client = {functions:{invoke:async () => ({data:{ok:true,route:'accelerated',stage,
       challengeId:'fixture',questions:questions.slice(window.visualSubmissions.length),committedAttempts:[]}})}};
     const storage = new Map();
+    // The real page observer remembers which pathway the learner opened.
+    const origin = document.createElement('button');
+    Object.assign(origin.dataset,{action:'open-pathway',pathway});
+    mount.append(origin);
+    origin.click();
+    origin.remove();
     await createAdaptiveJourney({root:mount,client,pathway,setNumber:1,userId:'synthetic',
       storage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
       submit:async payload => {window.visualSubmissions.push(payload); return {ok:true,correct:true};},

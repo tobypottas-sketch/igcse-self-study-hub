@@ -172,6 +172,7 @@ test('the adaptive visual revision is carried through the cached entry points', 
   const source = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
   assert.match(source('vocabulary.html'),/router\.js\?v=[^"]+adaptive-visual-r1"/);
   assert.match(source('vocabulary.html'),/vocabulary-study-app\.css\?v=adaptive-visual-r1"/);
+  assert.match(source('vocabulary.html'),/pathway-question-progress\.js\?v=adaptive-visual-r1"/);
   const router = source('src/vocabulary/router.js');
   assert.equal((router.match(/import\('\.\/app\.js\?v=[^']+adaptive-visual-r1'\)/g) ?? []).length,2);
   const app = source('src/vocabulary/app.js');
