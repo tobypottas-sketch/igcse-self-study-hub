@@ -304,10 +304,10 @@ function scrollToShopCategory(){
   tabs.scrollIntoView({block:'start',inline:'nearest',behavior});
  });
 }
-async function renderCurrentSandboxShop(message='',busy=sandboxBusy){
+async function renderCurrentSandboxShop(message='',busy=sandboxBusy,galleryOnly=false){
  if(!sandboxShop?.sandboxEnabled)return;
- const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1');
- renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
+ const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1');
+ renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,galleryOnly,progress:galleryOnly?null:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
   if(state.preview||!state.client)return null;
@@ -325,13 +325,21 @@ async function showSandboxShop(message='') {
   scrollToShopTop();
   void refreshSandboxLeaderboard();
 }
-async function applySandboxReward(action,rewardId){
+function markShopMutationPending(button,message){
+ const shell=button?.closest('.vocab-shop-redesign');
+ if(!shell)return;
+ const status=shell.querySelector('.vocab-sandbox-feedback');
+ if(status)status.textContent=message;
+ for(const control of shell.querySelectorAll('[data-action$="-buy"],[data-action$="-equip"],[data-action$="-unequip"]'))control.disabled=true;
+ button.textContent='Saving…';button.setAttribute('aria-busy','true');
+}
+async function applySandboxReward(action,rewardId,clickedButton){
   if(state.preview||sandboxBusy||!sandboxShop?.sandboxEnabled)return;
   if(!['buy','equip'].includes(action)||!sandboxShop.rewards.some(x=>x.reward_id===rewardId))return;
   sandboxBusy=true;
   let feedback='';
   try {
-    await renderCurrentSandboxShop('Saving sandbox reward…',true);
+    markShopMutationPending(clickedButton,'Saving sandbox reward…');
     const response=await state.client.functions.invoke('vocabulary-reward-sandbox',{body:{action,rewardId}});
     if(response.error||response.data?.ok!==true)throw Error(response.data?.error||'Could not save reward.');
     sandboxShop=response.data;
@@ -468,10 +476,10 @@ async function fetchRealShop(){
     data.walletStatus!=='ready'||!data.wallet)return null;
  return data;
 }
-async function renderRealShop(message='',busy=realBusy){
+async function renderRealShop(message='',busy=realBusy,galleryOnly=false){
  if(!realShop)return;
- const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1');
- renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,progress:homeEngagement(),
+ const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1');
+ renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,galleryOnly,progress:galleryOnly?null:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
  await updateLiveCosmetics(realShop);
 }
@@ -504,13 +512,13 @@ async function showRealShop(){
   if(entry)entry.textContent=error instanceof Error?error.message:'Unable to open shop.';
  }
 }
-async function applyRealReward(action,rewardId){
+async function applyRealReward(action,rewardId,clickedButton){
  if(state.preview||realBusy||!realShop||!['buy','equip'].includes(action)||
     !realShop.rewards.some(r=>r.reward_id===rewardId))return;
  realBusy=true;
  let feedback='';
  try{
-  await renderRealShop('Saving your reward…',true);
+  markShopMutationPending(clickedButton,'Saving your reward…');
   const {data,error}=await state.client.functions.invoke('vocabulary-reward-production',{body:{action,rewardId}});
   if(error||data?.ok!==true||data.shopMode!=='production')throw Error(data?.error||'Reward could not be saved.');
   realShop=data;
@@ -1468,14 +1476,14 @@ root?.addEventListener('click', event => {
       .then(()=>{if(note?.isConnected)note.textContent='Copied without student identity.';})
       .catch(()=>{if(note?.isConnected)note.textContent='Could not copy. Please capture the results.';});
   }
-  else if (action === 'open-real-shop' && !state.preview) { void showRealShop(); }
+  else if (action === 'open-real-shop' && !state.preview) { if(target.disabled)return;target.disabled=true;target.textContent='Opening…';target.setAttribute('aria-busy','true');void showRealShop().finally(()=>{if(target.isConnected){target.disabled=false;target.textContent='Explore shop';target.removeAttribute('aria-busy');}}); }
   else if (action === 'real-filter' && !state.preview && realShop && !realBusy) {
     const category=target.dataset.category??target.dataset.shopCategory??'themes';
     if(['themes','frames','badges','titles','effects','avatars'].includes(category)){
       realCategory=category;realOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
       const featured=target.dataset.focusReward;
       const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
-      void renderRealShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--production'))scrollToShopCategory();});
+      void renderRealShop('',realBusy,true).then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--production'))scrollToShopCategory();});
     }
   }
   else if (action === 'real-leaderboard' && !state.preview && realShop && !realBusy){
@@ -1490,24 +1498,24 @@ root?.addEventListener('click', event => {
      if(realLeaderboardView.expanded){realLeaderboard=null;void renderRealShop().then(refreshRealLeaderboard);}
      else void renderRealShop().then(()=>root.querySelector('[data-action="real-leaderboard-expand"]')?.focus({preventScroll:true}));
   }
-  else if (action === 'real-buy' && !state.preview){void applyRealReward('buy',target.dataset.rewardId);}
-  else if (action === 'real-equip' && !state.preview){void applyRealReward('equip',target.dataset.rewardId);}
+  else if (action === 'real-buy' && !state.preview){void applyRealReward('buy',target.dataset.rewardId,target);}
+  else if (action === 'real-equip' && !state.preview){void applyRealReward('equip',target.dataset.rewardId,target);}
   else if (action === 'real-unequip' && !state.preview){void removeEquippedReward(target.dataset.category,true,target);}
   else if (action === 'back-real-home' && !state.preview){
     realShop=null;void showHome().catch(error=>renderVocabularyError(root,error.message));
   }
   else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='themes';sandboxOwnership='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
   else if ((action === 'sandbox-preview-effect' || action === 'real-preview-effect') && !state.preview) {
-    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1')
+    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1')
       .then(({toggleShopEffectPreview})=>toggleShopEffectPreview(target));
   }
-  else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
+  else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled && !sandboxBusy) {
     const category=target.dataset.category??target.dataset.shopCategory??'themes';
     if(!['themes','frames','badges','titles','effects','avatars'].includes(category))return;
     sandboxCategory=category;sandboxOwnership=['all','owned','available'].includes(target.dataset.ownership)?target.dataset.ownership:'all';
     const featured=target.dataset.focusReward;
     const fromEquipment=Boolean(target.closest('.vocab-shop-equipped'));
-    void renderCurrentSandboxShop().then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--sandbox'))scrollToShopCategory();});
+    void renderCurrentSandboxShop('',sandboxBusy,true).then(()=>{if(featured)focusShopReward(featured);else if(fromEquipment&&root.querySelector('.vocab-shell--sandbox'))scrollToShopCategory();});
   }
   else if (action === 'sandbox-leaderboard' && !state.preview && sandboxShop?.sandboxEnabled) {
     if(target.dataset.scope==='class'||target.dataset.scope==='school')sandboxLeaderboardView.scope=target.dataset.scope;
@@ -1521,8 +1529,8 @@ root?.addEventListener('click', event => {
      if(sandboxLeaderboardView.expanded){sandboxLeaderboard=null;void renderCurrentSandboxShop().then(refreshSandboxLeaderboard);}
      else void renderCurrentSandboxShop().then(()=>root.querySelector('[data-action="sandbox-leaderboard-expand"]')?.focus({preventScroll:true}));
   }
-  else if (action === 'sandbox-buy' && !state.preview) { void applySandboxReward('buy',target.dataset.rewardId); }
-  else if (action === 'sandbox-equip' && !state.preview) { void applySandboxReward('equip',target.dataset.rewardId); }
+  else if (action === 'sandbox-buy' && !state.preview) { void applySandboxReward('buy',target.dataset.rewardId,target); }
+  else if (action === 'sandbox-equip' && !state.preview) { void applySandboxReward('equip',target.dataset.rewardId,target); }
   else if (action === 'sandbox-unequip' && !state.preview) { void removeEquippedReward(target.dataset.category,false,target); }
   else if (action === 'back-sandbox-home' && !state.preview) { sandboxShop=null; void showHome().catch(error=>renderVocabularyError(root,error.message)); }
   else if (action === 'open-rewards-preview' && state.preview) { void showRewardsPreview().catch(error => renderVocabularyError(root,error.message)); }

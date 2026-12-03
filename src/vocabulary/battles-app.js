@@ -258,6 +258,7 @@ async function act(action,target){
  if(action==='enter'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
  let advanced=false;
  state.busy=true;state.requestEpoch++;state.error='';state.flash='';target.disabled=true;
+  target.classList.add('is-battle-pending');target.setAttribute('aria-busy','true');
  try{
   if(action==='ready'){
    if(!state.battleId)return;
@@ -284,7 +285,7 @@ async function act(action,target){
    }
   }
  }catch(err){state.error=err.message;}
- finally{state.busy=false;target.disabled=false;
+ finally{state.busy=false;target.disabled=false;target.classList.remove('is-battle-pending');target.removeAttribute('aria-busy');
   // Failed or legacy answers must remain retryable even if recovery is slow.
   if(action==='answer'&&!advanced)root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=false);
  }

@@ -540,3 +540,7 @@
  min-height:44px;padding:7px 11px!important;font-size:clamp(.82rem,1vw,.95rem)!important;
  line-height:1.2;
 }
+
+/* Immediate press feedback without waiting for a server round trip. */
+.vocab-shop-redesign button:active:not(:disabled){transform:scale(.97);filter:brightness(1.14)}
+.vocab-shop-redesign button[aria-busy="true"]{opacity:.8;cursor:progress;outline:2px solid #64d9df;outline-offset:1px}

@@ -1,10 +1,10 @@
 import {getSupabaseClient} from '../supabase.js';
 import {getCurrentProfile} from '../auth.js';
-import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1';
+import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1';
 const root=document.getElementById('vocabularyApp');
 let client,shop,category='themes',ownership='all',busy=false;
-function draw(message=''){
-  renderSandboxShop(root,shop,{category,ownership,busy,message,studentName:'TEST STUDENT'});
+function draw(message='',galleryOnly=false){
+  renderSandboxShop(root,shop,{category,ownership,busy,message,galleryOnly,studentName:'TEST STUDENT'});
   root.querySelector('[data-action="back-sandbox-home"]')?.remove();
   root.querySelector('.vocab-shop-leaderboard-slot')?.remove();
 }
@@ -25,14 +25,14 @@ root.addEventListener('click',async event=>{
   const button=event.target.closest('[data-action]');
   if(!button||!shop||busy)return;
   const {action,rewardId}=button.dataset;
-  if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw();return;}
+  if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw('',true);return;}
   if(action==='sandbox-preview-effect'){
     toggleShopEffectPreview(button);
     return;
   }
   const op={'sandbox-buy':'buy','sandbox-equip':'equip','sandbox-unequip':'unequip'}[action];
   if(!op)return;
-  busy=true;draw();
+  busy=true;button.disabled=true;button.textContent='Saving…';button.setAttribute('aria-busy','true');
   let message='';
   try{shop=await invoke(op,op==='unequip'?{category:button.dataset.category}:{rewardId});message='Sandbox collection updated.';}
   catch{message='Unable to update sandbox collection. Please retry.';}
