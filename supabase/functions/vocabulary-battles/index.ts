@@ -572,12 +572,14 @@ Deno.serve(async req=>{
   }
   if(sandbox&&(profile.must_change_password!==false||!await sandboxEnabled(uid)))return respond({error:'Sandbox access required.'},403);
   async function participant(id:string,cls:string){
-    const {data:p,error}=await db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',id).maybeSingle();
+    // Profile and student membership are independent reads. Both must still
+    // succeed for student access; the admin sandbox path retains its own checks.
+    const [{data:p,error},{data:m,error:me}]=await Promise.all([
+      db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',id).maybeSingle(),
+      db.from('student_class_memberships').select('student_id').eq('student_id',id).eq('class_id',cls).is('ended_at',null).maybeSingle()
+    ]);
     if(error||p?.active!==true)return null;
-    if(p.role==='student'){
-      const {data:m,error:me}=await db.from('student_class_memberships').select('student_id').eq('student_id',id).eq('class_id',cls).is('ended_at',null).maybeSingle();
-      return !me&&m?p:null;
-    }
+    if(p.role==='student')return !me&&m?p:null;
     if(p.role!=='admin'||p.must_change_password!==false||!await sandboxEnabled(id))return null;
     const {data:t,error:te}=await db.from('teacher_classes').select('class_id').eq('teacher_id',id).eq('class_id',cls).maybeSingle();
     return !te&&t?{...p,display_name:teacherName(p.display_name)}:null;
@@ -613,13 +615,15 @@ Deno.serve(async req=>{
   if(['lobby','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
   if(classId&&!allowed.has(classId))return respond({error:'Not a member of this class.'},403);
   if(action==='lobby'){
-    const {data:classMembers,error:cmError}=await db.from('student_class_memberships').select('student_id').eq('class_id',classId).is('ended_at',null);
+    const [{data:classMembers,error:cmError},{data:matches,error:bError}]=await Promise.all([
+      db.from('student_class_memberships').select('student_id').eq('class_id',classId).is('ended_at',null),
+      db.from('vocabulary_battles').select('id,class_id,challenger_id,opponent_id,unit_number,status,created_at,expires_at,challenger_ready_at,opponent_ready_at,starts_at,ends_at')
+        .eq('class_id',classId).or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20)
+    ]);
     if(cmError)return respond({error:'Class roster unavailable.'},503);
     const ids=[...new Set((classMembers??[]).map(m=>m.student_id))];
     const {data:students,error:sError}=await db.from('profiles').select('id,display_name').in('id',ids).eq('role','student').eq('active',true);
     if(sError)return respond({error:'Students unavailable.'},503);
-    const {data:matches,error:bError}=await db.from('vocabulary_battles').select('id,class_id,challenger_id,opponent_id,unit_number,status,created_at,expires_at,challenger_ready_at,opponent_ready_at,starts_at,ends_at')
-      .eq('class_id',classId).or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20);
     if(bError)return respond({error:'Challenges unavailable.'},503);
     const pending=(matches??[]).filter(b=>b.status==='pending'&&date(b.expires_at)>now());
     const active=(matches??[]).filter(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now()));
@@ -767,12 +771,16 @@ Deno.serve(async req=>{
     }});
   }
   if(action!=='status')return respond({error:'Unknown action.'},400);
-  const avatars=await equippedAvatars(db,[uid,other]);
+  // Avatar artwork is presentation metadata. The same battle may request a
+  // lightweight status after it has rendered both identities once.
+  // Membership and participant authorization above are never skipped.
+  const includeAvatars=input?.includeAvatars!==false;
+  const avatars=includeAvatars?await equippedAvatars(db,[uid,other]):null;
   const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
   const current=ids[own.length]?map.get(ids[own.length]):null;
   return respond({ok:true,id:b.id,status:b.status,unitNumber:b.unit_number,
    classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,sandboxMatch:Boolean(b.sandbox_match),
-   avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null,
+   ...(avatars?{avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null}:{}),
    challengerName:nameMap.get(b.challenger_id),opponentName:nameMap.get(b.opponent_id),
    startsAt:b.starts_at,endsAt:b.ends_at,expiresAt:b.expires_at,serverNow:now(),
    ready:Boolean(b[opponentSide?'opponent_ready_at':'challenger_ready_at']),

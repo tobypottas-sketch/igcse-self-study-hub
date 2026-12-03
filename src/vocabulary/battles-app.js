@@ -214,7 +214,10 @@ async function refresh({force=false}={}){
  try{
   if(state.battleId){
    const id=state.battleId;
-   const b=await api({action:'status',battleId:id});
+   const previous=state.battle?.id===id?state.battle:null;
+   const includeAvatars=!previous||!Object.hasOwn(previous,'avatarId')||!Object.hasOwn(previous,'opponentAvatarId');
+   const response=await api({action:'status',battleId:id,...(!includeAvatars?{includeAvatars:false}:{})});
+   const b={...previous,...response};
    if(epoch!==state.requestEpoch||id!==state.battleId)return;
    state.battle=b;
    if(state.error){state.error='';force=true;}

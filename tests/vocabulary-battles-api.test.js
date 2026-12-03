@@ -138,6 +138,14 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  assert.equal(waiting.payload.startsAt,null);
  assert.equal(waiting.payload.avatarId,'avatar-pixel-bot');
  assert.equal(waiting.payload.opponentAvatarId,'avatar-shadow-fox');
+ const light=await h.call(USER,{action:'status',battleId:MATCH,includeAvatars:false});
+ assert.equal(light.status,200);
+ assert.equal(Object.hasOwn(light.payload,'avatarId'),false);
+ assert.equal(Object.hasOwn(light.payload,'opponentAvatarId'),false);
+ assert.equal(light.payload.id,waiting.payload.id);
+ assert.equal(light.payload.ready,waiting.payload.ready);
+ const unauthorizedLight=await h.call(OUT,{action:'status',battleId:MATCH,includeAvatars:false});
+ assert.equal(unauthorizedLight.status,403);
  const early=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(early.status,409,'no answer allowed before both students are ready');
  const readyOne=await h.call(USER,{action:'ready',battleId:MATCH});
