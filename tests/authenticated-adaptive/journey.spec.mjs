@@ -146,10 +146,19 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     select vocabulary_xp_private.set_pilot_account('${profiles.interrupted.id}',true,'Disposable fixture');
     select vocabulary_xp_private.start_empty_cutover('${profiles.interrupted.id}');`);
   await checked(admin.from('vocabulary_adaptive_pilot').update({enabled:true}).eq('unit_number',4),'enable isolated routes');
-  const blocked=await checked(invoke('strong','vocabulary-adaptive-action',{action:'start',pathway:'meaning',setNumber:1}),'untransitioned enrolled student');
-  assert.equal(blocked.eligible,false);
-  assert.equal(blocked.route,'standard');
+  for (const pathway of ['meaning','context']) {
+    const blocked=await invoke('strong','vocabulary-adaptive-action',{action:'start',pathway,setNumber:1});
+    assert.equal(blocked.error?.context?.status,409);
+    assert.equal((await blocked.error.context.json()).reason,'wallet_opening_required');
+    const {page}=await session('strong',pathway);
+    await page.evaluate(()=>window.startJourney());
+    await page.getByRole('status').filter({hasText:'Your challenge needs to be set up'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.outcome),null);
+    assert.equal(await page.getByRole('button',{name:'Reconnect'}).isVisible(),true);
+    await page.close();
+  }
   assert.equal(ownerSql(`select count(*) from public.vocabulary_adaptive_challenges where student_id='${profiles.strong.id}';`),'0');
+  assert.equal(ownerSql(`select count(*) from public.vocabulary_mission_starts where student_id='${profiles.strong.id}';`),'0');
   // All accelerated fixtures must have a durable opening before issuance.
   for(const name of eligible.filter(name=>name!=='interrupted')){
     const client=await authenticated(name);

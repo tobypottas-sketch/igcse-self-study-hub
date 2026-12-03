@@ -21,7 +21,7 @@ test('adaptive actions require a completed password change', async () => {
 test('a completion for a revised Set routes the learner to standard practice', async () => {
   const code = await source('supabase/functions/vocabulary-adaptive-action/index.ts');
   assert.match(code, /existing\?\.status==='completed_verified'/);
-  assert.match(code, /reason:revised\?'set_revised':existing\.status/);
+  assert.match(code, /standard\(revised\?'set_revised':existing\.status\)/);
   assert.match(code, /nextAction:!existing\|\|revised\?'start_standard'/);
   assert.match(code, /out\.status==='completed_verified'&&!revised\?'set_completed'/);
 });

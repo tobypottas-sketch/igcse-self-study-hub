@@ -1,5 +1,5 @@
 import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
-import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1';
+import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1';
 import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
@@ -849,7 +849,9 @@ async function startPathwaySession(pathwayId, continueHistory = false, choice = 
       throw new Error('This Set is being updated and cannot be started right now. Your progress is safe. Please tell your teacher.');
     }
   }
-  if (!standardOnly && !state.adaptiveJourney && !state.preview && state.currentUnitNumber === 4 &&
+  // Another Recommended click may have opened the challenge during the membership read.
+  if (state.adaptiveJourney) return;
+  if (!standardOnly && !state.preview && state.currentUnitNumber === 4 &&
       ['meaning','context'].includes(pathwayId) && !choice && step.stage === 'recognise' && step.phase === 'stage') {
     const journey = createAdaptiveJourney({
       root, client:state.client, userId:state.userKey, pathway:pathwayId, setNumber:step.setNumber,

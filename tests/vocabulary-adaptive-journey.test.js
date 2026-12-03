@@ -8,7 +8,7 @@ const turns = async condition => {
   assert.ok(condition(), 'Expected journey to reach the next state');
 };
 
-function fixture(t, {firstWrong=false, stored=null, deny=false, pathway='meaning'}={}) {
+function fixture(t, {firstWrong=false, stored=null, deny=false, pathway='meaning', firstResponse=null}={}) {
   const elements = new Map();
   const input = {value:'',focus(){}};
   const form = {elements:{answer:input},before(){}};
@@ -30,6 +30,7 @@ function fixture(t, {firstWrong=false, stored=null, deny=false, pathway='meaning
   const acceptedPayloads=[];
   const client={functions:{invoke:async(_name,{body})=>{
     requestCount++;
+    if(requestCount===1 && firstResponse)return firstResponse;
     if(deny)return {data:{ok:true,route:'standard',reason:'not_enrolled'}};
     if(body.action==='settle'){
       if(accepted.some(a=>!a.correct))return {data:{ok:true,nextAction:'resume_standard'}};
@@ -107,3 +108,26 @@ test('Context Mastery answers travel as the one-slot answer the server marks',as
   assert.equal(marked.correct,true);
   assert.equal(markCuratedAnswer({context:{contextId:'c0',slotAnswers:[['answer']]},questionType:'type_in_passage',rawAnswer:'answer'}).correct,false);
 });
+
+
+for (const [label, firstResponse] of [
+  ['wallet opening missing', {error:{context:new Response(JSON.stringify({ok:false,reason:'wallet_opening_required'}),{status:409})}}],
+  ['previous endpoint masks the wallet error', {data:{ok:true,route:'standard',reason:'issuance_not_eligible'}}],
+  ['authentication failure', {error:{context:new Response('{}',{status:401})}}],
+  ['temporary endpoint failure', {error:{context:new Response('{}',{status:503})}}]
+]) {
+  test(label+' keeps the Set unopened and permits retry',async t=>{
+    const h=fixture(t,{firstResponse});
+    await Promise.all([h.journey.start(),h.journey.start()]);
+    assert.equal(h.requestCount,1);
+    assert.equal(h.completed,undefined);
+    assert.equal(h.form.hidden,true);
+    const retry=h.elements.get('[data-challenge-retry]');
+    assert.equal(retry.hidden,false);
+    retry.onclick();
+    await turns(()=>!h.form.hidden);
+    assert.equal(h.requestCount,2);
+    assert.equal(h.completed,undefined);
+    assert.match(h.elements.get('[data-challenge-progress]').textContent,/^Recall · 1 of 10/);
+  });
+}

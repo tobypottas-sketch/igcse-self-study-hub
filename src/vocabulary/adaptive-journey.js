@@ -19,13 +19,21 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
   try { pending = JSON.parse(storage.getItem(key)); } catch { pending = null; }
   const clear = () => { storage.removeItem(key); pending = null; };
   async function request(action, fields={}) {
-    const {data,error} = await client.functions.invoke('vocabulary-adaptive-action',{body:{action,pathway,setNumber,...fields}});
-    if (error && typeof error.context?.json === 'function') {
-      const fallback = await error.context.json().catch(() => null);
-      if (fallback?.ok === true && fallback.route === 'standard') return fallback;
-    }
-    if (error || !data?.ok) throw new Error('Could not reconnect to your challenge.');
-    return data;
+    const {data,error} = await client.functions.invoke('vocabulary-adaptive-action',{
+      body:{action,pathway,setNumber,...fields}, timeout:15000
+    });
+    const response = error && typeof error.context?.json === 'function'
+      ? await error.context.json().catch(() => null) : data;
+    // The previous endpoint used this reason for both progression and database failures.
+    if (response?.reason === 'issuance_not_eligible')
+      throw new Error('Your challenge could not start. Try reconnecting, or tell your teacher if it keeps happening.');
+    if (response?.reason === 'wallet_opening_required')
+      throw new Error('Your challenge needs to be set up. Please tell your teacher, then reconnect.');
+    if (!error && response?.ok === true) return response;
+    if (error?.context?.status === 409 && response?.ok === true &&
+        response.route === 'standard' && response.reason === 'curated_content_changed') return response;
+    throw new Error('Could not connect to your challenge. Try reconnecting.');
+
   }
   function save(answer) {
     storage.setItem(key,JSON.stringify(answer));
@@ -118,5 +126,8 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
     catch (error) { if (!closed) render(error.message); }
     finally { working = false; }
   }
-  return {start:() => { render(null,'Loading your challenge…'); return run(() => sync('start')); }};
+  return {start:() => run(() => {
+    render(null,'Loading your challenge…');
+    return sync('start');
+  })};
 }
