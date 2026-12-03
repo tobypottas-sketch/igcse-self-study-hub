@@ -10,9 +10,9 @@ const backend=read('supabase/functions/vocabulary-battles/index.ts');
 
 test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
- assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1/);
+ assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -156,4 +156,20 @@ test('timeout takes precedence over a cached question and finished results stay 
  assert.match(ui,/Date\.now\(\)-state\.boundaryAt>=1000/);
  assert.match(ui,/!document.hidden&&!state.battle\?\.finished/);
  assert.match(ui,/action==='answer'&&!advanced/);
+});
+
+test('approved V3 art is local and compact match layout preserves dynamic controls',()=>{
+ for(const name of ['shield','mail','bolt']){
+  const art=readFileSync(new URL('../assets/vocabulary/battles/arena-'+name+'.webp',import.meta.url));
+  assert.equal(art.toString('ascii',0,4),'RIFF');
+  assert.equal(art.toString('ascii',8,12),'WEBP');
+  assert.ok(art.length<5000);
+ }
+ assert.match(ui,/battle-shell--match/);
+ assert.match(ui,/arena-shield\.webp/);
+ assert.match(ui,/arena-mail\.webp/);
+ assert.match(css,/arena-bolt\.webp/);
+ assert.match(css,/battle-shell--match \.battle-panel--play\{[^}]*min-height:0/);
+ assert.match(css,/battle-shell--match \.battle-options \.battle-btn\{[^}]*min-height:60px/);
+ for(const marker of ['data-own-score','data-rival-progress','data-time-left','data-countdown','data-choice','data-primary'])assert.ok(ui.includes(marker));
 });
