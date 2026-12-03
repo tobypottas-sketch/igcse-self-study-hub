@@ -162,7 +162,12 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
     // horizontal toolbar scroll and already decoded cards on revisited filters.
     const key=category+'|'+ownership;
     const previous=cache.views.get(cache.key);
-    if(previous)previous.nodes=[...grid.childNodes];
+    if(previous){
+      // Cached cards retain artwork, not active animations. Leaving a filter
+      // must stop all previews, including when the user returns to it later.
+      if(cache.key!==key)for(const button of grid.querySelectorAll('.vocab-effect-demo-toggle[aria-pressed="true"]'))toggleShopEffectPreview(button);
+      previous.nodes=[...grid.childNodes];
+    }
     let next=cache.views.get(key);
     if(!next){
       const template=root.ownerDocument.createElement('template');

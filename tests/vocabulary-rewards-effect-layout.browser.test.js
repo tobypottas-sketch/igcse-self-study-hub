@@ -76,8 +76,10 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   const shell=page.locator('.vocab-shop-redesign');
   await shell.evaluate(el=>{window.__shopHero=el.querySelector('.vocab-shop-hero');window.__shopEquipment=el.querySelector('.vocab-shop-equipped');window.__shopThemeCard=el.querySelector('.vocab-shop-card');});
   await page.locator('.vocab-reward-tab[data-category="effects"]').click();
+  await page.locator('.vocab-reward-tab[data-category="effects"][aria-pressed="true"]').waitFor();
   assert.equal(await shell.evaluate(el=>window.__shopHero===el.querySelector('.vocab-shop-hero')&&window.__shopEquipment===el.querySelector('.vocab-shop-equipped')),true,'local filter preserves hero and equipment DOM');
   await page.locator('.vocab-reward-tab[data-category="themes"]').click();
+  await page.locator('.vocab-reward-tab[data-category="themes"][aria-pressed="true"]').waitFor();
   assert.equal(await shell.evaluate(el=>window.__shopThemeCard===el.querySelector('.vocab-shop-card')),true,'revisited category preserves artwork nodes');
   await page.locator('.vocab-reward-tab[data-category="effects"]').click();
   await page.locator('.vocab-shop-card[data-reward-id="pixel-burst"]').waitFor();
