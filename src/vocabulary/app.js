@@ -279,7 +279,7 @@ async function refreshSandboxLeaderboard(){
  if(requested.scope!==sandboxLeaderboardView.scope||requested.period!==sandboxLeaderboardView.period||requested.expanded!==sandboxLeaderboardView.expanded)return;
  if(sandboxLeaderboardView.expanded && root?.querySelector('[data-leaderboard-overlay]')){
   updateLeaderboardModal(root,sandboxLeaderboard,sandboxLeaderboardView);
- }else void renderCurrentSandboxShop();
+ }else if(!sandboxBusy)void renderCurrentSandboxShop();
 }
 // SPA navigation does not reset the browser's previous scroll position.
 // Reset to the page top on initial shop entry only.
@@ -307,7 +307,7 @@ function scrollToShopCategory(){
 async function renderCurrentSandboxShop(message='',busy=sandboxBusy,galleryOnly=false){
  if(!sandboxShop?.sandboxEnabled)return;
  const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1');
- renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,galleryOnly,progress:galleryOnly?null:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
+ renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,galleryOnly,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
   if(state.preview||!state.client)return null;
@@ -481,7 +481,7 @@ async function renderRealShop(message='',busy=realBusy,galleryOnly=false){
  const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1');
  renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,galleryOnly,progress:galleryOnly?null:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
- await updateLiveCosmetics(realShop);
+ if(!galleryOnly)await updateLiveCosmetics(realShop);
 }
 async function refreshRealLeaderboard(){
  if(state.preview||!state.client||!realShop)return;
@@ -492,10 +492,11 @@ async function refreshRealLeaderboard(){
  realLeaderboard=error||data?.ok!==true?null:data;
  if(realLeaderboardView.expanded && root?.querySelector('[data-leaderboard-overlay]')){
   updateLeaderboardModal(root,realLeaderboard,realLeaderboardView);
- }else void renderRealShop();
+ }else if(!realBusy)void renderRealShop();
 }
 async function showRealShop(){
  if(state.preview||realBusy)return;
+ void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1').catch(()=>{});
  try{
   const {data:sync,error}=await state.client.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}});
   if(error||sync?.ok!==true)throw Error('Could not verify your current earned XP. Please try again.');
@@ -536,7 +537,6 @@ async function applyRealReward(action,rewardId,clickedButton){
       feedback='Theme purchased and equipped! Your Vocabulary Builder now uses this theme.';
     }
   }
-  await updateLiveCosmetics(realShop);
  }catch(error){
   feedback=error instanceof Error?error.message:'Unable to save reward.';
  }finally{
