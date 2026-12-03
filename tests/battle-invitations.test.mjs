@@ -29,6 +29,15 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
     await flush();
     const host=body.children[0],card=host.children[0];
     assert.ok(card);
+    assert.equal(card.children[0].textContent,'⚔  BATTLE INVITATION');
+    assert.equal(card.children[1].children[0].textContent,'Student A');
+    assert.equal(card.children[1].children[1].children[1].textContent,'UNIT 4');
+    const [accept,decline,dismiss]=card.children[3].children;
+    assert.equal(accept.style.gridColumn,'1 / -1');
+    assert.equal(accept.style.minHeight,'48px');
+    assert.equal(decline.style.minHeight,'44px');
+    assert.equal(dismiss.style.minHeight,'44px');
+    assert.equal(card.children[3].style.gridTemplateColumns,'minmax(0,1fr) minmax(0,1fr)');
     listeners.online();
     await flush();
     assert.ok(resolvePoll);
@@ -106,7 +115,10 @@ test('active practice receives an invitation after a failed read and reconnect, 
     events.online();
     await flush();
     assert.equal(reads,2);
-    assert.equal(body.children[1].children[0].children[1].textContent,'Classmate has challenged you · Unit 4');
+    const message=body.children[1].children[0].children[1];
+    assert.equal(message.children[0].textContent,'Classmate');
+    assert.equal(message.children[1].children[0].textContent,'has challenged you');
+    assert.equal(message.children[1].children[1].textContent,'UNIT 4');
     assert.equal(body.children[0],practice);
     assert.equal(practice.answer,'unfinished answer');
     stop();

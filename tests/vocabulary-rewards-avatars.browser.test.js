@@ -220,7 +220,17 @@ for(const width of [1440,768,390]) test(`Player avatar shop and persistence at $
   assert.equal(owned.filter(row=>row.category==='avatars'&&row.equipped).length,0);
 
   await page.goto(origin+'/vocabulary-battles.html');
-  await page.locator('[data-battle-opponent]').selectOption('peer');
+  const picker=page.locator('[data-battle-opponent] + .battle-picker');
+  const trigger=picker.locator('summary');
+  await trigger.click();
+  const peerOption=picker.getByRole('button',{name:'Test Classmate',exact:true});
+  await peerOption.waitFor({state:'visible'});
+  assert.match(await peerOption.evaluate(el=>getComputedStyle(el).fontFamily),/Inter|system-ui|Arial/);
+  assert.ok(await peerOption.evaluate(el=>el.getBoundingClientRect().height)>=44);
+  await peerOption.click();
+  assert.equal(await page.locator('[data-battle-opponent]').inputValue(),'peer');
+  assert.equal(await trigger.textContent(),'Test Classmate');
+  assert.equal(await picker.getAttribute('open'),null);
   await page.locator('.battle-challenge-player img[src$="avatar-shadow-fox.webp"]').waitFor();
   await page.locator('[data-battle-act="enter"]').click();
   await page.locator('.battle-final-scores img[src$="avatar-shadow-fox.webp"]').waitFor();

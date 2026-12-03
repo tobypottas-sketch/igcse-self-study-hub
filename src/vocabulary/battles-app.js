@@ -10,7 +10,7 @@ const names=new Map();
 const state={
  client:null,profile:null,classes:[],classId:'',unit:1,opponent:'',lobby:null,board:[],
  battleId:null,battle:null,busy:false,polling:false,error:'',flash:'',timer:null,clock:null,
- viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,boardAt:0
+ viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0,boundaryAt:0
 };
 const seconds=date=>date?Math.max(0,Math.ceil((new Date(date).getTime()-(Date.now()+state.serverOffset))/1000)):0;
 const avatar=(name,side='a',size='',id=null)=>'<span class="battle-avatar battle-avatar--'+side+(size?' battle-avatar--'+size:'')+'" aria-hidden="true">'+'<span>'+e(avatarInitials(name))+'</span>'+renderAvatarArtwork(id)+'</span>';
@@ -18,14 +18,26 @@ const btn=(label,action,extra='',disabled=false)=>'<button type="button" class="
 const panel=(body,kind='')=>'<section class="battle-panel '+kind+'">'+body+'</section>';
 const heading=(eyebrow,title,subtitle)=>'<header class="battle-heading"><p class="battle-kicker">'+e(eyebrow)+'</p><h1>'+e(title)+'</h1><p class="battle-heading__subtitle">'+e(subtitle)+'</p></header>';
 
+// Prefer a fresh low-latency clock sample; do not let slow responses jerk the timer.
+function synchroniseClock(serverNow,sentAt,receivedAt){
+ const elapsed=receivedAt-sentAt;
+ if(!Number.isFinite(serverNow)||elapsed<0||elapsed>10000)return;
+ const sample=state.clockSample;
+ if(sample&&sentAt<sample.sentAt)return;
+ if(!sample||receivedAt-sample.receivedAt>15000||elapsed<=sample.elapsed+50){
+  state.serverOffset=serverNow+elapsed/2-receivedAt;
+  state.clockSample={sentAt,receivedAt,elapsed};
+ }
+}
 async function api(payload){
+ const sentAt=Date.now();
  const controller=new AbortController();
  let timer;
  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Connection slow. Reconnecting…'));},10000);});
  let response;
  try{response=await Promise.race([state.client.functions.invoke('vocabulary-battles',{body:payload,signal:controller.signal}),deadline]);}finally{clearTimeout(timer);}
  const {data,error}=response;
- if(Number.isFinite(data?.serverNow))state.serverOffset=data.serverNow-Date.now();
+ if(!error&&!data?.error)synchroniseClock(data?.serverNow??data?.progress?.serverNow,sentAt,Date.now());
  if(error||data?.error){
   let reason=data?.error;
   if(!reason&&error?.context?.json)try{reason=(await error.context.json())?.error;}catch{}
@@ -39,10 +51,49 @@ function shell(){
 function message(){
  return '<div class="battle-notices" aria-live="polite">'+(state.error?'<p class="battle-alert" role="alert">'+e(state.error)+'</p>':state.flash?'<p class="battle-alert battle-alert--ok" role="status">'+e(state.flash)+'</p>':'')+'</div>';
 }
+// Use ordinary HTML buttons instead of the OS-native select popup. Safari's
+// native option menu can ignore the page's typeface. Keep the original select
+// as the value/change-event source and a fallback if enhancement is unavailable.
+function enhanceBattleSelects(){
+ for(const select of root.querySelectorAll('select[data-battle-class],select[data-battle-unit],select[data-battle-opponent]')){
+  const picker=document.createElement('details');picker.className='battle-picker';
+  const summary=document.createElement('summary');summary.className='battle-picker__trigger';
+  const label=select.getAttribute('aria-label')||(select.hasAttribute('data-battle-unit')?'Vocabulary unit':'Choose a classmate');
+  summary.setAttribute('aria-label',label+': '+(select.selectedOptions[0]?.textContent??''));
+  summary.textContent=select.selectedOptions[0]?.textContent??'Choose…';
+  const menu=document.createElement('div');menu.className='battle-picker__menu';menu.setAttribute('role','group');menu.setAttribute('aria-label',label+' options');
+  for(const option of select.options){
+   const button=document.createElement('button');button.type='button';button.className='battle-picker__option';button.textContent=option.textContent;button.disabled=option.disabled;
+   button.setAttribute('aria-pressed',String(option.selected));
+   button.addEventListener('click',()=>{
+    select.value=option.value;
+    summary.textContent=option.textContent;
+    summary.setAttribute('aria-label',label+': '+option.textContent);
+    for(const [index,item] of [...menu.children].entries())item.setAttribute('aria-pressed',String(select.options[index].selected));
+    picker.open=false;summary.focus();
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+   menu.append(button);
+  }
+  picker.append(summary,menu);
+  picker.addEventListener('toggle',()=>{if(picker.open)for(const other of root.querySelectorAll('.battle-picker[open]'))if(other!==picker)other.open=false;});
+  picker.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&picker.open){event.preventDefault();picker.open=false;summary.focus();return;}
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const buttons=[...menu.querySelectorAll('button:not(:disabled)')];if(!buttons.length)return;
+   event.preventDefault();picker.open=true;
+   const index=buttons.indexOf(document.activeElement);
+   const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:event.key==='ArrowDown'?Math.min(index+1,buttons.length-1):index<0?buttons.length-1:Math.max(index-1,0);
+   buttons[next].focus();
+  });
+  select.after(picker);select.hidden=true;
+ }
+}
 function render(content,viewKey){
  if(!root)return;
  state.viewKey=viewKey;
  root.innerHTML='<main class="battle-shell">'+shell()+message()+content+'</main>';
+ enhanceBattleSelects();
  updateClock();
 }
 function pill(label,variant='') {return '<span class="battle-pill '+variant+'">'+e(label)+'</span>';}
@@ -83,9 +134,9 @@ function phaseFor(b){
  if(b.status==='declined'||b.status==='cancelled')return 'closed';
  if(b.finished)return 'finished';
  if(!b.startsAt)return 'ready';
- if(b.question)return 'question';
  if(seconds(b.startsAt)>0)return 'countdown';
  if(seconds(b.endsAt)===0)return 'timeout';
+ if(b.question)return 'question';
  if(b.answered>=b.total)return 'answered';
  return 'countdown';
 }
@@ -129,23 +180,24 @@ function updateClock(){
  if(!root||!state.battle)return;
  const b=state.battle,phase=phaseFor(b);
  const countdown=root.querySelector('[data-countdown]');
- if(countdown)countdown.textContent=String(seconds(b.startsAt));
+ if(countdown){const value=String(seconds(b.startsAt));if(countdown.textContent!==value)countdown.textContent=value;}
  const clock=root.querySelector('[data-time-left]');
  if(clock){
-  clock.textContent=seconds(b.endsAt)+'s';
-  clock.closest('[data-timer]')?.classList.toggle('is-urgent',seconds(b.endsAt)<=10);
+  const remaining=seconds(b.endsAt),value=remaining+'s';
+  if(clock.textContent!==value)clock.textContent=value;
+  clock.closest('[data-timer]')?.classList.toggle('is-urgent',remaining<=10);
  }
  // Request new phase when client clock crosses a phase boundary, without
  // replacing an in-progress question or its answer buttons every tick.
- if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&!root.querySelector('[data-countdown]'))&&!state.polling&&!state.busy){
-  void refresh();
+ if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&(!root.querySelector('[data-countdown]')||seconds(b.startsAt)===0))&&!state.polling&&!state.busy){
+  if(Date.now()-state.boundaryAt>=1000&&!document.hidden){state.boundaryAt=Date.now();void refresh();}
  }
 }
 function patchMatchHud(b){
  const score=root.querySelector('[data-own-score]');
- if(score)score.innerHTML=b.score+' <span>PTS</span>';
+ if(score){const value=b.score+' <span>PTS</span>';if(score.innerHTML!==value)score.innerHTML=value;}
  const opp=root.querySelector('[data-rival-progress]');
- if(opp)opp.innerHTML=(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>');
+ if(opp){const value=b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>';if(opp.innerHTML!==value)opp.innerHTML=value;}
  updateClock();
 }
 function lobbySignature(lobby,board){
@@ -163,7 +215,10 @@ async function refresh({force=false}={}){
  try{
   if(state.battleId){
    const id=state.battleId;
-   const b=await api({action:'status',battleId:id});
+   const previous=state.battle?.id===id?state.battle:null;
+   const includeAvatars=!previous||!Object.hasOwn(previous,'avatarId')||!Object.hasOwn(previous,'opponentAvatarId');
+   const response=await api({action:'status',battleId:id,...(!includeAvatars?{includeAvatars:false}:{})});
+   const b={...previous,...response};
    if(epoch!==state.requestEpoch||id!==state.battleId)return;
    state.battle=b;
    if(state.error){state.error='';force=true;}
@@ -171,8 +226,8 @@ async function refresh({force=false}={}){
     if(state.flash==='You’re ready! Waiting for the other player.')state.flash='';
    }
    const sig=matchSignature(b);
-   if(force||state.viewKey!==sig)render(matchMarkup(),sig);
-   else patchMatchHud(b);
+   if(state.viewKey!==sig)render(matchMarkup(),sig);
+   else {patchMatchHud(b);if(force){const notices=root.querySelector('.battle-notices');if(notices)notices.outerHTML=message();}}
   }else if(state.classId){
    const classId=state.classId;
    const lobby=await api({action:'lobby',classId});
@@ -187,8 +242,8 @@ async function refresh({force=false}={}){
    const sig=lobbySignature(lobby,state.board);
    // A teacher may have a student selecting a long name from the dropdown.
    // Never replace the focused select during background polling.
-   const usingSelect=root?.querySelector('select:focus');
-   if(force||state.viewKey!==sig&&!usingSelect)render(lobbyMarkup(),sig);
+   const usingSelect=root?.querySelector('select:focus')||root?.querySelector('.battle-picker[open], .battle-picker:focus-within');
+   if(!usingSelect&&(force||state.viewKey!==sig))render(lobbyMarkup(),sig);
   }
  }catch(err){
   if(epoch===state.requestEpoch){state.error=err.message;
@@ -201,6 +256,7 @@ async function act(action,target){
  if(action==='retry'){void refresh({force:true});return;}
  if(action==='back'){state.dismissedBattle=state.battleId;state.requestEpoch++;state.battleId=null;state.battle=null;state.viewKey='';state.boardAt=0;render(lobbyMarkup(),'lobby-loading');void refresh({force:true});return;}
  if(action==='enter'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
+ let advanced=false;
  state.busy=true;state.requestEpoch++;state.error='';state.flash='';target.disabled=true;
  try{
   if(action==='ready'){
@@ -220,9 +276,19 @@ async function act(action,target){
    root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=true);
    const result=await api({action:'answer',battleId:state.battleId,index:state.battle.answered,choice:Number(target.dataset.choice)});
    state.flash=result.correct?'Correct! +100 points':'Keep going — next question!';
+   const progress=result.progress;
+   if(progress?.id===state.battleId&&progress.answered===state.battle.answered+1){
+    state.battle={...state.battle,...progress};
+    render(matchMarkup(),matchSignature(state.battle));
+    advanced=true;
+   }
   }
  }catch(err){state.error=err.message;}
- finally{state.busy=false;target.disabled=false;}
+ finally{state.busy=false;target.disabled=false;
+  // Failed or legacy answers must remain retryable even if recovery is slow.
+  if(action==='answer'&&!advanced)root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=false);
+ }
+ if(advanced){if(state.pollAgain){state.pollAgain=false;void refresh();}return;}
  state.viewKey='';
  await refresh({force:true});
 }
@@ -277,7 +343,8 @@ root?.addEventListener('click',event=>{
  const target=event.target.closest?.('[data-battle-act]');
  if(target)void act(target.dataset.battleAct,target);
 });
-function startTimers(){if(!state.timer)state.timer=setInterval(()=>void refresh(),2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
+document.addEventListener('click',event=>{for(const picker of root?.querySelectorAll('.battle-picker[open]')??[])if(!picker.contains(event.target))picker.open=false;});
+function startTimers(){if(!state.timer)state.timer=setInterval(()=>{if(!document.hidden&&!state.battle?.finished)void refresh();},2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
 window.addEventListener('pageshow',()=>{if(state.client){startTimers();void refresh({force:true});}});
 window.addEventListener('online',()=>void refresh({force:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh({force:true});});

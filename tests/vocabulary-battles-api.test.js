@@ -15,7 +15,7 @@ const MATCH='66666666-6666-4666-8666-666666666666';
 const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 
 function createHarness({sandbox=false}={}){
- let actor=USER,handler;
+ let handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
   student_id,reward_id:['avatar-pixel-bot','avatar-shadow-fox','avatar-aqua-shark'][index],
@@ -41,7 +41,7 @@ function createHarness({sandbox=false}={}){
  profiles.push({id:ADMIN,role:'admin',active:true,must_change_password:false,display_name:'Teacher'});
  function client(){
   return {
-   auth:{getUser:async()=>({data:{user:{id:actor}},error:null})},
+   auth:{getUser:async token=>({data:{user:{id:token}},error:null})},
    from(table){
     let op='read',payload,filters=[],orText='';
     const q={
@@ -86,7 +86,7 @@ function createHarness({sandbox=false}={}){
      if(op==='update'){
        rows.forEach(row=>Object.assign(row,payload));
      }
-     return {data:single?(rows[0]??null):rows.map(row=>({...row})),error:null};
+     return {data:single?(rows[0]?structuredClone(rows[0]):null):rows.map(row=>structuredClone(row)),error:null};
     }
     return q;
    }
@@ -96,9 +96,8 @@ function createHarness({sandbox=false}={}){
  const Deno={env:{get:k=>env[k]},serve:fn=>{handler=fn;}};
  new Function('createClient','Deno','equippedAvatars',code)(client,Deno,equippedAvatars);
  async function call(user,body){
-  actor=user;
   const response=await handler(new Request('https://example.test',{method:'POST',
-   headers:{Authorization:'Bearer test', 'Content-Type':'application/json'},body:JSON.stringify(body)}));
+   headers:{Authorization:'Bearer '+user, 'Content-Type':'application/json'},body:JSON.stringify(body)}));
   return {status:response.status,payload:await response.json()};
  }
  return {call,matches,teacher_classes,admin_reward_sandbox_bindings};
@@ -138,6 +137,14 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  assert.equal(waiting.payload.startsAt,null);
  assert.equal(waiting.payload.avatarId,'avatar-pixel-bot');
  assert.equal(waiting.payload.opponentAvatarId,'avatar-shadow-fox');
+ const light=await h.call(USER,{action:'status',battleId:MATCH,includeAvatars:false});
+ assert.equal(light.status,200);
+ assert.equal(Object.hasOwn(light.payload,'avatarId'),false);
+ assert.equal(Object.hasOwn(light.payload,'opponentAvatarId'),false);
+ assert.equal(light.payload.id,waiting.payload.id);
+ assert.equal(light.payload.ready,waiting.payload.ready);
+ const unauthorizedLight=await h.call(OUT,{action:'status',battleId:MATCH,includeAvatars:false});
+ assert.equal(unauthorizedLight.status,403);
  const early=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(early.status,409,'no answer allowed before both students are ready');
  const readyOne=await h.call(USER,{action:'ready',battleId:MATCH});
@@ -146,8 +153,12 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  assert.equal(stillWaiting.payload.startsAt,null);
  const readyTwo=await h.call(OPP,{action:'ready',battleId:MATCH});
  assert.equal(readyTwo.status,200);
+ assert.ok(readyTwo.payload.startsAt,'second Ready schedules the shared start immediately');
+ assert.equal(Date.parse(readyTwo.payload.endsAt)-Date.parse(readyTwo.payload.startsAt),60000);
+ const repeated=await h.call(OPP,{action:'ready',battleId:MATCH});
+ assert.equal(repeated.payload.startsAt,readyTwo.payload.startsAt,'repeated Ready cannot move countdown');
  const started=await h.call(USER,{action:'status',battleId:MATCH});
- assert.ok(started.payload.startsAt,'both Ready flags schedule a shared start');
+ assert.equal(started.payload.startsAt,readyTwo.payload.startsAt,'both devices receive the same start timestamp');
  assert.ok(started.payload.endsAt,'match deadline is scheduled');
  h.matches[0].starts_at=new Date(Date.now()-3000).toISOString();
  h.matches[0].ends_at=new Date(Date.now()+57000).toISOString();
@@ -158,6 +169,13 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  const answer=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(answer.status,200);
  assert.equal(h.matches[0].challenger_answers.length,1);
+ assert.equal(answer.payload.progress.answered,1);
+ assert.equal(answer.payload.progress.opponentAnswered,0);
+ assert.equal(answer.payload.progress.score,answer.payload.points);
+ assert.equal(answer.payload.progress.finished,false);
+ assert.equal('correct' in answer.payload.progress.question,false);
+ const nextStatus=await h.call(USER,{action:'status',battleId:MATCH});
+ assert.deepEqual(answer.payload.progress.question,nextStatus.payload.question);
  const duplicate=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(duplicate.status,409);
  assert.equal(h.matches[0].challenger_answers.length,1);
@@ -217,3 +235,51 @@ test('student can invite bound teacher but unbound administrator cannot enter',a
  h.admin_reward_sandbox_bindings.length=0;
  assert.equal((await h.call(ADMIN,{action:'status',battleId:MATCH})).status,403);
 });
+
+for(const students of [10,20,40]){
+ test('synthetic classroom: '+students+' simultaneous students in independent duels',async t=>{
+  // Separate in-memory match fixtures; all requests exercise the real Edge
+  // Function handler. No hosted Supabase, student credentials or writes.
+  const pairs=Array.from({length:students/2},()=>createHarness());
+  const durations=[];
+  const checked=async(h,user,body)=>{
+   const start=performance.now();
+   const response=await h.call(user,body);
+   durations.push(performance.now()-start);
+   assert.equal(response.status,200,JSON.stringify(response.payload));
+   return response.payload;
+  };
+  await Promise.all(pairs.map(async h=>{
+   await checked(h,USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:1});
+   await checked(h,OPP,{action:'accept',battleId:MATCH});
+  }));
+  await Promise.all(pairs.map(async h=>{
+   await Promise.all([USER,OPP].map(user=>checked(h,user,{action:'ready',battleId:MATCH})));
+   const [a,b]=await Promise.all([USER,OPP].map(user=>checked(h,user,{action:'status',battleId:MATCH})));
+   assert.ok(a.startsAt);assert.equal(a.startsAt,b.startsAt);assert.equal(a.endsAt,b.endsAt);
+   assert.equal(Date.parse(a.endsAt)-Date.parse(a.startsAt),60000);
+   h.matches[0].starts_at=new Date(Date.now()-1000).toISOString();
+   h.matches[0].ends_at=new Date(Date.now()+59000).toISOString();
+  }));
+  for(let index=0;index<10;index++){
+   await Promise.all(pairs.map(async h=>{
+    const [a,b]=await Promise.all([USER,OPP].map(user=>checked(h,user,{action:'answer',battleId:MATCH,index,choice:0})));
+    for(const response of [a,b]){
+     assert.equal(response.progress.answered,index+1);
+     if(index<9){assert.ok(response.progress.question);assert.equal('correct' in response.progress.question,false);}
+     else assert.equal(response.progress.question,null);
+    }
+    if(index<9)assert.deepEqual(a.progress.question,b.progress.question);
+   }));
+  }
+  await Promise.all(pairs.map(async h=>{
+   const [a,b]=await Promise.all([USER,OPP].map(user=>checked(h,user,{action:'status',battleId:MATCH,includeAvatars:false})));
+   assert.equal(a.finished,true);assert.equal(b.finished,true);assert.equal(a.answered,10);assert.equal(b.answered,10);
+   assert.equal(a.score,b.opponentScore);assert.equal(b.score,a.opponentScore);
+   assert.equal(a.outcome,'draw');assert.equal(b.outcome,'draw');
+   assert.equal(h.matches[0].challenger_answers.length,10);assert.equal(h.matches[0].opponent_answers.length,10);
+  }));
+  durations.sort((a,b)=>a-b);
+  t.diagnostic(JSON.stringify({students,duels:pairs.length,requests:durations.length,answers:students*10,p50HandlerMs:Math.round(durations[Math.floor(durations.length*.5)]*100)/100,p95HandlerMs:Math.round(durations[Math.floor(durations.length*.95)]*100)/100,scope:'in-memory handler only; not hosted/network latency'}));
+ });
+}
