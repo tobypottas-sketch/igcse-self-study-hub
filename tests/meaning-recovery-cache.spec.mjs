@@ -24,9 +24,12 @@ const releaseModules = new Map([
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1'],
   ['src/vocabulary/battle-invitations.js', 'invitation-recovery-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1'],
+  ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1'],
+  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1'],
+  ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
@@ -113,6 +116,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         const arena = await (await fetch('/'+entryPoints[2])).text();
         const arenaEntry = arena.match(/src="(src\/vocabulary\/battles-app\.js\?[^"]+)"/)?.[1];
         const scripts = [hubEntry, router, credentialEntry, arenaEntry].filter(Boolean).map(path => '/' + path);
+        const pathwayProgress = vocabulary.match(/src="(src\/vocabulary\/pathway-question-progress\.js(?:\?[^"]+)?)"/)?.[1];
+        if (pathwayProgress) scripts.push('/' + pathwayProgress);
         const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
         if (cohort) scripts.push(directory + cohort);
         const invitations = routerSource.match(/import\('\.\/(battle-invitations\.js\?[^']+)'\)/)?.[1];
@@ -152,7 +157,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
-          ? [expected, '/' + path + '?v=' + adaptiveVersion] : [expected];
+          ? [expected, '/' + path + '?v=' + adaptiveVersion]
+          : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
           expectedUrls.sort(), `${label}: ${path}`);
       }
@@ -330,7 +336,7 @@ async function exerciseAdaptiveStudent(page, origin) {
         onComplete:outcome=>{document.body.textContent=outcome;}
       });
       await journey.start();
-    }, '/src/vocabulary/adaptive-journey.js?v=' + adaptiveVersion);
+    }, '/src/vocabulary/adaptive-journey.js?v=' + releaseModules.get('src/vocabulary/adaptive-journey.js'));
   };
 
   await mount();
