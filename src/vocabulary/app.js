@@ -306,7 +306,7 @@ function scrollToShopCategory(){
 }
 async function renderCurrentSandboxShop(message='',busy=sandboxBusy){
  if(!sandboxShop?.sandboxEnabled)return;
- const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2');
+ const {renderSandboxShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1');
  renderSandboxShop(root,sandboxShop,{category:sandboxCategory,ownership:sandboxOwnership,busy,message,progress:homeEngagement(),studentName:state.profile?.display_name??'Student',leaderboard:sandboxLeaderboard,leaderboardView:sandboxLeaderboardView});
 }
 async function loadSandboxShop() {
@@ -470,7 +470,7 @@ async function fetchRealShop(){
 }
 async function renderRealShop(message='',busy=realBusy){
  if(!realShop)return;
- const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2');
+ const {renderProductionShop}=await import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1');
  renderProductionShop(root,realShop,{category:realCategory,ownership:realOwnership,busy,message,progress:homeEngagement(),
   studentName:state.profile?.display_name??'Student',leaderboard:realLeaderboard,leaderboardView:realLeaderboardView});
  await updateLiveCosmetics(realShop);
@@ -1498,7 +1498,7 @@ root?.addEventListener('click', event => {
   }
   else if (action === 'open-sandbox-shop' && !state.preview) { sandboxCategory='themes';sandboxOwnership='all'; sandboxLeaderboard=null; sandboxLeaderboardView={scope:'class',period:'weekly',expanded:false}; void showSandboxShop(); }
   else if ((action === 'sandbox-preview-effect' || action === 'real-preview-effect') && !state.preview) {
-    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2')
+    void import('./rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1')
       .then(({toggleShopEffectPreview})=>toggleShopEffectPreview(target));
   }
   else if (action === 'sandbox-filter' && !state.preview && sandboxShop?.sandboxEnabled) {
