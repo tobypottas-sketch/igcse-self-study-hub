@@ -17,7 +17,7 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
   const inv={id:'fixture',challengerName:'Student A',unitNumber:4,expiresAt:new Date(Date.now()+60000).toISOString()};
   globalThis.document={body,hidden:false,createElement:()=>new Element(),addEventListener:(n,f)=>listeners[n]=f,removeEventListener:()=>{}};
   globalThis.location={href:'https://example.test/hub/vocabulary.html'};
-  globalThis.window={addEventListener(){},removeEventListener(){},open:()=>({location:{replace:url=>destination=url},close(){}})};
+  globalThis.window={addEventListener(n,f){listeners[n]=f;},removeEventListener(){},open:()=>({location:{replace:url=>destination=url},close(){}})};
   let reads=0;
   const client={functions:{invoke:async(name,{body})=>{
     calls.push(body.action);
@@ -29,7 +29,7 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
     await flush();
     const host=body.children[0],card=host.children[0];
     assert.ok(card);
-    listeners.visibilitychange();
+    listeners.online();
     await flush();
     assert.ok(resolvePoll);
     await card.children[3].children[0].events.click();

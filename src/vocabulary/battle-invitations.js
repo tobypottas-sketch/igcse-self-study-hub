@@ -3,7 +3,7 @@ let stopCurrent;
 export function startBattleInvitations(client,profile){
   stopCurrent?.();
   if(profile?.role!=='student'||!profile.active||typeof document?.createElement!=='function'||!document.body?.append||!client?.functions?.invoke)return ()=>{};
-  let stopped=false,suspended=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=8000;
+  let stopped=false,suspended=false,polling=false,busy=false,epoch=0,timer,expiry,card,current,signature='',delay=8000,nextDue=0;
   const dismissed=new Set();
   const host=document.createElement('aside');
   host.setAttribute('aria-label','Vocabulary battle invitations');
@@ -79,23 +79,37 @@ export function startBattleInvitations(client,profile){
     }catch{delay=Math.min(delay*2,20000);}
     finally{polling=false;}
   }
-  async function tick(){
-    await refresh();
+  function schedule(){
     clearTimeout(timer);
-    if(!stopped&&!suspended)timer=setTimeout(tick,delay+Math.random()*2000);
+    if(!stopped&&!suspended&&!document.hidden&&!polling)
+      timer=setTimeout(tick,Math.max(0,nextDue-Date.now()));
   }
-  const visible=()=>{if(!document.hidden){clearTimeout(timer);void tick();}};
+  async function tick(){
+    if(stopped||suspended||document.hidden||polling)return;
+    clearTimeout(timer);
+    await refresh();
+    nextDue=Date.now()+delay+Math.random()*2000;
+    schedule();
+  }
+  // Focus and visibility often fire together. Preserve the existing due time
+  // instead of initiating an extra request on every focus event.
+  const visible=()=>{
+    if(document.hidden){clearTimeout(timer);return;}
+    if(stopped||suspended||polling)return;
+    if(Date.now()>=nextDue)void tick();else schedule();
+  };
+  const online=()=>{nextDue=0;visible();};
   const hide=event=>{
     if(!event.persisted){stop();return;}
     suspended=true;epoch++;clearTimeout(timer);clear();
   };
-  const restore=event=>{if(event.persisted&&!stopped){suspended=false;clearTimeout(timer);void tick();}};
+  const restore=event=>{if(event.persisted&&!stopped){suspended=false;nextDue=0;clearTimeout(timer);void tick();}};
   let authSubscription;
-  const stop=()=>{if(stopped)return;stopped=true;authSubscription?.unsubscribe();clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',visible);window.removeEventListener('online',visible);};
+  const stop=()=>{if(stopped)return;stopped=true;authSubscription?.unsubscribe();clearTimeout(timer);clear();host.remove();document.removeEventListener('visibilitychange',visible);window.removeEventListener('pagehide',hide);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',visible);window.removeEventListener('online',online);};
   document.addEventListener('visibilitychange',visible);
   window.addEventListener('pagehide',hide);window.addEventListener('pageshow',restore);
   window.addEventListener('focus',visible);
-  window.addEventListener('online',visible);
+  window.addEventListener('online',online);
   authSubscription=client.auth?.onAuthStateChange?.((event,session)=>{
     if(event==='SIGNED_OUT'||(profile.id&&session?.user?.id&&session.user.id!==profile.id))stop();
   })?.data?.subscription;

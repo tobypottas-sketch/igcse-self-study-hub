@@ -131,6 +131,39 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   async function invoke(name,fn,body){
     return (await authenticated(name)).functions.invoke(fn,{body});
   }
+  // Exercise the ordinary prefetched catalogue branches through the real Edge
+  // handler without creating progress or changing the later XP fixtures.
+  const previewClient=await authenticated('teacher');
+  const contexts=await checked(admin.from('vocabulary_contexts')
+    .select('context_id,occurrence_id,context_type,accepted_answers').eq('status','live'),'preview contexts');
+  const {assertContextQuestionMatchesContextType}=await import('../../supabase/functions/vocabulary-attempt-action/validation.js');
+  const usableContext=contexts.find(row=>{
+    if(!catalogue.has(row.occurrence_id)||!Array.isArray(row.accepted_answers)||typeof row.accepted_answers[0]!=='string')return false;
+    try{assertContextQuestionMatchesContextType(row.context_type,'type_missing_word');return true;}catch{return false;}
+  });
+  assert.ok(usableContext,'published context fixture');
+  const contextBody={preview:true,contentSource:'context',questionType:'type_missing_word',
+    occurrenceId:usableContext.occurrence_id,contextId:usableContext.context_id,rawAnswer:usableContext.accepted_answers[0]};
+  const contextResult=await checked(previewClient.functions.invoke('vocabulary-attempt-action',{body:contextBody}),'ordinary context preview');
+  assert.equal(contextResult.correct,true);
+  const unrelated=terms.find(row=>row.occurrence_id!==usableContext.occurrence_id);
+  assert.equal((await previewClient.functions.invoke('vocabulary-attempt-action',{body:{...contextBody,occurrenceId:unrelated.occurrence_id}})).error?.context?.status,400);
+  const activities=await checked(admin.from('vocabulary_unit_activities').select('activity_content_id,activity_data')
+    .eq('unit_number',4).eq('content_type','phrase_set').eq('status','live'),'preview activities');
+  const occurrences=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,vocabulary_id')
+    .eq('unit_number',4).eq('status','live').eq('active',true),'preview targets');
+  const phrase=activities.find(row=>typeof row.activity_data?.equivalentPhrase==='string'&&row.activity_data.equivalentPhrase.trim()
+    &&occurrences.some(o=>row.activity_data.linkedVocabularyIds?.includes(o.vocabulary_id)
+      &&(!row.activity_data.primaryEvidenceTargetId||row.activity_data.primaryEvidenceTargetId===o.vocabulary_id)));
+  assert.ok(phrase,'published phrase fixture');
+  const target=occurrences.find(o=>phrase.activity_data.linkedVocabularyIds.includes(o.vocabulary_id)
+    &&(!phrase.activity_data.primaryEvidenceTargetId||phrase.activity_data.primaryEvidenceTargetId===o.vocabulary_id));
+  const phraseResult=await checked(previewClient.functions.invoke('vocabulary-attempt-action',{body:{
+    preview:true,contentSource:'unit_activity',questionType:'phrase_match',occurrenceId:target.occurrence_id,
+    activityContentId:phrase.activity_content_id,rawAnswer:phrase.activity_data.equivalentPhrase
+  }}),'ordinary unit activity preview');
+  assert.equal(phraseResult.correct,true);
+
   const disabled=await authenticated('outside');
   assert.equal(await checked(disabled.rpc('vocabulary_xp_student_activity'),'disabled ledger'),null);
   const disabledWallet=await checked(disabled.functions.invoke('vocabulary-reward-wallet-sync',{body:{action:'sync'}}),'disabled wallet RPC');
