@@ -10,9 +10,9 @@ const backend=read('supabase/functions/vocabulary-battles/index.ts');
 
 test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
- assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3-lobby-v1/);
+ assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3-lobby-v2/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v1/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -182,4 +182,15 @@ test('compact lobby uses approved art and a single ranking table',()=>{
  assert.equal((lobby.match(/<table>/g)||[]).length,1);
  assert.match(css,/battle-shell--lobby \.battle-two-column\{[^}]*align-items:start/);
  for(const marker of ['data-battle-class','data-battle-unit','data-battle-opponent','Send Challenge','Accept challenge','Decline','Enter duel','WINS','PLAYED','POINTS'])assert.ok(lobby.includes(marker),marker);
+});
+
+test('loading a class keeps the compact lobby identity and constrained selector',()=>{
+ const loading=ui.split('if(!lobby)return ')[1].split('\n')[0];
+ assert.match(loading,/battle-lobby-hero/);
+ assert.match(loading,/battle-class-controls/);
+ assert.match(loading,/battle-loading-state/);
+ assert.match(loading,/role="status"/);
+ assert.doesNotMatch(loading,/panel\(classSelect/);
+ assert.match(css,/battle-class-controls \.battle-class-select-wrap\{width:clamp\(160px,24vw,260px\)/);
+ assert.match(css,/battle-loading-state\{[^}]*width:fit-content/);
 });
