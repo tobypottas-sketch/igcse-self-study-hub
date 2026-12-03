@@ -42,7 +42,9 @@ test('both shops use verified catalogue data and the same Blockverse card action
     render(root,{...data,rewards:[]});
     assert.doesNotMatch(root.innerHTML,/vocab-shop-blockverse/);
     render(root,data);
-    assert.match(root.innerHTML,/class="vocab-shop-blockverse"/);
+    assert.doesNotMatch(root.innerHTML,/class="vocab-shop-blockverse"/);
+    assert.equal((root.innerHTML.match(/class="vocab-rewards-grid"/g)||[]).length,1);
+    assert.match(root.innerHTML,/data-reward-id="blockverse"/);
     assert.equal((root.innerHTML.match(/<article class="vocab-reward-card/g)||[]).length,1);
     assert.doesNotMatch(root.innerHTML,/data-category="all"/);
     for(const item of rewards){
@@ -56,7 +58,8 @@ test('both shops use verified catalogue data and the same Blockverse card action
     }
     for(const item of rewards){
       render(root,{...data,owned:equipped},{category:item.category});
-      assert.match(root.innerHTML,/vocab-shop-blockverse/);
+      assert.doesNotMatch(root.innerHTML,/vocab-shop-blockverse/);
+      assert.ok(root.innerHTML.includes(`data-reward-id="${item.reward_id}"`));
       assert.match(root.innerHTML,/class="is-owned">Equipped/);
       assert.ok(root.innerHTML.includes(`data-action="${prefix}-unequip" data-category="${item.category}"`));
     }
