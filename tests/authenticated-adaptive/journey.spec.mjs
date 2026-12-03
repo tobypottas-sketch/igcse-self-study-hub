@@ -404,6 +404,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   ]){
     const {page,configure}=await session(name,pathway);
     await page.evaluate(()=>window.startJourney());
+    assert.equal(await page.getByRole('button',{name:'Reconnect'}).count(),0);
     let sent=0;
     for(const stage of ['recall','mastery']){
       for(let pos=1;pos<=10;pos++){

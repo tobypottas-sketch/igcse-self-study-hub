@@ -45,7 +45,7 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
   });
   function render(error, title='Vocabulary challenge') {
     if (closed) return;
-    root.innerHTML = '<main class="vocab-shell"><section class="vocab-question"><p class="vocab-kicker">UNIT 4 · VOCABULARY</p><h2></h2><p data-challenge-progress></p><p role="status"></p><form><label>Type your answer<input name="answer" maxlength="500" required autocomplete="off" spellcheck="false"></label><button class="vocab-button vocab-button--primary">Check answer</button></form><button class="vocab-button" type="button" data-challenge-retry>Reconnect</button><button class="vocab-back" type="button" data-challenge-exit>Back to Unit</button></section></main>';
+    root.innerHTML = '<main class="vocab-shell"><section class="vocab-question"><p class="vocab-kicker">UNIT 4 · VOCABULARY</p><h2></h2><p data-challenge-progress></p><p role="status"></p><form><label>Type your answer<input name="answer" maxlength="500" required autocomplete="off" spellcheck="false"></label><button class="vocab-button vocab-button--primary">Check answer</button></form>' + (error ? '<button class="vocab-button" type="button" data-challenge-retry>Reconnect</button>' : '') + '<button class="vocab-back" type="button" data-challenge-exit>Back to Unit</button></section></main>';
     const question = challenge?.questions?.[0];
     root.querySelector('h2').textContent = title;
     root.querySelector('[role="status"]').textContent = error || feedback || '';
@@ -53,8 +53,7 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
       ? `${challenge.stage === 'recall' ? 'Recall' : 'Mastery'} · ${10 - challenge.questions.length + 1} of 10 · Set ${setNumber}` : '';
     const form = root.querySelector('form');
     form.hidden = Boolean(error || !question);
-    root.querySelector('[data-challenge-retry]').hidden = !error;
-    root.querySelector('[data-challenge-retry]').onclick = () => void run(() => sync(challenge ? 'resume' : 'start'));
+    if (error) root.querySelector('[data-challenge-retry]').onclick = () => void run(() => sync(challenge ? 'resume' : 'start'));
     root.querySelector('[data-challenge-exit]').onclick = () => { closed = true; storage.removeItem(routeKey(userId)); onExit(); };
     if (!question || error) return;
     const input = form.elements.answer;

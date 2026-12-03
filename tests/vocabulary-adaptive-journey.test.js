@@ -123,7 +123,8 @@ for (const [label, firstResponse] of [
     assert.equal(h.completed,undefined);
     assert.equal(h.form.hidden,true);
     const retry=h.elements.get('[data-challenge-retry]');
-    assert.equal(retry.hidden,false);
+    assert.match(h.elements.get('[role="status"]').textContent,/challenge/i);
+    assert.equal(typeof retry.onclick,'function');
     retry.onclick();
     await turns(()=>!h.form.hidden);
     assert.equal(h.requestCount,2);
