@@ -166,6 +166,34 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     ownerSql(`select vocabulary_xp_private.start_legacy_cutover('${profiles[name].id}',${wallet.verifiedLifetimeXp},${wallet.spent},'Disposable pre-issuance fixture');`);
   }
 
+  // Open the same untouched Set through both entry points concurrently.
+  const racingStudent=await authenticated('revoked');
+  const [standardStart,adaptiveStart]=await Promise.all([
+    racingStudent.rpc('start_vocabulary_mission',{
+      p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'context',p_pathway_stage:'recognise',
+      p_mission_phase:'stage',p_set_progression:true,p_set_number:1
+    }),
+    racingStudent.functions.invoke('vocabulary-adaptive-action',{
+      body:{action:'start',pathway:'context',setNumber:1}
+    })
+  ]);
+  assert.ifError(adaptiveStart.error);
+  if (adaptiveStart.data.route==='accelerated') {
+    assert.match(standardStart.error?.message ?? '',/adaptive challenge/i);
+  } else {
+    assert.ifError(standardStart.error);
+    assert.equal(standardStart.data.set_number,1);
+    assert.equal(adaptiveStart.data.route,'standard');
+    assert.match(adaptiveStart.data.reason,/^existing_standard_(set|mission)$/);
+  }
+  const competingStarts=ownerSql(`select
+    (select count(*) from vocabulary_adaptive_challenges where student_id='${profiles.revoked.id}'
+      and unit_number=4 and pathway_id='context' and set_number=1)+
+    (select count(*) from vocabulary_mission_starts where student_id='${profiles.revoked.id}'
+      and unit_number=4 and pathway_id='context' and set_number=1);`);
+  assert.equal(competingStarts,'1','Only the winning route can record a start');
+  console.log('Concurrent standard and adaptive starts recorded exactly one route');
+
   const homeworkTeacher = await authenticated('teacher');
   const homeworkStudent = await authenticated('interrupted');
   const homeworkOutside = await authenticated('outside');
