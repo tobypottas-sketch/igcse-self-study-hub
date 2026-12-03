@@ -10,9 +10,9 @@ const backend=read('supabase/functions/vocabulary-battles/index.ts');
 
 test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
- assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1/);
+ assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -123,4 +123,14 @@ test('champion cards respond to the leaderboard panel rather than only the viewp
  assert.match(css,/grid-template-rows:1fr auto;align-self:stretch/);
  assert.match(css,/word-break:normal;hyphens:none;white-space:normal/);
  assert.match(css,/overflow-wrap:break-word;text-wrap:balance/);
+});
+
+test('all three selectors use themed HTML options instead of native OS menus',()=>{
+ assert.match(ui,/select\[data-battle-class\],select\[data-battle-unit\],select\[data-battle-opponent\]/);
+ assert.match(ui,/select.hidden=true/);
+ assert.match(ui,/select.dispatchEvent\(new Event\('change',\{bubbles:true\}\)\)/);
+ assert.match(ui,/\.battle-picker\[open\], \.battle-picker:focus-within/);
+ assert.match(ui,/event.key==='Escape'/);
+ assert.match(css,/\.battle-picker__option\{[^}]*font:600 15px\/1\.4 Inter/);
+ assert.match(css,/\.battle-picker__option\{[^}]*min-height:44px/);
 });
