@@ -46,7 +46,7 @@ async function api(payload){
  return data;
 }
 function shell(){
- return '<header class="battle-top"><a href="'+(state.profile?.role==='admin'?'./admin-sandbox.html':'./vocabulary.html')+'" class="battle-back">'+(state.profile?.role==='admin'?'← Student Sandbox':'← Vocabulary Builder')+'</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V2</span></span></header>';
+ return '<header class="battle-top"><a href="'+(state.profile?.role==='admin'?'./admin-sandbox.html':'./vocabulary.html')+'" class="battle-back">'+(state.profile?.role==='admin'?'← Student Sandbox':'← Vocabulary Builder')+'</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V3</span></span></header>';
 }
 function message(){
  return '<div class="battle-notices" aria-live="polite">'+(state.error?'<p class="battle-alert" role="alert">'+e(state.error)+'</p>':state.flash?'<p class="battle-alert battle-alert--ok" role="status">'+e(state.flash)+'</p>':'')+'</div>';
@@ -92,7 +92,7 @@ function enhanceBattleSelects(){
 function render(content,viewKey){
  if(!root)return;
  state.viewKey=viewKey;
- root.innerHTML='<main class="battle-shell">'+shell()+message()+content+'</main>';
+ root.innerHTML='<main class="battle-shell'+(state.battleId?' battle-shell--match':'')+'">'+shell()+message()+content+'</main>';
  enhanceBattleSelects();
  updateClock();
 }
@@ -148,14 +148,14 @@ function matchSignature(b){
 }
 function matchup(b){
  const rival=b.challengerId===state.profile.id?b.opponentName:b.challengerName;
- return '<section class="battle-matchup" aria-label="Players and scores"><div class="battle-fighter battle-fighter--self">'+avatar(state.profile.display_name,'a','',b.avatarId)+'<div><small>YOU · PLAYER 1</small><strong>'+e(state.profile.display_name)+'</strong><b data-own-score>'+b.score+' <span>PTS</span></b></div></div><div class="battle-matchup__vs"><span>VS</span><small>UNIT '+e(b.unitNumber)+'</small></div><div class="battle-fighter battle-fighter--rival">'+avatar(rival,'b','',b.opponentAvatarId)+'<div><small>CLASSMATE · PLAYER 2</small><strong>'+e(rival)+'</strong><b data-rival-progress>'+(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>')+'</b></div></div></section>';
+ return '<section class="battle-matchup" aria-label="Players and scores"><div class="battle-fighter battle-fighter--self">'+avatar(state.profile.display_name,'a','',b.avatarId)+'<div><small>YOU · PLAYER 1</small><strong>'+e(state.profile.display_name)+'</strong></div><b data-own-score>'+b.score+' <span>PTS</span></b></div><div class="battle-matchup__vs"><img class="battle-arena-shield" src="assets/vocabulary/battles/arena-shield.webp" alt="Versus" width="150" height="81"><small>UNIT '+e(b.unitNumber)+'</small></div><div class="battle-fighter battle-fighter--rival">'+avatar(rival,'b','',b.opponentAvatarId)+'<div><small>CLASSMATE · PLAYER 2</small><strong>'+e(rival)+'</strong></div><b data-rival-progress>'+(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>')+'</b></div></section>';
 }
 function readyCard(name,ready,side,avatarId){
  return '<div class="battle-ready-card battle-ready-card--'+side+'">'+avatar(name,side,'',avatarId)+'<strong>'+e(name)+'</strong><span class="battle-ready-status '+(ready?'is-ready':'')+'">'+(ready?'✓ READY':'◌ WAITING')+'</span></div>';
 }
 function battleContent(b,phase){
  const rival=b.challengerId===state.profile.id?b.opponentName:b.challengerName;
- if(phase==='pending')return '<div class="battle-wait"><div class="battle-scene-icon" aria-hidden="true">📨</div><p class="battle-kicker">INVITATION SENT</p><h2>Waiting for a response</h2><p>Your opponent can accept the invitation from the Arena lobby.</p>'+btn('Cancel invite','cancel','data-id="'+e(b.id)+'"')+'</div>';
+ if(phase==='pending')return '<div class="battle-wait battle-wait--invited"><img class="battle-invite-art" src="assets/vocabulary/battles/arena-mail.webp" alt="" width="91" height="76"><h2>Waiting for '+e(rival)+'</h2><p>Challenge sent · Awaiting acceptance</p><div class="battle-wait-dots" aria-hidden="true"><i></i><i></i><i></i></div>'+btn('Cancel invitation','cancel','data-id="'+e(b.id)+'"')+'</div>';
  if(phase==='closed')return '<div class="battle-wait"><div class="battle-scene-icon" aria-hidden="true">🛡️</div><h2>Invitation '+e(b.status)+'</h2><p>Head back to the Arena to start another challenge.</p></div>';
  if(phase==='finished'){
   const result=b.outcome==='won'?{icon:'🏆',label:'VICTORY!',message:'You won the duel!',theme:'win'}:b.outcome==='lost'?{icon:'🛡️',label:'GOOD BATTLE',message:'Your classmate takes this round.',theme:'loss'}:{icon:'🤝',label:'A DRAW!',message:'An evenly matched duel!',theme:'draw'};
@@ -172,7 +172,7 @@ function matchMarkup(){
  const b=state.battle;
  if(!b)return heading('BATTLE IN PROGRESS','Preparing your duel','Loading match information…')+btn('Retry connection','retry')+btn('← Back to challenges','back');
  const phase=phaseFor(b);
- return '<div class="battle-match-title">'+heading('⚡ LIVE VOCABULARY DUEL','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE MATCH':'MATCH SETUP','battle-pill--phase')+'</div>'
+ return '<div class="battle-match-title">'+heading('','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE BATTLE':'MATCH SETUP','battle-pill--phase')+'</div>'
   +matchup(b)+panel(battleContent(b,phase),'battle-panel--play battle-panel--'+phase)
   +(b.sandboxMatch?'<p role="note">Teacher sandbox battle · not counted in weekly rankings.</p>':'')+'<footer class="battle-match-footer">'+btn('← Back to challenges','back')+'<small>Private server scoring · No XP gained or lost</small></footer>';
 }
