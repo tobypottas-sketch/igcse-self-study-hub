@@ -29,6 +29,15 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
     await flush();
     const host=body.children[0],card=host.children[0];
     assert.ok(card);
+    assert.equal(card.children[0].textContent,'⚔  BATTLE INVITATION');
+    assert.equal(card.children[1].children[0].textContent,'Student A');
+    assert.equal(card.children[1].children[1].children[1].textContent,'UNIT 4');
+    const [accept,decline,dismiss]=card.children[3].children;
+    assert.equal(accept.style.gridColumn,'1 / -1');
+    assert.equal(accept.style.minHeight,'48px');
+    assert.equal(decline.style.minHeight,'44px');
+    assert.equal(dismiss.style.minHeight,'44px');
+    assert.equal(card.children[3].style.gridTemplateColumns,'minmax(0,1fr) minmax(0,1fr)');
     listeners.online();
     await flush();
     assert.ok(resolvePoll);
