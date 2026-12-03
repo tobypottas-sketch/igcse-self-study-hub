@@ -12,7 +12,7 @@ test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
  assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -133,4 +133,15 @@ test('all three selectors use themed HTML options instead of native OS menus',()
  assert.match(ui,/event.key==='Escape'/);
  assert.match(css,/\.battle-picker__option\{[^}]*font:600 15px\/1\.4 Inter/);
  assert.match(css,/\.battle-picker__option\{[^}]*min-height:44px/);
+});
+
+test('clock samples account for delay and ignore stale or slow responses',()=>{
+ const state={serverOffset:0,clockSample:null};
+ const source=ui.slice(ui.indexOf('function synchroniseClock('),ui.indexOf('async function api('));
+ const sync=new Function('state',source+';return synchroniseClock;')(state);
+ sync(1050,0,100);assert.equal(state.serverOffset,1000);
+ sync(1200,100,700);assert.equal(state.serverOffset,1000);
+ sync(1100,-1,200);assert.equal(state.serverOffset,1000);
+ sync(17050,16000,16100);assert.equal(state.serverOffset,1000);
+ assert.match(ui,/seconds\(b.startsAt\)===0/);
 });

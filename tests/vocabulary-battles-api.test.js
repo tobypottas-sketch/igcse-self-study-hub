@@ -146,8 +146,12 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  assert.equal(stillWaiting.payload.startsAt,null);
  const readyTwo=await h.call(OPP,{action:'ready',battleId:MATCH});
  assert.equal(readyTwo.status,200);
+ assert.ok(readyTwo.payload.startsAt,'second Ready schedules the shared start immediately');
+ assert.equal(Date.parse(readyTwo.payload.endsAt)-Date.parse(readyTwo.payload.startsAt),60000);
+ const repeated=await h.call(OPP,{action:'ready',battleId:MATCH});
+ assert.equal(repeated.payload.startsAt,readyTwo.payload.startsAt,'repeated Ready cannot move countdown');
  const started=await h.call(USER,{action:'status',battleId:MATCH});
- assert.ok(started.payload.startsAt,'both Ready flags schedule a shared start');
+ assert.equal(started.payload.startsAt,readyTwo.payload.startsAt,'both devices receive the same start timestamp');
  assert.ok(started.payload.endsAt,'match deadline is scheduled');
  h.matches[0].starts_at=new Date(Date.now()-3000).toISOString();
  h.matches[0].ends_at=new Date(Date.now()+57000).toISOString();

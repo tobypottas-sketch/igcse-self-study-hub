@@ -703,25 +703,34 @@ Deno.serve(async req=>{
     await db.from('vocabulary_battles').update({status:'cancelled'}).eq('id',battleId).eq('status','accepted').is('starts_at',null);
     return respond({error:'Battle expired while waiting for both players to get ready.'},409);
   }
-  if(action==='ready'){
-    if(b.status!=='accepted'||b.starts_at)return respond({error:'The countdown has already started, or the invitation is closed.'},409);
-    const key=opponentSide?'opponent_ready_at':'challenger_ready_at';
-    if(b[key])return respond({ok:true,ready:true});
-    const {data:updated,error:readyError}=await db.from('vocabulary_battles')
-     .update({[key]:new Date().toISOString()}).eq('id',battleId).eq('status','accepted').is('starts_at',null).is(key,null)
-     .select('id').maybeSingle();
-    if(readyError||!updated)return respond({error:'Could not confirm readiness. Refresh the battle.'},409);
-    return respond({ok:true,ready:true});
-  }
-  if(action==='status'&&b.status==='accepted'&&!b.starts_at&&b.challenger_ready_at&&b.opponent_ready_at){
+  // The second readiness update schedules the common countdown immediately.
+  // Concurrent calls can race, but only the first conditional update wins.
+  async function ensureStart(row:typeof b){
+    if(row.status!=='accepted'||row.starts_at||!row.challenger_ready_at||!row.opponent_ready_at)return row;
     const start=new Date(now()+5000),end=new Date(start.getTime()+DURATION);
     const {data:started}=await db.from('vocabulary_battles').update({starts_at:start.toISOString(),ends_at:end.toISOString()})
       .eq('id',battleId).eq('status','accepted').is('starts_at',null).select('starts_at,ends_at').maybeSingle();
-    if(started){b.starts_at=started.starts_at;b.ends_at=started.ends_at;}
-    else {
-      const {data:fresh}=await db.from('vocabulary_battles').select('starts_at,ends_at').eq('id',battleId).single();
-      if(fresh){b.starts_at=fresh.starts_at;b.ends_at=fresh.ends_at;}
+    if(started)return {...row,starts_at:started.starts_at,ends_at:started.ends_at};
+    const {data:fresh}=await db.from('vocabulary_battles').select('starts_at,ends_at').eq('id',battleId).single();
+    return fresh?{...row,starts_at:fresh.starts_at,ends_at:fresh.ends_at}:row;
+  }
+  if(action==='ready'){
+    if(b.status!=='accepted')return respond({error:'The invitation is closed.'},409);
+    const key=opponentSide?'opponent_ready_at':'challenger_ready_at';
+    let row=b;
+    if(!row[key]&&!row.starts_at){
+      const {data:updated,error:readyError}=await db.from('vocabulary_battles')
+        .update({[key]:new Date().toISOString()}).eq('id',battleId).eq('status','accepted').is('starts_at',null).is(key,null)
+        .select('*').maybeSingle();
+      if(readyError||!updated)return respond({error:'Could not confirm readiness. Refresh the battle.'},409);
+      row=updated;
     }
+    row=await ensureStart(row);
+    return respond({ok:true,ready:Boolean(row[key]),opponentReady:Boolean(row[opponentSide?'challenger_ready_at':'opponent_ready_at']),startsAt:row.starts_at,endsAt:row.ends_at,serverNow:now()});
+  }
+  if(action==='status'&&b.status==='accepted'&&!b.starts_at&&b.challenger_ready_at&&b.opponent_ready_at){
+    const row=await ensureStart(b);
+    b.starts_at=row.starts_at;b.ends_at=row.ends_at;
   }
   const ids=b.question_ids as string[];
   const field=opponentSide?'opponent_answers':'challenger_answers';

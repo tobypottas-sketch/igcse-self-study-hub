@@ -10,7 +10,7 @@ const names=new Map();
 const state={
  client:null,profile:null,classes:[],classId:'',unit:1,opponent:'',lobby:null,board:[],
  battleId:null,battle:null,busy:false,polling:false,error:'',flash:'',timer:null,clock:null,
- viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,boardAt:0
+ viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0
 };
 const seconds=date=>date?Math.max(0,Math.ceil((new Date(date).getTime()-(Date.now()+state.serverOffset))/1000)):0;
 const avatar=(name,side='a',size='',id=null)=>'<span class="battle-avatar battle-avatar--'+side+(size?' battle-avatar--'+size:'')+'" aria-hidden="true">'+'<span>'+e(avatarInitials(name))+'</span>'+renderAvatarArtwork(id)+'</span>';
@@ -18,14 +18,26 @@ const btn=(label,action,extra='',disabled=false)=>'<button type="button" class="
 const panel=(body,kind='')=>'<section class="battle-panel '+kind+'">'+body+'</section>';
 const heading=(eyebrow,title,subtitle)=>'<header class="battle-heading"><p class="battle-kicker">'+e(eyebrow)+'</p><h1>'+e(title)+'</h1><p class="battle-heading__subtitle">'+e(subtitle)+'</p></header>';
 
+// Prefer a fresh low-latency clock sample; do not let slow responses jerk the timer.
+function synchroniseClock(serverNow,sentAt,receivedAt){
+ const elapsed=receivedAt-sentAt;
+ if(!Number.isFinite(serverNow)||elapsed<0||elapsed>10000)return;
+ const sample=state.clockSample;
+ if(sample&&sentAt<sample.sentAt)return;
+ if(!sample||receivedAt-sample.receivedAt>15000||elapsed<=sample.elapsed+50){
+  state.serverOffset=serverNow+elapsed/2-receivedAt;
+  state.clockSample={sentAt,receivedAt,elapsed};
+ }
+}
 async function api(payload){
+ const sentAt=Date.now();
  const controller=new AbortController();
  let timer;
  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Connection slow. Reconnecting…'));},10000);});
  let response;
  try{response=await Promise.race([state.client.functions.invoke('vocabulary-battles',{body:payload,signal:controller.signal}),deadline]);}finally{clearTimeout(timer);}
  const {data,error}=response;
- if(Number.isFinite(data?.serverNow))state.serverOffset=data.serverNow-Date.now();
+ if(!error&&!data?.error)synchroniseClock(data?.serverNow??data?.progress?.serverNow,sentAt,Date.now());
  if(error||data?.error){
   let reason=data?.error;
   if(!reason&&error?.context?.json)try{reason=(await error.context.json())?.error;}catch{}
@@ -176,7 +188,7 @@ function updateClock(){
  }
  // Request new phase when client clock crosses a phase boundary, without
  // replacing an in-progress question or its answer buttons every tick.
- if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&!root.querySelector('[data-countdown]'))&&!state.polling&&!state.busy){
+ if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&(!root.querySelector('[data-countdown]')||seconds(b.startsAt)===0))&&!state.polling&&!state.busy){
   void refresh();
  }
 }
