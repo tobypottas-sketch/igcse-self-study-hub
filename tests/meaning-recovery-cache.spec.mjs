@@ -16,6 +16,7 @@ const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1';
 const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1';
+const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
@@ -34,12 +35,26 @@ const releaseModules = new Map([
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
+  // The browser bridge and its static dependencies load even with tracking disabled.
+  ['src/vocabulary/active-learning-browser.js', activeLearningRevision],
+  ['src/vocabulary/active-learning-adapter.js', activeLearningRevision],
+  ['src/tracking/active-learning-transport.js', activeLearningRevision],
+  ['src/tracking/durable-timing-outbox.js', activeLearningRevision],
+  ['src/tracking/active-learning-clock.js', null],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 const lazyHomework = 'src/homework/centre.js';
+const lazyRewardsSandbox = 'src/vocabulary/rewards-sandbox-view.js';
 const homeworkReference = 'src/reporting/homework-progress.js';
+// These reporting and ingestion helpers have no import from the shared startup graph.
+const activeLearningOffStartup = [
+  'src/reporting/active-learning-v2-coverage.js',
+  'src/tracking/active-learning-ingestion.js',
+  'src/tracking/active-learning-union.js',
+  'src/tracking/timing-ingestion-contract.js'
+];
 function pathsAt(base) {
   return execFileSync('git', ['diff', '--name-only', base, '--', 'src', ...entryPoints], {
     cwd: root, encoding: 'utf8'
@@ -145,6 +160,13 @@ for (const [label, previousRelease, priorHubVersion] of [
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
       assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
+      for (const path of activeLearningOffStartup) {
+        assert.ok(!hits.some(url => url.split('?')[0] === '/' + path), `${label}: ${path} stays off the startup path`);
+      }
+      assert.equal(await page.evaluate(async revision => {
+        const bridge = await import(`/src/vocabulary/active-learning-browser.js?v=${revision}`);
+        return bridge.VOCABULARY_ACTIVE_TIME_V2_ENABLED;
+      }, activeLearningRevision), false, `${label}: Active Learning Time V2 stays disabled`);
       const homeworkRevision = await page.evaluate(async revision => {
         const url = `/src/app.js?v=${revision}`;
         const entry = await (await fetch(url)).text();
@@ -152,8 +174,9 @@ for (const [label, previousRelease, priorHubVersion] of [
       }, hubVersion);
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-detail-v2');
       assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
+      assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js'].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
