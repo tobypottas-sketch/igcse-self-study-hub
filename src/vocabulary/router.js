@@ -14,6 +14,16 @@ async function routeVocabulary() {
     if (userError || !userData?.user) { redirectToHubSignIn(getSessionStorage(), window.location); return; }
     const { data:profile, error:profileError } = await client.from('profiles').select('id, role, display_name, active').eq('id', userData.user.id).single();
     if (profileError || !profile?.active) { window.location.replace('./'); return; }
+    // Templates preserve the original cascade positions without downloading staff
+    // styles during student startup. Restore them before any staff view renders.
+    if (profile.role === 'teacher' || profile.role === 'admin') {
+      await Promise.all([...document.querySelectorAll('template[data-vocab-staff-style]')].map(template => new Promise((resolve, reject) => {
+        const link = template.content.firstElementChild.cloneNode(true);
+        link.addEventListener('load', resolve, {once:true});
+        link.addEventListener('error', () => reject(new Error('Teacher styling could not load. Please try again.')), {once:true});
+        template.replaceWith(link);
+      })));
+    }
     const diagnosticWalkthroughRequested = new URLSearchParams(window.location.search).get('diagnostic-preview') === '1';
     if ((profile.role === 'teacher' || profile.role === 'admin') && diagnosticWalkthroughRequested) {
       const { startDiagnosticTeacherPreview } = await import('./diagnostic-teacher-walkthrough.js?v=ngsl-only-v2');
