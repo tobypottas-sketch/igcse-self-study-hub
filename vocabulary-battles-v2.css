@@ -551,3 +551,19 @@ body{
 @media(max-width:540px){#battlesApp .battle-podium{grid-template-columns:minmax(0,1fr)}}
 /* Exceptionally long unbroken names retain full spelling without overflowing. */
 #battlesApp .battle-podium__entry strong{overflow-wrap:break-word;text-wrap:balance}
+
+/* Real HTML dropdowns: native Safari option popups cannot reliably inherit fonts. */
+#battlesApp .battle-shell select[hidden]{display:none!important}
+#battlesApp .battle-picker{position:relative;min-width:0;width:100%;font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:normal}
+#battlesApp .battle-picker__trigger{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:55px;width:100%;padding:13px 16px;border:1.5px solid #7ecfe0a1;border-radius:13px;background:#0c2141;color:#f5faff;font:760 1rem/1.35 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overflow-wrap:anywhere;cursor:pointer;list-style:none}
+#battlesApp .battle-picker__trigger::-webkit-details-marker{display:none}
+#battlesApp .battle-picker__trigger::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid #83f5e6;border-bottom:2px solid #83f5e6;transform:rotate(45deg);margin-right:3px}
+#battlesApp .battle-picker[open] .battle-picker__trigger::after{transform:rotate(225deg)}
+#battlesApp .battle-picker__trigger:focus-visible,#battlesApp .battle-picker__option:focus-visible{outline:2px solid #83f5e6;outline-offset:-3px}
+#battlesApp .battle-picker__menu{position:absolute;z-index:40;inset-inline:0;top:calc(100% + 6px);box-sizing:border-box;max-height:min(320px,45vh);overflow:auto;overscroll-behavior:contain;padding:5px;border:1px solid #76cad6;border-radius:13px;background:#112744;box-shadow:0 12px 25px #0008}
+#battlesApp .battle-picker__option{display:block;box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#f0f6ff;text-align:left;font:600 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#battlesApp .battle-picker__option:hover,#battlesApp .battle-picker__option[aria-pressed="true"]{background:#22536b;color:#a4ffef}
+#battlesApp .battle-picker__option:disabled{opacity:.5;cursor:not-allowed}
+#battlesApp .battle-class-select-wrap:has(.battle-picker) .battle-class-select-chevron{display:none}
+#battlesApp .battle-panel--challenge:has(.battle-picker[open]){overflow:visible;z-index:5}
+@media(max-width:720px){#battlesApp .battle-picker__menu{position:static;margin-top:6px;max-height:280px}}

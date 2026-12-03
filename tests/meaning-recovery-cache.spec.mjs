@@ -21,7 +21,7 @@ const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
   ['src/admin/activity-data.js', 'merit-notification-revision-v1'],
-  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1'],
+  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1-picker-v1'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],

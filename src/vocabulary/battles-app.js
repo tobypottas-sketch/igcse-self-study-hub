@@ -39,10 +39,49 @@ function shell(){
 function message(){
  return '<div class="battle-notices" aria-live="polite">'+(state.error?'<p class="battle-alert" role="alert">'+e(state.error)+'</p>':state.flash?'<p class="battle-alert battle-alert--ok" role="status">'+e(state.flash)+'</p>':'')+'</div>';
 }
+// Use ordinary HTML buttons instead of the OS-native select popup. Safari's
+// native option menu can ignore the page's typeface. Keep the original select
+// as the value/change-event source and a fallback if enhancement is unavailable.
+function enhanceBattleSelects(){
+ for(const select of root.querySelectorAll('select[data-battle-class],select[data-battle-unit],select[data-battle-opponent]')){
+  const picker=document.createElement('details');picker.className='battle-picker';
+  const summary=document.createElement('summary');summary.className='battle-picker__trigger';
+  const label=select.getAttribute('aria-label')||(select.hasAttribute('data-battle-unit')?'Vocabulary unit':'Choose a classmate');
+  summary.setAttribute('aria-label',label+': '+(select.selectedOptions[0]?.textContent??''));
+  summary.textContent=select.selectedOptions[0]?.textContent??'Choose…';
+  const menu=document.createElement('div');menu.className='battle-picker__menu';menu.setAttribute('role','group');menu.setAttribute('aria-label',label+' options');
+  for(const option of select.options){
+   const button=document.createElement('button');button.type='button';button.className='battle-picker__option';button.textContent=option.textContent;button.disabled=option.disabled;
+   button.setAttribute('aria-pressed',String(option.selected));
+   button.addEventListener('click',()=>{
+    select.value=option.value;
+    summary.textContent=option.textContent;
+    summary.setAttribute('aria-label',label+': '+option.textContent);
+    for(const [index,item] of [...menu.children].entries())item.setAttribute('aria-pressed',String(select.options[index].selected));
+    picker.open=false;summary.focus();
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+   menu.append(button);
+  }
+  picker.append(summary,menu);
+  picker.addEventListener('toggle',()=>{if(picker.open)for(const other of root.querySelectorAll('.battle-picker[open]'))if(other!==picker)other.open=false;});
+  picker.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&picker.open){event.preventDefault();picker.open=false;summary.focus();return;}
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const buttons=[...menu.querySelectorAll('button:not(:disabled)')];if(!buttons.length)return;
+   event.preventDefault();picker.open=true;
+   const index=buttons.indexOf(document.activeElement);
+   const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:event.key==='ArrowDown'?Math.min(index+1,buttons.length-1):index<0?buttons.length-1:Math.max(index-1,0);
+   buttons[next].focus();
+  });
+  select.after(picker);select.hidden=true;
+ }
+}
 function render(content,viewKey){
  if(!root)return;
  state.viewKey=viewKey;
  root.innerHTML='<main class="battle-shell">'+shell()+message()+content+'</main>';
+ enhanceBattleSelects();
  updateClock();
 }
 function pill(label,variant='') {return '<span class="battle-pill '+variant+'">'+e(label)+'</span>';}
@@ -187,8 +226,8 @@ async function refresh({force=false}={}){
    const sig=lobbySignature(lobby,state.board);
    // A teacher may have a student selecting a long name from the dropdown.
    // Never replace the focused select during background polling.
-   const usingSelect=root?.querySelector('select:focus');
-   if(force||state.viewKey!==sig&&!usingSelect)render(lobbyMarkup(),sig);
+   const usingSelect=root?.querySelector('select:focus')||root?.querySelector('.battle-picker[open], .battle-picker:focus-within');
+   if(!usingSelect&&(force||state.viewKey!==sig))render(lobbyMarkup(),sig);
   }
  }catch(err){
   if(epoch===state.requestEpoch){state.error=err.message;
@@ -277,6 +316,7 @@ root?.addEventListener('click',event=>{
  const target=event.target.closest?.('[data-battle-act]');
  if(target)void act(target.dataset.battleAct,target);
 });
+document.addEventListener('click',event=>{for(const picker of root?.querySelectorAll('.battle-picker[open]')??[])if(!picker.contains(event.target))picker.open=false;});
 function startTimers(){if(!state.timer)state.timer=setInterval(()=>void refresh(),2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
 window.addEventListener('pageshow',()=>{if(state.client){startTimers();void refresh({force:true});}});
 window.addEventListener('online',()=>void refresh({force:true}));
