@@ -158,6 +158,13 @@ test('two classmates share one server-owned set and cannot double-answer a quest
  const answer=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(answer.status,200);
  assert.equal(h.matches[0].challenger_answers.length,1);
+ assert.equal(answer.payload.progress.answered,1);
+ assert.equal(answer.payload.progress.opponentAnswered,0);
+ assert.equal(answer.payload.progress.score,answer.payload.points);
+ assert.equal(answer.payload.progress.finished,false);
+ assert.equal('correct' in answer.payload.progress.question,false);
+ const nextStatus=await h.call(USER,{action:'status',battleId:MATCH});
+ assert.deepEqual(answer.payload.progress.question,nextStatus.payload.question);
  const duplicate=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:0});
  assert.equal(duplicate.status,409);
  assert.equal(h.matches[0].challenger_answers.length,1);

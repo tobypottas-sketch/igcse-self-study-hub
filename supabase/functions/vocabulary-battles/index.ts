@@ -738,9 +738,24 @@ Deno.serve(async req=>{
     if(i!==own.length||!Number.isInteger(choice)||choice<0||choice>3)return respond({error:'Answer is out of order. Refresh your battle.'},409);
     const {data:updated,error:uError}=await db.from('vocabulary_battles')
       .update({[field]:[...own,{i,choice}]}).eq('id',battleId).eq('status','accepted').gt('ends_at',new Date().toISOString()).eq(field,JSON.stringify(own))
-      .select('id').maybeSingle();
+      .select('*').maybeSingle();
     if(uError||!updated)return respond({error:'Another answer was received. Refresh.'},409);
-    return respond({ok:true,correct:map.get(ids[i])?.correct===choice,points:map.get(ids[i])?.correct===choice?100:0});
+    // Return only the player's next public question and authoritative score.
+    // Use the committed row, including any concurrent opponent answers.
+    const committedOwn=(updated[field]??[]) as {i:number;choice:number}[];
+    const committedOther=(updated[opponentSide?'challenger_answers':'opponent_answers']??[]) as {i:number;choice:number}[];
+    const serverNow=now();
+    const next=map.get(ids[committedOwn.length]);
+    const expired=date(updated.ends_at)<=serverNow;
+    const finished=expired||(committedOwn.length>=ids.length&&committedOther.length>=ids.length);
+    const score=result(committedOwn,ids),otherScore=result(committedOther,ids);
+    const correct=map.get(ids[i])?.correct===choice;
+    return respond({ok:true,correct,points:correct?100:0,progress:{
+      id:updated.id,answered:committedOwn.length,opponentAnswered:committedOther.length,
+      score,opponentScore:finished?otherScore:null,serverNow,
+      question:!finished&&next?noAnswer(next):null,finished,
+      outcome:finished?(score>otherScore?'won':score<otherScore?'lost':'draw'):null
+    }});
   }
   if(action!=='status')return respond({error:'Unknown action.'},400);
   const avatars=await equippedAvatars(db,[uid,other]);

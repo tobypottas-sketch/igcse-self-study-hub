@@ -240,6 +240,7 @@ async function act(action,target){
  if(action==='retry'){void refresh({force:true});return;}
  if(action==='back'){state.dismissedBattle=state.battleId;state.requestEpoch++;state.battleId=null;state.battle=null;state.viewKey='';state.boardAt=0;render(lobbyMarkup(),'lobby-loading');void refresh({force:true});return;}
  if(action==='enter'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
+ let advanced=false;
  state.busy=true;state.requestEpoch++;state.error='';state.flash='';target.disabled=true;
  try{
   if(action==='ready'){
@@ -259,9 +260,16 @@ async function act(action,target){
    root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=true);
    const result=await api({action:'answer',battleId:state.battleId,index:state.battle.answered,choice:Number(target.dataset.choice)});
    state.flash=result.correct?'Correct! +100 points':'Keep going — next question!';
+   const progress=result.progress;
+   if(progress?.id===state.battleId&&progress.answered===state.battle.answered+1){
+    state.battle={...state.battle,...progress};
+    render(matchMarkup(),matchSignature(state.battle));
+    advanced=true;
+   }
   }
  }catch(err){state.error=err.message;}
  finally{state.busy=false;target.disabled=false;}
+ if(advanced){if(state.pollAgain){state.pollAgain=false;void refresh();}return;}
  state.viewKey='';
  await refresh({force:true});
 }
