@@ -69,7 +69,7 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-recovery-v1');
+      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-poll-scheduling-v1');
       const stopInvitations=startBattleInvitations(client,profile);
       try {
         await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1');
