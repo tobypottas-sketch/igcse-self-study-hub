@@ -10,7 +10,7 @@ const names=new Map();
 const state={
  client:null,profile:null,classes:[],classId:'',unit:1,opponent:'',lobby:null,board:[],
  battleId:null,battle:null,busy:false,polling:false,error:'',flash:'',timer:null,clock:null,
- viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0
+ viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0,boundaryAt:0
 };
 const seconds=date=>date?Math.max(0,Math.ceil((new Date(date).getTime()-(Date.now()+state.serverOffset))/1000)):0;
 const avatar=(name,side='a',size='',id=null)=>'<span class="battle-avatar battle-avatar--'+side+(size?' battle-avatar--'+size:'')+'" aria-hidden="true">'+'<span>'+e(avatarInitials(name))+'</span>'+renderAvatarArtwork(id)+'</span>';
@@ -134,9 +134,9 @@ function phaseFor(b){
  if(b.status==='declined'||b.status==='cancelled')return 'closed';
  if(b.finished)return 'finished';
  if(!b.startsAt)return 'ready';
- if(b.question)return 'question';
  if(seconds(b.startsAt)>0)return 'countdown';
  if(seconds(b.endsAt)===0)return 'timeout';
+ if(b.question)return 'question';
  if(b.answered>=b.total)return 'answered';
  return 'countdown';
 }
@@ -180,23 +180,24 @@ function updateClock(){
  if(!root||!state.battle)return;
  const b=state.battle,phase=phaseFor(b);
  const countdown=root.querySelector('[data-countdown]');
- if(countdown)countdown.textContent=String(seconds(b.startsAt));
+ if(countdown){const value=String(seconds(b.startsAt));if(countdown.textContent!==value)countdown.textContent=value;}
  const clock=root.querySelector('[data-time-left]');
  if(clock){
-  clock.textContent=seconds(b.endsAt)+'s';
-  clock.closest('[data-timer]')?.classList.toggle('is-urgent',seconds(b.endsAt)<=10);
+  const remaining=seconds(b.endsAt),value=remaining+'s';
+  if(clock.textContent!==value)clock.textContent=value;
+  clock.closest('[data-timer]')?.classList.toggle('is-urgent',remaining<=10);
  }
  // Request new phase when client clock crosses a phase boundary, without
  // replacing an in-progress question or its answer buttons every tick.
  if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&(!root.querySelector('[data-countdown]')||seconds(b.startsAt)===0))&&!state.polling&&!state.busy){
-  void refresh();
+  if(Date.now()-state.boundaryAt>=1000&&!document.hidden){state.boundaryAt=Date.now();void refresh();}
  }
 }
 function patchMatchHud(b){
  const score=root.querySelector('[data-own-score]');
- if(score)score.innerHTML=b.score+' <span>PTS</span>';
+ if(score){const value=b.score+' <span>PTS</span>';if(score.innerHTML!==value)score.innerHTML=value;}
  const opp=root.querySelector('[data-rival-progress]');
- if(opp)opp.innerHTML=(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>');
+ if(opp){const value=b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>';if(opp.innerHTML!==value)opp.innerHTML=value;}
  updateClock();
 }
 function lobbySignature(lobby,board){
@@ -225,8 +226,8 @@ async function refresh({force=false}={}){
     if(state.flash==='You’re ready! Waiting for the other player.')state.flash='';
    }
    const sig=matchSignature(b);
-   if(force||state.viewKey!==sig)render(matchMarkup(),sig);
-   else patchMatchHud(b);
+   if(state.viewKey!==sig)render(matchMarkup(),sig);
+   else {patchMatchHud(b);if(force){const notices=root.querySelector('.battle-notices');if(notices)notices.outerHTML=message();}}
   }else if(state.classId){
    const classId=state.classId;
    const lobby=await api({action:'lobby',classId});
@@ -283,7 +284,10 @@ async function act(action,target){
    }
   }
  }catch(err){state.error=err.message;}
- finally{state.busy=false;target.disabled=false;}
+ finally{state.busy=false;target.disabled=false;
+  // Failed or legacy answers must remain retryable even if recovery is slow.
+  if(action==='answer'&&!advanced)root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=false);
+ }
  if(advanced){if(state.pollAgain){state.pollAgain=false;void refresh();}return;}
  state.viewKey='';
  await refresh({force:true});
@@ -340,7 +344,7 @@ root?.addEventListener('click',event=>{
  if(target)void act(target.dataset.battleAct,target);
 });
 document.addEventListener('click',event=>{for(const picker of root?.querySelectorAll('.battle-picker[open]')??[])if(!picker.contains(event.target))picker.open=false;});
-function startTimers(){if(!state.timer)state.timer=setInterval(()=>void refresh(),2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
+function startTimers(){if(!state.timer)state.timer=setInterval(()=>{if(!document.hidden&&!state.battle?.finished)void refresh();},2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
 window.addEventListener('pageshow',()=>{if(state.client){startTimers();void refresh({force:true});}});
 window.addEventListener('online',()=>void refresh({force:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh({force:true});});

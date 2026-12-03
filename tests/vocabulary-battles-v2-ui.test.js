@@ -12,7 +12,7 @@ test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
  assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -53,8 +53,8 @@ test('typography and contrasting colour groups are genuinely larger than old MVP
 
 test('background polling does not replace an unchanged active question',()=>{
  assert.match(ui,/const sig=matchSignature\(b\)/);
- assert.match(ui,/if\(force\|\|state\.viewKey!==sig\)render\(matchMarkup\(\),sig\)/);
- assert.match(ui,/else patchMatchHud\(b\)/);
+ assert.match(ui,/if\(state\.viewKey!==sig\)render\(matchMarkup\(\),sig\)/);
+ assert.match(ui,/else \{patchMatchHud\(b\)/);
  assert.match(ui,/querySelector\('select:focus'\)/);
  assert.match(ui,/state\.polling=true/);
  assert.match(ui,/requestEpoch/);
@@ -144,4 +144,16 @@ test('clock samples account for delay and ignore stale or slow responses',()=>{
  sync(1100,-1,200);assert.equal(state.serverOffset,1000);
  sync(17050,16000,16100);assert.equal(state.serverOffset,1000);
  assert.match(ui,/seconds\(b.startsAt\)===0/);
+});
+
+test('timeout takes precedence over a cached question and finished results stay final',()=>{
+ const source=ui.slice(ui.indexOf('function phaseFor('),ui.indexOf('function matchSignature('));
+ const phase=new Function('seconds',source+';return phaseFor;')(value=>value==='past'?0:30);
+ const base={status:'accepted',startsAt:'past',endsAt:'future',question:{id:'q1'},answered:0,total:10};
+ assert.equal(phase(base),'question');
+ assert.equal(phase({...base,endsAt:'past'}),'timeout');
+ assert.equal(phase({...base,endsAt:'past',finished:true}),'finished');
+ assert.match(ui,/Date\.now\(\)-state\.boundaryAt>=1000/);
+ assert.match(ui,/!document.hidden&&!state.battle\?\.finished/);
+ assert.match(ui,/action==='answer'&&!advanced/);
 });
