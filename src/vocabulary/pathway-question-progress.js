@@ -80,6 +80,7 @@ export function setupPathwayQuestionProgress(root = globalThis.document?.getElem
   root.addEventListener('click',capture,true);
 
   const enhance = () => {
+    if (root.querySelector?.('[data-adaptive-challenge]')) return;
     syncSessionProgress(root);
     const meta = root.querySelector?.('.vocab-question-meta__right');
     if (!meta || !active) return;

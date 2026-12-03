@@ -506,7 +506,7 @@ function renderAnswerControl(question, feedback, retry, support, matchView = nul
     const options = (source ?? []).map(option => `<button type="button" class="vocab-evidence-option" data-evidence-answer="${escapeHtml(option)}">${escapeHtml(option)}</button>`).join('');
     return `<fieldset class="vocab-choice-fieldset${retry ? ' is-retry' : ''}"><legend>${retry ? 'Look again and choose' : 'Select the evidence'}</legend><div class="vocab-evidence-grid">${options}</div></fieldset>`;
   }
-  return `<label>${retry ? 'Try your answer again' : 'Your answer'}<input name="answer" required autocomplete="off" maxlength="500" aria-describedby="vocab-support-hint"></label><button class="vocab-button vocab-button--primary" type="submit">${retry ? 'Check supported answer' : 'Check answer'}</button>`;
+  return `<label>${retry ? 'Try your answer again' : question?.answerLabel ? escapeHtml(question.answerLabel) : 'Your answer'}<input name="answer" required autocomplete="off" maxlength="500"${question?.answerLabel ? ' autocapitalize="off" spellcheck="false"' : ' aria-describedby="vocab-support-hint"'}></label><button class="vocab-button vocab-button--primary" type="submit">${retry ? 'Check supported answer' : 'Check answer'}</button>`;
 }
 
 function renderPathwaySessionProgress(pathwayId, pathwayStage) {
@@ -555,7 +555,7 @@ function renderSessionFlair(streak, score, missionSize) {
   return `<span class="vocab-session-flair" data-session-flair>${chip}<span class="vocab-star-pips" role="img" aria-label="${escapeHtml(pips.label)}" data-star-pips data-lit="${pips.lit}">${stars}</span></span>`;
 }
 
-export function renderVocabularyQuestion(root, { unitNumber, unitTitle, question, term, sessionLabel, learningStage = null, pathwayId = null, pathwayStage = null, sessionPosition = null, sessionTotal = 10, streak = 0, sessionScore = 0, missionSize = null, feedback = null, retry = false, support = null, milestone = null, matchSet = null, matchState = null } = {}) {
+export function renderVocabularyQuestion(root, { unitNumber, unitTitle, question, term, sessionLabel, learningStage = null, pathwayId = null, pathwayStage = null, sessionPosition = null, sessionTotal = 10, streak = 0, sessionScore = 0, missionSize = null, feedback = null, retry = false, support = null, milestone = null, matchSet = null, matchState = null, adaptive = null } = {}) {
   const matchView = matchSet && matchState ? { set:matchSet, state:matchState } : null;
   const fixedPathwayId = pathwayId ?? question?.pathwayId ?? null;
   const fixedPathwayStage = pathwayStage ?? question?.pathwayStage ?? null;
@@ -566,7 +566,7 @@ export function renderVocabularyQuestion(root, { unitNumber, unitTitle, question
   const supportHtml = supportText ? `<div id="vocab-support-hint" class="vocab-support-hint study-feedback" data-study-support>${renderStudyIcon('bulb')}<span>${escapeHtml(supportText)}</span></div>` : '';
   const definition = activityDefinition(question?.type);
   const questionLabel = definition?.label ?? titleCase(question?.type ?? 'Practice');
-  const presentation = questionPresentation(question);
+  const presentation = adaptive?.presentation ?? questionPresentation(question);
   const source = presentation.source;
   const visibleTerm = !HIDE_TARGET_TYPES.has(question?.type) ? term : '';
   const matchCue = String(question?.matchCue ?? '').trim();
@@ -575,19 +575,25 @@ export function renderVocabularyQuestion(root, { unitNumber, unitTitle, question
   const questionContext = source && !sourceDuplicatesMatchCue && question?.responseMode !== 'slots' ? `<aside class="vocab-question-context vocab-source-text"><span>${escapeHtml(source.label)}</span><p>${sourceHtml}</p></aside>` : '';
   const rewriteContext = presentation.rewrite ? `<aside class="vocab-question-context vocab-rewrite-text"><span>Your rewrite</span><p>${stimulusHtml(presentation.rewrite)}</p></aside>` : '';
   const targetPill = term && !matchView && visibleTerm ? `<div class="vocab-target-pill" aria-label="Target word or phrase">${escapeHtml(term)}</div>` : '';
-  const pathwayProgress = renderPathwaySessionProgress(fixedPathwayId,fixedPathwayStage);
+  const stageNumber = fixedPathwayStage === 'mastery' ? 2 : 1;
+  const stageLabel = stageNumber === 2 ? 'Mastery' : 'Recall';
+  const pathwayProgress = adaptive
+    ? fixedPathwayStage && `<div class="vocab-adaptive-stage"><span>Stage ${stageNumber} of 2</span>${renderStudyProgress(stageNumber,2,`Stage ${stageNumber} of 2`)}</div>`
+    : renderPathwaySessionProgress(fixedPathwayId,fixedPathwayStage);
   const stage = learningStage ?? question?.learningStage ?? null;
   const stageCue = !pathwayProgress && LEARNING_STAGES.includes(stage) ? `<span class="vocab-learning-stage" data-stage="${escapeHtml(stage)}"><strong>${escapeHtml(learningStageLabel(stage))}</strong><small>${learningStagePosition(stage)} of 5</small></span>` : '';
   const skillCue = pathwayProgress || `<span>${escapeHtml(definition?.skillFamily ? titleCase(definition.skillFamily) : '')}</span>${stageCue}`;
   const safeTotal = Math.max(1,Number(sessionTotal) || 10);
   const safePosition = Number.isFinite(Number(sessionPosition)) ? Math.max(1,Math.min(safeTotal,Number(sessionPosition))) : 1;
-  const sessionProgress = `<div class="vocab-question-session-progress" data-study-session-progress data-study-accent="${escapeHtml(identity.accent)}"><span>${safePosition} / ${safeTotal}</span>${renderStudyProgress(safePosition,safeTotal,`Question ${safePosition} of ${safeTotal}`)}${renderSessionFlair(streak,sessionScore,missionSize)}</div>`;
-  const answerForm = `<form data-form="vocabulary-answer" class="vocab-answer-form">${renderAnswerControl(question, feedback, retry, support, matchView)}</form>`;
+  const sessionProgress = `<div class="vocab-question-session-progress" data-study-session-progress data-study-accent="${escapeHtml(identity.accent)}"><span${adaptive ? ' data-challenge-progress' : ''}>${adaptive ? `${stageLabel} · ${safePosition} of ${safeTotal} · Set ${escapeHtml(adaptive.setNumber)}` : `${safePosition} / ${safeTotal}`}</span>${renderStudyProgress(safePosition,safeTotal,`Question ${safePosition} of ${safeTotal}`)}${renderSessionFlair(streak,sessionScore,missionSize)}</div>`;
+  const answerForm = adaptive?.status
+    ? `<div class="vocab-answer-form"><p role="status">${escapeHtml(adaptive.status.message)}</p>${adaptive.status.action ? `<button type="button" class="vocab-button vocab-button--primary" data-challenge-${adaptive.status.action === 'retry' ? 'retry' : 'return'}>${adaptive.status.action === 'retry' ? 'Reconnect' : 'Back to Unit'}</button>` : ''}</div>`
+    : `<form data-form="${adaptive ? 'adaptive-answer' : 'vocabulary-answer'}" class="vocab-answer-form">${renderAnswerControl(question, adaptive ? null : feedback, retry, support, matchView)}</form>`;
   const responseArea = retry && !feedback?.correct
     ? `<section class="vocab-retry-stage study-enter">${feedbackHtml}${supportHtml}${answerForm}</section>`
     : `<section class="vocab-response-stage${feedback?.correct ? ' is-correct' : ''}">${feedbackHtml}${supportHtml}${answerForm}</section>`;
   const milestoneHtml = milestone ? `<section class="study-milestone-card study-milestone" data-study-milestone="${escapeHtml(milestone.kind)}">${milestoneArt(milestone.kind)}<strong>${escapeHtml(milestone.title ?? '')}</strong></section>` : '';
-  root.innerHTML = `<main class="vocab-shell vocab-shell--session"${unitThemeAttr(unitNumber)} data-study-accent="${escapeHtml(identity.accent)}"><header class="vocab-topbar">${backChip({ action:'leave-session', label:`Unit ${unitNumber}`, aria:`Leave this activity and go back to Unit ${unitNumber}` })}<span>${escapeHtml(sessionLabel ?? '')}</span></header><section class="vocab-question-card study-enter" data-study-question data-question-look="${questionLook(question)}"${isFreshQuestion(question,term) ? ' data-question-fresh' : ''}><div class="vocab-study-question-header"><div class="vocab-study-question-header__path">${renderStudyIcon(identity.icon,{className:'study-icon--lg'})}<div><strong>${escapeHtml(identity.label)}</strong><small>${escapeHtml(PATHWAY_STAGES.find(item => item.id === fixedPathwayStage)?.label ?? questionLabel)}</small></div></div>${sessionProgress}</div><div class="vocab-question-meta"><p class="vocab-kicker">${escapeHtml(questionLabel)}</p><div class="vocab-question-meta__right">${skillCue}</div></div><h1 class="vocab-question-prompt">${instructionHtml(matchView ? 'Match each word with its definition.' : presentation.instruction,question)}</h1>${targetPill}${question?.clue ? `<p class="vocab-clue" data-question-clue>${escapeHtml(question.clue)}</p>` : ''}${questionContext}${rewriteContext}${responseArea}${milestoneHtml}</section><p class="vocab-session-unit">Unit ${escapeHtml(unitNumber)} — ${escapeHtml(unitTitle)}</p></main>`;
+  root.innerHTML = `<main class="vocab-shell vocab-shell--session"${unitThemeAttr(unitNumber)} data-study-accent="${escapeHtml(identity.accent)}"><header class="vocab-topbar"${adaptive ? ' aria-label="Cambridge IGCSE ESL 0511 unit navigation"' : ''}>${backChip({ action:adaptive ? 'adaptive-exit' : 'leave-session', label:`Unit ${unitNumber}`, aria:`Leave this activity and go back to Unit ${unitNumber}` })}<span>${escapeHtml(sessionLabel ?? '')}</span></header><section class="vocab-question-card study-enter" data-study-question${adaptive ? ' data-adaptive-challenge' : ''} data-question-look="${questionLook(question)}"${isFreshQuestion(question,term) ? ' data-question-fresh' : ''}><div class="vocab-study-question-header"><div class="vocab-study-question-header__path">${renderStudyIcon(identity.icon,{className:'study-icon--lg'})}<div><strong>${escapeHtml(identity.label)}</strong><small>${escapeHtml(PATHWAY_STAGES.find(item => item.id === fixedPathwayStage)?.label ?? questionLabel)}</small></div></div>${!adaptive?.status ? sessionProgress : ''}</div><div class="vocab-question-meta"><p class="vocab-kicker">${adaptive ? `Adaptive Challenge · Set ${escapeHtml(adaptive.setNumber)}` : escapeHtml(questionLabel)}</p><div class="vocab-question-meta__right">${skillCue}</div></div><h1 class="vocab-question-prompt">${instructionHtml(matchView ? 'Match each word with its definition.' : presentation.instruction,question)}</h1>${targetPill}${question?.clue ? `<p class="vocab-clue" data-question-clue>${escapeHtml(question.clue)}</p>` : ''}${questionContext}${rewriteContext}${responseArea}${milestoneHtml}</section><p class="vocab-session-unit">Unit ${escapeHtml(unitNumber)} — ${escapeHtml(unitTitle)}</p></main>`;
 }
 
 // Controlled variety for correct answers: the explanation stays exactly as before, only the short lead changes. `variant` is any

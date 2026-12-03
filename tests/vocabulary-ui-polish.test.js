@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { renderVocabularyWords } from '../src/vocabulary/views.js';
+import { renderVocabularyQuestion, renderVocabularyWords } from '../src/vocabulary/views.js';
 import { renderConnectionsPlay, renderBlitzIntro } from '../src/vocabulary/games/games-view.js';
 import { createConnections, CONNECTIONS } from '../src/vocabulary/games/connections-engine.js';
 import { CONNECTIONS_PUZZLES } from '../src/vocabulary/games/games-data.js';
@@ -27,8 +27,10 @@ test('no Vocabulary screen renders the old plain "← Unit N" text back button',
 test('All words and practice-session screens use the shared chip with the right action and an accessible name', () => {
   const words = html();
   assert.match(words, /<button class="vocab-back vocab-back--chip" data-action="back-unit" aria-label="Back to Unit 1"><span class="vocab-back__arrow" aria-hidden="true">←<\/span> Unit 1<\/button>/);
-  const views = read('src/vocabulary/views.js');
-  assert.match(views, /backChip\(\{ action:'leave-session'/);
+  const session = {innerHTML:''};
+  renderVocabularyQuestion(session, {unitNumber:4,unitTitle:'Transport',
+    question:{type:'type_word_from_definition',prompt:'Type the word.',responseMode:'text'}});
+  assert.match(session.innerHTML, /<button class="vocab-back vocab-back--chip" data-action="leave-session" aria-label="Leave this activity and go back to Unit 4">/);
 });
 test('the chip has hover and keyboard-focus states and a tap-sized height in its single style owner', () => {
   const css = read('vocabulary-unit-header.css');

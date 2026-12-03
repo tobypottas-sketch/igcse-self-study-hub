@@ -283,3 +283,23 @@ html,body,#vocabularyApp,.vocab-shell{max-width:100%;overflow-x:clip}
 .vocab-question-context p{text-wrap:balance}
 /* Feedback and Match Set definitions are short sentences in narrow boxes: same rule. (text-wrap is inherited, so it is set on the block that breaks the lines, not on the inline <strong>.) */
 .study-feedback>div{text-wrap:pretty;text-wrap:balance}
+
+/* Adaptive activities use the regular question card with a two-stage meter. */
+.vocab-adaptive-stage {
+  display: grid;
+  gap: .3rem;
+  min-width: 7rem;
+}
+
+[data-adaptive-challenge] .vocab-source-text p {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+[data-adaptive-challenge] .vocab-answer-form :is(input, button) {
+  min-height: 44px;
+}
+
+[data-adaptive-challenge] .vocab-answer-form [role="status"] {
+  margin: 0;
+}

@@ -1,8 +1,25 @@
+import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1';
 import { createAttemptPersistence } from './attempt-persistence.js';
 import { encodeSlotAnswer, decodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
 
 // Context Mastery is marked as a slot answer, so its single box travels as an encoded one-slot answer.
 const slotted = question => question?.questionFamily === 'type_in_passage';
+
+function adaptivePresentation(question) {
+  const prompt = question.prompt;
+  switch (question.questionFamily) {
+    case 'type_word_from_definition':
+      return { instruction:'Type the word that matches the definition.', source:{ label:'Definition', text:prompt } };
+    case 'gloss_in_context_type':
+      return { instruction:'Type the word that fits the meaning and the sentence.', source:{ label:'Meaning and context', text:prompt } };
+    case 'type_missing_word':
+      return { instruction:'Type the missing word.', source:{ label:'Sentence', text:prompt } };
+    case 'type_in_passage':
+      return { instruction:'Type the missing word in the passage.', source:{ label:'Passage', text:prompt } };
+    default:
+      return { instruction:'Type your answer.', source:{ label:'Question', text:prompt } };
+  }
+}
 
 const routeKey = userId => 'vocabulary-adaptive-route:v1:' + userId;
 
@@ -13,9 +30,9 @@ export function readAdaptiveJourneyRoute(storage, userId) {
   } catch { return null; }
 }
 
-export function createAdaptiveJourney({root,client,userId,pathway,setNumber,submit,onExit,onComplete,storage}) {
+export function createAdaptiveJourney({root,client,userId,pathway,setNumber,unitTitle='Transport',submit,onExit,onComplete,storage}) {
   const key = `vocabulary-adaptive:v1:${userId}:${pathway}:${setNumber}`;
-  let challenge, pending, feedback, closed = false, working = false;
+  let challenge, pending, feedback, finished = false, closed = false, working = false;
   try { pending = JSON.parse(storage.getItem(key)); } catch { pending = null; }
   const clear = () => { storage.removeItem(key); pending = null; };
   async function request(action, fields={}) {
@@ -41,29 +58,46 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
   }
   const queue = createAttemptPersistence({
     submit,
-    apply:(_entry,result) => { feedback = result.correct === true ? 'Correct.' : 'Let’s practise this Set with support.'; }
+    apply:(_entry,result) => { feedback = result.correct === true
+      ? { correct:true, message:'Previous answer correct.' }
+      : { correct:false, message:'Let’s practise this Set with support.' }; }
   });
-  function render(error, title='Vocabulary challenge') {
+  function render(status = null) {
     if (closed) return;
-    root.innerHTML = '<main class="vocab-shell"><section class="vocab-question"><p class="vocab-kicker">UNIT 4 · VOCABULARY</p><h2></h2><p data-challenge-progress></p><p role="status"></p><form><label>Type your answer<input name="answer" maxlength="500" required autocomplete="off" spellcheck="false"></label><button class="vocab-button vocab-button--primary">Check answer</button></form>' + (error ? '<button class="vocab-button" type="button" data-challenge-retry>Reconnect</button>' : '') + '<button class="vocab-back" type="button" data-challenge-exit>Back to Unit</button></section></main>';
     const question = challenge?.questions?.[0];
-    root.querySelector('h2').textContent = title;
-    root.querySelector('[role="status"]').textContent = error || feedback || '';
-    root.querySelector('[data-challenge-progress]').textContent = question
-      ? `${challenge.stage === 'recall' ? 'Recall' : 'Mastery'} · ${10 - challenge.questions.length + 1} of 10 · Set ${setNumber}` : '';
-    const form = root.querySelector('form');
-    form.hidden = Boolean(error || !question);
-    if (error) root.querySelector('[data-challenge-retry]').onclick = () => void run(() => sync(challenge ? 'resume' : 'start'));
-    root.querySelector('[data-challenge-exit]').onclick = () => { closed = true; storage.removeItem(routeKey(userId)); onExit(); };
-    if (!question || error) return;
+    const stage = challenge?.stage;
+    renderVocabularyQuestion(root, {
+      unitNumber:4, unitTitle,
+      pathwayId:pathway, pathwayStage:stage, sessionPosition:question?.position ?? (question ? 11 - challenge.questions.length : 1),
+      question:question ? { type:question.questionFamily, responseMode:'text', answerLabel:'Type your answer' } : null,
+      feedback,
+      adaptive:{
+        setNumber, status,
+        presentation:status ? { instruction:status.title } : adaptivePresentation(question)
+      }
+    });
+    const retry = root.querySelector('[data-challenge-retry]');
+    if (retry) retry.onclick = () => void run(() => sync(challenge ? 'resume' : 'start'));
+    const leave = () => {
+      if (working && finished) return;
+      closed = true;
+      storage.removeItem(routeKey(userId));
+      onExit();
+    };
+    root.querySelector('[data-action="adaptive-exit"]').onclick = leave;
+    const returnButton = root.querySelector('[data-challenge-return]');
+    if (returnButton) returnButton.onclick = leave;
+    if (status) {
+      if (status.action) (retry ?? returnButton)?.focus?.();
+      return;
+    }
+    const form = root.querySelector('[data-form="adaptive-answer"]');
     const input = form.elements.answer;
     const saved = pending?.adaptiveQuestionId === question.questionId ? pending.rawAnswer : '';
     input.value = slotted(question) ? (decodeSlotAnswer(saved)?.[0] ?? '') : saved;
-    const label = document.createElement('p');
-    label.textContent = question.prompt;
-    form.before(label);
     form.onsubmit = event => {
       event.preventDefault();
+      event.stopPropagation?.();
       const typed = input.value.trim();
       if (!typed || working) return;
       const rawAnswer = slotted(question) ? encodeSlotAnswer([typed]) : typed;
@@ -75,16 +109,28 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
           pathwayId:pathway, pathwayStage:challenge.stage, servedPathwayStage:challenge.stage,
           firstAttempt:true, productive:true, supportLevel:'none'
         });
+        form.setAttribute?.('aria-busy','true');
+        input.readOnly = true;
+        const button = form.querySelector?.('button[type="submit"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = 'Checking…';
+        }
         await send();
       });
     };
-    input.focus();
+    input.focus({preventScroll:true});
   }
   async function finish(outcome) {
     clear();
     storage.removeItem(routeKey(userId));
+    if (outcome === 'mastered') {
+      finished = true;
+      feedback = null;
+      render({ title:'Adaptive Challenge complete', message:'You completed Recall and Mastery.', action:'return' });
+    }
     await onComplete(outcome);
-    closed = true;
+    if (!finished) closed = true;
   }
   async function sync(action) {
     const data = await request(action);
@@ -99,12 +145,21 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
     if (data.committedAttempts.some(a => a.correct !== true || a.assisted) || !data.questions.length) {
       const settled = await request('settle',{challengeId:data.challengeId,stage:data.stage});
       if (closed) return;
-      if (settled.nextAction === 'start_mastery') return sync('resume');
+      if (settled.nextAction === 'start_mastery') {
+        render({ title:'Recall complete', message:'Preparing Mastery.' });
+        return sync('resume');
+      }
       if (settled.nextAction === 'set_completed') return finish('mastered');
-      if (settled.nextAction === 'resume_standard' || settled.route === 'standard') return finish('standard');
+      if (settled.nextAction === 'resume_standard' || settled.route === 'standard') {
+        render({ title:'Continue with support', message:'Preparing your next learning activity.' });
+        return finish('standard');
+      }
       throw new Error('Challenge progress is still being checked. Try reconnecting.');
     }
-    if (pending?.adaptiveQuestionId === data.questions[0].questionId) return send();
+    if (pending?.adaptiveQuestionId === data.questions[0].questionId) {
+      render({ title:'Recovering your saved answer…', message:'Checking your challenge progress.' });
+      return send();
+    }
     render();
   }
   async function send() {
@@ -122,11 +177,11 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,subm
     if (working || closed) return;
     working = true;
     try { await work(); }
-    catch (error) { if (!closed) render(error.message); }
+    catch (error) { if (!closed) render({ title:'Reconnect to your challenge', message:error.message, action:'retry' }); }
     finally { working = false; }
   }
   return {start:() => run(() => {
-    render(null,'Loading your challenge…');
+    render({ title:'Loading your challenge…', message:'Preparing your activity.' });
     return sync('start');
   })};
 }

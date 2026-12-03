@@ -52,6 +52,19 @@ jobs:
           createdb -h 127.0.0.1 -U postgres vocabulary_xp_fixture
           psql -h 127.0.0.1 -U postgres -d vocabulary_xp_fixture -v ON_ERROR_STOP=1 -f /tmp/vocabulary-xp-scenario.sql
           node scripts/verify-vocabulary-xp-concurrency.mjs
+      - name: Verify adaptive layout and capture screenshots
+        env:
+          ADAPTIVE_VISUAL_SCREENSHOTS: ${{ runner.temp }}/adaptive-visual
+          ADAPTIVE_VISUAL_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$ADAPTIVE_VISUAL_BASE" ]; then git fetch --depth=1 origin "$ADAPTIVE_VISUAL_BASE"; fi
+          node --test tests/vocabulary-adaptive-visual.browser.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-visual-screenshots
+          path: ${{ runner.temp }}/adaptive-visual
+          if-no-files-found: ignore
       - run: npm test
       - name: Verify Vocabulary metadata against PostgreSQL constraints
         if: ${{ !cancelled() }}

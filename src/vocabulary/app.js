@@ -1,5 +1,5 @@
 import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
-import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1';
+import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1-adaptive-visual-r1';
 import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
@@ -23,7 +23,7 @@ import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { registeredPathwayCoverage, servedByAnyLivePathway } from './pathway-coverage-store.js';
 import { buildSessionFinishModel } from './session-finish-model.js';
 import { mountGames } from './games/games-controller.js';
-import { buildUnitProgress, renderAchievementsSheet, renderEngagementStrip, renderSessionSummary, renderVocabularyError, renderPracticeSheet, renderVocabularyHome, renderVocabularyQuestion, renderVocabularyUnit, renderVocabularyWords, supportiveFeedback } from './views.js?v=unit10-bank-count-v1';
+import { buildUnitProgress, renderAchievementsSheet, renderEngagementStrip, renderSessionSummary, renderVocabularyError, renderPracticeSheet, renderVocabularyHome, renderVocabularyQuestion, renderVocabularyUnit, renderVocabularyWords, supportiveFeedback } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1';
 import { deriveLearningStage } from './learning-stage.js';
 import { createAttemptPersistence } from './attempt-persistence.js';
 import { buildMatchSet, checkMatchSet, finishedMatchState, newMatchState, revealMatchSet, tapMatchItem, pairMatchItems } from './match-set.js';
@@ -855,13 +855,14 @@ async function startPathwaySession(pathwayId, continueHistory = false, choice = 
       ['meaning','context'].includes(pathwayId) && !choice && step.stage === 'recognise' && step.phase === 'stage') {
     const journey = createAdaptiveJourney({
       root, client:state.client, userId:state.userKey, pathway:pathwayId, setNumber:step.setNumber,
-      storage:globalThis.localStorage, submit:submitAttempt,
+      unitTitle:state.currentUnitTitle, storage:globalThis.localStorage, submit:submitAttempt,
       onExit:() => { state.adaptiveJourney = null; renderCurrentUnit(); },
       onComplete:async outcome => {
-        state.adaptiveJourney = null;
-        if (outcome === 'standard') return runAfterSaves(() => startPathwaySession(pathwayId,continueHistory,choice,forceNew,true));
+        if (outcome === 'standard') {
+          state.adaptiveJourney = null;
+          return runAfterSaves(() => startPathwaySession(pathwayId,continueHistory,choice,forceNew,true));
+        }
         state.dashboard.adaptiveCompletions = await loadVerifiedAdaptiveCompletions(state.client);
-        renderCurrentUnit();
       }
     });
     state.adaptiveJourney = journey;
