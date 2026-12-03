@@ -109,11 +109,17 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,unit
           pathwayId:pathway, pathwayStage:challenge.stage, servedPathwayStage:challenge.stage,
           firstAttempt:true, productive:true, supportLevel:'none'
         });
-        render({ title:'Saving your answer…', message:'Checking your challenge progress.' });
+        form.setAttribute?.('aria-busy','true');
+        input.readOnly = true;
+        const button = form.querySelector?.('button[type="submit"]');
+        if (button) {
+          button.disabled = true;
+          button.textContent = 'Checking…';
+        }
         await send();
       });
     };
-    input.focus();
+    input.focus({preventScroll:true});
   }
   async function finish(outcome) {
     clear();
