@@ -200,6 +200,43 @@ for (const [label, previousRelease, priorHubVersion] of [
   });
 }
 
+// Actual HTML parser and the authenticated router must leave staff-only links
+// inert on student startup, then restore them in their original cascade order.
+test('staff stylesheet templates are inert until restored', async t => {
+  const requests=[];
+  const server=createServer((req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname;
+    requests.push(path);
+    if(path==='/fixture.html'){
+      const html=readFileSync(resolve(root,'vocabulary.html'),'utf8')
+        .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'');
+      res.writeHead(200,{'content-type':'text/html'});res.end(html);return;
+    }
+    if(path.endsWith('.css')){res.writeHead(200,{'content-type':'text/css'});res.end('/* fixture */');return;}
+    res.writeHead(404);res.end();
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  t.after(()=>new Promise(r=>{server.close(r);server.closeAllConnections();}));
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/fixture.html');
+  const deferred=await page.evaluate(()=>[...document.querySelectorAll('template[data-vocab-staff-style]')].map(t=>t.content.firstElementChild.getAttribute('href')));
+  assert.equal(deferred.length,7);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),72);
+  for(const url of deferred)assert.ok(!requests.includes('/'+url.split('?')[0]),url+' absent from startup');
+  const router=readFileSync(resolve(root,'src/vocabulary/router.js'),'utf8');
+  const start=router.indexOf("    if (profile.role === 'teacher' || profile.role === 'admin') {");
+  const end=router.indexOf('    const diagnosticWalkthroughRequested',start);
+  assert.ok(start>=0&&end>start);
+  await page.evaluate(async source=>{
+    await new Function('profile','return (async()=>{'+source+'})()')({role:'teacher'});
+  },router.slice(start,end));
+  assert.equal(await page.locator('template[data-vocab-staff-style]').count(),0);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),79);
+  for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
+});
+
 async function exerciseMeritPopup(page, origin) {
   await page.goto(origin + '/fixture.html');
   await page.evaluate(async url => {
