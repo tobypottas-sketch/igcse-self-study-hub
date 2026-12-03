@@ -92,7 +92,7 @@ function enhanceBattleSelects(){
 function render(content,viewKey){
  if(!root)return;
  state.viewKey=viewKey;
- root.innerHTML='<main class="battle-shell'+(state.battleId?' battle-shell--match':'')+'">'+shell()+message()+content+'</main>';
+ root.innerHTML='<main class="battle-shell'+(state.battleId?' battle-shell--match':' battle-shell--lobby')+'">'+shell()+message()+content+'</main>';
  enhanceBattleSelects();
  updateClock();
 }
@@ -119,14 +119,14 @@ function lobbyMarkup(){
   const rival=names.get(b.challenger_id===lobby.me?b.opponent_id:b.challenger_id)??'Classmate';
   return '<article class="battle-request battle-request--active">'+avatar(rival,'b','sm',others.find(row=>row.id===(b.challenger_id===lobby.me?b.opponent_id:b.challenger_id))?.avatarId)+'<div class="battle-request__info"><strong>'+e(rival)+'</strong><small>Unit '+e(b.unit_number)+' · '+(b.starts_at?'Battle in progress':'Enter the ready room')+'</small></div>'+btn('Enter duel →','enter','data-id="'+e(b.id)+'" data-primary')+'</article>';
  }).join('');
- const invitations=active+pending||'<div class="battle-empty-state"><span aria-hidden="true">📨</span><strong>No challenges yet</strong><p>Invite a classmate to start a battle!</p></div>';
- const podium=state.board.slice(0,3).map((row,index)=>'<div class="battle-podium__entry battle-podium__entry--'+(index+1)+'"><span class="battle-podium__medal">'+['🥇','🥈','🥉'][index]+'</span>'+avatar(row.name,index===0?'gold':'b','sm',row.avatarId)+'<span><strong>'+e(row.name)+'</strong><small>'+row.wins+' win'+(row.wins===1?'':'s')+'</small></span></div>').join('');
+ const invitations=active+pending||'<div class="battle-empty-state"><img src="assets/vocabulary/battles/arena-mail.webp" alt="" width="45" height="38"><div><strong>No challenges yet</strong><p>Invite a classmate to start a battle!</p></div></div>';
+
  const rows=state.board.map((row,index)=>'<tr'+(row.id===lobby.me?' class="is-you"':'')+'><td><span class="battle-rank">'+(index<3?['🥇','🥈','🥉'][index]:index+1)+'</span></td><th scope="row">'+(row.avatarId?avatar(row.name,'b','sm',row.avatarId):'')+e(row.name)+(row.id===lobby.me?' <span class="battle-you">YOU</span>':'')+'</th><td>'+row.wins+'</td><td>'+row.played+'</td><td>'+row.score.toLocaleString('en')+'</td></tr>').join('')||'<tr><td colspan="5" class="battle-no-ranks">Complete the first duel to claim the top spot!</td></tr>';
- return '<section class="battle-lobby-hero">'+heading('⚔️ CLASS CHALLENGES','Vocabulary Battles','Pick your rival. Ten shared questions. Sixty seconds. One winner.')+'<div class="battle-lobby-hero__info"><span>🎯 10 questions</span><span>⏱ 60 seconds</span><span>🔒 Classmates only</span></div></section>'
+ return '<section class="battle-lobby-hero">'+'<img class="battle-lobby-shield" src="assets/vocabulary/battles/arena-shield.webp" alt="" width="150" height="81">'+heading('','Vocabulary Battles','10 questions · 60 seconds · Classmates only')+'</section>'
  +'<div class="battle-class-controls">'+classSelect+pill(state.profile?.role==='admin'?'Teacher sandbox · unranked':'No XP at stake','battle-pill--safe')+'</div>'
- +panel('<div class="battle-panel__head"><span class="battle-kicker">01 · NEW CHALLENGE</span><h2>Choose your opponent</h2><p>Invite someone from your own class to a vocabulary showdown.</p></div>'+versus+choice+'<div class="battle-challenge__footer"><p>Both players press Ready before the clock starts. The question set is identical.</p>'+btn('Send Challenge ⚔️','challenge','data-primary',!state.opponent||state.busy)+'</div>','battle-panel--challenge')
- +'<div class="battle-two-column">'+panel('<div class="battle-panel__head"><span class="battle-kicker">02 · MATCHMAKING</span><h2>Challenges <span class="battle-count-chip">'+((lobby.pending??[]).length+(lobby.active??[]).length)+'</span></h2><p>Invitations and ongoing matches from your class.</p></div><div class="battle-request-list">'+invitations+'</div>','battle-panel--invitations')
- +panel('<div class="battle-panel__head"><span class="battle-kicker">03 · CLASS RANKINGS</span><h2>Weekly Champions <span aria-hidden="true">🏆</span></h2><p>Wins and battle points from the last seven days.</p></div><div class="battle-podium">'+podium+'</div><div class="battle-table-wrap"><table><thead><tr><th>RANK</th><th>CLASSMATE</th><th>WINS</th><th>PLAYED</th><th>POINTS</th></tr></thead><tbody>'+rows+'</tbody></table></div>','battle-panel--leaderboard')+'</div>';
+ +panel('<div class="battle-panel__head"><h2>⚡ New challenge</h2></div>'+versus+choice+'<div class="battle-challenge__footer"><p>Both players must be ready · Identical questions</p>'+btn('Send Challenge ⚔️','challenge','data-primary',!state.opponent||state.busy)+'</div>','battle-panel--challenge')
+ +'<div class="battle-two-column">'+panel('<div class="battle-panel__head"><h2>Challenges <span class="battle-count-chip">'+((lobby.pending??[]).length+(lobby.active??[]).length)+'</span></h2></div><div class="battle-request-list">'+invitations+'</div>','battle-panel--invitations')
+ +panel('<div class="battle-panel__head"><h2>Weekly Champions <span aria-hidden="true">🏆</span></h2><p>Last seven days</p></div> <div class="battle-table-wrap"><table><thead><tr><th>RANK</th><th>CLASSMATE</th><th>WINS</th><th>PLAYED</th><th>POINTS</th></tr></thead><tbody>'+rows+'</tbody></table></div>','battle-panel--leaderboard')+'</div>';
 }
 function phaseFor(b){
  if(!b)return 'loading';

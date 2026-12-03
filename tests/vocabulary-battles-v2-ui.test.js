@@ -10,14 +10,14 @@ const backend=read('supabase/functions/vocabulary-battles/index.ts');
 
 test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
- assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3/);
+ assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3-lobby-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3/);
+ assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
-test('lobby includes opponent-facing matchup, class selector and weekly podium',()=>{
- for(const marker of ['battle-lobby-hero','battle-challenge-versus','battle-choice-grid','battle-podium','battle-request-list','battle-class-controls','battle-podium__medal','battle-no-ranks'])assert.ok(ui.includes(marker),marker);
+test('lobby includes opponent-facing matchup, class selector and weekly rankings',()=>{
+ for(const marker of ['battle-lobby-hero','battle-challenge-versus','battle-choice-grid','battle-request-list','battle-class-controls','battle-rank','battle-no-ranks'])assert.ok(ui.includes(marker),marker);
  assert.match(ui,/data-battle-opponent/);
  assert.match(ui,/data-battle-unit/);
  assert.match(ui,/action:'leaderboard'/);
@@ -172,4 +172,14 @@ test('approved V3 art is local and compact match layout preserves dynamic contro
  assert.match(css,/battle-shell--match \.battle-panel--play\{[^}]*min-height:0/);
  assert.match(css,/battle-shell--match \.battle-options \.battle-btn\{[^}]*min-height:60px/);
  for(const marker of ['data-own-score','data-rival-progress','data-time-left','data-countdown','data-choice','data-primary'])assert.ok(ui.includes(marker));
+});
+
+test('compact lobby uses approved art and a single ranking table',()=>{
+ const lobby=ui.slice(ui.indexOf('function lobbyMarkup()'),ui.indexOf('function phaseFor'));
+ assert.match(lobby,/battle-lobby-shield/);
+ assert.match(lobby,/arena-mail\.webp/);
+ assert.doesNotMatch(lobby,/battle-podium/);
+ assert.equal((lobby.match(/<table>/g)||[]).length,1);
+ assert.match(css,/battle-shell--lobby \.battle-two-column\{[^}]*align-items:start/);
+ for(const marker of ['data-battle-class','data-battle-unit','data-battle-opponent','Send Challenge','Accept challenge','Decline','Enter duel','WINS','PLAYED','POINTS'])assert.ok(lobby.includes(marker),marker);
 });
