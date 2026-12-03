@@ -16,7 +16,7 @@ const shopRewardIllustration=(rewardId,category)=>
     : rewardId);
 
 import {leaderboardModal,installLeaderboardModal} from './rewards-leaderboard-modal.js';
-import {hasBadgeCatalog,PREMIUM_COLLECTIONS,visibleEquipmentCategories} from './rewards-premium-registry.js?v=player-avatars-v1';
+import {hasBadgeCatalog,visibleEquipmentCategories} from './rewards-premium-registry.js?v=player-avatars-v1';
 import {AVATAR_COLLECTIONS,renderLeaderboardAvatar} from './rewards-avatars.js';
 import {applyRewardTheme,studentIdentityView,renderIdentityAvatar} from './rewards-equipped-home.js?v=player-avatars-v1';
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({
@@ -31,8 +31,6 @@ const LIVE_EFFECT_IDS=new Set([
   'forest-fireflies','ocean-bubbles','sakura-petals','midnight-starlight',
   'rainbow-aura','sparkle','stardust-trail','electric-pulse','golden-sunrays','pixel-burst'
 ]);
-const blockverse=PREMIUM_COLLECTIONS.find(collection=>collection.id==='blockverse');
-const blockverseIds=new Set(blockverse.rewards.map(([id])=>id));
 
 function liveEffectDemo(item){
   if(item?.category!=='effects'||!LIVE_EFFECT_IDS.has(item.reward_id))return '';
@@ -154,8 +152,7 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       ${demo?`<button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${escapeHtml(item.reward_id)}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">Preview</button></div>`:''}
     </article>`;
   };
-  const collection=visible.filter(item=>blockverseIds.has(item.reward_id));
-  const shopCards=(collection.length?visible.filter(item=>!blockverseIds.has(item.reward_id)):visible).map(renderCard).join('');
+  const shopCards=visible.map(renderCard).join('');
   const equipment=visibleCategories.map(([id,label])=>{
     const reward=rewards.find(item=>item.reward_id===active[id]);
     return `<div class="vocab-shop-equipped__item"><small>${escapeHtml(label.slice(0,-1))}</small>
@@ -196,13 +193,8 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       </div>
       <div class="vocab-shop-right">
       <section class="vocab-shop-main" aria-label="Shop rewards">
-        <div class="vocab-shop-filter-line"><nav class="vocab-rewards-filters" aria-label="Filter rewards">${tabs}</nav>
-          </div><nav class="vocab-rewards-filters" aria-label="Filter ownership">${ownershipTabs}</nav>
-        ${collection.length?`<section class="vocab-shop-blockverse" aria-labelledby="vocab-shop-blockverse-title">
-          <h2 id="vocab-shop-blockverse-title">${escapeHtml(blockverse.label)}</h2>
-          <div class="vocab-rewards-grid">${collection.map(renderCard).join('')}</div>
-        </section>`:''}
-        ${shopCards||!collection.length?`<div class="vocab-rewards-grid">${shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>'}</div>`:''}
+        <div class="vocab-shop-filter-line"><nav class="vocab-rewards-filters" aria-label="Filter rewards">${tabs}</nav><nav class="vocab-rewards-filters vocab-shop-ownership-filters" aria-label="Filter ownership">${ownershipTabs}</nav></div>
+        <div class="vocab-rewards-grid">${shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>'}</div>
       </section>
       <section class="vocab-shop-equipped" aria-label="Equipped rewards">
         <div class="vocab-shop-equipped__heading"><span class="vocab-shop-equipped__eyebrow">YOUR COLLECTION</span><h2>Equipped now</h2><p>${visibleCategories.length} slots · Your current look</p></div>

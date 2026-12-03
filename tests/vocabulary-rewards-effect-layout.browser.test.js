@@ -78,7 +78,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   for(const asset of ['vocabulary-shop-card-polish-v2.css','vocabulary-effect-shop-previews.css',
     'src/vocabulary/rewards-sandbox-view.js',
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
-    const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3':'v2';
+    const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1';
     assert.ok(loaded.has(asset+'?v=effect-preview-layout-'+revision),asset);
   }
   return {page,errors};

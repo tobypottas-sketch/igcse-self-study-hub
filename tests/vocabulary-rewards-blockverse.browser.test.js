@@ -74,7 +74,8 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   await page.locator('[data-action="open-real-shop"]').click();
   const shop=page.locator('.vocab-shop-redesign');
   await shop.waitFor();
-  assert.equal(await shop.locator('.vocab-shop-blockverse .vocab-shop-card').count(),1);
+  assert.equal(await shop.locator('.vocab-shop-blockverse').count(),0);
+   assert.equal(await shop.locator('.vocab-shop-main > .vocab-rewards-grid .vocab-shop-card[data-reward-id="blockverse"]').count(),1);
   for(const item of rewards){
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"]`).click();
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"][aria-pressed="true"]`).waitFor();
@@ -168,8 +169,8 @@ for(const width of [1280,390]) test(`Blockverse shop and equipped profile at ${w
   await page.locator('[data-action="open-real-shop"]').click();
   for(const item of rewards){
     await shop.locator(`.vocab-reward-tab[data-category="${item.category}"]`).click();
-    await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').waitFor();
-    assert.equal(await shop.locator('.vocab-shop-blockverse [data-action="real-equip"]').count(),1);
+    await shop.locator(`.vocab-shop-main > .vocab-rewards-grid .vocab-shop-card[data-reward-id="${item.reward_id}"] [data-action="real-equip"]`).waitFor();
+    assert.equal(await shop.locator(`.vocab-shop-main > .vocab-rewards-grid .vocab-shop-card[data-reward-id="${item.reward_id}"] [data-action="real-equip"]`).count(),1);
   }
   assert.equal(available,0);
   assert.deepEqual(errors,[]);

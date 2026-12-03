@@ -280,3 +280,33 @@ test('Avatar artwork composes with the default and eight theme states', {skip:!p
     }
   }
 });
+
+test('Shop filters share one toolbar and Blockverse shares the theme gallery', {skip:!playwright}, async t=>{
+ const {server,origin}=await serve(root);t.after(()=>server.close());
+ const browser=await playwright.chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});t.after(()=>browser.close());
+ for(const width of [1662,1440,768,390]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.route('**/src/vocabulary/router.js*',route=>route.fulfill({contentType:'text/javascript',body:''}));
+  await page.goto(origin+'/vocabulary.html');
+  await page.evaluate(async ()=>{
+   const {renderProductionShop}=await import('/src/vocabulary/rewards-sandbox-view.js');
+   const items=[['blockverse','themes'],['afterlight','themes'],['forest','themes'],['gold-frame','frames'],['pixel-badge','badges'],['word-wizard','titles'],['sakura-petals','effects'],['avatar-pixel-bot','avatars']];
+   const rewards=items.map(([reward_id,category])=>({reward_id,category,name:reward_id,description:'Example reward',xp_price:1200}));
+   renderProductionShop(document.querySelector('#vocabularyApp'),{shopMode:'production',purchasesEnabled:true,walletStatus:'ready',wallet:{available:3000},rewards,owned:[]},{category:'themes'});
+  });
+  const toolbar=page.locator('.vocab-shop-filter-line');
+  assert.equal(await toolbar.locator('nav').count(),2);
+  const rows=await toolbar.locator('button').evaluateAll(buttons=>buttons.map(b=>Math.round(b.getBoundingClientRect().top)));
+  assert.ok(Math.max(...rows)-Math.min(...rows)<=2,'all filters remain on one line at '+width);
+  const grid=page.locator('.vocab-shop-main > .vocab-rewards-grid');
+  assert.equal(await grid.count(),1);
+  assert.equal(await grid.locator('.vocab-shop-card--themes').count(),3);
+  assert.equal(await page.locator('.vocab-shop-blockverse').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(width>=1440){
+   const tops=await grid.locator('.vocab-shop-card--themes').evaluateAll(cards=>cards.map(c=>Math.round(c.getBoundingClientRect().top)));
+   assert.ok(tops[0]===tops[1],'Blockverse must share its first row with another theme');
+  }
+  await page.close();
+ }
+});
