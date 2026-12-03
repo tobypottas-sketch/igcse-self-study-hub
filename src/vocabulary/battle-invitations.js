@@ -7,7 +7,7 @@ export function startBattleInvitations(client,profile){
   const dismissed=new Set();
   const host=document.createElement('aside');
   host.setAttribute('aria-label','Vocabulary battle invitations');
-  Object.assign(host.style,{position:'fixed',top:'12px',right:'12px',width:'min(340px, calc(100vw - 24px))',zIndex:'10000',pointerEvents:'none'});
+  Object.assign(host.style,{position:'fixed',top:'max(12px, env(safe-area-inset-top))',right:'max(12px, env(safe-area-inset-right))',width:'min(392px, calc(100vw - 24px))',maxHeight:'calc(100dvh - 24px)',zIndex:'10000',pointerEvents:'none'});
   document.body.append(host);
   const clear=()=>{clearTimeout(expiry);host.replaceChildren();card=null;current=null;signature='';};
   const api=async body=>{
@@ -24,12 +24,28 @@ export function startBattleInvitations(client,profile){
     if(signature===key){clearTimeout(expiry);expiry=setTimeout(()=>{if(current?.id===inv.id)clear();},inv.remainingMs);return;}
     clear();signature=key;current=inv;
     card=document.createElement('section');
-    Object.assign(card.style,{pointerEvents:'auto',background:'#17243b',color:'#fff',border:'1px solid #64748b',borderRadius:'14px',padding:'16px',boxShadow:'0 8px 24px #0004',font:'15px system-ui'});
-    const heading=document.createElement('strong');heading.textContent='⚔ Vocabulary Battle challenge!';
-    const message=document.createElement('p');message.setAttribute('role','status');message.textContent=inv.challengerName+' has challenged you · Unit '+inv.unitNumber;
-    const note=document.createElement('p');note.textContent='Your practice stays open in this tab.';
-    const actions=document.createElement('div');Object.assign(actions.style,{display:'flex',gap:'8px',flexWrap:'wrap'});
-    const button=(label,fn)=>{const el=document.createElement('button');el.type='button';el.textContent=label;Object.assign(el.style,{padding:'10px',borderRadius:'8px',cursor:'pointer'});el.addEventListener('click',fn);actions.append(el);return el;};
+    card.setAttribute('aria-label','Incoming vocabulary battle');
+    Object.assign(card.style,{pointerEvents:'auto',boxSizing:'border-box',overflow:'auto',maxHeight:'calc(100dvh - 24px)',background:'radial-gradient(ellipse at 100% 0%, #513c795e, transparent 65%), linear-gradient(140deg,#122f4b,#101b36 65%,#211c43)',color:'#f5faff',border:'1px solid #81d9e89c',borderTop:'3px solid #68ebdf',borderRadius:'20px',padding:'18px',boxShadow:'0 16px 40px #06102670, inset 0 1px #ffffff12',font:'15px/1.4 system-ui,-apple-system,BlinkMacSystemFont,sans-serif',textAlign:'left',colorScheme:'dark'});
+    const heading=document.createElement('strong');heading.textContent='⚔  BATTLE INVITATION';
+    Object.assign(heading.style,{display:'block',margin:'0 0 12px',fontSize:'12px',fontWeight:'850',letterSpacing:'.12em',color:'#83f5e6',lineHeight:'1.4'});
+    const message=document.createElement('div');message.setAttribute('role','status');
+    Object.assign(message.style,{display:'grid',gap:'5px',margin:'0 0 14px',minWidth:'0'});
+    const name=document.createElement('strong');name.textContent=inv.challengerName;
+    Object.assign(name.style,{display:'block',fontSize:'clamp(19px, 4.5vw, 24px)',lineHeight:'1.2',letterSpacing:'-.025em',fontWeight:'800',overflowWrap:'anywhere',color:'#fff'});
+    const details=document.createElement('div');Object.assign(details.style,{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'8px',color:'#c8d9eb',fontSize:'14px'});
+    const challenge=document.createElement('span');challenge.textContent='has challenged you';
+    const unit=document.createElement('span');unit.textContent='UNIT '+inv.unitNumber;
+    Object.assign(unit.style,{display:'inline-block',padding:'4px 9px',border:'1px solid #af9bfa85',background:'#513b7954',borderRadius:'999px',whiteSpace:'nowrap',color:'#e4d9ff',fontSize:'11px',fontWeight:'800',letterSpacing:'.06em'});
+    details.append(challenge,unit);message.append(name,details);
+    const note=document.createElement('p');note.textContent='Your practice stays open in this tab.';note.setAttribute('aria-live','polite');
+    Object.assign(note.style,{margin:'0 0 14px',padding:'10px 12px',borderRadius:'10px',background:'#081c2c8c',border:'1px solid #79c6d133',color:'#bbd6e5',fontSize:'12px',lineHeight:'1.45'});
+    const actions=document.createElement('div');Object.assign(actions.style,{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:'8px'});
+    const button=(label,fn)=>{
+      const el=document.createElement('button');el.type='button';el.textContent=label;
+      const primary=label==='Accept challenge';const dismiss=label==='Dismiss';
+      Object.assign(el.style,{appearance:'none',boxSizing:'border-box',width:'100%',minWidth:'0',minHeight:primary?'48px':'44px',gridColumn:primary?'1 / -1':'auto',margin:'0',padding:'10px 8px',borderRadius:'11px',border:primary?'1px solid #8cf3ed':dismiss?'1px solid transparent':'1px solid #819abf88',background:primary?'linear-gradient(115deg,#087f79,#1366a5)':dismiss?'transparent':'#283b5d',color:primary?'#fff':dismiss?'#c6d4e7':'#f0f6ff',font:'inherit',fontSize:primary?'15px':'13px',fontWeight:primary?'850':'650',lineHeight:'1.2',textAlign:'center',cursor:'pointer',boxShadow:primary?'0 4px 12px #001a3059':'none',touchAction:'manipulation'});
+      el.addEventListener('click',fn);actions.append(el);return el;
+    };
     button('Accept challenge',async()=>{
       if(busy)return;
       const tab=window.open('about:blank','_blank');

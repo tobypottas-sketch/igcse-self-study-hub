@@ -106,7 +106,10 @@ test('active practice receives an invitation after a failed read and reconnect, 
     events.online();
     await flush();
     assert.equal(reads,2);
-    assert.equal(body.children[1].children[0].children[1].textContent,'Classmate has challenged you · Unit 4');
+    const message=body.children[1].children[0].children[1];
+    assert.equal(message.children[0].textContent,'Classmate');
+    assert.equal(message.children[1].children[0].textContent,'has challenged you');
+    assert.equal(message.children[1].children[1].textContent,'UNIT 4');
     assert.equal(body.children[0],practice);
     assert.equal(practice.answer,'unfinished answer');
     stop();
