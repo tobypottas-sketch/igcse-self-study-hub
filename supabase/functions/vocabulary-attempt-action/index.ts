@@ -221,7 +221,16 @@ Deno.serve(async (req: Request) => {
     const { data:occurrence, error:occurrenceError } = await adminClient.from('vocabulary_unit_occurrences').select('occurrence_id, vocabulary_id, unit_number, sense_id, status, active').eq('occurrence_id', input.occurrenceId).eq('status', 'live').eq('active', true).single();
     if (occurrenceError || !occurrence) return json({ error:'Live vocabulary target not found' }, 404);
 
-    const { data:item, error:itemError } = await adminClient.from('vocabulary_items').select('vocabulary_id, term, core_meaning, senses, word_family, collocations, status').eq('vocabulary_id', occurrence.vocabulary_id).eq('status','live').single();
+    // Ordinary content-backed questions can fetch independent catalogue rows in one
+    // network round-trip wave. Keep adaptive authorization and mission checks in
+    // their existing order; never cache authoritative catalogue or mastery data.
+    const readContext = () => adminClient.from('vocabulary_contexts').select('context_id, occurrence_id, sense_id, context_type, prompt_text, accepted_answers, misconception_category, status').eq('context_id', input.contextId).eq('status','live').single();
+    const readActivity = () => adminClient.from('vocabulary_unit_activities').select('activity_content_id, unit_number, content_type, activity_data, status').eq('activity_content_id', input.activityContentId).eq('unit_number', occurrence.unit_number).eq('status','live').single();
+    const [{ data:item, error:itemError }, prefetchedContext, prefetchedActivity] = await Promise.all([
+      adminClient.from('vocabulary_items').select('vocabulary_id, term, core_meaning, senses, word_family, collocations, status').eq('vocabulary_id', occurrence.vocabulary_id).eq('status','live').single(),
+      !input.adaptiveChallengeId && input.contentSource === 'context' ? readContext() : Promise.resolve(null),
+      !input.adaptiveChallengeId && input.contentSource === 'unit_activity' ? readActivity() : Promise.resolve(null)
+    ]);
     if (itemError || !item) return json({ error:'Vocabulary content not found' }, 404);
     const sense = Array.isArray(item.senses) ? item.senses.find((candidate: any) => candidate?.senseId === occurrence.sense_id) : null;
     if (!sense) return json({ error:'Vocabulary sense not found' }, 400);
@@ -263,7 +272,7 @@ Deno.serve(async (req: Request) => {
     let primaryEvidenceTargetId: string | null = occurrence.vocabulary_id;
 
     if (input.contentSource === 'unit_activity') {
-      const { data:activity, error:activityError } = await adminClient.from('vocabulary_unit_activities').select('activity_content_id, unit_number, content_type, activity_data, status').eq('activity_content_id', input.activityContentId).eq('unit_number', occurrence.unit_number).eq('status','live').single();
+      const { data:activity, error:activityError } = prefetchedActivity ?? await readActivity();
       if (activityError || !activity) return json({ error:'Live vocabulary unit activity not found' }, 404);
       const data = activity.activity_data && typeof activity.activity_data === 'object' ? activity.activity_data : {};
       const linkedVocabularyIds = strings(data.linkedVocabularyIds);
@@ -287,7 +296,7 @@ Deno.serve(async (req: Request) => {
       evidenceContentId = activity.activity_content_id;
       if (data.taskType === 'language_bank_context') contextualEvidenceId = activity.activity_content_id;
     } else if (input.contentSource === 'context') {
-      const { data:context, error:contextError } = await adminClient.from('vocabulary_contexts').select('context_id, occurrence_id, sense_id, context_type, prompt_text, accepted_answers, misconception_category, status').eq('context_id', input.contextId).eq('status','live').single();
+      const { data:context, error:contextError } = prefetchedContext ?? await readContext();
       if (contextError || !context || context.occurrence_id !== occurrence.occurrence_id || context.sense_id !== occurrence.sense_id) return json({ error:'Vocabulary context does not match target' }, 400);
       assertContextQuestionMatchesContextType(context.context_type, input.questionType);
       let acceptedAnswers: string[];
