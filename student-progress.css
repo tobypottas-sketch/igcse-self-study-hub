@@ -402,3 +402,5 @@
 .sp-warm-overview .sp-warm-coverage{font-size:11px;color:#617780;opacity:1}
 @media(max-width:1120px){.sp-warm-overview .sp-warm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-warm-summary-item{padding:0 10px;gap:8px}.sp-warm-icon{width:44px;height:44px}.sp-warm-icon svg{width:25px;height:25px}}
 @media(max-width:700px){.sp-warm-overview .sp-warm-grid{grid-template-columns:1fr}.sp-warm-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0;padding:14px 6px}.sp-warm-summary-item:nth-child(2){border:0}.sp-warm-heading{max-width:100%}.sp-warm-overview .sp-warm-hero{flex-direction:column;min-height:0;padding-bottom:8px}.sp-warm-art{opacity:.18;width:65%}.sp-warm-actions{justify-content:flex-start}.sp-warm-metric strong{font-size:15px}.sp-warm-ring strong{font-size:29px}.sp-warm-tabs{max-width:100%}.sp-warm-overview .sp-warm-tabs .sp-button{min-width:0;padding:8px 12px}}
+
+.sp-warm-overview .sp-warm-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}.sp-warm-overview .sp-warm-period .sp-tools{margin:0}.sp-scope-label{font-weight:750;color:#075e69}.sp-scope-tabs{flex:none}

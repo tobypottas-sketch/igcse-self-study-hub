@@ -104,6 +104,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
   const assigned = assignedActorId === null ? null : await loadAssignedClassIds(client,assignedActorId);
+  const scopedClasses=classes.filter(c=>assigned===null||assigned.has(c.id));
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
     displayName:row.display_name,
@@ -112,7 +113,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
   if(rosterFirst){
-    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:classes.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
+    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:scopedClasses.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
     if(onRosterReady(roster)===false)return null;
     await new Promise(resolve=>setTimeout(resolve,0));
   }
@@ -196,7 +197,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0),...(assigned===null?{}:{assignedClassCount:classes.filter(c=>assigned.has(c.id)).length})};
   }
   const vocabUnits=[...new Map(normalizedOccurrences.map(o=>[o.unitNumber,{unitNumber:o.unitNumber,unitTitle:o.unitTitle}])).values()];
-  const classList=classes.map(c=>({classId:c.id,className:c.class_name}));
+  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name}));
   // Non-progressive callers overlap coverage computation with the evidence and number requests.
   const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
   const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);

@@ -53,6 +53,7 @@ function fixture(role, active, reset) {
       let data=[];
       if(table==='profiles') data=columns.includes('display_name')?user:learners.map(([id,,number])=>({id,school_email:number+'@example.invalid'}));
       if(table==='classes') data=classes;
+      if(table==='teacher_classes') data=classes.map(c=>({class_id:c.id}));
       if(table==='rpc'){
         window.progressFixture.queries++;
         if(params.record_type?.includes('vocabulary_global_mastery')&&!params.record_type?.includes('student'))await detailDeferred;
@@ -90,11 +91,12 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).waitFor();
         assert.equal(await page.locator('.sp-ranking-table').count(),0);
         assert.ok(await page.locator('.sp-warm-summary').isVisible());
+        assert.equal(await page.locator('[data-action="sp-scope"]').count(),0);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
         await page.getByRole('button',{name:'Other',exact:true}).click();
         assert.equal(await page.getByRole('button',{name:'Other',exact:true}).getAttribute('aria-pressed'),'true');
-        await page.getByRole('button',{name:'All Classes',exact:true}).click();
-        assert.equal(await page.getByRole('button',{name:'All Classes',exact:true}).getAttribute('aria-pressed'),'true');
+        await page.getByRole('button',{name:'All Grades',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'All Grades',exact:true}).getAttribute('aria-pressed'),'true');
         await page.locator('.sp-grid').getByRole('button',{name:'Empty assigned class'}).waitFor();
         await page.evaluate(()=>window.progressFixture.releaseDetails());
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
