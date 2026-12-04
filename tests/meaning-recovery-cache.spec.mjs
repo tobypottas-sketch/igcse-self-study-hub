@@ -15,7 +15,7 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
@@ -190,7 +190,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const entry=await (await fetch('/src/app.js?v='+revision)).text();
         return entry.match(/import\('\.\/(vocabulary\/staff-usage\.js\?[^']+)'\)/)?.[1];
       },hubVersion);
-      assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1');
+      assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
       for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
