@@ -262,3 +262,33 @@
 .vocab-usage-shell .vu-spotlight-note svg{width:15px;height:15px;flex:0 0 15px;margin-top:1px}
 @container (max-width:670px){.vocab-usage-shell .vu-spotlight-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container (max-width:420px){.vocab-usage-shell .vu-spotlight-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.vocab-usage-shell .vu-spotlight-stat{padding:10px}.vocab-usage-shell .vu-spotlight-avatar{flex-basis:38px;height:38px}.vocab-usage-shell .vu-spotlight-header{gap:9px}}
+
+
+/* Student detail: light, high-contrast identity header instead of inherited dark band. */
+.sp-shell .sp-unified-usage .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin:0 0 12px;
+  padding:13px 15px;
+  background:linear-gradient(110deg,#e2f3f0 0%,#edf7fb 100%);
+  color:#214e70;
+  border:1px solid #c6e2e5;
+  border-radius:12px;
+  box-shadow:none;
+}
+.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-identity h3{
+  color:#173e51;
+}
+.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-identity span{
+  color:#4c6b78;
+  opacity:1;
+}
+.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-close{
+  background:#fff;
+  border-color:#c4dce4;
+  color:#214e70;
+}
+@media(max-width:570px){
+  .sp-shell .sp-unified-usage .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{padding:11px;gap:9px}
+}
