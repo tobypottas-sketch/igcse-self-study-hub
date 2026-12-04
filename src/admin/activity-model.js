@@ -1,4 +1,4 @@
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { summarizeEngagement } from '../reporting/engagement.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
 import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1';
