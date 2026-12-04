@@ -265,30 +265,30 @@
 
 
 /* Student detail: light, high-contrast identity header instead of inherited dark band. */
-.sp-shell .sp-unified-usage .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{
+.vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{
   display:flex;
   align-items:center;
   gap:12px;
   margin:0 0 12px;
   padding:13px 15px;
-  background:linear-gradient(110deg,#e2f3f0 0%,#edf7fb 100%);
+  background:#e2f3f0 linear-gradient(110deg,#e2f3f0 0%,#edf7fb 100%);
   color:#214e70;
   border:1px solid #c6e2e5;
   border-radius:12px;
   box-shadow:none;
 }
-.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-identity h3{
+.vocab-usage-shell .vocab-usage-detail .vu-spotlight-identity h3{
   color:#173e51;
 }
-.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-identity span{
+.vocab-usage-shell .vocab-usage-detail .vu-spotlight-identity span{
   color:#4c6b78;
   opacity:1;
 }
-.sp-shell .sp-unified-usage .vocab-usage-shell .vu-spotlight-close{
+.vocab-usage-shell .vocab-usage-detail .vu-spotlight-close{
   background:#fff;
   border-color:#c4dce4;
   color:#214e70;
 }
 @media(max-width:570px){
-  .sp-shell .sp-unified-usage .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{padding:11px;gap:9px}
+  .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{padding:11px;gap:9px}
 }

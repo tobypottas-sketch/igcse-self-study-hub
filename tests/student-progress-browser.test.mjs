@@ -283,9 +283,28 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.deepEqual(await spotlight.locator('dt').allTextContents(),['Attempts','Practice time','In progress','Words secure','Active days']);
         assert.equal(await spotlight.locator('dd').count(),5);
         assert.equal(await spotlight.locator('.vu-spotlight-avatar').textContent(),'AF');
+        // Assert the actual browser cascade, not merely that the spotlight exists.
+        const assertSpotlightPalette=async()=>{
+          const palette=await spotlight.locator('.vu-spotlight-header').evaluate(el=>({
+            background:getComputedStyle(el).backgroundColor,
+            image:getComputedStyle(el).backgroundImage,
+            name:getComputedStyle(el.querySelector('h3')).color,
+            subtitle:getComputedStyle(el.querySelector('.vu-spotlight-identity span')).color
+          }));
+          assert.equal(palette.background,'rgb(226, 243, 240)');
+          assert.match(palette.image,/linear-gradient/);
+          assert.equal(palette.name,'rgb(23, 62, 81)');
+          assert.equal(palette.subtitle,'rgb(76, 107, 120)');
+        };
+        await assertSpotlightPalette();
+        assert.equal(await page.locator('link[data-sp-usage-style]').getAttribute('href'),'vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2');
+        for(const selector of ['.sp-unified-nav']){
+          assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+        }
         const originalViewport=page.viewportSize();
         await page.setViewportSize({width:390,height:844});
         assert.ok(await spotlight.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Spotlight should not overflow on mobile');
+        await assertSpotlightPalette();
         await page.setViewportSize(originalViewport);
         const usageReads=await page.evaluate(()=>window.progressFixture.usageQueries);
         await spotlight.getByRole('button',{name:'Close detail'}).click();
