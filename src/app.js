@@ -71,6 +71,23 @@ export async function bootApp(clientOverride = null) {
   // In-memory snapshots are tied to the current authorised reporting visit and scope.
   const reportFreshMs=30000;
   let usageStylePromise=null;
+  // Detached DOM preserves controls and avoids duplicate IDs or hidden selectors.
+  const renderedReports=new Map();
+  const clearRenderedReports=()=>renderedReports.clear();
+  const reportIdentity=()=>JSON.stringify([currentState.profile?.id,currentState.profile?.role,progressState?.scope]);
+  const saveRenderedReport=()=>{
+    if(!progressState||!staffProgress()||progressState.classId||progressState.studentId||progressState.loading||progressState.refreshing||progressState.usageLoading||progressState.error||progressState.usageError)return;
+    const section=progressState.section;
+    if(section==='classes'&&(!progressState.snapshot||progressState.snapshot.detailsPending))return;
+    if(section==='vocabulary'&&!progressState.usageData)return;
+    const node=root.querySelector(':scope > .sp-shell');if(!node)return;
+    renderedReports.set(section,{identity:reportIdentity(),node,savedAt:Date.now()});
+  };
+  const restoreRenderedReport=section=>{
+    const saved=renderedReports.get(section);
+    if(!saved||saved.identity!==reportIdentity()||Date.now()-saved.savedAt>300000)return false;
+    root.replaceChildren(saved.node);return true;
+  };
   let progressReturn = false;
   const staffProgress = () => ['admin','teacher'].includes(currentState.profile?.role) && currentState.profile.active === true && !currentState.profile.must_change_password;
   let usageModule=null;
@@ -78,6 +95,7 @@ export async function bootApp(clientOverride = null) {
   const usageNav=()=>'<div class="sp-warm-tabs sp-unified-tabs" role="group" aria-label="Reporting sections"><button class="sp-button" data-action="sp-report-section" data-section="classes" aria-pressed="false">Class Overview</button><button class="sp-button" data-action="sp-report-section" data-section="vocabulary" aria-pressed="true">Vocabulary Usage</button></div>';
   const drawUsage=({preserve=false}={})=>{
     if(!staffProgress()||currentState.view!=='student-progress'||!usageSection())return;
+    renderedReports.delete('vocabulary');
     const old=preserve?root.querySelector('[data-staff-usage]'):null;
     const saved=old?{view:old.dataset.studentView,query:old.dataset.studentQuery,displayQuery:old.querySelector('[data-action="staff-usage-search"]')?.value,limit:old.dataset.studentLimit,expanded:old.querySelector('[data-action="staff-usage-toggle-classes"]')?.getAttribute('aria-expanded')==='true'}:null;
     const scope=progressState.scope==='all'&&currentState.profile.role==='admin'?'all':'mine';
@@ -107,7 +125,7 @@ export async function bootApp(clientOverride = null) {
       progressState={...progressState,usageData:data,usageKey:JSON.stringify([actor,currentState.profile.role,scope]),usageSavedAt:Date.now(),usageLoading:false,usageClassId:data.classes.some(c=>c.id===progressState.usageClassId)?progressState.usageClassId:'all',usageStudentId:null};drawUsage();
     }catch{if(valid()){progressState={...progressState,usageLoading:false,usageData:null,usageSavedAt:0,usageError:true};drawUsage();}}
   };
-  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else renderStudentProgress(root,progressState,options);} };
+  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {renderedReports.delete('classes');renderStudentProgress(root,progressState,options);}} };
   const loadProgress = async ({reuse=false}={}) => {
     if (!staffProgress() || !progressState) return;
     if(usageSection())return loadUsage({reuse});
@@ -149,6 +167,7 @@ export async function bootApp(clientOverride = null) {
   };
   const openProgress = async (section='classes') => {
     if(!staffProgress()) return;
+    clearRenderedReports();
     activityGeneration++;
     progressReturn=false;
     const today=schoolDay(Date.now());
@@ -261,7 +280,7 @@ export async function bootApp(clientOverride = null) {
     meritRevision = null;
     meritScopeNeedsReload = true;
     if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
-    progressCache = null;
+    progressCache = null;clearRenderedReports();
     activityLoadPromise = null;
     activityGeneration++;
     if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
@@ -352,7 +371,7 @@ export async function bootApp(clientOverride = null) {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
       progressCache=null;
       activityGeneration++;
-      progressGeneration++; progressState=null; progressReturn=false;
+      progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
@@ -395,7 +414,7 @@ export async function bootApp(clientOverride = null) {
       catch { failed = true; }
       if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
       meritGeneration++; meritRequest = null; meritRevision = null;
-      activityLoadPromise = null; activityGeneration++; progressCache = null;
+      activityLoadPromise = null; activityGeneration++; progressCache = null;clearRenderedReports();
       const students = meritSnapshot.students.map(s => {
         const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.some(c => c.studentId === s.studentId && c.number === n));
         return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
@@ -480,7 +499,7 @@ export async function bootApp(clientOverride = null) {
 
   const renderCurrentState = async () => {
     activityGeneration++;
-    progressGeneration++; progressState=null; progressReturn=false;
+    progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
     stopBattleInvitations();
     currentState = await loadAppState(client);
@@ -674,12 +693,20 @@ export async function bootApp(clientOverride = null) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
       if(action==='sp-report-section'){
         const section=target.dataset.section;if(!['classes','vocabulary'].includes(section)||section===progressState.section)return;
-        progressGeneration++;progressState={...progressState,section,classId:null,studentId:null,usageLoading:false,loading:false,checkerToken:null};await loadProgress({reuse:true});return;
+        const start=performance.now();
+        saveRenderedReport();
+        progressGeneration++;progressState={...progressState,section,classId:null,studentId:null,usageLoading:false,loading:false,refreshing:false,checkerToken:null};
+        if(restoreRenderedReport(section)){
+          requestAnimationFrame(()=>{if(progressState?.section===section)performance.measure('reporting-tab-cached-render',{start,end:performance.now()});});
+          return;
+        }
+        renderedReports.delete(section);
+        await loadProgress({reuse:true});return;
       }
       if (action==='sp-scope') {
         const scope=target.dataset.scope;
         if(currentState.profile.role!=='admin'||!['mine','all'].includes(scope)||scope===progressState.scope)return;
-        progressGeneration++; progressCache=null;
+        progressGeneration++; progressCache=null;clearRenderedReports();
         progressState={...progressState,scope,usageData:null,usageClassId:'all',usageStudentId:null,classId:null,studentId:null,overviewGrade:'all',snapshot:null,snapshotKey:null,checkerToken:null,checkerKey:null,checkerRows:null,checkerLoading:false,meritsOnly:false,practiceOnly:false,inactiveOnly:false,tab:'overview'};
         await loadProgress();return;
       }
@@ -688,7 +715,7 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-all') {progressState={...progressState,classId:null,studentId:null,fullVocabulary:false,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();return;}
       if (action==='sp-sidebar-toggle') {progressState={...progressState,sidebarCollapsed:!progressState.sidebarCollapsed};drawProgress();root.querySelector('.sp-sidebar-toggle')?.focus({preventScroll:true});return;}
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
-      if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
+      if (action==='sp-refresh' || action==='sp-apply') { clearRenderedReports();await loadProgress(); return; }
       if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
       if(action==='sp-checker-mode'){
         progressState={...progressState,checkerMode:target.dataset.mode,checkerPaths:target.dataset.mode==='any'?[]:(progressState.checkerPaths??[])};drawProgress();return;
@@ -726,7 +753,7 @@ export async function bootApp(clientOverride = null) {
     if (action === 'writing-activity') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
       activityGeneration++;
-      progressGeneration++; progressState=null; progressReturn=false;
+      progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       currentState = { ...currentState, view:'writing-activity' };
       await openWritingActivity(root, client, {onBack:()=>renderCurrentState()});
     }
@@ -736,7 +763,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { stopBattleInvitations(); progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { stopBattleInvitations(); progressCache=null;clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
@@ -752,7 +779,7 @@ export async function bootApp(clientOverride = null) {
     else if (action === 'activity-scope-mine' || action === 'activity-scope-all') { if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return; activityListState=newActivityListState(); activityListState.state='merits'; await renderActivitySection({selectedStudentId:null,notice:'',activityScope:action==='activity-scope-all'?'all':'mine'},true); }
     else if (action === 'admin') await renderAdminSection('accounts', { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     else if (action === 'admin-back') {
-      activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;
+      activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       if (cachedHomeState) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
