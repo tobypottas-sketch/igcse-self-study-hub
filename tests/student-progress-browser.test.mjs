@@ -188,10 +188,16 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
         // Completed usage stays available across navigation without new event reads.
         const before=await page.evaluate(()=>window.progressFixture.usageQueries);
+        await page.evaluate(()=>{window.savedUsagePanel=document.querySelector('[data-staff-usage]');performance.clearMeasures('reporting-tab-cached-render');});
         await page.getByRole('button',{name:'Class Overview',exact:true}).click();
         await page.getByRole('button',{name:'Vocabulary Usage',exact:true}).click();
         assert.ok(await page.locator('[data-staff-usage]').isVisible());
         assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),before);
+        assert.equal(await page.evaluate(()=>window.savedUsagePanel===document.querySelector('[data-staff-usage]')),true);
+        await page.waitForFunction(()=>performance.getEntriesByName('reporting-tab-cached-render').length>0);
+        const timing=await page.evaluate(()=>performance.getEntriesByName('reporting-tab-cached-render').at(-1).duration);
+        console.log('Cached reporting tab frame: '+timing.toFixed(1)+' ms');
+        assert.ok(timing<100,'Cached tab should reach next animation frame within 100 ms; got '+timing);
         assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
         if(role==='admin'){
           await page.getByRole('button',{name:'All Classes',exact:true}).click();
