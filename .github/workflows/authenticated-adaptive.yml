@@ -5,6 +5,7 @@ on:
       - '.github/workflows/authenticated-adaptive.yml'
       - 'tests/authenticated-adaptive/**'
       - 'src/vocabulary/**'
+      - 'src/admin/activity-data.js'
       - 'supabase/**'
   workflow_dispatch:
 permissions:
