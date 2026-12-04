@@ -171,3 +171,52 @@ test('adaptive Recall and Mastery share the themed activity layout across viewpo
     await page.screenshot({path:shots+'/afterlight-before-1440.png',fullPage:true});
   }
 });
+
+test('Cambridge signposts render for every pathway before, during and after practice', {skip:!playwright,timeout:120000}, async t=>{
+  const {server,origin}=await serve(root);
+  t.after(()=>{server.close();server.closeAllConnections();});
+  const browser=await playwright.chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  await page.route('**/src/vocabulary/router.js*',route=>route.fulfill({contentType:'text/javascript',body:''}));
+  await page.goto(origin+'/vocabulary.html');
+  const shots=process.env.ADAPTIVE_VISUAL_SCREENSHOTS;
+  for(const theme of themes){
+    for(const viewport of [viewports[0],viewports[3],viewports[4]]){
+      await page.setViewportSize(viewport);
+      for(const pathway of ['meaning','context','word_families','paraphrasing','precision_use','spelling_recall']){
+        for(const placement of ['before','during','after']){
+          await page.evaluate(async ({theme,pathway,placement})=>{
+            const mount=document.querySelector('#vocabularyApp');
+            const {applyRewardTheme}=await import('/src/vocabulary/rewards-equipped-home.js');
+            const rewards=theme==='default'?[]:[{category:'themes',reward_id:theme,name:theme,equipped:true}];
+            applyRewardTheme(mount,{shopMode:'production',rewards,owned:rewards});
+            const views=await import('/src/vocabulary/views.js');
+            if(placement==='before'){
+              mount.innerHTML=views.renderPracticeSheet({pathwayId:pathway});
+            }else if(placement==='during'){
+              views.renderVocabularyQuestion(mount,{unitNumber:4,unitTitle:'Transport',pathwayId:pathway,pathwayStage:'recall',question:{type:'type_word_from_definition',prompt:'Type the word for a boat that carries passengers.',responseMode:'text'}});
+            }else{
+              views.renderSessionSummary(mount,{pathwayId:pathway,summary:{practised:10,strengthened:8,needsAnotherLook:2}});
+            }
+          },{theme,pathway,placement});
+          const card=page.locator('[data-exam-connection="'+placement+'"]');
+          assert.equal(await card.count(),1);
+          assert.ok(await card.isVisible());
+          assert.match(await card.locator('.vocab-exam-course').innerText(),/Cambridge 0511/);
+          const metrics=await card.evaluate(el=>{
+            const headline=el.querySelector('.vocab-exam-headline'),pill=el.querySelector('.vocab-exam-course'),r=el.getBoundingClientRect();
+            const style=getComputedStyle(el),hs=getComputedStyle(headline);
+            return {clipped:el.scrollWidth>el.clientWidth+1 || r.left<0 || r.right>innerWidth+1,
+              radius:parseFloat(style.borderRadius),pillRadius:parseFloat(getComputedStyle(pill).borderRadius),
+              weight:parseInt(hs.fontWeight),fontSize:parseFloat(hs.fontSize),headline:headline.textContent,
+              purpose:el.querySelector('.vocab-exam-purpose').textContent,
+              icon:!!el.querySelector('.vocab-exam-icon svg'),accent:el.dataset.studyAccent};
+          });
+          assert.ok(!metrics.clipped && metrics.radius>=12 && metrics.pillRadius>=12 && metrics.weight>=700 && metrics.fontSize>=16 && metrics.icon && metrics.accent && metrics.headline && metrics.purpose,JSON.stringify({theme,viewport,pathway,placement,metrics}));
+          if(shots && theme==='afterlight' && [390,1440].includes(viewport.width))await page.screenshot({path:shots+'/exam-'+pathway+'-'+placement+'-'+viewport.width+'.png',fullPage:true});
+        }
+      }
+    }
+  }
+});
