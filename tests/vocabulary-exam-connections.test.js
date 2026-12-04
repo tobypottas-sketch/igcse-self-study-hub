@@ -11,7 +11,11 @@ test('all six pathways have distinct exam connections and all five stages have o
       const c=examConnection(id,stage.id);
       assert.ok(c.skill && c.purpose && c.objective.startsWith('I can'));
     }
-    assert.match(renderPracticeSheet({pathwayId:id}),/data-exam-connection="before"/);
+    const sheet=renderPracticeSheet({pathwayId:id});
+    assert.match(sheet,/data-exam-connection="before"/);
+    assert.match(sheet,/class="vocab-exam-course"/);
+    assert.match(sheet,/class="vocab-exam-skill"/);
+    assert.match(sheet,/data-study-icon=/);
     assert.doesNotMatch(renderPracticeSheet({pathwayId:id,offline:true}),/data-exam-connection/);
   }
   assert.equal(examConnection('unknown','mastery'),null);
