@@ -257,7 +257,7 @@ export async function bootApp(clientOverride = null) {
     if (currentState.view === 'student-progress') {
       progressGeneration++;
       if (progressState) {
-        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false};
+        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false,usageData:null,usageLoading:false};
         drawProgress();
       }
     }
@@ -292,7 +292,7 @@ export async function bootApp(clientOverride = null) {
         meritScopeNeedsReload = false;
         if (changed || reloadScope) {
           activityLoadPromise = null;
-          if (currentState.view === 'student-progress' && !progressReturn && progressState && (progressState.snapshot || reloadScope) && !progressState.loading && !progressState.awaitingDates) {
+          if (currentState.view === 'student-progress' && !progressReturn && progressState && ((!usageSection()&&progressState.snapshot) || reloadScope) && !progressState.loading && !progressState.usageLoading && !progressState.awaitingDates) {
             // Reload the authorised roster as well as merits; never merge an alert-only roster into reporting data.
             void loadProgress();
           }
@@ -395,7 +395,7 @@ export async function bootApp(clientOverride = null) {
       else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
       const status = mount.querySelector('[data-merit-clear-status]');
       if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
-      if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
+      if (currentState.view === 'student-progress' && progressState && !progressReturn && !usageSection()) void loadProgress();
       if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
       // A successful write needs immediate reconciliation, even during the ordinary read cooldown.
       if (confirmed.length) meritNextRead = 0;
@@ -485,6 +485,7 @@ export async function bootApp(clientOverride = null) {
       refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
+      if(staffProgress()&&new URLSearchParams(globalThis.location.search).get('report')==='vocabulary'){globalThis.history.replaceState(null,'',globalThis.location.pathname);await openProgress('vocabulary');}
       return;
     }
     stopMerits();
@@ -662,7 +663,7 @@ export async function bootApp(clientOverride = null) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
       if(action==='sp-report-section'){
         const section=target.dataset.section;if(!['classes','vocabulary'].includes(section)||section===progressState.section)return;
-        progressGeneration++;progressState={...progressState,section,classId:null,studentId:null,usageData:null,usageLoading:false};await loadProgress();return;
+        progressGeneration++;progressState={...progressState,section,classId:null,studentId:null,usageData:null,usageLoading:false,loading:false,checkerToken:null};await loadProgress();return;
       }
       if (action==='sp-scope') {
         const scope=target.dataset.scope;
@@ -1052,7 +1053,7 @@ export async function bootApp(clientOverride = null) {
   });
 
   await renderCurrentState();
-  if (currentState.view === 'home') {clearReturnTarget(getSessionStorage());if(staffProgress()&&new URLSearchParams(globalThis.location.search).get('report')==='vocabulary'){globalThis.history.replaceState(null,'',globalThis.location.pathname);await openProgress('vocabulary');}}
+  if (currentState.view === 'home') clearReturnTarget(getSessionStorage());
 }
 
 if (typeof document !== 'undefined') {
