@@ -8,7 +8,7 @@ const browserTest=executablePath && playwright ? test : test.skip;
 
 // Drives the real app and its authentication UI gates with a synthetic session.
 // Database permissions are tested separately against isolated PostgreSQL.
-function fixture(role, active, reset) {
+function fixture(role, active, reset, usageTest=false) {
   let user={ id:'fixture-user', role, display_name:'Fixture teacher', active, must_change_password:reset };
   let failEvidence=false, deferred=null, detailDeferred=null, authChange=null;
   const learners=[['a','Alex Fixture','00123'],['b','Bela Fixture','00456']];
@@ -22,7 +22,7 @@ function fixture(role, active, reset) {
     hold(){let release;deferred=new Promise(resolve=>{release=resolve});this.release=release;},
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
-    queries:0, homeworkQueries:0
+    queries:0, homeworkQueries:0, usageQueries:0
   };
   const client={
     auth:{
@@ -43,7 +43,7 @@ function fixture(role, active, reset) {
     let columns='', params={};
     const q={
       select(value){columns=value;return q;},
-      eq(){return q;}, is(){return q;}, order(){return q;},
+      eq(key,value){params[key]=value;return q;}, is(){return q;}, order(){return q;},
       in(key,value){params[key]=value;return q;},
       lt(){return q;}, lte(){return q;}, gte(){return q;},
       then(resolve,reject){return execute().then(resolve,reject);},
@@ -53,14 +53,18 @@ function fixture(role, active, reset) {
       let data=[];
       if(table==='profiles') data=columns.includes('display_name')?user:learners.map(([id,,number])=>({id,school_email:number+'@example.invalid'}));
       if(table==='classes') data=classes;
-      if(table==='teacher_classes') data=classes.map(c=>({class_id:c.id}));
+      if(table==='teacher_classes') data=classes.map(c=>({class_id:c.id,teacher_id:'fixture-user'}));
+      if(usageTest&&table==='classes')data=[...classes,{id:'outside',class_name:'Other teacher class',active:true}];
+      if(usageTest&&table==='profiles'&&params.role==='student')data=[...learners.map(([id,display_name])=>({id,display_name,role:'student',active:true})),{id:'outside-student',display_name:'Outside Fixture',role:'student',active:true}].filter(p=>!params.id||params.id.includes(p.id));
       if(table==='rpc'){
         window.progressFixture.queries++;
         if(params.record_type?.includes('vocabulary_global_mastery')&&!params.record_type?.includes('student'))await detailDeferred;
         data=params.record_type?.includes('student') ? roster : [];
       }
       if(table==='student_class_memberships') data=learners.map(([student_id])=>({student_id,class_id:'assigned',started_at:'2026-01-01T00:00:00Z'}));
+      if(usageTest&&table==='student_class_memberships')data=[...data,{student_id:'outside-student',class_id:'outside'}];
       if(table==='activity_events'){
+        if(params.app_key==='vocabulary_paraphrase')window.progressFixture.usageQueries++;
         await deferred;
         if(failEvidence) return {error:{message:'Fixture unavailable'}};
         data=[{id:'fixture-event',user_id:'a',class_id:'assigned',app_key:'reading',
@@ -163,6 +167,38 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
           assert.equal(await page.locator('.sp-shell').count(),0);
         }
       } finally { await page.close(); }
+    }
+    for(const role of ['teacher','admin']){
+      const page=await browser.newPage({viewport:{width:820,height:900}});
+      page.setDefaultTimeout(10000);
+      try{
+        await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})(${JSON.stringify(role)},true,false,true); export async function getSupabaseClient(){return client;}`}));
+        await page.goto(origin);
+        await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+        await page.locator('.sp-warm-summary').waitFor();
+        assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),0);
+        await page.getByRole('button',{name:'Vocabulary Usage',exact:true}).click();
+        await page.locator('[data-staff-usage]').waitFor();
+        assert.equal(await page.locator('[data-staff-usage]').getByText('Outside Fixture',{exact:true}).count(),0);
+        await page.getByLabel('Find a student').fill('Alex');
+        await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+        assert.ok(await page.locator('.vocab-usage-detail').isVisible());
+        assert.equal(await page.getByLabel('Find a student').inputValue(),'Alex');
+        await page.getByRole('button',{name:'7 days',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
+        if(role==='admin'){
+          await page.getByRole('button',{name:'All Classes',exact:true}).click();
+          await page.locator('[data-staff-usage]').waitFor();
+          await page.getByLabel('Find a student').fill('Outside');
+          assert.ok(await page.getByRole('button',{name:'Outside Fixture',exact:true}).isVisible());
+          await page.getByRole('button',{name:'My Classes',exact:true}).click();
+          await page.locator('[data-staff-usage]').waitFor();
+          assert.equal(await page.locator('[data-staff-usage]').getByText('Outside Fixture',{exact:true}).count(),0);
+        }else assert.equal(await page.getByRole('button',{name:'All Classes',exact:true}).count(),0);
+        await page.getByRole('button',{name:'Class Overview',exact:true}).click();
+        await page.locator('.sp-warm-summary').waitFor();
+        assert.equal(await page.locator('[data-staff-usage]').count(),0);
+      }finally{await page.close();}
     }
     for(const [role,active,reset] of [['student',true,false],['teacher',false,false],['teacher',true,true]]){
       const page=await browser.newPage();
