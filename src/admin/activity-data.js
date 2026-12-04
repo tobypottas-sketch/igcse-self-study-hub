@@ -1,8 +1,8 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1';
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1';
 import { reportingPeriod } from '../reporting/periods.js';

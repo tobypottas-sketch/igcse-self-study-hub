@@ -1,6 +1,6 @@
 // V3.2c server-only reward decision. The browser never supplies an eligible
 // merit number, catalogue, completion, mission or XP balance.
-import {buildMeritStatus} from './merits.js?v=adaptive-v3-2c-v1';
+import {buildMeritStatus} from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import {plannerContent} from './data.js?v=adaptive-v3-2c-v1';
 import {evaluateUnitReadiness} from './pathway-readiness.js';
 import {coverageFromReadiness} from './pathway-coverage.js';

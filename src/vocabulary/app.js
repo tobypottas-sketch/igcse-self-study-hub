@@ -1,12 +1,12 @@
 import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
 import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1-adaptive-visual-r1';
-import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1';
+import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
-import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1';
+import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
-import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp';
+import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
@@ -182,7 +182,7 @@ function homeEngagement() {
   const level = state.studentLedgerXp === null ? xp :
     Number.isSafeInteger(state.studentLedgerXp?.earned) ? levelFor(state.studentLedgerXp.earned) : null;
   if (!level) return null;
-  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
+  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded,state.dashboard.adaptiveCompletions ?? []), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
 }
 function openAchievements() {
   if (root?.querySelector?.('[data-achievements-backdrop]')) return;

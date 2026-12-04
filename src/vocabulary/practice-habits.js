@@ -1,7 +1,7 @@
 // Teacher-facing practice habits (engagement Phase 3). Pure and derived: it reads factual mission rows and the safe,
 // already-loaded attempt flags. It never reads answers, scores-as-mastery or evidence, and nothing here feeds
 // progression, mastery, merits or interventions.
-import { WEEKLY_GOAL } from './engagement-model.js?v=adaptive-v3-2c-v1';
+import { WEEKLY_GOAL } from './engagement-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { buildMonthlyUsage } from './monthly-usage.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

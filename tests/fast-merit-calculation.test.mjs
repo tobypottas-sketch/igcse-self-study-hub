@@ -38,7 +38,7 @@ test('full roster equivalence and synthetic benchmark: 120 students, 500 words, 
     const m=missions.filter(r=>r.student_id===s.id), status=missionMeritProgress(m,completedPathways);
     const done=new Set(awards.filter(a=>a.student_id===s.id).map(a=>a.merit_number)),highest=done.size?Math.max(...done):0;
     const earned=Math.max(highest,status.eligibleByProgress);
-    return {studentId:s.id,displayName:s.id,completedPathways,passedMissions:status.passedMissions,pathwaysPerMerit:normalisePathwaysPerMerit(s.meritPathwaysRequired),earned,eligibleByProgress:status.eligibleByProgress,awarded:done.size,pendingNumbers:Array.from({length:Math.max(0,Math.min(1000,status.eligibleByProgress)-highest)},(_,i)=>highest+i+1),nextMeritNumber:earned+1,pathwaysToNext:missionMeritProgress(m,completedPathways,highest).toNext};
+    return {studentId:s.id,displayName:s.id,completedPathways,passedMissions:status.passedMissions,equivalentAchievementCredits:0,pathwaysPerMerit:normalisePathwaysPerMerit(s.meritPathwaysRequired),earned,eligibleByProgress:status.eligibleByProgress,awarded:done.size,pendingNumbers:Array.from({length:Math.max(0,Math.min(1000,status.eligibleByProgress)-highest)},(_,i)=>highest+i+1),nextMeritNumber:earned+1,pathwaysToNext:missionMeritProgress(m,completedPathways,highest).toNext};
   });
   const baseline=performance.now()-started, begin=performance.now();
   const actual=buildMeritStatus({students,occurrences,coverageByUnit,unitMastery,missions,awards});
