@@ -127,7 +127,7 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,unit
     if (outcome === 'mastered') {
       finished = true;
       feedback = null;
-      render({ title:'Adaptive Challenge complete', message:'You completed Recall and Mastery.', action:'return' });
+      render({ title:'Adaptive Challenge complete', message:'You completed Recall and Mastery.', action:'return', completed:true });
     }
     await onComplete(outcome);
     if (!finished) closed = true;
