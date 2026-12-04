@@ -187,10 +187,15 @@ export async function bootApp(clientOverride = null) {
     try {
       const result=await progressCache.load(key,async publish=>{
         const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,
-          measure:async (stage,work)=>{
+          measure:(stage,work)=>{
             const start=performance.now();
-            try { return await work(); }
-            finally { performance.measure('reporting-overview-'+stage,{start,end:performance.now()}); }
+            const finish=()=>performance.measure('reporting-overview-'+stage,{start,end:performance.now()});
+            try {
+              const result=work();
+              if (result?.then) return result.finally(finish);
+              finish();
+              return result;
+            } catch(error) { finish(); throw error; }
           },
           loadSharedDetails:(rosterKey,fetch)=>{
             const detailKey=JSON.stringify([identity,rosterKey]);

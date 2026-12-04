@@ -1,14 +1,14 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1';
 import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
-import { loadOverviewCoverage, loadOverviewCatalogueRevision } from '../reporting/overview-coverage.js?v=cold-v1';
+import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=class-overview-cold-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
 import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 
 const previewAwarded = new Set();
@@ -124,12 +124,13 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(onRosterReady(roster)===false)return null;
     await new Promise(resolve=>setTimeout(resolve,0));
   }
-  const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions',concurrency:batched?2:1}).then(value=>({value}),error=>({error}));
+  const fetchDetailRows=batched?fetchOverviewRowsForIds:fetchAllRowsForIds;
+  const loadMissions=()=>fetchDetailRows(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
   const loadAdaptive=async()=>{
-    const evidence=await fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
+    const evidence=await fetchDetailRows(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
       .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
       .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
-      {label:'scoped verified accelerated completions',concurrency:batched?2:1}).catch(error=>{
+      {label:'scoped verified accelerated completions'}).catch(error=>{
         if(['PGRST205','42P01'].includes(error?.code))return [];
         throw error;
       });
@@ -250,7 +251,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       return {missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions};
     };
     const details=await (batched&&revision===null?fetchDetails():loadSharedDetails(rosterKey,fetchDetails));
-    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details}));
+    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,measure}));
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;

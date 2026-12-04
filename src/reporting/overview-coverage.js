@@ -1,5 +1,5 @@
 import { plannerContent } from '../vocabulary/data.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=class-overview-cold-v1';
+import { fetchAllRows, fetchAllRowsForIds, ID_CHUNK } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
 import { evaluateUnitReadiness } from '../vocabulary/pathway-readiness.js?v=meaning-recovery-v1';
 import { coverageFromReadiness } from '../vocabulary/pathway-coverage.js?v=meaning-recovery-v1';
 
@@ -23,6 +23,21 @@ function groupRows(rows, key) {
     groups.get(id).push(row);
   }
   return groups;
+}
+
+// Overview reads two independent ID chunks at a time. Pages within a chunk
+// remain sequential and use the shared completeness and exact-count checks.
+export async function fetchOverviewRowsForIds(ids, makeQuery, options) {
+  const unique = [...new Set(ids)];
+  const rows = [];
+  for (let offset = 0; offset < unique.length; offset += 2 * ID_CHUNK) {
+    const batch = await Promise.all([
+      fetchAllRowsForIds(unique.slice(offset,offset+ID_CHUNK),makeQuery,options),
+      fetchAllRowsForIds(unique.slice(offset+ID_CHUNK,offset+2*ID_CHUNK),makeQuery,options)
+    ]);
+    for (const result of batch) rows.push(...result);
+  }
+  return rows;
 }
 
 export async function loadOverviewCoverage(client, occurrences, revision, measure = (_, work) => work()) {
@@ -50,12 +65,12 @@ export async function loadOverviewCoverage(client, occurrences, revision, measur
     }
     const units = groupRows(occurrences, 'unit_number');
     const [items, contexts, activities] = await measure('coverage-retrieval', () => Promise.all([
-      fetchAllRowsForIds(occurrences.map(row => row.vocabulary_id), ids => client.from('vocabulary_items')
+      fetchOverviewRowsForIds(occurrences.map(row => row.vocabulary_id), ids => client.from('vocabulary_items')
         .select('vocabulary_id, term, part_of_speech, core_meaning, senses, word_family, collocations', { count:'exact' })
-        .in('vocabulary_id', ids).eq('status', 'live').order('vocabulary_id'), { label:'reporting items', concurrency:2 }),
-      fetchAllRowsForIds(occurrences.map(row => row.occurrence_id), ids => client.from('vocabulary_contexts')
+        .in('vocabulary_id', ids).eq('status', 'live').order('vocabulary_id'), { label:'reporting items' }),
+      fetchOverviewRowsForIds(occurrences.map(row => row.occurrence_id), ids => client.from('vocabulary_contexts')
         .select('context_id, vocabulary_id, occurrence_id, sense_id, context_type, prompt_text, target_rewrite, accepted_answers, misconception_category', { count:'exact' })
-        .in('occurrence_id', ids).eq('status', 'live').order('context_id'), { label:'reporting contexts', concurrency:2 }),
+        .in('occurrence_id', ids).eq('status', 'live').order('context_id'), { label:'reporting contexts' }),
       fetchAllRows(() => client.from('vocabulary_unit_activities')
         .select('activity_content_id, unit_number, content_type, activity_data, status', { count:'exact' })
         .in('unit_number', [...units.keys()]).eq('status', 'live').order('activity_content_id'), { label:'reporting activities' })

@@ -29,7 +29,7 @@ const releaseModules = new Map([
   ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1-unified-reporting-v1'],
   ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1'],
+  ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1'],
   ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1'],
   ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1'],

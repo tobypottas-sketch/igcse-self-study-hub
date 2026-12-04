@@ -71,7 +71,7 @@ The mastery read overlaps independent global and contextual pages using the exis
 
 ### Reproduced performance
 
-The browser fixture adds ten units, 500 occurrences, 3,000 contexts, four missions and 24 combined mastery rows per learner. The fixture uses an 80 ms request delay and simulated 100 Mbps transfer. These are single-run comparisons with the same fixtures on both revisions and no production database execution. The primary stress fixture places all students in one assigned class. The separate browser security flows cover both administrator scopes and desktop, tablet and mobile layouts.
+The browser fixture adds ten units, 500 occurrences, 3,000 contexts, four missions and 24 combined mastery rows per learner. The fixture uses an 80 ms request delay and simulated 100 Mbps transfer. These are single-run comparisons with the same fixtures on both revisions and no production database execution. The primary stress fixture places all students in one assigned class. The separate browser security flows cover both administrator scopes and desktop, tablet and mobile layouts. An additional cold administrator run switches from the initial My Classes shell to All Classes across four populated classes.
 
 | Students | Cold My Classes before | Cold My Classes after | Roster before / after | Requests before / after | Rows before / after | JSON bytes before / after |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -82,7 +82,9 @@ The browser fixture adds ten units, 500 occurrences, 3,000 contexts, four missio
 
 Catalogue requests fell from 41 to four on the initial visits, including two revision checks. The separately instrumented full-catalogue fixture used the released content and an 80 ms per-request delay. Legacy readiness used 40 requests and 4.44 MB. Batched readiness used 15 requests and 4.35 MB, with exact canonical coverage parity. Published readiness used two requests and 52.7 KB, including one revision recheck and excluding the initial revision and occurrence requests common to the reporting pipeline. The sample observed 3.12 s, 2.46 s and 0.56 s respectively, with concurrent fixture CPU contention.
 
-At 1,000 learners the candidate mastery stage took 1.20 s and remains the longest operation. Direct production inspection found 498 live occurrences, 3,030 live contexts, a valid published revision and a 5.52 MB raw server export. The browser does not fetch that export. Published coverage already uses primary-key lookup with existing staff RLS. Existing mastery, mission and membership indexes are retained. Statement durations for these candidate browser requests and cold administrator All Classes timings remain unmeasured.
+Cold administrator All Classes completed in 3,295 ms before and 1,762 ms after, with roster paint at 198 and 195 ms. The overlapping initial My Classes requests are included in the workspace counts of 109 and 74 requests.
+
+At 1,000 learners the candidate mastery stage took 1.20 s and remains the longest operation. Direct production inspection found 498 live occurrences, 3,030 live contexts, a valid published revision and a 5.52 MB raw server export. The browser does not fetch that export. Published coverage reads the singleton catalogue tables through existing staff RLS. Existing mastery, mission and membership indexes are retained. Candidate database statement durations and authenticated production timings remain unmeasured.
 
 ### Release
 

@@ -15,12 +15,12 @@ function indexByStudent(rows, studentId = row => row.studentId) {
 
 export function buildActivityDashboard({
   students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
-  unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false
+  unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false, measure = (_,work) => work()
 } = {}) {
   const period = selectedPeriod ?? reportingPeriod('thisWeek', { now });
-  const merits = detailsPending ? new Map() : new Map(buildMeritStatus({
+  const merits = detailsPending ? new Map() : measure('merit-calculation', () => new Map(buildMeritStatus({
     students, occurrences, globalMastery, unitMastery, awards, coverageByUnit, missions, adaptiveCompletions
-  }).map(merit => [merit.studentId, merit]));
+  }).map(merit => [merit.studentId, merit])));
   const awardedByStudent = indexByStudent(awards);
   const events = indexByStudent(activity);
   const checks = indexByStudent(unitChecks);
