@@ -186,6 +186,13 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await page.getByLabel('Find a student').inputValue(),'Alex');
         await page.getByRole('button',{name:'7 days',exact:true}).click();
         assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
+        // Completed usage stays available across navigation without new event reads.
+        const before=await page.evaluate(()=>window.progressFixture.usageQueries);
+        await page.getByRole('button',{name:'Class Overview',exact:true}).click();
+        await page.getByRole('button',{name:'Vocabulary Usage',exact:true}).click();
+        assert.ok(await page.locator('[data-staff-usage]').isVisible());
+        assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),before);
+        assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
         if(role==='admin'){
           await page.getByRole('button',{name:'All Classes',exact:true}).click();
           await page.locator('[data-staff-usage]').waitFor();
