@@ -19,6 +19,7 @@ const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
+  ['src/return-target.js', 'unified-reporting-v1'],
   ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
@@ -193,7 +194,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        const expectedUrls = path === 'src/vocabulary/engagement-model.js'
+        const expectedUrls = path === 'src/return-target.js' ? [expected, '/' + path] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
