@@ -1,0 +1,28 @@
+/* Course signposts use the same pathway accents and surface tokens as the study cards. */
+.vocab-exam-connection{--exam-accent:var(--study-accent,#087e80);display:flex;gap:12px;align-items:flex-start;text-align:left;padding:14px;margin:12px 0;border:1px solid color-mix(in srgb,var(--exam-accent) 30%,var(--c-line,#d5e1e7));border-left:4px solid var(--exam-accent);border-radius:16px;background-color:#fff;background-image:linear-gradient(120deg,color-mix(in srgb,var(--exam-accent) 9%,#fff),#fff 85%);color:#173648;box-shadow:0 3px 12px color-mix(in srgb,var(--exam-accent) 8%,transparent);min-width:0;box-sizing:border-box}
+.vocab-exam-content{display:grid;gap:6px;min-width:0;flex:1;overflow-wrap:anywhere}
+.vocab-exam-pills{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-width:0}
+.vocab-exam-course,.vocab-exam-skill,.vocab-exam-card-skill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;font-weight:700;line-height:1.3;padding:5px 9px;max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+.vocab-exam-course{background:#15394a;color:#fff;font-size:.67rem;letter-spacing:.035em}
+.vocab-exam-course svg,.vocab-exam-card-skill svg,.vocab-exam-objective svg,.vocab-exam-evidence svg{width:14px;height:14px;flex:none}
+.vocab-exam-skill,.vocab-exam-card-skill{background:color-mix(in srgb,var(--study-accent,#087e80) 13%,#fff);border:1px solid color-mix(in srgb,var(--study-accent,#087e80) 30%,var(--c-line,#d5e1e7));color:#173648;font-size:.7rem}
+.vocab-exam-card-skill{align-self:flex-start;text-align:left}
+.vocab-exam-card-skill>span{min-width:0}
+.vocab-exam-connection strong{font-size:.94rem;line-height:1.35;color:inherit}
+.vocab-exam-purpose{font-size:.83rem;line-height:1.45;color:inherit}
+.vocab-exam-icon{flex:none;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--exam-accent) 18%,#fff);border:1px solid color-mix(in srgb,var(--exam-accent) 28%,var(--c-line,#d5e1e7));color:#173648}
+.vocab-exam-icon svg{width:22px;height:22px}
+.vocab-exam-objective,.vocab-exam-evidence{display:flex;align-items:center;gap:6px;font-weight:650;font-size:.78rem;line-height:1.4;border-top:1px solid var(--c-line,#d5e1e7);padding-top:7px}
+.vocab-exam-connection--during{margin-bottom:0}
+@media(max-width:480px){.vocab-exam-connection{padding:10px;gap:8px;border-radius:12px}.vocab-exam-icon{width:30px;height:30px}.vocab-exam-icon svg{width:18px;height:18px}.vocab-exam-connection strong{font-size:.85rem}.vocab-exam-purpose{font-size:.79rem}}
+
+/* A readable editorial layer, even over dark collectible wallpapers. */
+.vocab-exam-connection .vocab-exam-kicker{font-size:.62rem;font-weight:850;letter-spacing:.12em;color:#455b6d;margin-top:3px}
+.vocab-exam-connection .vocab-exam-headline{font-size:clamp(1.05rem,1.7vw,1.32rem);font-weight:850;letter-spacing:-.035em;line-height:1.16;color:#173648}
+.vocab-exam-connection .vocab-exam-purpose{font-weight:500;color:#354d60;max-width:68ch}
+.vocab-exam-transfer{display:flex;align-items:flex-start;gap:7px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--exam-accent) 10%,#fff);font-size:.78rem;font-weight:700;color:#173648;line-height:1.4}
+.vocab-exam-transfer svg{width:16px;height:16px;flex:none}
+.vocab-exam-objective{color:#173648}
+.vocab-exam-evidence{color:#173648}
+.vocab-exam-connection--before .vocab-exam-headline,.vocab-exam-connection--after .vocab-exam-headline{font-size:clamp(1.18rem,2vw,1.48rem)}
+.vocab-exam-card-skill{background:#fff;color:#173648}

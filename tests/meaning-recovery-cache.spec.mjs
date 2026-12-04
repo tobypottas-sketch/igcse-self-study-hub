@@ -18,6 +18,7 @@ const homeVersion = 'admin-sandbox-v1';
 const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
+  ['src/vocabulary/exam-connections.js', 'exam-connections-v1'],
   ['src/app.js', hubVersion],
   ['src/return-target.js', null],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
@@ -37,11 +38,11 @@ const releaseModules = new Map([
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1'],
   ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1'],
-  ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1'],
-  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1'],
+  ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1'],
+  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
@@ -242,7 +243,7 @@ test('staff stylesheet templates are inert until restored', async t => {
   await page.goto('http://127.0.0.1:'+server.address().port+'/fixture.html');
   const deferred=await page.evaluate(()=>[...document.querySelectorAll('template[data-vocab-staff-style]')].map(t=>t.content.firstElementChild.getAttribute('href')));
   assert.equal(deferred.length,7);
-  assert.equal(await page.locator('link[rel=stylesheet]').count(),72);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),73);
   for(const url of deferred)assert.ok(!requests.includes('/'+url.split('?')[0]),url+' absent from startup');
   const router=readFileSync(resolve(root,'src/vocabulary/router.js'),'utf8');
   const start=router.indexOf("    if (profile.role === 'teacher' || profile.role === 'admin') {");
@@ -252,7 +253,7 @@ test('staff stylesheet templates are inert until restored', async t => {
     await new Function('profile','return (async()=>{'+source+'})()')({role:'teacher'});
   },router.slice(start,end));
   assert.equal(await page.locator('template[data-vocab-staff-style]').count(),0);
-  assert.equal(await page.locator('link[rel=stylesheet]').count(),79);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),80);
   for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
 });
 
