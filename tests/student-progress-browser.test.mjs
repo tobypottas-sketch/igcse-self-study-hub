@@ -317,7 +317,7 @@ browserTest('reporting summary keeps school-size period, search and detail inter
   let browser;
   try {
     browser=await playwright.chromium.launch({executablePath});
-    for(const count of (process.env.REPORTING_BENCHMARK_SIZE?[Number(process.env.REPORTING_BENCHMARK_SIZE)]:benchmarkRoot?[85,250,500,1000]:[85,1000])){
+    for(const count of (process.env.REPORTING_BENCHMARK_SIZE?[Number(process.env.REPORTING_BENCHMARK_SIZE)]:[85,250,500,1000])){
       const page=await browser.newPage({viewport:{width:1440,height:900}});
       page.setDefaultTimeout(60000);
       try {
@@ -359,6 +359,7 @@ browserTest('reporting summary keeps school-size period, search and detail inter
         await action(overviewButton,classReady);
         const warm=await action(usageButton,usageReady);
         const counts=await counters();
+        let responsiveness;
         if(!benchmarkRoot){
           assert.equal(startUsage.requests-overviewCounts.requests,1);
           assert.deepEqual(historicalCounts,startUsage);
@@ -373,8 +374,40 @@ browserTest('reporting summary keeps school-size period, search and detail inter
           await action('[data-action="sp-refresh"]','[data-sp-usage-mount] > [role="alert"]');
           assert.ok(await page.locator(usageReady).isVisible());
           assert.equal((await counters()).requests-counts.requests,2);
+          responsiveness=await page.evaluate(async count=>{
+            const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+            const measure=async callback=>{const start=performance.now();callback();await frame();await frame();return Math.round(performance.now()-start);};
+            const search=document.querySelector('[data-action="staff-usage-search"]');
+            const usageSearch=await measure(()=>{search.value='Learner '+(count-1);search.dispatchEvent(new Event('input',{bubbles:true}));});
+            return {usageSearch};
+          },count);
+          await action(overviewButton,classReady);
+          await page.locator('.sp-grid [data-action="sp-class"][data-class-id="assigned"]').click();
+          await page.locator('.sp-tabs [data-tab="students"]').click();
+          const classRows=page.locator('.sp-list-table tbody tr');
+          assert.equal(await classRows.count(),10);
+          await page.getByRole('button',{name:'Show next 10 students'}).click();
+          assert.equal(await classRows.count(),20);
+          const classSort=await page.evaluate(async()=>{
+            const select=document.querySelector('[data-sp-sort]');
+            const start=performance.now();
+            select.value='days';select.dispatchEvent(new Event('change',{bubbles:true}));
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            return Math.round(performance.now()-start);
+          });
+          assert.equal(await classRows.count(),10);
+          const classSearch=await page.evaluate(async count=>{
+            const input=document.querySelector('[data-sp-search]');
+            const start=performance.now();
+            input.value='Learner '+(count-1);input.dispatchEvent(new Event('input',{bubbles:true}));
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+            return Math.round(performance.now()-start);
+          },count);
+          assert.equal(await classRows.count(),1);
+          assert.equal(await page.getByRole('button',{name:'Show next 10 students'}).isVisible(),false);
+          Object.assign(responsiveness,{classSort,classSearch});
         }
-        console.log(JSON.stringify({count,overview,complete,usage,last7,last30,historical,detail,warm,overviewCounts,startUsage,historicalCounts,counts}));
+        console.log(JSON.stringify({count,overview,complete,usage,last7,last30,historical,detail,warm,overviewCounts,startUsage,historicalCounts,counts,responsiveness}));
       }finally{await page.close();}
     }
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

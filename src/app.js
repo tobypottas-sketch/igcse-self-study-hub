@@ -19,7 +19,7 @@ import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1';
 import { renderAdmin } from './views/admin.js';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1';
+import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -762,13 +762,18 @@ export async function bootApp(clientOverride = null) {
         progressState={...progressState,scope,usageData:null,usageClassId:'all',usageStudentId:null,classId:null,studentId:null,overviewGrade:'all',snapshot:null,snapshotKey:null,checkerToken:null,checkerKey:null,checkerRows:null,checkerLoading:false,meritsOnly:false,practiceOnly:false,inactiveOnly:false,tab:'overview'};
         await loadProgress();return;
       }
+      if(action==='sp-more-students'){
+        progressState.studentRowLimit=(progressState.studentRowLimit??10)+10;
+        updateProgressStudentRows(root,progressState);
+        return;
+      }
       if (action==='sp-grade') { if(!progressState.classId && /^(all|other|\d+)$/.test(target.dataset.grade??'')){progressState={...progressState,overviewGrade:target.dataset.grade};drawProgress();root.querySelector('[data-action="sp-grade"][aria-pressed="true"]')?.focus({preventScroll:true});} return; }
       if (action==='sp-home') {await renderCurrentState();return;}
       if (action==='sp-all') {progressState={...progressState,classId:null,studentId:null,fullVocabulary:false,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();return;}
       if (action==='sp-sidebar-toggle') {progressState={...progressState,sidebarCollapsed:!progressState.sidebarCollapsed};drawProgress();root.querySelector('.sp-sidebar-toggle')?.focus({preventScroll:true});return;}
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
       if (action==='sp-refresh' || action==='sp-apply') { clearRenderedReports();await loadProgress({reuse:action==='sp-apply'}); return; }
-      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
+      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,studentRowLimit:10,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
       if(action==='sp-checker-mode'){
         progressState={...progressState,checkerMode:target.dataset.mode,checkerPaths:target.dataset.mode==='any'?[]:(progressState.checkerPaths??[])};drawProgress();return;
       }
@@ -794,8 +799,8 @@ export async function bootApp(clientOverride = null) {
       }
       if (action==='sp-tab' && ['overview','students','learning','checker'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab,studentId:null,fullVocabulary:false,inactiveOnly:false,practiceOnly:false};drawProgress();return;}
       if (action==='sp-overview-day') {progressState={...progressState,overviewDay:target.dataset.day};drawProgress();return;}
-      if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
-      if (action==='sp-toggle-merits') {progressState={...progressState,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
+      if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',studentRowLimit:10,meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
+      if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
       if (action==='sp-student' || action==='sp-full-student') {const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;
         if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
@@ -1101,6 +1106,7 @@ export async function bootApp(clientOverride = null) {
     if(event.target?.matches?.('[data-action="staff-usage-search"]')&&staffProgress()&&currentState.view==='student-progress'&&usageSection()&&usageModule){const query=event.target.value;usageModule.updateVocabularyUsageStudentRows(root,{...(query.trim()?{view:'all'}:{}),query});return;}
     if (event.target?.matches?.('[data-sp-search]') && currentState.view==='student-progress' && staffProgress() && progressState) {
       progressState.search=event.target.value;
+      progressState.studentRowLimit=10;
       updateProgressStudentRows(root,progressState);
     }
     if (event.target?.dataset?.adminFilter) applyAccountFilters();
@@ -1135,6 +1141,7 @@ export async function bootApp(clientOverride = null) {
       }
       if (target?.matches?.('[data-sp-sort]')) {
         progressState.sort=target.value;
+        progressState.studentRowLimit=10;
         updateProgressStudentRows(root,progressState);
       }
     }

@@ -103,6 +103,14 @@ function classInsights(c){
  const skills=activeModules.map(m=>'<div class="sp-skill"><div><span>'+h(labels[m.appKey]??m.appKey)+'</span><strong>'+m.recordedLearners+' / '+c.enrolled+'</strong></div><div class="sp-track"><span style="width:'+Math.round(100*m.recordedLearners/Math.max(c.enrolled,1))+'%"></span></div></div>').join('');
  return '<section class="sp-insights sp-insights-v2" aria-label="Class insights"><div class="sp-section-head"><div><h2>Class insights</h2></div><span class="sp-muted">Selected period unless noted</span></div><div class="sp-insight-grid"><article class="sp-card"><h3><i aria-hidden="true">★</i> Learning leaders</h3><p class="sp-muted">Estimated minutes · top 3</p><ol class="sp-insight-list">'+(leader||'<li>No recorded time.</li>')+'</ol><p class="sp-insight-foot">'+(c.timeRecords?h(duration(c.estimatedSeconds/c.timeRecords))+' average per student with time records':'Time evidence unavailable')+'</p>'+button('sp-insight-time','View time ranking')+'</article><article class="sp-card"><h3><i aria-hidden="true">◉</i> No recorded practice <span class="sp-insight-number">'+unrecorded.length+'</span></h3><p class="sp-muted">Not a judgement of ability or effort.</p><ul class="sp-insight-list">'+(absent||'<li>None among students with known evidence.</li>')+'</ul><p class="sp-insight-foot">'+(unknown.length?unknown.length+' students with unavailable practice evidence':'All roster practice states known')+'</p>'+button('sp-insight-inactive','View students without practice')+'</article><article class="sp-card"><h3><i aria-hidden="true">▥</i> Learning coverage</h3><p class="sp-muted">Students with recorded practice by area</p><div class="sp-skills">'+(skills||'<p class="sp-muted">No recorded learning-area activity.</p>')+'</div>'+button('sp-tab','Explore learning areas','data-tab="learning"')+'</article><article class="sp-card"><h3><i aria-hidden="true">✓</i> Vocabulary assessment</h3><p class="sp-muted">Latest recorded Unit Check per student and unit · historical</p><div class="sp-insight-big">'+(checks.length?Math.round(100*checks.reduce((n,r)=>n+r.latestScore,0)/(10*checks.length))+'%':'No assessment results yet')+'</div><p>'+checks.length+' student–unit results from '+c.students.filter(s=>(s.unitChecks??[]).some(r=>Number.isFinite(r.latestScore))).length+' students</p><small>Assessment snapshot, not measured improvement.</small></article></div></section>';
 }
+const classOverviewModels=new WeakMap();
+const studentPageSize=10;
+function classOverview(snapshot){
+  if(!snapshot||typeof snapshot!=='object')return buildClassOverview(snapshot);
+  let model=classOverviewModels.get(snapshot);
+  if(!model){model=buildClassOverview(snapshot);classOverviewModels.set(snapshot,model);}
+  return model;
+}
 function studentRows(c,state) {
   const query=String(state.search??'').toLowerCase();
   const rows=c.students.filter(s=>(!state.meritsOnly||s.pendingMerits>0)&&(!state.practiceOnly||(s.practiceState==='recorded'&&s.activeDays>0))&&(!state.inactiveOnly||(s.practiceState==='no-records'&&s.activeDays===0))&&[s.displayName,s.studentNumber].some(v=>String(v??'').toLowerCase().includes(query)));
@@ -113,21 +121,24 @@ function studentRows(c,state) {
   if(sort==='days') rows.sort((a,b)=>(b.activeDays??-1)-(a.activeDays??-1));
   if(sort==='merits') rows.sort((a,b)=>(b.pendingMerits??-1)-(a.pendingMerits??-1));
   if(sort==='recent') rows.sort((a,b)=>(timestampOf(b.lastPractice) || 0)-(timestampOf(a.lastPractice) || 0));
-  const peak=Math.max(0,...c.students.map(s=>Number.isFinite(s.estimatedSeconds)?s.estimatedSeconds:0));
+  const peak=c.students.reduce((max,s)=>Number.isFinite(s.estimatedSeconds)?Math.max(max,s.estimatedSeconds):max,0);
+  const shown=Math.min(state.studentRowLimit??studentPageSize,rows.length);
   const short={vocabulary_paraphrase:'Vocabulary',email_writing:'Email',essay_writing:'Essay',review_writing:'Review',reading:'Reading',listening:'Listening',paraphrasing:'Paraphrasing'};
-  return rows.map(s=>{
+  const html=rows.slice(0,shown).map(s=>{
     const name=s.displayName??'Student';
     const initials=name.trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]??'').join('').toUpperCase();
     const last=s.lastPractice?new Date(s.lastPractice).toLocaleString('en-GB',{timeZone:SCHOOL_TIME_ZONE,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):s.activeDays==null?'Unavailable':'No recorded practice';
     const time=Number.isFinite(s.estimatedSeconds)&&s.estimatedSeconds>=0;
     return '<tr><td><div class="sp-list-identity"><span class="sp-list-avatar" aria-hidden="true">'+h(initials)+'</span><div>'+button('sp-student',name,'data-student-id="'+attr(s.studentId)+'"')+'<small>'+h(s.studentNumber??'')+'</small></div></div></td><td><div class="sp-list-practice'+(s.activeDays>0?' is-recorded':'')+'">'+(s.activeDays>0?'<span aria-hidden="true">● </span>':'')+val(s.activeDays)+(s.activeDays==null?'':s.activeDays===1?' day':' days')+'</div><small>'+h(last)+'</small></td><td><strong>'+h(duration(s.estimatedSeconds))+'</strong>'+(time?'<div class="sp-list-meter" aria-hidden="true"><span style="width:'+(peak>0?100*s.estimatedSeconds/peak:0)+'%"></span></div>':'')+'</td><td>'+metric(s.completedActivities)+'</td><td><span class="sp-list-awarded">'+metric(s.awardedMerits)+'</span></td><td><span class="sp-list-module" title="'+h(labels[s.recentModule]??'No recorded module')+'">'+h(short[s.recentModule]??'—')+'</span></td><td><span class="'+(s.pendingMerits>0?'sp-list-pending':'sp-list-neutral')+'">'+val(s.pendingMerits)+'</span></td></tr>';
   }).join('');
+  return {html,shown,total:rows.length};
 }
+const studentRowCount=({shown,total})=>total?'Showing '+shown+' of '+total+' students':'';
 function table(c,state) {
   const sort=state.sort??'name';
   const rows=studentRows(c,state);
   const noPractice=c.students.filter(s=>s.practiceState==='no-records'&&s.activeDays===0).length;
-  return '<section class="sp-card sp-student-list"><div class="sp-list-header"><span class="sp-list-header-icon" aria-hidden="true">♟</span><div><h2>Class Students</h2><p>'+h(c.className)+' · Selected reporting period</p></div><strong>'+c.enrolled+'</strong></div><div class="sp-list-body"><div class="sp-list-summary"><div><small>Recorded practice</small><strong>'+c.recordedActiveLearners+' / '+c.enrolled+'</strong><small>'+ (c.participation==null?'Participation unavailable':pct(c.participation)+' participation')+'</small></div><div><small>No recorded practice</small><strong>'+noPractice+'</strong><small>'+ (c.unknown?c.unknown+' students with unknown evidence':'Selected period')+'</small></div><div><small>Pending merits</small><strong>'+val(c.pendingMerits)+'</strong><small>Whole class · lifetime</small></div></div><div class="sp-tools sp-student-filters"><label class="sp-filter-search"><span>Search students</span><input type="search" data-sp-search value="'+attr(state.search??'')+'" placeholder="Name or school number"></label><label class="sp-filter-sort"><span>Sort</span><select data-sp-sort>'+[['name','Name'],['days','Active days'],['time','Recorded time'],['completed','Activities completed'],['awarded','Merits awarded'],['recent','Last practice'],['merits','Pending merits']].map(([v,l])=>'<option value="'+v+'" '+(sort===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+button('sp-toggle-merits',state.meritsOnly?'Show all students':'Pending merits only','aria-pressed="'+Boolean(state.meritsOnly)+'"')+(state.inactiveOnly||state.practiceOnly?button('sp-clear-inactive','Show all practice states'):'')+'</div><div class="sp-table-wrap"><table class="sp-table sp-list-table"><thead><tr><th>Student</th><th>Practice</th><th>Time · est.</th><th>Completed</th><th>Awarded merits</th><th>Recent module</th><th>Pending merits</th></tr></thead><tbody>'+rows+'</tbody></table><p class="sp-muted" data-sp-no-students'+(rows?' hidden':'')+'>'+(state.meritsOnly&&c.pendingMerits==null?'Pending merit evidence is not available yet.':'No matching students.')+'</p></div></div></section>';
+  return '<section class="sp-card sp-student-list"><div class="sp-list-header"><span class="sp-list-header-icon" aria-hidden="true">♟</span><div><h2>Class Students</h2><p>'+h(c.className)+' · Selected reporting period</p></div><strong>'+c.enrolled+'</strong></div><div class="sp-list-body"><div class="sp-list-summary"><div><small>Recorded practice</small><strong>'+c.recordedActiveLearners+' / '+c.enrolled+'</strong><small>'+ (c.participation==null?'Participation unavailable':pct(c.participation)+' participation')+'</small></div><div><small>No recorded practice</small><strong>'+noPractice+'</strong><small>'+ (c.unknown?c.unknown+' students with unknown evidence':'Selected period')+'</small></div><div><small>Pending merits</small><strong>'+val(c.pendingMerits)+'</strong><small>Whole class · lifetime</small></div></div><div class="sp-tools sp-student-filters"><label class="sp-filter-search"><span>Search students</span><input type="search" data-sp-search value="'+attr(state.search??'')+'" placeholder="Name or school number"></label><label class="sp-filter-sort"><span>Sort</span><select data-sp-sort>'+[['name','Name'],['days','Active days'],['time','Recorded time'],['completed','Activities completed'],['awarded','Merits awarded'],['recent','Last practice'],['merits','Pending merits']].map(([v,l])=>'<option value="'+v+'" '+(sort===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+button('sp-toggle-merits',state.meritsOnly?'Show all students':'Pending merits only','aria-pressed="'+Boolean(state.meritsOnly)+'"')+(state.inactiveOnly||state.practiceOnly?button('sp-clear-inactive','Show all practice states'):'')+'</div><div class="sp-table-wrap"><table class="sp-table sp-list-table"><thead><tr><th>Student</th><th>Practice</th><th>Time · est.</th><th>Completed</th><th>Awarded merits</th><th>Recent module</th><th>Pending merits</th></tr></thead><tbody>'+rows.html+'</tbody></table><p class="sp-muted" data-sp-no-students'+(rows.total?' hidden':'')+'>'+(state.meritsOnly&&c.pendingMerits==null?'Pending merit evidence is not available yet.':'No matching students.')+'</p></div><div class="sp-tools"><span class="sp-muted" data-sp-student-count role="status">'+studentRowCount(rows)+'</span><button type="button" class="sp-button" data-action="sp-more-students"'+(rows.shown>=rows.total?' hidden':'')+'>Show next 10 students</button></div></div></section>';
 }
 const areaDesign={
  vocabulary_paraphrase:['blue','▤','Recorded learning practice'],
@@ -152,12 +163,14 @@ function modules(c) {
  return '<section class="sp-card sp-areas"><header class="sp-areas-header"><span class="sp-area-header-icon" aria-hidden="true">▦</span><div><h2>Learning Areas</h2><p>Class participation · Selected reporting period</p></div><div class="sp-areas-total"><strong>'+val(used)+(used==null?'':' / '+c.modules.length)+'</strong><small>Areas with recorded practice</small></div></header><div class="sp-areas-body"><div class="sp-areas-section"><h3>Vocabulary development</h3>'+tile('vocabulary_paraphrase',true)+'</div><div class="sp-areas-section"><h3>Writing skills</h3><div class="sp-areas-grid">'+['email_writing','essay_writing','review_writing'].map(k=>tile(k)).join('')+'</div></div><div class="sp-areas-section"><h3>Reading, listening &amp; language skills</h3><div class="sp-areas-grid">'+['reading','listening','paraphrasing'].map(k=>tile(k)).join('')+'</div></div></div></section>';
 }
 export function updateProgressStudentRows(root,state) {
-  const group=buildClassOverview(state.snapshot).classes.find(c=>c.classId===state.classId);
+  const group=classOverview(state.snapshot).classes.find(c=>c.classId===state.classId);
   const body=root.querySelector('.sp-table tbody');
   if (!group || !body) return;
   const rows=studentRows(group,state);
-  body.innerHTML=rows;
-  root.querySelector('[data-sp-no-students]').hidden=Boolean(rows);
+  body.innerHTML=rows.html;
+  root.querySelector('[data-sp-no-students]').hidden=rows.total>0;
+  root.querySelector('[data-sp-student-count]').textContent=studentRowCount(rows);
+  root.querySelector('[data-action="sp-more-students"]').hidden=rows.shown>=rows.total;
 }
 const progressPathways={meaning:'Meaning',context:'Context',word_families:'Word Families',paraphrasing:'Paraphrasing',precision_use:'Precision & Use',spelling_recall:'Spelling & Recall'};
 const progressStages={recognise:'Recognise',match:'Match',apply:'Apply',recall:'Recall',mastery:'Mastery'};
@@ -239,7 +252,7 @@ function checker(group,state){
 }
 
 export function renderStudentProgress(root,state,{resultsOnly=false}={}) {
- const model=buildClassOverview(state.snapshot);
+ const model=classOverview(state.snapshot);
  const group=model.classes.find(c=>c.classId===state.classId);
  const totals=model.totals;
  const selected=group?.students.find(s=>s.studentId===state.studentId);
