@@ -42,7 +42,7 @@ function renderClassChooser() {
     <div class="vocab-dashboard-panels">
       <div class="vocab-dashboard-panel vocab-dashboard-panel--insights"><p class="vocab-dashboard-panel-label"><span aria-hidden="true">◈</span> LEARNING INSIGHTS</p><h2>Understand their progress</h2><div class="vocab-dashboard-tools">
         <button type="button" class="vocab-dashboard-tool vocab-dashboard-tool--strong" data-action="teacher-open-diagnostic" data-initial-class="all"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">◎</span><span><strong>Diagnostic results</strong><small>Vocabulary baseline and next steps</small></span><span aria-hidden="true">↗</span></button>
-        <button type="button" class="vocab-dashboard-tool" data-action="teacher-open-usage"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▥</span><span><strong>Usage overview</strong><small>Participation, activity and progress</small></span><span aria-hidden="true">↗</span></button>
+        <button type="button" class="vocab-dashboard-tool" data-action="teacher-open-usage"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▥</span><span><strong>Usage overview</strong><small>Open Student Progress · Vocabulary Usage</small></span><span aria-hidden="true">↗</span></button>
       </div></div>
       <div class="vocab-dashboard-panel vocab-dashboard-panel--accounts"><p class="vocab-dashboard-panel-label"><span aria-hidden="true">▣</span> CLASSROOM ADMIN</p><h2>Get students signed in</h2><div class="vocab-dashboard-tools">
         <button type="button" class="vocab-dashboard-tool vocab-dashboard-tool--login" data-action="teacher-create-login-cards"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▤</span><span><strong>Create student login cards</strong><small>Choose a class · select students · print</small></span><span aria-hidden="true">↗</span></button>
@@ -428,7 +428,7 @@ function handleClick(event) {
   if (!action) return;
   if (action === 'teacher-open-diagnostic') void openNGSLReport(target.dataset.initialClass??teacherState.currentClass?.id??'all').catch(showError);
   else if (action === 'ngsl-report-back') backFromNGSLReport();
-  else if (action === 'teacher-open-usage') void openStaffUsage().catch(showError);
+  else if (action === 'teacher-open-usage') globalThis.location.assign('./?report=vocabulary');
   else if (action === 'teacher-manage-student-passwords') void openStaffStudentPasswords().catch(showError);
   else if (action === 'teacher-create-login-cards') void openTeacherLoginCards().catch(showError);
   else if (action === 'staff-usage-back') returnFromStaffUsage();
