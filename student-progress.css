@@ -417,3 +417,9 @@
 .sp-report-info summary{cursor:pointer;display:list-item;width:fit-content;font-weight:600;padding:6px 0}
 .sp-report-info p{margin:6px 0 0;line-height:1.6}
 @media(max-width:560px){.sp-shell .sp-student-list .sp-student-filters .sp-filter-search{flex:1 1 100%;width:100%}.sp-shell .sp-student-list .sp-student-filters .sp-filter-sort{flex:1 1 140px}.sp-shell .sp-student-filters .sp-button{flex:0 1 auto}}
+
+/* Keep the reporting controls on an opaque, readable surface, not the hero art. */
+.sp-warm-overview .sp-warm-period{background:#fff;border:1px solid #dce6e8;border-radius:12px;padding:10px 14px;isolation:isolate;z-index:1;box-sizing:border-box}
+.sp-warm-overview .sp-warm-period .sp-tools label{color:#173b49;font-size:13px;font-weight:700;opacity:1;gap:10px}
+.sp-warm-overview .sp-warm-period .sp-tools select,.sp-warm-overview .sp-warm-period .sp-tools input{background:#fff;color:#173b49;min-height:36px;max-width:100%}
+@media(max-width:560px){.sp-warm-overview .sp-warm-period{padding:10px}.sp-warm-overview .sp-warm-period .sp-tools{max-width:100%}.sp-warm-overview .sp-warm-period .sp-tools label{flex-wrap:wrap}}
