@@ -170,7 +170,7 @@ test('leaving via the adaptive Unit control exits without submitting or settling
 
 test('the adaptive visual revision is carried through the cached entry points', () => {
   const source = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
-  assert.match(source('vocabulary.html'),/router\.js\?v=[^"]+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1"/);
+  assert.match(source('vocabulary.html'),/router\.js\?v=[^"]+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1"/);
   assert.match(source('vocabulary.html'),/vocabulary-study-app\.css\?v=adaptive-visual-r1"/);
   assert.match(source('vocabulary.html'),/pathway-question-progress\.js\?v=adaptive-visual-r1"/);
   const router = source('src/vocabulary/router.js');
