@@ -2,7 +2,8 @@ import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invit
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
-import { takeReturnPath, clearReturnTarget, getSessionStorage, takeVocabularyUsageLink } from './return-target.js?v=unified-reporting-v1';
+import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
+import { takeVocabularyUsageLink } from './reporting/usage-link.js?v=unified-reporting-v1';
 import { signIn, changePassword, getCurrentProfile } from './auth.js';
 import { loadApps } from './api.js';
 import { getSupabaseClient } from './supabase.js';
