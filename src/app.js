@@ -75,7 +75,7 @@ export async function bootApp(clientOverride = null) {
   const drawUsage=({preserve=false}={})=>{
     if(!staffProgress()||currentState.view!=='student-progress'||!usageSection())return;
     const old=preserve?root.querySelector('[data-staff-usage]'):null;
-    const saved=old?{view:old.dataset.studentView,query:old.dataset.studentQuery,limit:old.dataset.studentLimit,expanded:old.querySelector('[data-action="staff-usage-toggle-classes"]')?.getAttribute('aria-expanded')==='true'}:null;
+    const saved=old?{view:old.dataset.studentView,query:old.dataset.studentQuery,displayQuery:old.querySelector('[data-action="staff-usage-search"]')?.value,limit:old.dataset.studentLimit,expanded:old.querySelector('[data-action="staff-usage-toggle-classes"]')?.getAttribute('aria-expanded')==='true'}:null;
     const scope=progressState.scope==='all'&&currentState.profile.role==='admin'?'all':'mine';
     const scopeNav=currentState.profile.role==='admin'?'<div class="sp-warm-tabs sp-scope-tabs" role="group" aria-label="Class access scope">'+['mine','all'].map(s=>'<button class="sp-button" data-action="sp-scope" data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+(s==='mine'?'My Classes':'All Classes')+'</button>').join('')+'</div>':'<span class="sp-scope-label">My Classes</span>';
     root.innerHTML='<section class="sp-shell sp-warm-overview sp-unified-usage"><div class="sp-warm-hero"><div class="sp-warm-heading"><span class="sp-breadcrumb">Teacher analytics / Vocabulary Usage</span><h1>Student Progress</h1><p>Monitor vocabulary practice and progress.</p></div><div class="sp-warm-art" aria-hidden="true"></div><div class="sp-warm-actions"><button class="sp-button" data-action="sp-refresh">↻ Refresh</button><button class="sp-button" data-action="sp-home">‹ Back to Hub</button></div></div><div class="sp-unified-nav">'+usageNav()+scopeNav+'</div><div data-sp-usage-mount></div></section>';
@@ -83,7 +83,7 @@ export async function bootApp(clientOverride = null) {
     if(progressState.usageLoading){mount.innerHTML='<p role="status">Loading vocabulary usage…</p>';return;}
     if(!progressState.usageData||!usageModule){mount.innerHTML='<p role="alert">Vocabulary usage is unavailable.</p><button class="sp-button" data-action="sp-refresh">Try again</button>';return;}
     usageModule.renderVocabularyStaffUsage(mount,progressState.usageData,{days:progressState.usageDays,classId:progressState.usageClassId,studentId:progressState.usageStudentId,embedded:true});
-    if(saved){const panel=mount.querySelector('[data-staff-usage]');panel.dataset.studentView=saved.view??'active';panel.dataset.studentQuery=saved.query??'';panel.dataset.studentLimit=saved.limit??'10';const input=panel.querySelector('[data-action="staff-usage-search"]');if(input)input.value=saved.query??'';usageModule.updateVocabularyUsageStudentRows(mount);if(saved.expanded)panel.querySelector('[data-action="staff-usage-toggle-classes"]')?.click();}
+    if(saved){const panel=mount.querySelector('[data-staff-usage]');panel.dataset.studentView=saved.view??'active';panel.dataset.studentQuery=saved.query??'';panel.dataset.studentLimit=saved.limit??'10';const input=panel.querySelector('[data-action="staff-usage-search"]');if(input)input.value=saved.displayQuery??saved.query??'';usageModule.updateVocabularyUsageStudentRows(mount);if(saved.expanded)panel.querySelector('[data-action="staff-usage-toggle-classes"]')?.click();}
   };
   const loadUsage=async()=>{
     if(!staffProgress()||!usageSection())return;
