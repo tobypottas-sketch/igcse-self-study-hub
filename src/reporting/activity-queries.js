@@ -1,11 +1,29 @@
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
 
-export async function loadClassEvidence(client, students, period) {
+export async function loadClassEvidence(client, students, period, {assignedOnly=null}={}) {
   const start = new Date(period.start).toISOString();
   const end = new Date(period.end).toISOString();
   const asOf = new Date(period.asOf).toISOString();
   const ids = students.map(student => student.id);
   if (!ids.length) return { memberships:[], evidence:[] };
+  if(assignedOnly!==null&&typeof client.rpc==='function'){
+    const {data,error}=await client.rpc('teacher_progress_evidence',{
+      p_assigned_only:assignedOnly,p_start:start,p_end:end,p_as_of:asOf
+    });
+    if(!error&&!data?.requiresPaging){
+      if(!['memberships','events','missions','submissions'].every(key=>Array.isArray(data?.[key])))
+        throw Error('Invalid class evidence response.');
+      const permitted=new Set(ids);
+      return normalizeClassEvidence(
+        data.memberships.filter(row=>permitted.has(row.student_id)),
+        data.events.filter(row=>permitted.has(row.user_id)),
+        data.missions.filter(row=>permitted.has(row.student_id)),
+        data.submissions.filter(row=>permitted.has(row.student_id))
+      );
+    }
+    if(error&&!['PGRST202','42883'].includes(error.code))
+      throw Object.assign(Error('Unable to load class evidence.'),{code:error.code});
+  }
   const [memberships, events, missions, submissions] = await Promise.all([
     fetchAllRowsForIds(ids, batch => client.from('student_class_memberships')
       .select('id, student_id, class_id, started_at', { count:'exact' }).in('student_id',batch)
@@ -20,6 +38,10 @@ export async function loadClassEvidence(client, students, period) {
       .select('id, student_id, app_key, submitted_at', { count:'exact' }).in('student_id',batch)
       .gte('submitted_at',start).lt('submitted_at',end).lte('submitted_at',asOf).order('submitted_at').order('id'), { label:'recent writing submissions' })
   ]);
+  return normalizeClassEvidence(memberships,events,missions,submissions);
+}
+
+function normalizeClassEvidence(memberships,events,missions,submissions){
   return {
     memberships,
     evidence:[
@@ -42,12 +64,13 @@ export async function loadClassEvidence(client, students, period) {
   };
 }
 
-export function loadReportingCatalogue(client) {
-  return Promise.all([
+export function loadReportingCatalogue(client,{split=false}={}) {
+  const requests=[
     fetchAllRows(() => client.from('vocabulary_unit_occurrences')
       .select('occurrence_id, vocabulary_id, unit_number, unit_title', { count:'exact' })
       .eq('status','live').eq('active',true).order('occurrence_id'), { label:'published vocabulary occurrences' }),
     fetchAllRows(() => client.from('classes')
       .select('id, class_name, merit_pathways_required', { count:'exact' }).eq('active',true).order('id'), { label:'class merit thresholds' })
-  ]);
+  ];
+  return split?requests:Promise.all(requests);
 }

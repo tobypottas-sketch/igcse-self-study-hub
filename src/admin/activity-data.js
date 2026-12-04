@@ -1,10 +1,10 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1';
 import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 
-import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1';
+import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
@@ -91,19 +91,22 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null } = {}) {
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
   // Keep the original full-data path for Staff Administration and the merit notifier.
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';
-  const [records, [occurrences, classes]] = await Promise.all([
-    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null,assignedActorId), loadReportingCatalogue(client)
+  const [occurrencesRequest, classesRequest] = loadReportingCatalogue(client,{split:true});
+  const catalogue = occurrencesRequest.then(value=>({value}),error=>({error}));
+  const [records, classes, assigned] = await Promise.all([
+    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null,assignedActorId),
+    classesRequest,
+    assignedActorId === null ? null : loadAssignedClassIds(client,assignedActorId)
   ]);
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
-  const assigned = assignedActorId === null ? null : await loadAssignedClassIds(client,assignedActorId);
   const scopedClasses=classes.filter(c=>assigned===null||assigned.has(c.id));
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
@@ -113,7 +116,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
   if(rosterFirst){
-    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:scopedClasses.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
+    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:scopedClasses.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[],detailsPending:true,rosterPendingAnalytics:true};
     if(onRosterReady(roster)===false)return null;
     await new Promise(resolve=>setTimeout(resolve,0));
   }
@@ -135,14 +138,16 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       {label:'published adaptive membership'});
     return filterCurrentVerifiedAdaptiveEvidence(evidence,members);
   };
-  const adaptiveRequest=loadAdaptive();
+  const adaptiveRequest=progressive?null:loadAdaptive().then(value=>({value}),error=>({error}));
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
-  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
+  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}),{assignedOnly:progressive&&useEvidenceRpc?assignedActorId!==null:null}).then(value=>({value}),error=>({error}));
   if(rosterFirst){
     const extra=await loadActivityRows(client,false,['unit_check','merit_award'],assignedActorId);
     rows=[...rows,...extra];
   }
+  const {value:occurrences,error:catalogueError}=await catalogue;
+  if(catalogueError)throw catalogueError;
   const scopedIds=new Set(students.map(s=>s.id));
   const normalizeGlobal = source => payloads(source,'vocabulary_global_mastery').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
@@ -185,7 +190,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
     const globalMastery=normalizeGlobal(rows),unitMastery=normalizeUnit(rows);
     const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
+    const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
+    if(adaptiveError)throw adaptiveError;
     const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit, adaptiveCompletions });
     const byId = new Map(status.map(row => [row.studentId,row.pendingNumbers]));
     // A student enrolled in more than one of my classes still earns each merit only once.
@@ -213,7 +219,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       if (membership?.class_id === student.classId) student.startedAt = membership.started_at;
     }
     activity = evidence;
-  } catch {
+  } catch(error) {
+    if(error?.code==='42501')throw error;
     engagementAvailable = false;
   }
   const common={students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
@@ -223,19 +230,24 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
-    const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
-      loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery'],assignedActorId),
-      loadReportingCoverage(client,normalizedOccurrences),
-      loadMissions(),adaptiveRequest
-    ]);
-    if(mr.error)throw mr.error;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions});
+    const rosterKey=JSON.stringify(students.map(s=>[s.id,s.classId,s.meritPathwaysRequired]));
+    const details=await loadSharedDetails(rosterKey,async()=>{
+      const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
+        loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery'],assignedActorId),
+        loadReportingCoverage(client,normalizedOccurrences),
+        loadMissions(),loadAdaptive()
+      ]);
+      if(mr.error)throw mr.error;
+      return {missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions};
+    });
+    const dashboard=buildActivityDashboard({...common,...details});
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
   if(coverageResult.error)throw coverageResult.error;
   const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
+    const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
+    if(adaptiveError)throw adaptiveError;
     const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
