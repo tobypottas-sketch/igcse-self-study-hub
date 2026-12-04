@@ -38,12 +38,12 @@ function previewDashboard(now, meritOnly) {
     pendingMerits:students[0].pendingMerits, preview:true };
 }
 
-function loadActivityRows(client, meritOnly, requestedTypes = null) {
+function loadActivityRows(client, meritOnly, requestedTypes = null, assignedActorId = null) {
   const types = requestedTypes ?? ['student','vocabulary_global_mastery','vocabulary_unit_mastery','merit_award'];
   if (!requestedTypes && !meritOnly) types.push('unit_check');
   return fetchAllRows(() => ({
     async range(from, to) {
-      const result = await client.rpc('teacher_activity_rows',{}, { count:'exact' })
+      const result = await client.rpc('teacher_activity_rows',{p_types:types,p_assigned_only:assignedActorId!==null}, { count:'exact' })
         .in('record_type',types).order('record_type').order('payload').range(from,to);
       if (result.error) throw Object.assign(new Error('Unable to load staff activity records.'), {
         code:result.error.code, status:result.status
@@ -99,7 +99,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';
   const [records, [occurrences, classes]] = await Promise.all([
-    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null), loadReportingCatalogue(client)
+    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null,assignedActorId), loadReportingCatalogue(client)
   ]);
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
@@ -140,7 +140,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
   const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
   if(rosterFirst){
-    const extra=await loadActivityRows(client,false,['unit_check','merit_award']);
+    const extra=await loadActivityRows(client,false,['unit_check','merit_award'],assignedActorId);
     rows=[...rows,...extra];
   }
   const scopedIds=new Set(students.map(s=>s.id));
@@ -224,7 +224,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
     const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
-      loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
+      loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery'],assignedActorId),
       loadReportingCoverage(client,normalizedOccurrences),
       loadMissions(),adaptiveRequest
     ]);

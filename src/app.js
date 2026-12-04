@@ -10,7 +10,7 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1';
 import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
@@ -134,7 +134,9 @@ export async function bootApp(clientOverride = null) {
       if(!isCurrent())return;
       // Fail closed on any access error, and never present stale data as refreshed.
       progressCache=null;
-      progressState={...progressState,snapshot:null,snapshotKey:null,refreshing:false,loading:false}; drawProgress();
+      const transient=['57014','PGRST003','53300'].includes(error?.code);
+      const partial=transient&&progressState.snapshotKey===periodKey?progressState.snapshot:null;
+      progressState={...progressState,snapshot:partial,snapshotKey:partial?periodKey:null,refreshing:false,loading:false,error:transient?'Reporting request timed out. Refresh to retry; incomplete figures are not final.':'Unable to load authorised reporting data. Please retry.'}; drawProgress();
     }
   };
   const openProgress = async (section='classes') => {
