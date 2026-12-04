@@ -15,14 +15,15 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/return-target.js', null],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
   ['src/reporting/snapshot-cache.js', 'reporting-architecture-v1'],
-  ['src/reporting/activity-queries.js', 'adaptive-v3-2c-v1-reporting-architecture-v1'],
+  ['src/reporting/overview-coverage.js', 'cold-v1'],
+  ['src/reporting/activity-queries.js', 'adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1'],
   ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
@@ -31,7 +32,7 @@ const releaseModules = new Map([
   ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1'],
   ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1'],
-  ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1'],
+  ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1'],
   ['src/vocabulary/battles-app.js', 'arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2-click-v1'],
   ['src/views/home.js', homeVersion],
   ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1'],

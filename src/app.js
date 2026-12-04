@@ -11,7 +11,7 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1';
 import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
@@ -187,6 +187,11 @@ export async function bootApp(clientOverride = null) {
     try {
       const result=await progressCache.load(key,async publish=>{
         const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,
+          measure:async (stage,work)=>{
+            const start=performance.now();
+            try { return await work(); }
+            finally { performance.measure('reporting-overview-'+stage,{start,end:performance.now()}); }
+          },
           loadSharedDetails:(rosterKey,fetch)=>{
             const detailKey=JSON.stringify([identity,rosterKey]);
             return reuse&&detailCache.fresh(detailKey)?detailCache.get(detailKey).value:detailCache.load(detailKey,fetch);

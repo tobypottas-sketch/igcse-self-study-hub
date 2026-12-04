@@ -64,11 +64,12 @@ function normalizeClassEvidence(memberships,events,missions,submissions){
   };
 }
 
-export function loadReportingCatalogue(client,{split=false}={}) {
+export function loadReportingCatalogue(client,{split=false,readiness=false,beforeOccurrences=null}={}) {
+  const loadOccurrences=()=>fetchAllRows(() => client.from('vocabulary_unit_occurrences')
+      .select('occurrence_id, vocabulary_id, unit_number, unit_title'+(readiness?', set_number, position_in_unit, sense_id':''), { count:'exact' })
+      .eq('status','live').eq('active',true).order('occurrence_id'), { label:'published vocabulary occurrences' });
   const requests=[
-    fetchAllRows(() => client.from('vocabulary_unit_occurrences')
-      .select('occurrence_id, vocabulary_id, unit_number, unit_title', { count:'exact' })
-      .eq('status','live').eq('active',true).order('occurrence_id'), { label:'published vocabulary occurrences' }),
+    beforeOccurrences?beforeOccurrences.then(loadOccurrences):loadOccurrences(),
     fetchAllRows(() => client.from('classes')
       .select('id, class_name, merit_pathways_required', { count:'exact' }).eq('active',true).order('id'), { label:'class merit thresholds' })
   ];

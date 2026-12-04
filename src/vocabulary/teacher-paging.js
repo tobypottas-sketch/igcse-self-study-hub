@@ -47,6 +47,12 @@ export async function fetchAllRowsForIds(ids, makeQuery, options) {
   const unique = [...new Set(ids)];
   if (!unique.length) return [];
   const rows = [];
-  for (const part of chunk(unique, ID_CHUNK)) rows.push(...await fetchAllRows(() => makeQuery(part), options));
+  const parts = chunk(unique, ID_CHUNK);
+  const concurrency = options?.concurrency ?? 1;
+  for (let offset = 0; offset < parts.length; offset += concurrency) {
+    const batch = await Promise.all(parts.slice(offset, offset + concurrency)
+      .map(part => fetchAllRows(() => makeQuery(part), options)));
+    for (const result of batch) rows.push(...result);
+  }
   return rows;
 }

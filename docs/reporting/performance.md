@@ -60,3 +60,30 @@ Reproduce the browser benchmark with Playwright and Chromium installed and `CHRO
 4. Revert the app if needed. Existing clients can continue working with the additive migrations present. To remove the RPCs after reverting the app, drop `public.vocabulary_usage_summary(boolean,timestamptz)` and `public.teacher_progress_evidence(boolean,timestamptz,timestamptz,timestamptz)`. The migrations create no data, triggers or indexes.
 
 An authenticated production browser benchmark and production regression pass have not been performed. The school-scale cold Vocabulary Usage target is especially close given the 1.83-second isolated database measurement. Class Overview still needs profiling of its remaining evidence reads and full-statistics rendering before claiming the under-two-second target across scopes. If indexed direct aggregation misses the cold Vocabulary Usage target in production, profile the deployed plan and history distribution before considering an incremental rollup.
+
+## Cold Class Overview follow-up
+
+In a signed-in production My Classes run on `ed584a39bb9053e9e968b7e6fbda9908970133bf`, the roster painted in 604 ms and completed statistics took 14.14 seconds. The evidence RPC took 952 ms upstream. The catalogue trace extended about 12 seconds beyond the first report request. The original loader re-read occurrences for every unit and waited for each group of three units to fetch its items, contexts and activities and calculate readiness before starting the next group. Lifetime mastery used one sequential paging chain. The two traces together identify separate catalogue and mastery bottlenecks.
+
+The overview now reuses the existing staff-only published merit coverage snapshot when its revision and occurrence membership match. A cold visit reads the revision, occurrence list, compact snapshot and current revision. Subsequent complete loads can reuse the validated coverage for the same catalogue revision. Missing, invalid or stale snapshots use one batched read of the needed items, contexts and activities, reusing the report occurrence list. The canonical readiness evaluator still decides coverage. The fallback checks the revision again before committing figures when the revision endpoint exists. Unit registration follows the live occurrence list.
+
+The mastery read overlaps independent global and contextual pages using the existing scoped RPC. Mission and verified evidence filters permit two outstanding ID chunks each. Both forms of mastery remain necessary for existing student detail and are retained. Unit mastery, missions and coverage still feed the existing merit calculations. No reporting write, production migration, new grant or index ships in this change.
+
+### Reproduced performance
+
+The browser fixture adds ten units, 500 occurrences, 3,000 contexts, four missions and 24 combined mastery rows per learner. The fixture uses an 80 ms request delay and simulated 100 Mbps transfer. These are single-run comparisons with the same fixtures on both revisions and no production database execution. The primary stress fixture places all students in one assigned class. The separate browser security flows cover both administrator scopes and desktop, tablet and mobile layouts.
+
+| Students | Cold My Classes before | Cold My Classes after | Roster before / after | Requests before / after | Rows before / after | JSON bytes before / after |
+|---:|---:|---:|---:|---:|---:|---:|
+| 85 | 1,307 ms | 392 ms | 143 / 126 ms | 53 / 17 | 7,140 / 3,143 | 1,346,591 / 454,490 |
+| 250 | 1,336 ms | 579 ms | 137 / 129 ms | 63 / 27 | 12,255 / 8,258 | 2,079,654 / 1,187,554 |
+| 500 | 1,799 ms | 933 ms | 131 / 133 ms | 75 / 39 | 20,005 / 16,008 | 3,191,168 / 2,299,068 |
+| 1,000 | 3,203 ms | 1,763 ms | 220 / 213 ms | 103 / 67 | 35,505 / 31,508 | 5,414,302 / 4,522,202 |
+
+Catalogue requests fell from 41 to four on the initial visits, including two revision checks. The separately instrumented full-catalogue fixture used the released content and an 80 ms per-request delay. Legacy readiness used 40 requests and 4.44 MB. Batched readiness used 15 requests and 4.35 MB, with exact canonical coverage parity. Published readiness used two requests and 52.7 KB, including one revision recheck and excluding the initial revision and occurrence requests common to the reporting pipeline. The sample observed 3.12 s, 2.46 s and 0.56 s respectively, with concurrent fixture CPU contention.
+
+At 1,000 learners the candidate mastery stage took 1.20 s and remains the longest operation. Direct production inspection found 498 live occurrences, 3,030 live contexts, a valid published revision and a 5.52 MB raw server export. The browser does not fetch that export. Published coverage already uses primary-key lookup with existing staff RLS. Existing mastery, mission and membership indexes are retained. Statement durations for these candidate browser requests and cold administrator All Classes timings remain unmeasured.
+
+### Release
+
+Review the risk of changes during publication and verify the current published catalogue revision before rollout. Normal releases already publish a trusted revision-matched coverage snapshot. A stale publication remains usable through canonical batched coverage, with potentially higher latency. Deploy the frontend only after owner approval and verify fresh signed-in My Classes and All Classes, including the final mastery and pending merits stage. Revert the frontend commit to restore the earlier loader. No database rollback is required.
