@@ -135,6 +135,11 @@ function dailyChart(daily,days,now=new Date()) {
   return lead+'<div class="vocab-usage-chart" role="img" aria-label="Question attempts in seven consecutive time buckets">'+
     buckets.map(row=>'<div class="vocab-usage-bar'+(row.attempts?'':' is-empty')+'" title="'+escapeHtml(row.range)+': '+number(row.attempts)+' attempts"><strong>'+number(row.attempts)+'</strong><span class="vocab-usage-bar__track"><i style="height:'+Math.round(row.attempts/max*100)+'%"></i></span><small>'+escapeHtml(row.label)+'</small></div>').join('')+'</div>';
 }
+const usageRowModels=new WeakMap();
+const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'"><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
+    '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
+    escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
+
 export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',studentId=null,now=new Date(),embedded=false}={}) {
   const usage=calculateVocabularyUsage(model,{days,classId,studentId,now});
   const {overview,student}=usage;
@@ -156,14 +161,11 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     return '<button type="button" class="vocab-usage-class" data-action="staff-usage-class" data-value="'+escapeHtml(row.id)+'"><strong>'+escapeHtml(row.class_name)+'</strong><span>'+number(inClass.size)+' students</span><small aria-hidden="true">→</small></button>';
   }):[];
   const classGrid=classCards.map((html,index)=>index<8?html:html.replace('class="vocab-usage-class"','class="vocab-usage-class" data-class-extra hidden')).join('');
-  const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'" hidden><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
-    '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
-    escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
   const activeRows=usage.students.filter(s=>s.lastActive!==null);
   const inactiveRows=usage.students.filter(s=>s.lastActive===null);
   const tableHead='<thead><tr><th class="vocab-student-number">#</th><th>Student</th><th>Attempts</th><th>Time · est.</th><th>Words in progress</th><th>Words secure</th><th>Last active</th></tr></thead>';
   const studentTable='<div class="vocab-usage-tablewrap"><table>'+tableHead+'<tbody>'+
-    usage.students.map(tableRow).join('')+'</tbody></table></div>';
+    ''+'</tbody></table></div>';
   const studentTabs='<div class="vocab-usage-student-tabs" role="group" aria-label="Student activity filter">'+
     '<button type="button" data-action="staff-usage-view" data-value="active" class="vocab-usage-tab is-selected" aria-pressed="true">Practised <span>'+number(activeRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="inactive" class="vocab-usage-tab" aria-pressed="false">Not yet active <span>'+number(inactiveRows.length)+'</span></button>'+
@@ -196,8 +198,8 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     studentTable+'<p class="vocab-usage-no-results" data-usage-empty hidden>No students match this search and filter.</p>'+
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
     '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use UTC. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
-  // The complete permitted student list is in the DOM but only ten rows are visible.
-  // Search/filter/pagination operate on this scope without fetching or exposing other classes.
+  const panel=root.querySelector('[data-staff-usage]');
+  usageRowModels.set(panel,usage.students);
   updateVocabularyUsageStudentRows(root);
 }
 export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more=false}={}) {
@@ -212,22 +214,11 @@ export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more
   if(more)state.studentLimit=String(limit+10);
   const activeLimit=more?limit+10:limit;
   const q=state.studentQuery??'';
-  let matched=0,shown=0;
-  const rows=panel.querySelectorAll('[data-vocab-usage-student-row]');
-  for(const row of rows){
-    const matchesView=state.studentView==='all'||row.dataset.activity===state.studentView;
-    const matchesName=String(row.dataset.name??'').includes(q);
-    const matches=matchesView&&matchesName;
-    row.hidden=!matches||shown>=activeLimit;
-    if(matches){
-      matched++;
-      if(!row.hidden){
-        shown++;
-        const numberCell=row.querySelector?.('[data-student-number]');
-        if(numberCell)numberCell.textContent=String(shown);
-      }
-    }
-  }
+  const students=usageRowModels.get(panel)??[];
+  const matches=students.filter(row=>(state.studentView==='all'||(row.lastActive===null?'inactive':'active')===state.studentView)&&row.name.toLowerCase().includes(q));
+  const matched=matches.length,shown=Math.min(activeLimit,matched);
+  const body=panel.querySelector('tbody');
+  if(body)body.innerHTML=matches.slice(0,shown).map(tableRow).join('');
   for(const tab of panel.querySelectorAll('[data-action="staff-usage-view"]')){
     const selected=tab.dataset.value===state.studentView;
     tab.classList.toggle('is-selected',selected);
