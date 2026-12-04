@@ -117,7 +117,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
       in(key,value){params[key]=value;return q;},
       lt(){return q;}, lte(){return q;}, gte(key,value){params[key]=value;return q;},
       then(resolve,reject){return execute().then(resolve,reject);},
-      single(){return execute();}, range(from,to){return execute(from,to);}
+      single(){return execute();}, range(from,to){return {then(resolve,reject){return execute(from,to).then(resolve,reject);}};}
     };
     async function execute(from=0,to=999) {
       let data=[];
