@@ -1,0 +1,12 @@
+/* Shared exam connections: intentionally compact and subordinate to the question. */
+.vocab-exam-connection{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px 14px;margin:12px 0;border:1px solid var(--c-line,#d5e1e7);border-left:3px solid var(--study-accent,#087e80);border-radius:12px;background:var(--c-surface,#fff);color:var(--c-text,#173648);min-width:0}
+.vocab-exam-connection>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.vocab-exam-connection strong{font-size:.88rem;line-height:1.35;color:inherit}
+.vocab-exam-connection span{font-size:.82rem;line-height:1.4;color:inherit}
+.vocab-exam-connection .vocab-exam-eyebrow{font-size:.65rem;font-weight:700;letter-spacing:.065em;color:inherit;opacity:.82}
+.vocab-exam-icon{flex:none;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:#e4f3f1;color:#126c70!important}
+.vocab-exam-icon svg{width:18px;height:18px}
+.vocab-exam-objective,.vocab-exam-evidence{font-weight:600}
+.vocab-exam-connection--during{margin-bottom:0}
+.vocab-exam-card-skill{display:block;font-size:.75rem;font-weight:600;line-height:1.35;overflow-wrap:anywhere;color:inherit}
+@media(max-width:480px){.vocab-exam-connection{padding:10px;gap:8px}.vocab-exam-connection strong{font-size:.82rem}.vocab-exam-connection span{font-size:.78rem}.vocab-exam-icon{width:25px;height:25px}}
