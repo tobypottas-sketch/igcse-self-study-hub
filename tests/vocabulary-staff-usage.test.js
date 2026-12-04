@@ -225,7 +225,7 @@ function usageUiFixture(activities) {
  const counter={textContent:''},more={hidden:true,textContent:''},empty={hidden:true},body={innerHTML:''};
  const panel={dataset:{},querySelectorAll(selector){return selector==='[data-action="staff-usage-view"]'?buttons:[];},querySelector(selector){return selector==='tbody'?body:selector==='[data-usage-search-count]'?counter:selector==='[data-action="staff-usage-more-students"]'?more:selector==='[data-usage-empty]'?empty:null;}};
  let html='';
- const root={get innerHTML(){return html.replace(/<tbody>[\\s\\S]*?<\\/tbody>/,'<tbody>'+body.innerHTML+'</tbody>');},set innerHTML(value){html=value;body.innerHTML='';panel.dataset={};},querySelector(sel){return sel==='[data-staff-usage]'?panel:null;}};
+ const root={get innerHTML(){const start=html.indexOf('<tbody>'),end=html.indexOf('</tbody>');return start<0||end<0?html:html.slice(0,start+7)+body.innerHTML+html.slice(end);},set innerHTML(value){html=value;body.innerHTML='';panel.dataset={};},querySelector(sel){return sel==='[data-staff-usage]'?panel:null;}};
  if(activities.length)renderVocabularyStaffUsage(root,{role:'teacher',classes:[],memberships:[],mastery:[],profiles:activities.map(([name],i)=>({id:'s'+i,display_name:name})),events:activities.flatMap(([,activity],i)=>activity==='active'?[{user_id:'s'+i,event_type:'question_attempt',occurred_at:now.toISOString()}]:[])},{now});
  return {root,body,buttons,counter,more,get rows(){return [...body.innerHTML.matchAll(/<tr data-vocab-usage-student-row[^>]*>/g)];}};
 }
