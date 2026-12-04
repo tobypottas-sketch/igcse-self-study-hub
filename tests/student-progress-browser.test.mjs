@@ -89,6 +89,12 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor();
         await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).waitFor();
         assert.equal(await page.locator('.sp-ranking-table').count(),0);
+        assert.ok(await page.locator('.sp-warm-summary').isVisible());
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        await page.getByRole('button',{name:'Other',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'Other',exact:true}).getAttribute('aria-pressed'),'true');
+        await page.getByRole('button',{name:'All Classes',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'All Classes',exact:true}).getAttribute('aria-pressed'),'true');
         await page.locator('.sp-grid').getByRole('button',{name:'Empty assigned class'}).waitFor();
         await page.evaluate(()=>window.progressFixture.releaseDetails());
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
@@ -142,7 +148,7 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
           await page.getByRole('button',{name:'Refresh'}).click();
           await page.getByText('Refreshing… showing the previous snapshot.').waitFor();
           await page.locator('.sp-workspace header').getByRole('button',{name:'‹ All classes'}).click();
-          await page.locator('.sp-workspace header').getByRole('button',{name:'‹ Back to Hub'}).click();
+          await page.locator('.sp-warm-actions').getByRole('button',{name:'‹ Back to Hub'}).click();
           await page.evaluate(()=>window.progressFixture.release());
           await page.waitForFunction(()=>!!document.querySelector('[data-action="student-progress"]'));
           assert.equal(await page.locator('.sp-shell').count(),0);
