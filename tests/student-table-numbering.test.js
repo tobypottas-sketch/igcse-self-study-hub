@@ -57,7 +57,8 @@ test('polished diagnostic page and staff usage number the currently displayed ro
  assert.match(polished,/rows\.map\(\(row,index\)=>/);
  assert.match(polished,/colspan="7"/);
  assert.match(usage,/const tableRow=\(s,index\)=>/);
- assert.match(usage,/numberCell\.textContent=String\(shown\)/);
+ assert.match(usage,/matches\.slice\(0,shown\)\.map\(tableRow\)/);
+ assert.match(usage,/\(index\+1\)/);
  assert.match(usage,/class="vocab-student-number" data-student-number/);
 });
 

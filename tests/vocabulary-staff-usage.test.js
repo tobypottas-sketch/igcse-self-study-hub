@@ -40,7 +40,7 @@ test('class filter hides other class students and refuses foreign student detail
  assert.equal(a.overview.attempts,2);
 });
 test('render escapes student names, offers real actions and no demo metrics',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,{...data,profiles:[{id:'s1',display_name:'<script>danger</script>'}]},{now});
  assert.doesNotMatch(root.innerHTML,/<script>/);
  assert.match(root.innerHTML,/&lt;script&gt;/);
@@ -67,7 +67,7 @@ test('teacher class permissions constrain the user and event query before loadin
  const results={
   classes:allClasses,student_class_memberships:allMemberships,teacher_classes:[{teacher_id:'teacher1',class_id:'c1'}],
   profiles:[{id:'s1',role:'student',active:true,display_name:'One'},{id:'s2',role:'student',active:true,display_name:'Two'}],
-  activity_events:[{id:'e1',user_id:'s1',event_type:'question_attempt',occurred_at:'2026-11-10T00:00:00Z'}],
+  activity_events:[...data.events.map(e=>({...e,app_key:'vocabulary_paraphrase'})),{id:'boundary',user_id:'s1',app_key:'vocabulary_paraphrase',event_type:'question_attempt',occurred_at:'2026-10-14T12:00:00Z'},{id:'old',user_id:'s1',app_key:'vocabulary_paraphrase',event_type:'question_attempt',occurred_at:'2026-10-14T11:59:59Z'},{id:'irrelevant',user_id:'s1',app_key:'vocabulary_paraphrase',event_type:'page_view',occurred_at:'2026-11-10T00:00:00Z'},{id:'future',user_id:'s1',app_key:'vocabulary_paraphrase',event_type:'question_attempt',occurred_at:'2026-11-14T00:00:00Z'}],
   vocabulary_global_mastery:[]
  };
  const client={from(table){
@@ -75,17 +75,21 @@ test('teacher class permissions constrain the user and event query before loadin
   const builder={
    select(){return builder},eq(k,v){filters.push([k,'eq',v]);return builder},
    is(k,v){filters.push([k,'is',v]);return builder},
-   in(k,vs){filters.push([k,'in',vs]);return builder},
+   in(k,vs){filters.push([k,'in',vs]);return builder},gte(k,v){filters.push([k,'gte',v]);return builder},lte(k,v){filters.push([k,'lte',v]);return builder},
    order(){return builder},
    range(from,to){
     calls.push({table,filters:[...filters]});
-    const data=results[table].filter(row=>filters.every(([k,op,v])=>op==='eq'?row[k]===v:op==='is'?row[k]===v:v.includes(row[k])));
+    const data=results[table].filter(row=>filters.every(([k,op,v])=>op==='eq'||op==='is'?row[k]===v:op==='gte'?Date.parse(row[k])>=Date.parse(v):op==='lte'?Date.parse(row[k])<=Date.parse(v):v.includes(row[k])));
     return Promise.resolve({data:data.slice(from,to+1),count:data.length,error:null});
    }
   };
   return builder;
  }};
- const loaded=await loadVocabularyStaffUsage(client,{id:'teacher1',role:'teacher'});
+ const loaded=await loadVocabularyStaffUsage(client,{id:'teacher1',role:'teacher'},{days:30,now});
+ const historical=await loadVocabularyStaffUsage(client,{id:'teacher1',role:'teacher'},{days:0,now});
+ assert.deepEqual(loaded.events.map(e=>e.id),['e1','e2','boundary']);
+ assert.ok(historical.events.some(e=>e.id==='old'));
+ for(const days of [7,30])assert.deepEqual(calculateVocabularyUsage(loaded,{days,now}),calculateVocabularyUsage(historical,{days,now}));
  assert.deepEqual(loaded.classes.map(row=>row.id),['c1']);
  assert.deepEqual(loaded.profiles.map(row=>row.id),['s1']);
  const eventCall=calls.find(row=>row.table==='activity_events');
@@ -94,7 +98,7 @@ test('teacher class permissions constrain the user and event query before loadin
 });
 
 test('seven-day chart partitions dates without duplicating attempts',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,data,{days:7,now});
  const chart=root.innerHTML.match(/<div class="vocab-usage-chart"[\s\S]*?<\/div><\/article>/)?.[0] ?? '';
  assert.match(chart,/vocab-usage-bar/);
@@ -138,7 +142,7 @@ test('existing Teacher Analytics loads names and data only from owned classes',a
 
 
 test('class summary uses one selected class rather than school-wide class count',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,{...data,role:'admin'},{days:7,classId:'c1',now});
  assert.match(root.innerHTML,/1<\/strong><span><b>Selected class<\/b>/);
  assert.doesNotMatch(root.innerHTML,/2<\/strong><span><b>Active classes/);
@@ -148,7 +152,7 @@ test('class summary uses one selected class rather than school-wide class count'
  assert.equal(selected.overview.wordsSecure,1);
 });
 test('student activity offers filtered paginated views without an enormous expanded list',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,data,{days:7,classId:'c2',now});
  assert.match(root.innerHTML,/data-action="staff-usage-view"/);
  assert.match(root.innerHTML,/data-value="active"/);
@@ -157,6 +161,7 @@ test('student activity offers filtered paginated views without an enormous expan
  assert.match(root.innerHTML,/data-action="staff-usage-more-students"/);
  assert.match(root.innerHTML,/data-usage-empty hidden/);
  assert.doesNotMatch(root.innerHTML,/data-usage-inactive/);
+ updateVocabularyUsageStudentRows(root,{view:'inactive'});
  assert.match(root.innerHTML,/data-activity="inactive"/);
 });
 test('building and secure are learning evidence, not mastered',()=>{
@@ -169,7 +174,7 @@ test('building and secure are learning evidence, not mastered',()=>{
 });
 
 test('polished insight copy preserves scope, meaning and date window',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,{...data,role:'admin'},{days:30,now});
  assert.match(root.innerHTML,/Participation and progress/);
  assert.match(root.innerHTML,/Words in progress/);
@@ -184,14 +189,14 @@ test('polished insight copy preserves scope, meaning and date window',()=>{
  assert.match(root.innerHTML,/data-action="staff-usage-student"/);
 });
 test('seven-day copy accurately describes daily bars',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,data,{days:7,now});
  assert.match(root.innerHTML,/Daily question attempts/);
  assert.match(root.innerHTML,/Question submissions/);
 });
 
 test('class chooser is compact but all classes remain accessible',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  const classes=Array.from({length:16},(_,i)=>({id:'class'+i,class_name:'G'+(9+i%3)+' ESL '+(i+1)}));
  renderVocabularyStaffUsage(root,{...data,classes,role:'admin'},{days:30,now});
  assert.equal((root.innerHTML.match(/data-action="staff-usage-class"/g)||[]).length,16);
@@ -204,7 +209,7 @@ test('class chooser is compact but all classes remain accessible',()=>{
  assert.match(root.innerHTML,/data-action="staff-usage-select-class"/);
 });
 test('compact insight labels retain accurate time and status meaning',()=>{
- const root={innerHTML:''};
+ const root=usageUiFixture([]).root;
  renderVocabularyStaffUsage(root,data,{days:7,now});
  assert.match(root.innerHTML,/Not yet practising/);
  assert.match(root.innerHTML,/In this period/);
@@ -216,42 +221,37 @@ test('compact insight labels retain accurate time and status meaning',()=>{
 });
 
 function usageUiFixture(activities) {
- const rows=activities.map(([name,activity])=>({dataset:{name,activity},hidden:true}));
  const buttons=['active','inactive','all'].map(value=>({dataset:{value},classList:{toggle(k,v){this.selected=v;}},setAttribute(k,v){this[k]=v;}}));
- const counter={textContent:''},more={hidden:true,textContent:''};
- const panel={dataset:{},querySelectorAll(selector){
-   if(selector==='[data-vocab-usage-student-row]')return rows;
-   if(selector==='[data-action="staff-usage-view"]')return buttons;
-   return [];
- },querySelector(selector) {
-   if(selector==='[data-usage-search-count]')return counter;
-   if(selector==='[data-action="staff-usage-more-students"]')return more;
-   return null;
- }};
- return {root:{querySelector(sel){return sel==='[data-staff-usage]'?panel:null;}},rows,buttons,counter,more};
+ const counter={textContent:''},more={hidden:true,textContent:''},empty={hidden:true},body={innerHTML:''};
+ const panel={dataset:{},querySelectorAll(selector){return selector==='[data-action="staff-usage-view"]'?buttons:[];},querySelector(selector){return selector==='tbody'?body:selector==='[data-usage-search-count]'?counter:selector==='[data-action="staff-usage-more-students"]'?more:selector==='[data-usage-empty]'?empty:null;}};
+ let html='';
+ const root={get innerHTML(){const start=html.indexOf('<tbody>'),end=html.indexOf('</tbody>');return start<0||end<0?html:html.slice(0,start+7)+body.innerHTML+html.slice(end);},set innerHTML(value){html=value;body.innerHTML='';panel.dataset={};},querySelector(sel){return sel==='[data-staff-usage]'?panel:null;}};
+ if(activities.length)renderVocabularyStaffUsage(root,{role:'teacher',classes:[],memberships:[],mastery:[],profiles:activities.map(([name],i)=>({id:'s'+i,display_name:name})),events:activities.flatMap(([,activity],i)=>activity==='active'?[{user_id:'s'+i,event_type:'question_attempt',occurred_at:now.toISOString()}]:[])},{now});
+ return {root,body,buttons,counter,more,get rows(){return [...body.innerHTML.matchAll(/<tr data-vocab-usage-student-row[^>]*>/g)];}};
 }
 test('student views display just ten rows, with load-more revealing the next ten',()=>{
  const fixture=usageUiFixture([...Array.from({length:43},(_,i)=>['active'+i,'active']),...Array.from({length:226},(_,i)=>['inactive'+i,'inactive'])]);
  updateVocabularyUsageStudentRows(fixture.root);
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,10);
+ assert.equal(fixture.rows.length,10);
  assert.equal(fixture.more.hidden,false);
  assert.equal(fixture.counter.textContent,'Showing 10 of 43 students');
  updateVocabularyUsageStudentRows(fixture.root,{more:true});
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,20);
+ assert.equal(fixture.rows.length,20);
  updateVocabularyUsageStudentRows(fixture.root,{view:'inactive'});
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,10);
+ assert.equal(fixture.rows.length,10);
  assert.equal(fixture.counter.textContent,'Showing 10 of 226 students');
  updateVocabularyUsageStudentRows(fixture.root,{view:'all'});
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,10);
+ assert.equal(fixture.rows.length,10);
  assert.equal(fixture.counter.textContent,'Showing 10 of 269 students');
 });
 test('search matches students beyond first ten and handles empty results',()=>{
  const fixture=usageUiFixture(Array.from({length:269},(_,i)=>[i===256?'find this student':'learner '+i,i%3===0?'active':'inactive']));
  updateVocabularyUsageStudentRows(fixture.root,{view:'all',query:'find this student'});
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,1);
- assert.equal(fixture.rows[256].hidden,false);
+ assert.equal(fixture.rows.length,1);
+ assert.match(fixture.body.innerHTML,/find this student/);
+ assert.match(fixture.body.innerHTML,/data-student-number>1<\/td>/);
  assert.equal(fixture.more.hidden,true);
  updateVocabularyUsageStudentRows(fixture.root,{query:'not present'});
- assert.equal(fixture.rows.filter(r=>!r.hidden).length,0);
+ assert.equal(fixture.rows.length,0);
  assert.match(fixture.counter.textContent,/No students match/);
 });

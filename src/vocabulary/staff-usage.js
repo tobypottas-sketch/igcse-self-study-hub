@@ -17,7 +17,7 @@ function scopeClassRows(classes,memberships,teacherAssignments,profile) {
   const allowed=new Set(teacherAssignments.filter(row=>row.teacher_id===profile.id).map(row=>row.class_id));
   return classes.filter(row=>allowed.has(row.id));
 }
-export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine'}={}) {
+export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine',days=0,now=new Date()}={}) {
   if(!client || !profile?.id || profile.active===false || profile.must_change_password || !['teacher','admin'].includes(profile.role))throw Error('Staff authorisation required.');
   const all=profile.role==='admin'&&scope==='all';
   const scopedProfile={...profile,role:all?'admin':'teacher'};
@@ -36,15 +36,21 @@ export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.ro
     ?await fetchAllRows(()=>client.from('profiles').select('id,display_name,role,active',{count:'exact'}).eq('role','student').eq('active',true).order('id'),{label:'student profiles'})
     :await fetchAllRowsForIds(permittedIds,ids=>client.from('profiles').select('id,display_name,role,active',{count:'exact'}).in('id',ids).eq('role','student').eq('active',true).order('id'),{label:'assigned class students'});
   const studentIds=uniqueIds(profiles,'id');
+  const end=new Date(now).toISOString();
+  const windowDays=Number(days)===0?0:30;
+  const start=windowDays?new Date(new Date(now).getTime()-windowDays*DAY_MS).toISOString():null;
   const [events,mastery]=await Promise.all([
-    fetchAllRowsForIds(studentIds,ids=>client.from('activity_events')
-      .select('id,user_id,event_type,occurred_at,active_seconds',{count:'exact'})
-      .eq('app_key',APP).in('user_id',ids).order('occurred_at').order('id'),{label:'Vocabulary activity'}),
+    fetchAllRowsForIds(studentIds,ids=>{
+      let query=client.from('activity_events').select('id,user_id,event_type,occurred_at,active_seconds',{count:'exact'})
+        .eq('app_key',APP).in('user_id',ids).in('event_type',['question_attempt','active_time']).lte('occurred_at',end);
+      if(start)query=query.gte('occurred_at',start);
+      return query.order('occurred_at').order('id');
+    },{label:'Vocabulary activity'}),
     fetchAllRowsForIds(studentIds,ids=>client.from('vocabulary_global_mastery')
       .select('student_id,vocabulary_id,status',{count:'exact'})
       .in('student_id',ids).in('status',['building','secure']).order('student_id').order('vocabulary_id'),{label:'Vocabulary mastery'})
   ]);
-  return {role:scopedProfile.role,classes,profiles,memberships,events,mastery};
+  return {role:scopedProfile.role,classes,profiles,memberships,events,mastery,windowDays,asOf:end};
 }
 export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=null,now=new Date()}={}) {
   const dayCount=validDays.has(Number(days))?Number(days):30;
@@ -52,11 +58,8 @@ export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=n
   const chosenClass=classes.find(row=>row.id===classId)??null;
   const classStudents=new Set((data.memberships??[]).filter(row=>row.class_id===chosenClass?.id).map(row=>row.student_id));
   const scoped=(data.profiles??[]).filter(row=>!chosenClass||classStudents.has(row.id));
-  const allowed=new Set(scoped.map(row=>row.id));
-  const ending=new Date(now);
-  const since=dayCount ? new Date(ending.getTime()-dayCount*DAY_MS) : null;
-  const events=(data.events??[]).filter(row=>allowed.has(row.user_id) &&
-    (!since || new Date(row.occurred_at)>=since) && new Date(row.occurred_at)<=ending);
+  const ending=new Date(now).getTime();
+  const since=dayCount ? ending-dayCount*DAY_MS : -Infinity;
   const students=new Map(scoped.map(row=>[row.id,{
     id:row.id,name:row.display_name||'Unnamed student',attempts:0,seconds:0,
     lastActive:null,activeDays:new Set(),wordsLearning:0,wordsSecure:0
@@ -68,11 +71,11 @@ export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=n
     if(row.status==='secure') student.wordsSecure++;
   }
   const daily=new Map();
-  for(const row of events) {
+  for(const row of data.events??[]) {
     const user=students.get(row.user_id);
     if(!user)continue;
     const stamp=new Date(row.occurred_at);
-    if(Number.isNaN(stamp.getTime()))continue;
+    if(!Number.isFinite(stamp.getTime())||stamp.getTime()<since||stamp.getTime()>ending)continue;
     const day=dateKey(stamp);
     const isAttempt=row.event_type==='question_attempt';
     const activeSeconds=row.event_type==='active_time'?Math.max(0,Number(row.active_seconds)||0):0;
@@ -132,6 +135,11 @@ function dailyChart(daily,days,now=new Date()) {
   return lead+'<div class="vocab-usage-chart" role="img" aria-label="Question attempts in seven consecutive time buckets">'+
     buckets.map(row=>'<div class="vocab-usage-bar'+(row.attempts?'':' is-empty')+'" title="'+escapeHtml(row.range)+': '+number(row.attempts)+' attempts"><strong>'+number(row.attempts)+'</strong><span class="vocab-usage-bar__track"><i style="height:'+Math.round(row.attempts/max*100)+'%"></i></span><small>'+escapeHtml(row.label)+'</small></div>').join('')+'</div>';
 }
+const usageRowModels=new WeakMap();
+const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'"><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
+    '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
+    escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
+
 export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',studentId=null,now=new Date(),embedded=false}={}) {
   const usage=calculateVocabularyUsage(model,{days,classId,studentId,now});
   const {overview,student}=usage;
@@ -146,20 +154,18 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     metric('Question attempts',number(overview.attempts),'All attempts, including retries','violet')+
     metric('Recorded time',formatDuration(overview.seconds),'Legacy practice time estimate','orange');
   // A short first scan, with the full class list available on demand.
+  const classCounts=new Map(),visibleIds=new Set(usage.students.map(s=>s.id));
+  if(usage.classId==='all')for(const m of model.memberships??[]){if(!visibleIds.has(m.student_id))continue;const ids=classCounts.get(m.class_id)??new Set();ids.add(m.student_id);classCounts.set(m.class_id,ids);}
   const classCards=usage.classId==='all' ? usage.classes.map(row=>{
-    const students=new Set((model.memberships??[]).filter(m=>m.class_id===row.id).map(m=>m.student_id));
-    const inClass=usage.students.filter(s=>students.has(s.id));
-    return '<button type="button" class="vocab-usage-class" data-action="staff-usage-class" data-value="'+escapeHtml(row.id)+'"><strong>'+escapeHtml(row.class_name)+'</strong><span>'+number(inClass.length)+' students</span><small aria-hidden="true">→</small></button>';
+    const inClass=classCounts.get(row.id)??new Set();
+    return '<button type="button" class="vocab-usage-class" data-action="staff-usage-class" data-value="'+escapeHtml(row.id)+'"><strong>'+escapeHtml(row.class_name)+'</strong><span>'+number(inClass.size)+' students</span><small aria-hidden="true">→</small></button>';
   }):[];
   const classGrid=classCards.map((html,index)=>index<8?html:html.replace('class="vocab-usage-class"','class="vocab-usage-class" data-class-extra hidden')).join('');
-  const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'" hidden><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
-    '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
-    escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
   const activeRows=usage.students.filter(s=>s.lastActive!==null);
   const inactiveRows=usage.students.filter(s=>s.lastActive===null);
   const tableHead='<thead><tr><th class="vocab-student-number">#</th><th>Student</th><th>Attempts</th><th>Time · est.</th><th>Words in progress</th><th>Words secure</th><th>Last active</th></tr></thead>';
   const studentTable='<div class="vocab-usage-tablewrap"><table>'+tableHead+'<tbody>'+
-    usage.students.map(tableRow).join('')+'</tbody></table></div>';
+    ''+'</tbody></table></div>';
   const studentTabs='<div class="vocab-usage-student-tabs" role="group" aria-label="Student activity filter">'+
     '<button type="button" data-action="staff-usage-view" data-value="active" class="vocab-usage-tab is-selected" aria-pressed="true">Practised <span>'+number(activeRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="inactive" class="vocab-usage-tab" aria-pressed="false">Not yet active <span>'+number(inactiveRows.length)+'</span></button>'+
@@ -192,8 +198,8 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     studentTable+'<p class="vocab-usage-no-results" data-usage-empty hidden>No students match this search and filter.</p>'+
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
     '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use UTC. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
-  // The complete permitted student list is in the DOM but only ten rows are visible.
-  // Search/filter/pagination operate on this scope without fetching or exposing other classes.
+  const panel=root.querySelector('[data-staff-usage]');
+  usageRowModels.set(panel,usage.students);
   updateVocabularyUsageStudentRows(root);
 }
 export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more=false}={}) {
@@ -208,22 +214,11 @@ export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more
   if(more)state.studentLimit=String(limit+10);
   const activeLimit=more?limit+10:limit;
   const q=state.studentQuery??'';
-  let matched=0,shown=0;
-  const rows=panel.querySelectorAll('[data-vocab-usage-student-row]');
-  for(const row of rows){
-    const matchesView=state.studentView==='all'||row.dataset.activity===state.studentView;
-    const matchesName=String(row.dataset.name??'').includes(q);
-    const matches=matchesView&&matchesName;
-    row.hidden=!matches||shown>=activeLimit;
-    if(matches){
-      matched++;
-      if(!row.hidden){
-        shown++;
-        const numberCell=row.querySelector?.('[data-student-number]');
-        if(numberCell)numberCell.textContent=String(shown);
-      }
-    }
-  }
+  const students=usageRowModels.get(panel)??[];
+  const matches=students.filter(row=>(state.studentView==='all'||(row.lastActive===null?'inactive':'active')===state.studentView)&&row.name.toLowerCase().includes(q));
+  const matched=matches.length,shown=Math.min(activeLimit,matched);
+  const body=panel.querySelector('tbody');
+  if(body)body.innerHTML=matches.slice(0,shown).map(tableRow).join('');
   for(const tab of panel.querySelectorAll('[data-action="staff-usage-view"]')){
     const selected=tab.dataset.value===state.studentView;
     tab.classList.toggle('is-selected',selected);
