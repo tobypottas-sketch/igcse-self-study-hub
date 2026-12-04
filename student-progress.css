@@ -425,3 +425,41 @@
 @media(max-width:560px){.sp-warm-overview .sp-warm-period{padding:10px}.sp-warm-overview .sp-warm-period .sp-tools{max-width:100%}.sp-warm-overview .sp-warm-period .sp-tools label{flex-wrap:wrap}}
 
 .sp-warm-overview .sp-unified-nav{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid #dce6e8;border-radius:12px;padding:10px 14px;margin:0 0 12px}.sp-unified-usage .vocab-usage-shell{max-width:100%;margin:0;padding:0;min-width:0}.sp-unified-usage .vocab-usage-hero{background:#075e69;border-radius:14px;padding:18px 22px}.sp-unified-usage .vocab-usage-controls{padding:12px;background:#fff;border:1px solid #dce6e8;border-radius:12px;gap:12px 20px}.sp-unified-usage .vocab-usage-search input{max-width:260px}.sp-unified-usage .vocab-usage-foot summary{cursor:pointer;font-weight:600}.sp-unified-usage .vocab-usage-tablewrap{max-width:100%}.sp-unified-usage .vocab-usage-class[hidden]{display:none}
+
+
+/* Reporting header refinement: keep the classroom illustration visible between controls. */
+.sp-shell.sp-warm-overview .sp-unified-nav,
+.sp-shell.sp-warm-overview .sp-warm-period{
+  background:transparent;
+  border:0;
+  box-shadow:none;
+  border-radius:0;
+  padding:0;
+  margin-bottom:12px;
+}
+.sp-shell.sp-warm-overview .sp-unified-nav{justify-content:flex-start}
+.sp-shell.sp-warm-overview .sp-unified-tabs{
+  background:rgba(255,255,255,.92);
+  border:1px solid #dce6e8;
+  box-shadow:0 2px 9px #153b4809;
+  backdrop-filter:blur(6px);
+}
+.sp-shell.sp-warm-overview .sp-warm-period .sp-scope-tabs{
+  background:rgba(255,255,255,.92);
+  backdrop-filter:blur(6px);
+}
+.sp-shell.sp-warm-overview .sp-warm-period .sp-period-tools{
+  margin:0;
+  padding:5px 8px;
+  border:1px solid #dce6e8;
+  border-radius:10px;
+  background:rgba(255,255,255,.92);
+  backdrop-filter:blur(6px);
+}
+.sp-shell.sp-warm-overview .sp-warm-period .sp-period-tools label{gap:9px}
+.sp-shell.sp-warm-overview .sp-warm-period .sp-period-tools select,
+.sp-shell.sp-warm-overview .sp-warm-period .sp-period-tools input{min-height:32px}
+@media(max-width:560px){
+  .sp-shell.sp-warm-overview .sp-warm-period{align-items:stretch}
+  .sp-shell.sp-warm-overview .sp-warm-period .sp-period-tools{width:fit-content;max-width:100%;box-sizing:border-box}
+}
