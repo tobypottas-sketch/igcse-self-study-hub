@@ -20,6 +20,8 @@ const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/app.js', hubVersion],
   ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
@@ -36,7 +38,7 @@ const releaseModules = new Map([
   ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1'],
   ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
-  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
@@ -185,7 +187,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
-          ? [expected, '/' + path + '?v=' + adaptiveVersion]
+          ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
           expectedUrls.sort(), `${label}: ${path}`);
