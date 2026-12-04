@@ -20,6 +20,15 @@ function scopeClassRows(classes,memberships,teacherAssignments,profile) {
 export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine',days=0,now=new Date()}={}) {
   if(!client || !profile?.id || profile.active===false || profile.must_change_password || !['teacher','admin'].includes(profile.role))throw Error('Staff authorisation required.');
   const all=profile.role==='admin'&&scope==='all';
+  if(typeof client.rpc==='function'){
+    const {data,error}=await client.rpc('vocabulary_usage_summary',{p_assigned_only:!all,p_as_of:new Date(now).toISOString()});
+    if(!error){
+      if(!data || !Array.isArray(data.totals) || !Array.isArray(data.daily))throw Error('Invalid vocabulary reporting summary.');
+      return data;
+    }
+    // Existing deployments can serve the previous reader until the migration is installed.
+    if(!['PGRST202','42883'].includes(error.code))throw Object.assign(Error('Unable to load vocabulary usage.'),{code:error.code});
+  }
   const scopedProfile={...profile,role:all?'admin':'teacher'};
   const [classRows,membershipRows,assignments]=await Promise.all([
     fetchAllRows(()=>client.from('classes').select('id,class_name,active',{count:'exact'}).eq('active',true).order('id'),{label:'classes'}),
@@ -52,7 +61,7 @@ export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.ro
   ]);
   return {role:scopedProfile.role,classes,profiles,memberships,events,mastery,windowDays,asOf:end};
 }
-export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=null,now=new Date()}={}) {
+function buildVocabularyUsage(data,{days=30,classId='all',now=new Date()}={}) {
   const dayCount=validDays.has(Number(days))?Number(days):30;
   const classes=data.classes??[];
   const chosenClass=classes.find(row=>row.id===classId)??null;
@@ -62,7 +71,7 @@ export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=n
   const since=dayCount ? ending-dayCount*DAY_MS : -Infinity;
   const students=new Map(scoped.map(row=>[row.id,{
     id:row.id,name:row.display_name||'Unnamed student',attempts:0,seconds:0,
-    lastActive:null,activeDays:new Set(),wordsLearning:0,wordsSecure:0
+    lastActive:null,activeDays:new Set(),wordsLearning:row.wordsLearning??0,wordsSecure:row.wordsSecure??0
   }]));
   // Current global status is not the same as complete five-stage mastery.
   for(const row of data.mastery??[])if(students.has(row.student_id)) {
@@ -90,7 +99,10 @@ export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=n
     bucket.users.add(user.id);
     daily.set(day,bucket);
   }
-  const studentRows=[...students.values()].map(row=>({...row,activeDays:row.activeDays.size}));
+  for(const [period,id,attempts,seconds,activeDays,lastActive] of data.totals??[]){
+    if(period===dayCount&&students.has(id))Object.assign(students.get(id),{attempts,seconds,activeDays,lastActive});
+  }
+  const studentRows=[...students.values()].map(row=>({...row,activeDays:row.activeDays.size??row.activeDays}));
   studentRows.sort((a,b)=>b.attempts-a.attempts||b.seconds-a.seconds||a.name.localeCompare(b.name));
   const activeStudents=studentRows.filter(row=>row.lastActive!==null).length;
   const overview={
@@ -101,11 +113,24 @@ export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=n
     wordsSecure:studentRows.reduce((n,row)=>n+row.wordsSecure,0),
     inactive:studentRows.length-activeStudents
   };
-  const dailyRows=[...daily.values()].sort((a,b)=>a.day.localeCompare(b.day))
+  const dailyRows=data.totals ? data.daily.filter(row=>row[0]===dayCount&&row[1]===(chosenClass?.id??null))
+    .map(([, ,day,attempts,seconds,activeStudents])=>({day,attempts,seconds,activeStudents})) : [...daily.values()].sort((a,b)=>a.day.localeCompare(b.day))
     .map(row=>({day:row.day,attempts:row.attempts,seconds:row.seconds,activeStudents:row.users.size}));
-  const visibleStudent=studentId?studentRows.find(row=>row.id===studentId)??null:null;
   return {days:dayCount,classId:chosenClass?.id??'all',className:chosenClass?.class_name??null,
-    role:data.role,classes,overview,students:studentRows,daily:dailyRows,student:visibleStudent};
+    role:data.role,classes,overview,students:studentRows,daily:dailyRows,student:null};
+}
+const usageModels=new WeakMap();
+export function calculateVocabularyUsage(data,{days=30,classId='all',studentId=null,now=new Date()}={}){
+  let models=usageModels.get(data);
+  if(!models){models=new Map();usageModels.set(data,models);}
+  const key=JSON.stringify([days,classId,new Date(now).getTime()]);
+  let model=models.get(key);
+  if(!model){
+    model=buildVocabularyUsage(data,{days,classId,now});
+    if(models.size>=12)models.delete(models.keys().next().value);
+    models.set(key,model);
+  }
+  return studentId?{...model,student:model.students.find(row=>row.id===studentId)??null}:model;
 }
 function metric(title,value,caption,tone) {
   return '<article class="vocab-usage-metric" data-tone="'+tone+'"><span class="vocab-usage-metric__label">'+escapeHtml(title)+'</span><strong class="vocab-usage-metric__value">'+escapeHtml(value)+'</strong><small class="vocab-usage-metric__caption">'+escapeHtml(caption)+'</small></article>';
@@ -140,6 +165,17 @@ const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.
     '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
     escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
 
+function renderSpotlight(student){
+  const spotlightIcon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
+  return student?'<section class="vocab-usage-detail" aria-label="Individual vocabulary activity"><header class="vu-spotlight-header"><span class="vu-spotlight-avatar" aria-hidden="true">'+escapeHtml(student.name.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase())+'</span><div class="vu-spotlight-identity"><h3>'+escapeHtml(student.name)+'</h3><span>Individual vocabulary activity</span></div><button type="button" class="vu-spotlight-close" data-action="staff-usage-student" data-value="" aria-label="Close detail">'+spotlightIcon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></header><dl class="vu-spotlight-stats">'+[
+    ['Attempts',number(student.attempts),'blue','<path d="m4 4 7 17 2-8 8-2L4 4zM14 14l5 5"/>'],
+    ['Practice time',formatDuration(student.seconds),'blue','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['In progress',number(student.wordsLearning),'amber','<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>'],
+    ['Words secure',number(student.wordsSecure),'green','<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM8 12l3 3 5-6"/>'],
+    ['Active days',number(student.activeDays),'blue','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/>']
+  ].map(([label,value,tone,icon])=>'<div class="vu-spotlight-stat" data-tone="'+tone+'">'+spotlightIcon(icon)+'<dt>'+label+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('')+'</dl><p class="vu-spotlight-note">'+spotlightIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')+'<span>Usage evidence only — not an English attainment grade. Practice time is an estimate.</span></p></section>':'';
+}
+
 export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',studentId=null,now=new Date(),embedded=false}={}) {
   const usage=calculateVocabularyUsage(model,{days,classId,studentId,now});
   const {overview,student}=usage;
@@ -170,14 +206,6 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<button type="button" data-action="staff-usage-view" data-value="active" class="vocab-usage-tab is-selected" aria-pressed="true">Practised <span>'+number(activeRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="inactive" class="vocab-usage-tab" aria-pressed="false">Not yet active <span>'+number(inactiveRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="all" class="vocab-usage-tab" aria-pressed="false">All students <span>'+number(usage.students.length)+'</span></button></div>';
-  const spotlightIcon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
-  const detail=student?'<section class="vocab-usage-detail" aria-label="Individual vocabulary activity"><header class="vu-spotlight-header"><span class="vu-spotlight-avatar" aria-hidden="true">'+escapeHtml(student.name.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase())+'</span><div class="vu-spotlight-identity"><h3>'+escapeHtml(student.name)+'</h3><span>Individual vocabulary activity</span></div><button type="button" class="vu-spotlight-close" data-action="staff-usage-student" data-value="" aria-label="Close detail">'+spotlightIcon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></header><dl class="vu-spotlight-stats">'+[
-    ['Attempts',number(student.attempts),'blue','<path d="m4 4 7 17 2-8 8-2L4 4zM14 14l5 5"/>'],
-    ['Practice time',formatDuration(student.seconds),'blue','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
-    ['In progress',number(student.wordsLearning),'amber','<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>'],
-    ['Words secure',number(student.wordsSecure),'green','<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM8 12l3 3 5-6"/>'],
-    ['Active days',number(student.activeDays),'blue','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/>']
-  ].map(([label,value,tone,icon])=>'<div class="vu-spotlight-stat" data-tone="'+tone+'">'+spotlightIcon(icon)+'<dt>'+label+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('')+'</dl><p class="vu-spotlight-note">'+spotlightIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')+'<span>Usage evidence only — not an English attainment grade. Practice time is an estimate.</span></p></section>':'';
   root.innerHTML='<section class="vocab-shell vocab-usage-shell" data-staff-usage>'+
     (embedded?'':'<header class="vocab-topbar"><button type="button" class="vocab-back" data-action="staff-usage-back">← Teacher analytics</button>'+
     '<span>'+escapeHtml(usage.role==='admin'?'Admin overview':'Teacher overview')+'</span></header>')+
@@ -197,7 +225,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
       (classCards.length>8?'<button type="button" class="vocab-usage-class-toggle" data-action="staff-usage-toggle-classes" aria-expanded="false" data-total="'+number(classCards.length)+'">Show all '+number(classCards.length)+' classes <span aria-hidden="true">⌄</span></button>':'')+'</section>':'')+
     '<section class="vocab-usage-panel vocab-usage-people">'+heading('Student activity','Select a student to see their recorded practice and progress')+
     '<div class="vocab-usage-search"><label for="vocab-usage-search">Find a student</label><input id="vocab-usage-search" type="search" data-action="staff-usage-search" placeholder="Search any student in this view…" autocomplete="off"></div>'+
-    detail+studentTabs+
+    '<div data-usage-spotlight>'+renderSpotlight(student)+'</div>'+studentTabs+
     '<div class="vocab-usage-student-list-head"><span data-usage-search-count role="status" aria-live="polite"></span></div>'+
     studentTable+'<p class="vocab-usage-no-results" data-usage-empty hidden>No students match this search and filter.</p>'+
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
@@ -206,6 +234,14 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
   usageRowModels.set(panel,usage.students);
   updateVocabularyUsageStudentRows(root);
 }
+export function updateVocabularyUsageSpotlight(root,studentId){
+  const panel=root.querySelector('[data-staff-usage]');
+  const mount=panel?.querySelector('[data-usage-spotlight]');
+  if(!mount)return;
+  const student=usageRowModels.get(panel)?.find(row=>row.id===studentId);
+  mount.innerHTML=renderSpotlight(student);
+}
+
 export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more=false}={}) {
   const panel=root?.querySelector?.('[data-staff-usage]');
   if(!panel)return;

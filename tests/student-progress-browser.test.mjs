@@ -8,10 +8,28 @@ const browserTest=executablePath && playwright ? test : test.skip;
 
 // Drives the real app and its authentication UI gates with a synthetic session.
 // Database permissions are tested separately against isolated PostgreSQL.
-function fixture(role, active, reset, usageTest=false) {
+function fixture(role, active, reset, usageTest=false, benchmark=0) {
   let user={ id:'fixture-user', role, display_name:'Fixture teacher', active, must_change_password:reset };
   let failEvidence=false, deferred=null, detailDeferred=null, authChange=null;
-  const learners=[['a','Alex Fixture','00123'],['b','Bela Fixture','00456']];
+  const learners=benchmark?Array.from({length:benchmark},(_,i)=>['s'+i,'Learner '+i,String(i+100)]):
+    [['a','Alex Fixture','00123'],['b','Bela Fixture','00456']];
+  const activityDate=new Date(Date.now()-86400000).toISOString();
+  const usageEvents=benchmark?learners.flatMap(([id],i)=>Array.from({length:240},(_,j)=>({
+    id:i*240+j,user_id:id,event_type:'question_attempt',occurred_at:j<12?activityDate:'2025-01-01T01:00:00.000Z',active_seconds:null
+  }))):[];
+  const usageMastery=benchmark?learners.flatMap(([id])=>Array.from({length:120},(_,j)=>({
+    student_id:id,vocabulary_id:'v'+j,status:j%2?'secure':'building'
+  }))):[];
+  const learnersById=new Map(learners.map(row=>[row[0],row]));
+  const idsFor=params=>params.user_id??params.student_id??params.id;
+  async function transfer(data,reporting){
+    if(!benchmark)return;
+    const rows=Array.isArray(data)?data.length:(data?.totals?.length??0)+(data?.daily?.length??0)+(data?.profiles?.length??0)+(data?.memberships?.length??0)+(data?.classes?.length??0);
+    const bytes=new TextEncoder().encode(JSON.stringify(data)).length;
+    if(reporting){window.progressFixture.requests++;window.progressFixture.rows+=rows;window.progressFixture.bytes+=bytes;}
+    await new Promise(resolve=>setTimeout(resolve,80+bytes/12500));
+    return JSON.parse(JSON.stringify(data));
+  }
   const classes=[{id:'assigned',class_name:'Assigned class',merit_pathways_required:2},
     {id:'empty',class_name:'Empty assigned class',merit_pathways_required:2}];
   const roster=learners.map(([id,name])=>({record_type:'student',payload:{
@@ -22,7 +40,7 @@ function fixture(role, active, reset, usageTest=false) {
     hold(){let release;deferred=new Promise(resolve=>{release=resolve});this.release=release;},
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
-    queries:0, homeworkQueries:0, usageQueries:0
+    queries:0, homeworkQueries:0, usageQueries:0, requests:0, rows:0, bytes:0
   };
   const client={
     auth:{
@@ -32,6 +50,19 @@ function fixture(role, active, reset, usageTest=false) {
     },
     from(table){return query(table);},
     rpc(name, args){
+      if(name==='vocabulary_usage_summary'){
+        if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
+        const periods=[7,30,0];
+        const data={role:'teacher',asOf:args.p_as_of,windowDays:0,classes,
+          profiles:learners.map(([id,display_name])=>({id,display_name,wordsLearning:120,wordsSecure:60})),
+          memberships:learners.map(([student_id])=>({student_id,class_id:'assigned'})),
+          totals:periods.flatMap(days=>learners.map(([id])=>[days,id,days?12:240,0,days?1:2,activityDate])),
+          daily:periods.flatMap(days=>[null,'assigned'].flatMap(classId=>[
+            ...(days?[]:[[days,classId,'2025-01-01',benchmark*228,0,benchmark]]),
+            [days,classId,activityDate.slice(0,10),benchmark*12,0,benchmark]
+          ]))};
+        return transfer(data,true).then(data=>({data,error:null}));
+      }
       if(name==='homework_read' && args?.p_count_only===true){
         window.progressFixture.homeworkQueries++;
         return Promise.resolve({data:1,error:null});
@@ -45,15 +76,16 @@ function fixture(role, active, reset, usageTest=false) {
       select(value){columns=value;return q;},
       eq(key,value){params[key]=value;return q;}, is(){return q;}, order(){return q;},
       in(key,value){params[key]=value;return q;},
-      lt(){return q;}, lte(){return q;}, gte(){return q;},
+      lt(){return q;}, lte(){return q;}, gte(key,value){params[key]=value;return q;},
       then(resolve,reject){return execute().then(resolve,reject);},
-      single(){return execute();}, range(){return execute();}
+      single(){return execute();}, range(from,to){return execute(from,to);}
     };
-    async function execute() {
+    async function execute(from=0,to=999) {
       let data=[];
       if(table==='profiles') data=columns.includes('display_name')?user:learners.map(([id,,number])=>({id,school_email:number+'@example.invalid'}));
       if(table==='classes') data=classes;
       if(table==='teacher_classes') data=classes.map(c=>({class_id:c.id,teacher_id:'fixture-user'}));
+      if(benchmark&&table==='classes')data=classes.map(c=>({...c,active:true}));
       if(usageTest&&table==='classes')data=[...classes,{id:'outside',class_name:'Other teacher class',active:true}];
       if(usageTest&&table==='profiles'&&params.role==='student')data=[...learners.map(([id,display_name])=>({id,display_name,role:'student',active:true})),{id:'outside-student',display_name:'Outside Fixture',role:'student',active:true}].filter(p=>!params.id||params.id.includes(p.id));
       if(table==='rpc'){
@@ -61,7 +93,8 @@ function fixture(role, active, reset, usageTest=false) {
         if(params.record_type?.includes('vocabulary_global_mastery')&&!params.record_type?.includes('student'))await detailDeferred;
         data=params.record_type?.includes('student') ? roster : [];
       }
-      if(table==='student_class_memberships') data=learners.map(([student_id])=>({student_id,class_id:'assigned',started_at:'2026-01-01T00:00:00Z'}));
+      if(benchmark&&table==='profiles'&&params.role==='student')data=idsFor(params).map(id=>({id,display_name:learnersById.get(id)[1],active:true,role:'student'}));
+      if(table==='student_class_memberships') data=learners.map(([student_id])=>({student_id,class_id:'assigned',ended_at:null,started_at:'2026-01-01T00:00:00Z'}));
       if(usageTest&&table==='student_class_memberships')data=[...data,{student_id:'outside-student',class_id:'outside'}];
       if(table==='activity_events'){
         if(params.app_key==='vocabulary_paraphrase')window.progressFixture.usageQueries++;
@@ -69,6 +102,17 @@ function fixture(role, active, reset, usageTest=false) {
         if(failEvidence) return {error:{message:'Fixture unavailable'}};
         data=[{id:'fixture-event',user_id:'a',class_id:'assigned',app_key:'reading',
           event_type:'question_attempt',occurred_at:new Date(Date.now()-1000).toISOString()}];
+      }
+      if(benchmark){
+        const ids=new Set(idsFor(params));
+        if(table==='activity_events'&&params.app_key){
+          data=usageEvents.filter(row=>ids.has(row.user_id)&&(!params.occurred_at||row.occurred_at>=params.occurred_at));
+        }
+        if(table==='vocabulary_global_mastery')data=usageMastery.filter(row=>ids.has(row.student_id));
+        const count=Array.isArray(data)?data.length:null;
+        const part=Array.isArray(data)?data.slice(from,to+1):data;
+        const reporting=table==='rpc'||['classes','teacher_classes','student_class_memberships','activity_events','vocabulary_global_mastery','vocabulary_missions','student_writing_submissions','vocabulary_unit_occurrences','vocabulary_verified_adaptive_evidence'].includes(table)||(table==='profiles'&&count!==null);
+        return {data:await transfer(part,reporting),error:null,count};
       }
       return {data,error:null,count:Array.isArray(data)?data.length:null};
     }
@@ -249,4 +293,69 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
     await browser?.close();
     await new Promise(resolve=>server.close(resolve));
   }
+});
+
+browserTest('reporting summary keeps school-size period, search and detail interactions local',async()=>{
+  const benchmarkRoot=process.env.REPORTING_BENCHMARK_ROOT;
+  const {server,origin}=await serve(benchmarkRoot??process.cwd());
+  let browser;
+  try {
+    browser=await playwright.chromium.launch({executablePath});
+    for(const count of (process.env.REPORTING_BENCHMARK_SIZE?[Number(process.env.REPORTING_BENCHMARK_SIZE)]:benchmarkRoot?[85,250,500,1000]:[85,1000])){
+      const page=await browser.newPage({viewport:{width:1440,height:900}});
+      page.setDefaultTimeout(60000);
+      try {
+        await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',
+          body:`const client=(${fixture})('teacher',true,false,false,${count}); export async function getSupabaseClient(){return client;}`}));
+        await page.goto(origin);
+        await page.getByRole('button',{name:'Student Progress',exact:true}).waitFor();
+        const counters=()=>page.evaluate(()=>{const {requests,rows,bytes}=window.progressFixture;return {requests,rows,bytes};});
+        const action=async(selector,ready)=>page.evaluate(async ({selector,ready})=>{
+          const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+          const start=performance.now();
+          document.querySelector(selector).click();
+          await frame();
+          const acknowledgement=performance.now()-start;
+          while(!document.querySelector(ready))await frame();
+          await frame();await frame();
+          return {started:start,paint:Math.round(performance.now()-start),acknowledgement:Math.round(acknowledgement)};
+        },{selector,ready});
+        const overviewButton='[data-action="sp-report-section"][data-section="classes"]';
+        const usageButton='[data-action="sp-report-section"][data-section="vocabulary"]';
+        const classReady='.sp-grid .sp-class-card';
+        const usageReady='[data-staff-usage]';
+        const overview=await action('[data-action="student-progress"]',classReady);
+        const complete=await page.evaluate(async start=>{
+          const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+          while(document.querySelector('.sp-load-status'))await frame();
+          await frame();await frame();
+          return Math.round(performance.now()-start);
+        },overview.started);
+        const overviewCounts=await counters();
+        const usage=await action(usageButton,usageReady);
+        const startUsage=await counters();
+        const last7=await action('[data-action="staff-usage-days"][data-value="7"]','[data-action="staff-usage-days"][data-value="7"][aria-pressed="true"]');
+        const historical=await action('[data-action="staff-usage-days"][data-value="0"]','[data-action="staff-usage-days"][data-value="0"][aria-pressed="true"]');
+        const historicalCounts=await counters();
+        const last30=await action('[data-action="staff-usage-days"][data-value="30"]','[data-action="staff-usage-days"][data-value="30"][aria-pressed="true"]');
+        const detail=await action('[data-action="staff-usage-student"][data-value="s0"]','.vocab-usage-detail');
+        await page.getByRole('button',{name:'Close detail'}).click();
+        await action(overviewButton,classReady);
+        const warm=await action(usageButton,usageReady);
+        const counts=await counters();
+        if(!benchmarkRoot){
+          assert.equal(startUsage.requests-overviewCounts.requests,1);
+          assert.deepEqual(historicalCounts,startUsage);
+          assert.deepEqual(counts,startUsage);
+          assert.equal(await page.locator('[data-vocab-usage-student-row]').count(),10);
+          await page.getByLabel('Find a student').fill('Learner '+(count-1));
+          await page.getByRole('button',{name:'Learner '+(count-1),exact:true}).waitFor();
+          await action('[data-action="sp-refresh"]','[data-sp-usage-mount] [role="status"]');
+          await page.waitForFunction(()=>!document.querySelector('[data-sp-usage-mount] > [role="status"]'));
+          assert.equal((await counters()).requests-counts.requests,1);
+        }
+        console.log(JSON.stringify({count,overview,complete,usage,last7,last30,historical,detail,warm,overviewCounts,startUsage,historicalCounts,counts}));
+      }finally{await page.close();}
+    }
+  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });

@@ -42,12 +42,13 @@ export async function loadClassEvidence(client, students, period) {
   };
 }
 
-export function loadReportingCatalogue(client) {
-  return Promise.all([
+export function loadReportingCatalogue(client,{split=false}={}) {
+  const requests=[
     fetchAllRows(() => client.from('vocabulary_unit_occurrences')
       .select('occurrence_id, vocabulary_id, unit_number, unit_title', { count:'exact' })
       .eq('status','live').eq('active',true).order('occurrence_id'), { label:'published vocabulary occurrences' }),
     fetchAllRows(() => client.from('classes')
       .select('id, class_name, merit_pathways_required', { count:'exact' }).eq('active',true).order('id'), { label:'class merit thresholds' })
-  ]);
+  ];
+  return split?requests:Promise.all(requests);
 }
