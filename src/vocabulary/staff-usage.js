@@ -170,10 +170,14 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<button type="button" data-action="staff-usage-view" data-value="active" class="vocab-usage-tab is-selected" aria-pressed="true">Practised <span>'+number(activeRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="inactive" class="vocab-usage-tab" aria-pressed="false">Not yet active <span>'+number(inactiveRows.length)+'</span></button>'+
     '<button type="button" data-action="staff-usage-view" data-value="all" class="vocab-usage-tab" aria-pressed="false">All students <span>'+number(usage.students.length)+'</span></button></div>';
-  const detail=student?'<section class="vocab-usage-detail"><div><strong>'+escapeHtml(student.name)+'</strong><button class="vocab-usage-pill" data-action="staff-usage-student" data-value="">Close detail ✕</button></div><p>'+
-    number(student.attempts)+' question attempts · '+formatDuration(student.seconds)+' recorded time · '+
-    number(student.wordsLearning)+' words in progress · '+number(student.wordsSecure)+' words secure · '+number(student.activeDays)+' active days</p>'+
-    '<p>These figures are usage evidence, not an English attainment grade.</p></section>':'';
+  const spotlightIcon=path=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
+  const detail=student?'<section class="vocab-usage-detail" aria-label="Individual vocabulary activity"><header class="vu-spotlight-header"><span class="vu-spotlight-avatar" aria-hidden="true">'+escapeHtml(student.name.trim().split(/\s+/).slice(0,2).map(part=>Array.from(part)[0]||'').join('').toUpperCase())+'</span><div class="vu-spotlight-identity"><h3>'+escapeHtml(student.name)+'</h3><span>Individual vocabulary activity</span></div><button type="button" class="vu-spotlight-close" data-action="staff-usage-student" data-value="" aria-label="Close detail">'+spotlightIcon('<path d="m6 6 12 12M18 6 6 18"/>')+'</button></header><dl class="vu-spotlight-stats">'+[
+    ['Attempts',number(student.attempts),'blue','<path d="m4 4 7 17 2-8 8-2L4 4zM14 14l5 5"/>'],
+    ['Practice time',formatDuration(student.seconds),'blue','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    ['In progress',number(student.wordsLearning),'amber','<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14"/>'],
+    ['Words secure',number(student.wordsSecure),'green','<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6zM8 12l3 3 5-6"/>'],
+    ['Active days',number(student.activeDays),'blue','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/>']
+  ].map(([label,value,tone,icon])=>'<div class="vu-spotlight-stat" data-tone="'+tone+'">'+spotlightIcon(icon)+'<dt>'+label+'</dt><dd>'+escapeHtml(String(value))+'</dd></div>').join('')+'</dl><p class="vu-spotlight-note">'+spotlightIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')+'<span>Usage evidence only — not an English attainment grade. Practice time is an estimate.</span></p></section>':'';
   root.innerHTML='<section class="vocab-shell vocab-usage-shell" data-staff-usage>'+
     (embedded?'':'<header class="vocab-topbar"><button type="button" class="vocab-back" data-action="staff-usage-back">← Teacher analytics</button>'+
     '<span>'+escapeHtml(usage.role==='admin'?'Admin overview':'Teacher overview')+'</span></header>')+
