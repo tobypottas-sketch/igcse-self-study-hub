@@ -40,7 +40,8 @@ test('student progress and teacher merit use exactly the same authorised evidenc
  const student=rows.students[0];
  assert.equal(student.unitPathways[0].pathways.meaning.mastered,true);
  assert.equal(student.passedMissions,0);
- assert.equal(student.eligibleMerits,1);
+ assert.equal(student.eligibleMerits,2); // one equivalent-achievement merit + one mastery bonus
+ assert.equal(student.pendingMerits,2);
  assert.equal(student.completedActivities,null); // no sufficient activity history; never invent a completed activity
 });
 
