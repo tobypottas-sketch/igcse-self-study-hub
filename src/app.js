@@ -485,7 +485,7 @@ export async function bootApp(clientOverride = null) {
       refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
-      if(staffProgress()&&new URLSearchParams(globalThis.location.search).get('report')==='vocabulary'){globalThis.history.replaceState(null,'',globalThis.location.pathname);await openProgress('vocabulary');}
+      if(staffProgress()&&new URLSearchParams(globalThis.location?.search??'').get('report')==='vocabulary'){globalThis.history?.replaceState(null,'',globalThis.location.pathname);await openProgress('vocabulary');}
       return;
     }
     stopMerits();
