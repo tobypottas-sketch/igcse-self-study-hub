@@ -2,7 +2,7 @@ import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invit
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
-import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
+import { takeReturnPath, clearReturnTarget, getSessionStorage, takeVocabularyUsageLink } from './return-target.js?v=unified-reporting-v1';
 import { signIn, changePassword, getCurrentProfile } from './auth.js';
 import { loadApps } from './api.js';
 import { getSupabaseClient } from './supabase.js';
@@ -485,7 +485,7 @@ export async function bootApp(clientOverride = null) {
       refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
-      if(staffProgress()&&new URLSearchParams(globalThis.location?.search??'').get('report')==='vocabulary'){globalThis.history?.replaceState(null,'',globalThis.location.pathname);await openProgress('vocabulary');}
+      if(staffProgress()&&takeVocabularyUsageLink(globalThis.location,globalThis.history))await openProgress('vocabulary');
       return;
     }
     stopMerits();
