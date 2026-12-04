@@ -3,7 +3,7 @@ import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1';
 import { escapeHtml } from '../views/html.js';
 import { buildClassInsights, buildPathwayAnalytics, buildProblemDrilldown, buildStudentProfile } from './analytics.js';
 import { buildVocabularyInterventionDraft, createLearningIntervention } from './interventions.js';
-import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1';
+import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { buildWeeklyUsage, MAX_WEEKS_BACK } from './weekly-usage.js';
 import { buildFollowUpPlan, teamsFollowUpMessage } from './follow-up-plan.js';
 import { generateVocabularyActivity, renderVocabularyActivityStudio } from './teacher-activity-studio.js';
