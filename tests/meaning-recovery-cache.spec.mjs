@@ -243,7 +243,7 @@ test('staff stylesheet templates are inert until restored', async t => {
   await page.goto('http://127.0.0.1:'+server.address().port+'/fixture.html');
   const deferred=await page.evaluate(()=>[...document.querySelectorAll('template[data-vocab-staff-style]')].map(t=>t.content.firstElementChild.getAttribute('href')));
   assert.equal(deferred.length,7);
-  assert.equal(await page.locator('link[rel=stylesheet]').count(),72);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),73);
   for(const url of deferred)assert.ok(!requests.includes('/'+url.split('?')[0]),url+' absent from startup');
   const router=readFileSync(resolve(root,'src/vocabulary/router.js'),'utf8');
   const start=router.indexOf("    if (profile.role === 'teacher' || profile.role === 'admin') {");
@@ -253,7 +253,7 @@ test('staff stylesheet templates are inert until restored', async t => {
     await new Function('profile','return (async()=>{'+source+'})()')({role:'teacher'});
   },router.slice(start,end));
   assert.equal(await page.locator('template[data-vocab-staff-style]').count(),0);
-  assert.equal(await page.locator('link[rel=stylesheet]').count(),79);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),80);
   for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
 });
 
