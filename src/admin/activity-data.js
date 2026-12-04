@@ -91,7 +91,7 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_, fetch) => fetch() } = {}) {
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
@@ -141,7 +141,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const adaptiveRequest=progressive?null:loadAdaptive().then(value=>({value}),error=>({error}));
   const missionsRequest=progressive?null:loadMissions();
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
-  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
+  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}),{assignedOnly:progressive&&useEvidenceRpc?assignedActorId!==null:null}).then(value=>({value}),error=>({error}));
   if(rosterFirst){
     const extra=await loadActivityRows(client,false,['unit_check','merit_award'],assignedActorId);
     rows=[...rows,...extra];
@@ -219,7 +219,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       if (membership?.class_id === student.classId) student.startedAt = membership.started_at;
     }
     activity = evidence;
-  } catch {
+  } catch(error) {
+    if(error?.code==='42501')throw error;
     engagementAvailable = false;
   }
   const common={students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};

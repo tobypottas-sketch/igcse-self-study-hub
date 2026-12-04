@@ -42,6 +42,7 @@ export function buildActivityDashboard({
       ? summarizeEngagement(selectedPeriod ? evidence.filter(row => { const t=timestampOf(row.occurredAt); return t>=period.start && t<period.end; }) : evidence, period, { classId:student.classId, startedAt:student.startedAt })
       : null;
     const merit = merits.get(student.id);
+    let unitPathways;
     return {
       studentId:student.id, displayName:student.displayName, classId:student.classId,
       className:student.className, studentNumber:student.studentNumber,
@@ -55,7 +56,12 @@ export function buildActivityDashboard({
       learningAreas:engagement?.learningAreas ?? [],
       activeDateKeys:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
       recentModule:engagement?.lastPractice?.appKey ?? null,
-      unitPathways:detailsPending?null:reportUnitPathways(occurrences, contextual.get(student.id) ?? [], global.get(student.id) ?? [], coverageByUnit, adaptive.get(student.id) ?? []),
+      get unitPathways(){
+        if(detailsPending)return null;
+        return unitPathways??=reportUnitPathways(
+          occurrences,contextual.get(student.id)??[],global.get(student.id)??[],coverageByUnit,adaptive.get(student.id)??[]
+        );
+      },
       unitChecks:history, passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending?null:(missionsByStudent.get(student.id)??[]).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?new Set((awardedByStudent.get(student.id)??[]).map(a=>Number(a.meritNumber??a.merit_number))).size:merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
       pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,
       recentActivity:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)

@@ -6,6 +6,7 @@ import { calculateVocabularyUsage } from '../src/vocabulary/staff-usage.js';
 const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
 const db = new PGlite();
 const migration=await readFile(new URL('../supabase/migrations/20261204110000_vocabulary_usage_summary.sql',import.meta.url),'utf8');
+const evidenceMigration=await readFile(new URL('../supabase/migrations/20261204110100_teacher_progress_evidence.sql',import.meta.url),'utf8');
 const now=new Date('2026-12-04T02:30:00Z');
 const uuid=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
 const asActor=async (id,work,role='authenticated')=>{
@@ -46,6 +47,22 @@ try {
       ('${uuid(3)}','${uuid(14)}',null),('${uuid(3)}','${uuid(11)}','2026-11-01Z');
   `);
   await db.exec(migration);
+  await db.exec(`
+    alter table student_class_memberships add column id bigint generated always as identity;
+    alter table student_class_memberships add column started_at timestamptz not null default '2026-01-01Z';
+    alter table activity_events add column attempt_id text, add column class_id uuid,
+      add column mode text, add column metadata jsonb;
+    create table vocabulary_missions(mission_id text primary key, student_id uuid, completed_at timestamptz);
+    create table student_writing_submissions(id text primary key, student_id uuid, app_key text, submitted_at timestamptz);
+  `);
+  await db.exec(evidenceMigration);
+  const readEvidence=(assigned,end=now.toISOString())=>db.query(
+    'select public.teacher_progress_evidence($1,$2,$3,$4) as report',
+    [assigned,'2026-11-27T02:30:00Z',end,now.toISOString()]
+  ).then(({rows:[row]})=>row.report);
+  for(const actor of [null,uuid(3),uuid(4),uuid(5)]) await assert.rejects(asActor(actor,()=>readEvidence(false)),{code:'42501'});
+  await assert.rejects(asActor(null,()=>readEvidence(false),'anon'),{code:'42501'});
+  await assert.rejects(asActor(uuid(1),()=>readEvidence(true,'2027-01-21T00:00:00Z')),{code:'22023'});
   for(const actor of [null,uuid(3),uuid(4),uuid(5)]) await assert.rejects(asActor(actor,()=>read(false)),{code:'42501'});
   await assert.rejects(asActor(null,()=>read(false),'anon'),{code:'42501'});
   const samples=[];
@@ -113,6 +130,29 @@ try {
   const other=await asActor(uuid(6),()=>read(false));
   assert.deepEqual(other.classes.map(c=>c.id),[uuid(12),uuid(13)]);
   assert.ok(other.profiles.length<1000 && other.profiles.every(row=>other.memberships.some(m=>m.student_id===row.id)));
+  await db.exec(`
+    insert into profiles values ('${uuid(8)}','Outside Student','student',true,false);
+    insert into student_class_memberships(student_id,class_id,ended_at) values ('${uuid(8)}','${uuid(13)}',null);
+    insert into student_writing_submissions values ('outside','${uuid(8)}','essay_writing','2026-12-01Z'),
+       ('included','${uuid(101)}','essay_writing','2026-12-01Z');
+    insert into vocabulary_missions values ('included','${uuid(101)}','2026-12-02Z'),('end','${uuid(101)}','${now.toISOString()}');
+    insert into activity_events (user_id,class_id,app_key,event_type,occurred_at,attempt_id,metadata) values
+      ('${uuid(101)}','${uuid(13)}','reading','question_attempt','2026-12-02Z','different-class','{"private":"excluded"}'),
+      ('${uuid(101)}','${uuid(11)}','reading','question_attempt','2026-12-02Z','current-class','{"preview":true,"private":"excluded"}'),
+      ('${uuid(8)}','${uuid(13)}','reading','question_attempt','2026-12-02Z','outside-student','{}');
+  `);
+  const evidence=await asActor(uuid(1),()=>readEvidence(false));
+  assert.deepEqual(evidence.missions.map(m=>m.mission_id),['included']);
+  assert.deepEqual(evidence.submissions.map(w=>w.id),['included']);
+  assert.equal(evidence.events.some(e=>e.attempt_id==='different-class'||e.attempt_id==='outside-student'),false);
+  const current=evidence.events.find(e=>e.attempt_id==='current-class');
+  assert.equal(current.preview,'true');
+  assert.equal(Object.hasOwn(current,'metadata'),false);
+  assert.equal((await asActor(uuid(2),()=>readEvidence(false))).submissions.length,2);
+  assert.equal((await asActor(uuid(2),()=>readEvidence(true))).submissions.length,1);
+  await db.exec(`insert into activity_events(user_id, app_key, event_type, occurred_at)
+    select '${uuid(101)}','reading','app_open','2026-12-02Z' from generate_series(1,20001)`);
+  assert.deepEqual(await asActor(uuid(1),()=>readEvidence(true)),{requiresPaging:true});
   console.table(samples);
 } finally {
   await db.close();

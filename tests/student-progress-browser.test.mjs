@@ -24,7 +24,8 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
   const idsFor=params=>params.user_id??params.student_id??params.id;
   async function transfer(data,reporting){
     if(!benchmark)return;
-    const rows=Array.isArray(data)?data.length:(data?.totals?.length??0)+(data?.daily?.length??0)+(data?.profiles?.length??0)+(data?.memberships?.length??0)+(data?.classes?.length??0);
+    const rows=Array.isArray(data)?data.length:
+      ['totals','daily','profiles','memberships','classes','events','missions','submissions'].reduce((sum,key)=>sum+(data?.[key]?.length??0),0);
     const bytes=new TextEncoder().encode(JSON.stringify(data)).length;
     if(reporting){window.progressFixture.requests++;window.progressFixture.rows+=rows;window.progressFixture.bytes+=bytes;}
     await new Promise(resolve=>setTimeout(resolve,80+bytes/12500));
@@ -40,6 +41,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
     hold(){let release;deferred=new Promise(resolve=>{release=resolve});this.release=release;},
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
+    failNextUsage:false,
     queries:0, homeworkQueries:0, usageQueries:0, requests:0, rows:0, bytes:0
   };
   const client={
@@ -50,8 +52,19 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
     },
     from(table){return query(table);},
     rpc(name, args){
+      if(name==='teacher_progress_evidence'){
+        if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
+        return transfer({memberships:learners.map(([student_id])=>({student_id,class_id:'assigned',started_at:'2026-01-01T00:00:00Z'})),
+          events:[{id:'fixture-event',user_id:'s0',class_id:'assigned',app_key:'reading',
+            event_type:'question_attempt',occurred_at:new Date(Date.now()-1000).toISOString()}],
+          missions:[],submissions:[]},true).then(data=>({data,error:null}));
+      }
       if(name==='vocabulary_usage_summary'){
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
+        if(window.progressFixture.failNextUsage){
+          window.progressFixture.failNextUsage=false;
+          return transfer(null,true).then(()=>({error:{code:'57014'}}));
+        }
         const periods=[7,30,0];
         const data={role:'teacher',asOf:args.p_as_of,windowDays:0,classes,
           profiles:learners.map(([id,display_name])=>({id,display_name,wordsLearning:120,wordsSecure:60})),
@@ -102,12 +115,15 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
         if(failEvidence) return {error:{message:'Fixture unavailable'}};
         data=[{id:'fixture-event',user_id:'a',class_id:'assigned',app_key:'reading',
           event_type:'question_attempt',occurred_at:new Date(Date.now()-1000).toISOString()}];
+        if(benchmark)data=params.user_id?.includes('s0')?[{...data[0],user_id:'s0'}]:[];
       }
       if(benchmark){
         const ids=new Set(idsFor(params));
         if(table==='activity_events'&&params.app_key){
           data=usageEvents.filter(row=>ids.has(row.user_id)&&(!params.occurred_at||row.occurred_at>=params.occurred_at));
         }
+        if(table==='student_class_memberships'&&params.student_id)data=data.filter(row=>ids.has(row.student_id));
+        if(table==='profiles'&&columns.includes('school_email')&&Array.isArray(params.id))data=data.filter(row=>ids.has(row.id));
         if(table==='vocabulary_global_mastery')data=usageMastery.filter(row=>ids.has(row.student_id));
         const count=Array.isArray(data)?data.length:null;
         const part=Array.isArray(data)?data.slice(from,to+1):data;
@@ -353,6 +369,10 @@ browserTest('reporting summary keeps school-size period, search and detail inter
           await action('[data-action="sp-refresh"]','[data-sp-usage-mount] [role="status"]');
           await page.waitForFunction(()=>!document.querySelector('[data-sp-usage-mount] > [role="status"]'));
           assert.equal((await counters()).requests-counts.requests,1);
+          await page.evaluate(()=>{window.progressFixture.failNextUsage=true;});
+          await action('[data-action="sp-refresh"]','[data-sp-usage-mount] > [role="alert"]');
+          assert.ok(await page.locator(usageReady).isVisible());
+          assert.equal((await counters()).requests-counts.requests,2);
         }
         console.log(JSON.stringify({count,overview,complete,usage,last7,last30,historical,detail,warm,overviewCounts,startUsage,historicalCounts,counts}));
       }finally{await page.close();}

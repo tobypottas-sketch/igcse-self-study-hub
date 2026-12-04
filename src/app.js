@@ -136,9 +136,22 @@ export async function bootApp(clientOverride = null) {
     const valid=()=>generation===progressGeneration&&currentState.view==='student-progress'&&staffProgress()&&reportIdentity()===identity&&usageSection();
     try{
       const data=await usageCache.load(key,async()=>{
-        const [module]=await Promise.all([import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1'),(usageStylePromise??=new Promise((resolve,reject)=>{const existing=document.querySelector('link[data-sp-usage-style]');if(existing?.sheet){resolve();return;}const link=existing??document.createElement('link');link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v1';link.dataset.spUsageStyle='true';link.addEventListener('load',resolve,{once:true});link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});if(!existing)document.head.append(link);}).catch(error=>{usageStylePromise=null;throw error;}))]);
-        usageModule=module;
-        return module.loadVocabularyStaffUsage(client,profile,{scope,days});
+        const moduleRequest=import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
+        const styleRequest=usageStylePromise??=new Promise((resolve,reject)=>{
+          const existing=document.querySelector('link[data-sp-usage-style]');
+          if(existing?.sheet){resolve();return;}
+          const link=existing??document.createElement('link');
+          link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v1';
+          link.dataset.spUsageStyle='true';
+          link.addEventListener('load',resolve,{once:true});
+          link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});
+          if(!existing)document.head.append(link);
+        }).catch(error=>{usageStylePromise=null;throw error;});
+        const [summary]=await Promise.all([moduleRequest.then(module=>{
+          usageModule=module;
+          return module.loadVocabularyStaffUsage(client,profile,{scope,days});
+        }),styleRequest]);
+        return summary;
       });
       if(!valid())return;
       progressState={...progressState,usageData:data,usageSavedAt:usageCache.get(key)?.savedAt,usageLoading:false,usageClassId:data.classes.some(c=>c.id===progressState.usageClassId)?progressState.usageClassId:'all'};drawUsage();reportPaint('usage-ready',start);
@@ -173,7 +186,7 @@ export async function bootApp(clientOverride = null) {
     if(fresh){reportPaint('overview-cache-hit',start);return;}
     try {
       const result=await progressCache.load(key,async publish=>{
-        const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,
+        const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,
           loadSharedDetails:(rosterKey,fetch)=>{
             const detailKey=JSON.stringify([identity,rosterKey]);
             return reuse&&detailCache.fresh(detailKey)?detailCache.get(detailKey).value:detailCache.load(detailKey,fetch);
@@ -327,6 +340,7 @@ export async function bootApp(clientOverride = null) {
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
+    if(!immediate&&currentState.view==='student-progress'&&(progressState?.loading||progressState?.usageLoading))return;
     if (Date.now() < meritNextRead) { showMeritReadNotice(); return; }
     const generation = meritGeneration;
     const account = currentState.profile.id;
