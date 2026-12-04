@@ -68,6 +68,8 @@ async function assertGeometry(page) {
   const metrics = await page.evaluate(() => {
     const select = selector => document.querySelector(selector);
     const card = select('.vocab-question-card');
+    const signpost=select('[data-exam-connection="during"]');
+    const pill=signpost.querySelector('.vocab-exam-course');
     const source = select('.vocab-source-text p');
     const box = selector => select(selector).getBoundingClientRect();
     const canvas = document.createElement('canvas').getContext('2d');
@@ -105,6 +107,11 @@ async function assertGeometry(page) {
       fieldHeight:field.height,fieldWidth:field.width,buttonHeight:button.height,
       concealed:button.width === 0 || button.left < 0 || button.right > innerWidth,
       stimulusContrast:contrast(source),
+      examContrast:contrast(signpost.querySelector('.vocab-exam-purpose')),
+      pillContrast:contrast(pill),
+      examClipped:signpost.scrollWidth>signpost.clientWidth+1 || pill.scrollWidth>pill.clientWidth+1,
+      examRadius:parseFloat(getComputedStyle(signpost).borderTopLeftRadius),
+      pillRadius:parseFloat(getComputedStyle(pill).borderTopLeftRadius),
       course:getComputedStyle(select('.vocab-topbar > span'),'::before').content
     };
   });
@@ -112,6 +119,7 @@ async function assertGeometry(page) {
   assert.ok(metrics.fieldHeight >= 44 && metrics.fieldWidth >= 160 && metrics.buttonHeight >= 44,JSON.stringify(metrics));
   assert.ok(metrics.stimulusContrast >= 4.5,JSON.stringify(metrics));
   assert.match(metrics.course,/Cambridge IGCSE ESL 0511/);
+  assert.ok(metrics.examContrast>=4.5 && metrics.pillContrast>=4.5 && !metrics.examClipped && metrics.examRadius>=12 && metrics.pillRadius>=12,JSON.stringify(metrics));
 }
 
 test('adaptive Recall and Mastery share the themed activity layout across viewports', {skip:!playwright,timeout:120000}, async t => {
