@@ -192,7 +192,7 @@ export async function bootApp(clientOverride = null) {
             const finish=()=>performance.measure('reporting-overview-'+stage,{start,end:performance.now()});
             try {
               const result=work();
-              if (result?.then) return result.finally(finish);
+              if (typeof result?.then === 'function') return Promise.resolve(result).finally(finish);
               finish();
               return result;
             } catch(error) { finish(); throw error; }
