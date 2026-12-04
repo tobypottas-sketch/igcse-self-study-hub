@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '../supabase.js';
-import { renderVocabularyError } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1';
+import { renderVocabularyError } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1';
 import './foundational-interactions.js';
 import { redirectToHubSignIn, getSessionStorage } from '../return-target.js';
 import {NGSL_BASELINE_GATE_ENABLED} from './ngsl-entry-policy.js?v=compulsory-ngsl-v1';
@@ -45,7 +45,7 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
@@ -82,7 +82,7 @@ async function routeVocabulary() {
       const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-style-v1');
       const stopInvitations=startBattleInvitations(client,profile);
       try {
-        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1');
+        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1');
         await import('./unit-check-controller.js?v=workspace-v5');
       } catch(error) { stopInvitations(); throw error; }
       return;
