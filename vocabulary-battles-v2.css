@@ -748,3 +748,6 @@ body{
 #battlesApp .battle-loading-spinner{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #69dfeb30;border-top-color:#69dfeb;animation:battle-loading-spin .9s linear infinite}
 @keyframes battle-loading-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#battlesApp .battle-loading-spinner{animation:none}}
+
+#battlesApp .battle-btn.is-battle-pending{opacity:.85;cursor:progress;outline:2px solid #67dbe8;outline-offset:2px;filter:brightness(1.1)}
+#battlesApp .battle-btn:active:not(:disabled){transform:scale(.97)}

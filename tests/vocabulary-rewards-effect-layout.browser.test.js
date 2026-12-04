@@ -73,12 +73,20 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     await page.locator(mode==='production'?'[data-action="open-real-shop"]':'[data-action="open-sandbox-shop"]').click();
     await page.locator('.vocab-shop-leaderboard__list').waitFor({state:'attached'});
   }
+  const shell=page.locator('.vocab-shop-redesign');
+  await shell.evaluate(el=>{window.__shopHero=el.querySelector('.vocab-shop-hero');window.__shopEquipment=el.querySelector('.vocab-shop-equipped');window.__shopThemeCard=el.querySelector('.vocab-shop-card');});
+  await page.locator('.vocab-reward-tab[data-category="effects"]').click();
+  await page.locator('.vocab-reward-tab[data-category="effects"][aria-pressed="true"]').waitFor();
+  assert.equal(await shell.evaluate(el=>window.__shopHero===el.querySelector('.vocab-shop-hero')&&window.__shopEquipment===el.querySelector('.vocab-shop-equipped')),true,'local filter preserves hero and equipment DOM');
+  await page.locator('.vocab-reward-tab[data-category="themes"]').click();
+  await page.locator('.vocab-reward-tab[data-category="themes"][aria-pressed="true"]').waitFor();
+  assert.equal(await shell.evaluate(el=>window.__shopThemeCard===el.querySelector('.vocab-shop-card')),true,'revisited category preserves artwork nodes');
   await page.locator('.vocab-reward-tab[data-category="effects"]').click();
   await page.locator('.vocab-shop-card[data-reward-id="pixel-burst"]').waitFor();
   for(const asset of ['vocabulary-shop-card-polish-v2.css','vocabulary-effect-shop-previews.css',
     'src/vocabulary/rewards-sandbox-view.js',
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
-    const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1';
+    const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     assert.ok(loaded.has(asset+'?v=effect-preview-layout-'+revision),asset);
   }
   return {page,errors};
