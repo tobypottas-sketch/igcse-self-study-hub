@@ -24,3 +24,19 @@ test('existing award high-water mark prevents duplicate merit',()=>{
  const [a]=buildMeritStatus({...base,adaptiveCompletions:[completion],awards:[{studentId:'a',meritNumber:1}]});
  assert.deepEqual(a.pendingNumbers,[]);assert.equal(a.earned,1);
 });
+
+test('replaying verified accelerated evidence cannot multiply entitlement or cross student boundaries',()=>{
+ const replay=Array.from({length:100},()=>({...completion,membership_snapshot:[...ids].reverse()}));
+ const [a,b]=buildMeritStatus({...base,adaptiveCompletions:replay,awards:[{studentId:'a',meritNumber:1}]});
+ assert.equal(a.completedPathways,1);
+ assert.equal(a.passedMissions,0);
+ assert.equal(a.earned,1);
+ assert.deepEqual(a.pendingNumbers,[]);
+ assert.equal(b.earned,0);
+});
+test('adaptive and conventional completion of the same pathway count mastery only once',()=>{
+ const unitMastery=ids.map(occurrenceId=>({studentId:'a',occurrenceId,contextualEvidence:{pathwayProgress:{meaning:{completedStages:['recognise','match','apply','recall','mastery']}}}}));
+ const [a]=buildMeritStatus({...base,unitMastery,adaptiveCompletions:[completion]});
+ assert.equal(a.completedPathways,1);
+ assert.equal(a.earned,1);
+});
