@@ -106,6 +106,13 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
         await page.locator('.sp-tabs').getByRole('button',{name:'Students',exact:true}).click();
         const search=page.getByLabel('Search students');
+        assert.ok((await search.boundingBox()).width<=Math.max(260,width<=560?width:260)+1);
+        assert.equal(await page.locator('#hub-build').isVisible(),false);
+        const info=page.locator('.sp-report-info');
+        assert.equal(await info.locator('p').isVisible(),false);
+        await info.locator('summary').click();
+        assert.equal(await info.locator('p').isVisible(),true);
+        await info.locator('summary').click();
         await search.pressSequentially('123');
         await page.getByRole('button',{name:'Alex Fixture'}).waitFor();
         assert.equal(await page.getByRole('button',{name:'Bela Fixture'}).count(),0);

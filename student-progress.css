@@ -404,3 +404,22 @@
 @media(max-width:700px){.sp-warm-overview .sp-warm-grid{grid-template-columns:1fr}.sp-warm-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0;padding:14px 6px}.sp-warm-summary-item:nth-child(2){border:0}.sp-warm-heading{max-width:100%}.sp-warm-overview .sp-warm-hero{flex-direction:column;min-height:0;padding-bottom:8px}.sp-warm-art{opacity:.18;width:65%}.sp-warm-actions{justify-content:flex-start}.sp-warm-metric strong{font-size:15px}.sp-warm-ring strong{font-size:29px}.sp-warm-tabs{max-width:100%}.sp-warm-overview .sp-warm-tabs .sp-button{min-width:0;padding:8px 12px}}
 
 .sp-warm-overview .sp-warm-period{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}.sp-warm-overview .sp-warm-period .sp-tools{margin:0}.sp-scope-label{font-weight:750;color:#075e69}.sp-scope-tabs{flex:none}
+
+/* Compact, content-sized student controls; wrap instead of stretching search. */
+.sp-shell .sp-student-list .sp-student-filters{display:flex;align-items:flex-end;justify-content:flex-start;flex-wrap:wrap;gap:10px;margin:14px 0;padding:10px 12px;background:#f5f9f8;border:1px solid var(--sp-line);border-radius:12px}
+.sp-shell .sp-student-list .sp-student-filters label{flex:0 1 auto;min-width:0;gap:4px;font-weight:650;font-size:11px;color:var(--sp-muted)}
+.sp-shell .sp-student-list .sp-student-filters .sp-filter-search{flex:0 1 260px;width:260px;max-width:100%}
+.sp-shell .sp-student-list .sp-student-filters .sp-filter-sort{width:160px;max-width:100%}
+.sp-shell .sp-student-filters input,.sp-shell .sp-student-filters select,.sp-shell .sp-student-filters .sp-button{min-height:38px;height:38px;box-sizing:border-box;font-size:13px;border-radius:8px;padding:7px 11px}
+.sp-shell .sp-student-filters .sp-button{font-weight:600;white-space:normal;height:auto}
+.sp-shell .sp-student-filters .sp-button[aria-pressed=true]{background:#e0f1eb;color:#075e57;border-color:#7cb7a8}
+.sp-report-info{margin:14px 0 4px;color:var(--sp-muted,#45616e);font-size:12px;max-width:65ch}
+.sp-report-info summary{cursor:pointer;display:list-item;width:fit-content;font-weight:600;padding:6px 0}
+.sp-report-info p{margin:6px 0 0;line-height:1.6}
+@media(max-width:560px){.sp-shell .sp-student-list .sp-student-filters .sp-filter-search{flex:1 1 100%;width:100%}.sp-shell .sp-student-list .sp-student-filters .sp-filter-sort{flex:1 1 140px}.sp-shell .sp-student-filters .sp-button{flex:0 1 auto}}
+
+/* Keep the reporting controls on an opaque, readable surface, not the hero art. */
+.sp-warm-overview .sp-warm-period{background:#fff;border:1px solid #dce6e8;border-radius:12px;padding:10px 14px;isolation:isolate;z-index:1;box-sizing:border-box}
+.sp-warm-overview .sp-warm-period .sp-tools label{color:#173b49;font-size:13px;font-weight:700;opacity:1;gap:10px}
+.sp-warm-overview .sp-warm-period .sp-tools select,.sp-warm-overview .sp-warm-period .sp-tools input{background:#fff;color:#173b49;min-height:36px;max-width:100%}
+@media(max-width:560px){.sp-warm-overview .sp-warm-period{padding:10px}.sp-warm-overview .sp-warm-period .sp-tools{max-width:100%}.sp-warm-overview .sp-warm-period .sp-tools label{flex-wrap:wrap}}
