@@ -182,7 +182,7 @@ function homeEngagement() {
   const level = state.studentLedgerXp === null ? xp :
     Number.isSafeInteger(state.studentLedgerXp?.earned) ? levelFor(state.studentLedgerXp.earned) : null;
   if (!level) return null;
-  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
+  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded,state.dashboard.adaptiveCompletions ?? []), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
 }
 function openAchievements() {
   if (root?.querySelector?.('[data-achievements-backdrop]')) return;
