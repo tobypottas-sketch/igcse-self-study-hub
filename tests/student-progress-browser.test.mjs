@@ -406,6 +406,21 @@ browserTest('reporting summary keeps school-size period, search and detail inter
           assert.equal(await classRows.count(),1);
           assert.equal(await page.getByRole('button',{name:'Show next 10 students'}).isVisible(),false);
           Object.assign(responsiveness,{classSort,classSearch});
+          await action('.sp-sidebar [data-action="sp-all"]',classReady);
+          await action(usageButton,usageReady);
+          const beforeExpiry=await counters();
+          await page.evaluate(()=>{
+            const clock=Date.now;
+            Date.now=()=>clock()+31000;
+            try{
+              document.querySelector('[data-action="staff-usage-days"][data-value="7"]').click();
+              document.querySelector('[data-action="staff-usage-days"][data-value="30"]').click();
+            }finally{Date.now=clock;}
+          });
+          assert.ok(await page.locator(usageReady).isVisible());
+          await page.waitForFunction(()=>!document.querySelector('[data-sp-usage-mount] > [role="status"]'));
+          assert.equal((await counters()).requests-beforeExpiry.requests,1);
+          assert.equal(await page.getByRole('button',{name:'30 days',exact:true}).getAttribute('aria-pressed'),'true');
         }
         console.log(JSON.stringify({count,overview,complete,usage,last7,last30,historical,detail,warm,overviewCounts,startUsage,historicalCounts,counts,responsiveness}));
       }finally{await page.close();}

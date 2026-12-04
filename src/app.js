@@ -726,7 +726,9 @@ export async function bootApp(clientOverride = null) {
       if(action==='staff-usage-days'&&['7','30','0'].includes(value)){
         const start=performance.now();
         progressState.usageDays=Number(value);progressState.usageStudentId=null;
-        if(progressState.usageDays===0&&progressState.usageData.windowDays!==0)await loadUsage({reuse:true});
+        const needsHistory=progressState.usageDays===0&&progressState.usageData.windowDays!==0;
+        const expired=Date.now()-progressState.usageSavedAt>=reportFreshMs;
+        if(needsHistory||expired)await loadUsage({reuse:true});
         else {drawUsage();reportPaint('usage-period-ready',start);}
       }
       else if(action==='staff-usage-class'&&(value==='all'||progressState.usageData.classes.some(c=>c.id===value))){progressState.usageClassId=value;progressState.usageStudentId=null;drawUsage();}
