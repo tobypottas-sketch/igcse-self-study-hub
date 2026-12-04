@@ -18,7 +18,7 @@ function scopeClassRows(classes,memberships,teacherAssignments,profile) {
   return classes.filter(row=>allowed.has(row.id));
 }
 export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine'}={}) {
-  if(!client || !profile?.id || !['teacher','admin'].includes(profile.role))throw Error('Staff authorisation required.');
+  if(!client || !profile?.id || profile.active===false || profile.must_change_password || !['teacher','admin'].includes(profile.role))throw Error('Staff authorisation required.');
   const all=profile.role==='admin'&&scope==='all';
   const scopedProfile={...profile,role:all?'admin':'teacher'};
   const [classRows,membershipRows,assignments]=await Promise.all([
@@ -144,7 +144,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
   const summary=metric('Students',number(overview.studentCount),'Active accounts in this view','blue')+
     metric('Practising',number(overview.activeStudents),'Students active in this period','green')+
     metric('Question attempts',number(overview.attempts),'All attempts, including retries','violet')+
-    metric('Active time',formatDuration(overview.seconds),'Recorded practice time','orange');
+    metric('Recorded time',formatDuration(overview.seconds),'Legacy practice time estimate','orange');
   // A short first scan, with the full class list available on demand.
   const classCards=usage.classId==='all' ? usage.classes.map(row=>{
     const students=new Set((model.memberships??[]).filter(m=>m.class_id===row.id).map(m=>m.student_id));
@@ -157,7 +157,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
   const activeRows=usage.students.filter(s=>s.lastActive!==null);
   const inactiveRows=usage.students.filter(s=>s.lastActive===null);
-  const tableHead='<thead><tr><th class="vocab-student-number">#</th><th>Student</th><th>Attempts</th><th>Active time</th><th>Words in progress</th><th>Words secure</th><th>Last active</th></tr></thead>';
+  const tableHead='<thead><tr><th class="vocab-student-number">#</th><th>Student</th><th>Attempts</th><th>Time · est.</th><th>Words in progress</th><th>Words secure</th><th>Last active</th></tr></thead>';
   const studentTable='<div class="vocab-usage-tablewrap"><table>'+tableHead+'<tbody>'+
     usage.students.map(tableRow).join('')+'</tbody></table></div>';
   const studentTabs='<div class="vocab-usage-student-tabs" role="group" aria-label="Student activity filter">'+
@@ -191,7 +191,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<div class="vocab-usage-student-list-head"><span data-usage-search-count role="status" aria-live="polite"></span></div>'+
     studentTable+'<p class="vocab-usage-no-results" data-usage-empty hidden>No students match this search and filter.</p>'+
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
-    '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
+    '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use UTC. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
   // The complete permitted student list is in the DOM but only ten rows are visible.
   // Search/filter/pagination operate on this scope without fetching or exposing other classes.
   updateVocabularyUsageStudentRows(root);
