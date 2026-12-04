@@ -25,7 +25,7 @@ const releaseModules = new Map([
   ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/reporting/vocabulary.js', adaptiveVersion],
+  ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
   ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1'],
   ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1'],
   ['src/vocabulary/battles-app.js', 'arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2-click-v1'],
