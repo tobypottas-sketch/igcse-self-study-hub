@@ -114,7 +114,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
     const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     const adminIdentityRevision=mode==='admin-sandbox'&&asset.startsWith('src/')?'-sandbox-identity-v1':'';
-    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v7':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
+    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v8':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision+(asset==='src/vocabulary/rewards-sandbox-view.js'?'-portrait-effects-v1':'');
     assert.ok(loaded.has(url),asset);
   }
   assert.equal(await page.locator('[data-sandbox-identity]').count(),mode==='admin-sandbox'?1:0);
@@ -274,4 +274,31 @@ test('Every equipped theme keeps the effect media contained',{skip:!playwright},
       assert.deepEqual(errors,[]);
     }finally{await page.close();}
   }
+});
+
+test('equipped rainbow and sparkle preserve the actual avatar and separate badge',{skip:!playwright},async t=>{
+ const {server,origin}=await serve(new URL('..',import.meta.url).pathname);t.after(()=>server.close());
+ const browser=await playwright.chromium.launch({executablePath:process.env.CHROMIUM_PATH});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1000,height:800}});
+ await page.route(origin+'/portrait-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><link rel="stylesheet" href="/vocabulary-reward-identity.css"><link rel="stylesheet" href="/vocabulary-effects-animated.css"><link rel="stylesheet" href="/vocabulary-effect-shop-previews.css"><main id="vocabularyApp"></main>'}));
+ await page.goto(origin+'/portrait-test');
+ for(const effect of ['rainbow-aura','sparkle']){
+  for(const shopMode of ['production','sandbox']){
+   await page.evaluate(async({effect,shopMode})=>{
+    const m=await import('/src/vocabulary/rewards-equipped-home.js');
+    const rewards=[{reward_id:effect,category:'effects',name:effect},{reward_id:'avatar-classic-explorer',category:'avatars',name:'Explorer'},{reward_id:'gold-frame',category:'frames',name:'Gold'},{reward_id:'pixel-badge',category:'badges',name:'Badge'}];
+    const shop={shopMode,sandboxEnabled:true,rewards,owned:rewards.map(r=>({...r,equipped:true}))};
+    const root=document.querySelector('#vocabularyApp');m.applyRewardTheme(root,shop);root.innerHTML=m.renderIdentityShowcase(shop,'Test Student');
+   },{effect,shopMode});
+   const portrait=page.locator('.vocab-student-identity__avatar');
+   assert.equal(await portrait.getAttribute('data-cosmetic-effect'),effect);
+   assert.equal(await portrait.locator('.vocab-cosmetic-particle').count(),6);
+   await page.waitForFunction(()=>{const i=document.querySelector('.vocab-avatar-character');return i?.complete&&i.naturalWidth>0});
+   const layers=await portrait.evaluate(el=>{const css=s=>getComputedStyle(el.querySelector(s));return {character:Number(css('.vocab-avatar-character').zIndex),frame:Number(css('.vocab-student-identity__frame').zIndex),badge:Number(css('.vocab-student-identity__badge').zIndex),effect:Number(css('.vocab-student-identity__effect').zIndex),mask:css('.vocab-student-identity__effect').maskImage,ring:getComputedStyle(el,'::after').maskImage,particle:css('.vocab-cosmetic-particle').animationName,visible:css('.vocab-avatar-character').visibility}});
+   assert.equal(layers.visible,'visible');assert.ok(layers.character>layers.effect&&layers.frame>layers.character&&layers.badge>layers.frame);
+   assert.match(layers.mask,/radial-gradient/);assert.notEqual(layers.particle,'none');
+   if(effect==='rainbow-aura')assert.match(layers.ring,/radial-gradient/);
+   await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await portrait.locator('.vocab-cosmetic-particle').first().evaluate(el=>getComputedStyle(el).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+  }
+ }
 });

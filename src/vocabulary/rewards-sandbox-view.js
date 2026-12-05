@@ -18,7 +18,7 @@ const shopRewardIllustration=(rewardId,category)=>
 import {leaderboardModal,installLeaderboardModal} from './rewards-leaderboard-modal.js';
 import {hasBadgeCatalog,visibleEquipmentCategories} from './rewards-premium-registry.js?v=player-avatars-v1';
 import {AVATAR_COLLECTIONS,renderLeaderboardAvatar} from './rewards-avatars.js';
-import {applyRewardTheme,studentIdentityView,renderIdentityAvatar} from './rewards-equipped-home.js?v=player-avatars-v1';
+import {applyRewardTheme,studentIdentityView,renderIdentityAvatar} from './rewards-equipped-home.js?v=player-avatars-v1-portrait-effects-v1';
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 })[c]);
@@ -40,7 +40,7 @@ function liveEffectDemo(item){
   const particles=Array.from({length:6},(_,i)=>`<i class="vocab-cosmetic-particle vocab-cosmetic-particle--${i+1}" aria-hidden="true"></i>`).join('');
   return `<div class="vocab-effect-demo-stage" data-preview-effect="${id}" hidden>
     <div class="vocab-effect-preview" data-preview-effect="${id}" data-cosmetic-effect="${id}">
-      <div class="vocab-student-identity__avatar has-animated-effect">
+      <div class="vocab-student-identity__avatar has-animated-effect" data-cosmetic-effect="${id}">
         <img class="vocab-student-identity__effect" src="${escapeHtml(image)}" alt="" loading="lazy" decoding="async">
         <span class="vocab-cosmetic-particles" aria-hidden="true">${particles}</span>
       </div>
