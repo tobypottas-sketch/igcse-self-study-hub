@@ -6,6 +6,7 @@ on:
     paths:
       - 'supabase/migrations/*merit_notification*.sql'
       - 'src/vocabulary/**'
+      - 'src/admin/activity-data.js'
       - 'supabase/migrations/*vocabulary_adaptive*.sql'
       - 'supabase/migrations/*vocabulary_xp*.sql'
       - 'supabase/sql/rewards-verified-wallet-sync.sql'

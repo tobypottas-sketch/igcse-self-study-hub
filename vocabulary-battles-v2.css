@@ -551,3 +551,203 @@ body{
 @media(max-width:540px){#battlesApp .battle-podium{grid-template-columns:minmax(0,1fr)}}
 /* Exceptionally long unbroken names retain full spelling without overflowing. */
 #battlesApp .battle-podium__entry strong{overflow-wrap:break-word;text-wrap:balance}
+
+/* Real HTML dropdowns: native Safari option popups cannot reliably inherit fonts. */
+#battlesApp .battle-shell select[hidden]{display:none!important}
+#battlesApp .battle-picker{position:relative;min-width:0;width:100%;font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:normal}
+#battlesApp .battle-picker__trigger{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:55px;width:100%;padding:13px 16px;border:1.5px solid #7ecfe0a1;border-radius:13px;background:#0c2141;color:#f5faff;font:760 1rem/1.35 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overflow-wrap:anywhere;cursor:pointer;list-style:none}
+#battlesApp .battle-picker__trigger::-webkit-details-marker{display:none}
+#battlesApp .battle-picker__trigger::after{content:"";flex:none;width:8px;height:8px;border-right:2px solid #83f5e6;border-bottom:2px solid #83f5e6;transform:rotate(45deg);margin-right:3px}
+#battlesApp .battle-picker[open] .battle-picker__trigger::after{transform:rotate(225deg)}
+#battlesApp .battle-picker__trigger:focus-visible,#battlesApp .battle-picker__option:focus-visible{outline:2px solid #83f5e6;outline-offset:-3px}
+#battlesApp .battle-picker__menu{position:absolute;z-index:40;inset-inline:0;top:calc(100% + 6px);box-sizing:border-box;max-height:min(320px,45vh);overflow:auto;overscroll-behavior:contain;padding:5px;border:1px solid #76cad6;border-radius:13px;background:#112744;box-shadow:0 12px 25px #0008}
+#battlesApp .battle-picker__option{display:block;box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:0;border-radius:8px;background:transparent;color:#f0f6ff;text-align:left;font:600 15px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#battlesApp .battle-picker__option:hover,#battlesApp .battle-picker__option[aria-pressed="true"]{background:#22536b;color:#a4ffef}
+#battlesApp .battle-picker__option:disabled{opacity:.5;cursor:not-allowed}
+#battlesApp .battle-class-select-wrap:has(.battle-picker) .battle-class-select-chevron{display:none}
+#battlesApp .battle-panel--challenge:has(.battle-picker[open]){overflow:visible;z-index:5}
+@media(max-width:720px){#battlesApp .battle-picker__menu{position:static;margin-top:6px;max-height:280px}}
+
+/* V3: approved compact artwork-led duel. Scope to match screens, not the lobby.
+   Raster motifs are cropped from the approved concepts, not full UI screenshots.
+   Keep all live content above decorative layers, with no network or motion cost. */
+#battlesApp .battle-shell--match{max-width:1240px;padding:12px clamp(12px,2.4vw,32px) 20px}
+#battlesApp .battle-shell--match .battle-top{padding:4px 0 10px;min-height:48px;position:relative}
+#battlesApp .battle-shell--match .battle-top:after{content:"";height:3px;width:clamp(48px,14vw,200px);background:linear-gradient(90deg,transparent,#21d6df,transparent);position:absolute;bottom:0;left:50%;transform:translateX(-50%);pointer-events:none}
+#battlesApp .battle-shell--match .battle-back{padding:8px 13px;min-height:44px;display:inline-flex;align-items:center}
+#battlesApp .battle-shell--match .battle-notices:empty{display:none}
+#battlesApp .battle-shell--match .battle-alert{margin:8px 0;padding:8px 12px;font-size:.9rem}
+#battlesApp .battle-shell--match .battle-match-title{margin:14px 0 13px;align-items:center;flex-direction:row;gap:12px}
+#battlesApp .battle-shell--match .battle-match-title .battle-heading{border-inline-start:4px solid #37e5e7;padding-inline-start:13px}
+#battlesApp .battle-shell--match .battle-match-title .battle-kicker:empty{display:none}
+#battlesApp .battle-shell--match .battle-match-title h1{font-size:clamp(1.65rem,3.2vw,2.65rem);margin:0 0 4px;letter-spacing:-.035em}
+#battlesApp .battle-shell--match .battle-heading__subtitle{font-size:clamp(.83rem,1.4vw,1.05rem);line-height:1.35}
+#battlesApp .battle-shell--match .battle-pill--phase{font-size:.75rem;padding:7px 11px;white-space:nowrap}
+#battlesApp .battle-shell--match .battle-matchup{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;margin:0 0 12px;padding:0;border:0;background:transparent;align-items:center}
+#battlesApp .battle-shell--match .battle-fighter{display:flex;flex-direction:row;align-items:center;text-align:left;gap:12px;padding:10px 14px;min-height:88px;min-width:0;border-radius:16px}
+#battlesApp .battle-shell--match .battle-fighter--self{background:linear-gradient(120deg,#08445c,#0d3049);border:1.5px solid #32d7dc;box-shadow:inset 0 -2px #11b5be44}
+#battlesApp .battle-shell--match .battle-fighter--rival{background:linear-gradient(120deg,#312060,#42255e);border:1.5px solid #ad7bed;box-shadow:inset 0 -2px #9d57ee44}
+#battlesApp .battle-shell--match .battle-fighter>.battle-avatar{flex:0 0 54px;width:54px;height:54px;font-size:1.25rem;margin:0}
+#battlesApp .battle-shell--match .battle-fighter>div{flex:1;min-width:0;gap:4px}
+#battlesApp .battle-shell--match .battle-fighter small{font-size:.68rem;letter-spacing:.06em;line-height:1.15}
+#battlesApp .battle-shell--match .battle-fighter strong{font-size:clamp(.94rem,1.7vw,1.35rem);line-height:1.18;overflow-wrap:anywhere}
+#battlesApp .battle-shell--match .battle-fighter b{flex:0 0 auto;border-inline-start:1px solid #a5dcf344;padding-inline-start:12px;font-size:clamp(1.2rem,2.8vw,2rem);white-space:nowrap;text-align:right}
+#battlesApp .battle-shell--match .battle-fighter b span{font-size:.64rem;display:block;letter-spacing:.055em}
+#battlesApp .battle-shell--match .battle-matchup__vs{gap:0}
+#battlesApp .battle-arena-shield{display:block;width:92px;height:auto;mix-blend-mode:screen}
+#battlesApp .battle-shell--match .battle-matchup__vs small{font-size:.65rem}
+#battlesApp .battle-shell--match .battle-panel--play{position:relative;isolation:isolate;overflow:hidden;min-height:0;padding:22px clamp(15px,3vw,36px);border-radius:18px;border:1.5px solid #66b5e7;background:radial-gradient(ellipse at 90% 0%,#2c245f 0,transparent 55%),linear-gradient(130deg,#123b65,#101e42 68%,#14274c)}
+#battlesApp .battle-shell--match .battle-panel--play::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.38;background:linear-gradient(151deg,transparent 75%,#28b5e133 75.2%,transparent 77%,transparent 81%,#8e60e344 81.2%,transparent 83%),linear-gradient(24deg,transparent 15%,#11a6cf44 15.2%,transparent 17%,transparent 20%,#2277c244 20.2%,transparent 22%)}
+#battlesApp .battle-shell--match .battle-panel--pending::after{content:"";position:absolute;z-index:-1;right:3%;bottom:4%;width:160px;height:90px;background:url('assets/vocabulary/battles/arena-shield.webp') center/contain no-repeat;mix-blend-mode:screen;opacity:.19;pointer-events:none}
+#battlesApp .battle-shell--match .battle-panel--question::after{content:"";position:absolute;z-index:-1;left:1%;top:9%;width:105px;height:120px;background:url('assets/vocabulary/battles/arena-bolt.webp') center/contain no-repeat;mix-blend-mode:screen;opacity:.28;pointer-events:none}
+#battlesApp .battle-shell--match .battle-wait{min-height:0;gap:9px;padding:4px 0}
+#battlesApp .battle-shell--match .battle-invite-art{width:78px;height:auto;mix-blend-mode:screen}
+#battlesApp .battle-shell--match .battle-wait h2{font-size:clamp(1.5rem,2.7vw,2.25rem);line-height:1.18;margin:0}
+#battlesApp .battle-shell--match .battle-wait p{font-size:1rem;margin:0;line-height:1.4}
+#battlesApp .battle-wait-dots{display:flex;gap:8px;padding:3px}
+#battlesApp .battle-wait-dots i{width:8px;height:8px;background:#2964a1;border-radius:50%}
+#battlesApp .battle-wait-dots i:nth-child(2){background:#2de7e4}
+#battlesApp .battle-shell--match .battle-btn{min-height:44px}
+#battlesApp .battle-shell--match .battle-wait .battle-btn{padding:10px 18px;border-color:#67bdf4;background:linear-gradient(130deg,#1b4d7e,#203d69)}
+#battlesApp .battle-shell--match .battle-question__top{gap:12px}
+#battlesApp .battle-shell--match .battle-question .battle-kicker{font-size:.83rem;margin-bottom:6px}
+#battlesApp .battle-shell--match .battle-timer{min-width:105px;min-height:0;padding:7px 12px;border:1.5px solid #39e9e3;background:#0c2649;border-radius:14px}
+#battlesApp .battle-shell--match .battle-timer strong{font-size:1.75rem;line-height:1.1}
+#battlesApp .battle-shell--match .battle-timer.is-urgent{border-color:#ff858e;background:#942f3b9c}
+#battlesApp .battle-shell--match .battle-question>h2{font-size:clamp(1.4rem,2.7vw,2.15rem);margin:14px 0 16px;text-align:center;line-height:1.25}
+#battlesApp .battle-shell--match .battle-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#battlesApp .battle-shell--match .battle-options .battle-btn{min-height:60px;padding:10px 14px;font-size:clamp(1rem,1.7vw,1.25rem);background:linear-gradient(140deg,#1c5486,#122952);border:1.5px solid #65c7f0;border-radius:12px;gap:10px;text-align:left}
+#battlesApp .battle-shell--match .battle-options .battle-btn:hover:not(:disabled){background:linear-gradient(120deg,#0b827c,#075953);border-color:#7effe2;transform:none;box-shadow:0 0 16px #24dbba33}
+#battlesApp .battle-shell--match .battle-option-letter{width:32px;height:32px;flex:0 0 32px;font-size:.85rem}
+#battlesApp .battle-shell--match .battle-question__tip{margin:12px 0 0;text-align:center;font-size:.85rem}
+#battlesApp .battle-shell--match .battle-ready{gap:9px}
+#battlesApp .battle-shell--match .battle-ready h2,#battlesApp .battle-shell--match .battle-countdown h2{font-size:1.7rem;margin:0}
+#battlesApp .battle-shell--match .battle-ready>p:not(.battle-kicker),#battlesApp .battle-shell--match .battle-countdown>p{font-size:.95rem;margin:0}
+#battlesApp .battle-shell--match .battle-ready-grid{margin:5px 0;gap:10px}
+#battlesApp .battle-shell--match .battle-ready-card{padding:10px;gap:6px}
+#battlesApp .battle-shell--match .battle-ready-card>.battle-avatar{width:52px;height:52px;font-size:1rem}
+#battlesApp .battle-shell--match .battle-ready-card>strong{font-size:1rem}
+#battlesApp .battle-shell--match .battle-ready-status{min-width:0;padding:6px 10px;font-size:.78rem}
+#battlesApp .battle-shell--match .battle-ready .battle-btn[data-primary]{padding:9px 24px;font-size:1rem}
+#battlesApp .battle-shell--match .battle-countdown{gap:8px;padding:8px}
+#battlesApp .battle-shell--match .battle-countdown>strong{font-size:clamp(3.2rem,9vw,6rem);line-height:1.05}
+#battlesApp .battle-shell--match .battle-finish{gap:6px;padding:0}
+#battlesApp .battle-shell--match .battle-finish__trophy{font-size:3rem}
+#battlesApp .battle-shell--match .battle-finish>h2{font-size:clamp(1.9rem,4vw,3rem);margin:0}
+#battlesApp .battle-shell--match .battle-finish>p:not(.battle-kicker){font-size:.95rem;margin:0}
+#battlesApp .battle-shell--match .battle-final-scores{margin:6px 0;gap:10px}
+#battlesApp .battle-shell--match .battle-final-scores>div{padding:9px;gap:5px}
+#battlesApp .battle-shell--match .battle-final-scores .battle-avatar{width:45px;height:45px;font-size:1rem}
+#battlesApp .battle-shell--match .battle-final-scores>div strong{font-size:1.8rem}
+#battlesApp .battle-shell--match>p[role="note"]{margin:8px 0 0;font-size:.82rem;color:#bed1e4}
+#battlesApp .battle-shell--match .battle-match-footer{margin:12px 0 0;gap:10px;flex-direction:row;align-items:center}
+#battlesApp .battle-shell--match .battle-match-footer small{font-size:.78rem;text-align:right}
+@media(max-width:720px){
+ #battlesApp .battle-shell--match .battle-matchup{gap:6px;grid-template-columns:minmax(0,1fr) 46px minmax(0,1fr)}
+ #battlesApp .battle-arena-shield{width:46px}
+ #battlesApp .battle-shell--match .battle-fighter{flex-wrap:wrap;gap:6px;padding:8px;min-height:0}
+ #battlesApp .battle-shell--match .battle-fighter>.battle-avatar{flex-basis:34px;width:34px;height:34px;font-size:.9rem}
+ #battlesApp .battle-shell--match .battle-fighter b{width:100%;border:0;padding:0;text-align:center}
+ #battlesApp .battle-shell--match .battle-fighter b span{display:inline;margin-inline-start:3px}
+ #battlesApp .battle-shell--match .battle-fighter small{font-size:.58rem}
+ #battlesApp .battle-shell--match .battle-panel--play{padding:15px 12px}
+ #battlesApp .battle-shell--match .battle-options{gap:8px}
+ #battlesApp .battle-shell--match .battle-options .battle-btn{min-height:56px;padding:8px;font-size:.96rem}
+ #battlesApp .battle-shell--match .battle-option-letter{width:24px;height:24px;flex-basis:24px}
+ #battlesApp .battle-shell--match .battle-option-arrow{display:none}
+ #battlesApp .battle-shell--match .battle-match-footer{flex-wrap:wrap}
+ #battlesApp .battle-shell--match .battle-match-footer small{text-align:left}
+}
+@media(max-width:420px){
+ #battlesApp .battle-shell--match .battle-top__brand{font-size:.7rem;gap:4px}
+ #battlesApp .battle-shell--match .battle-back{font-size:.78rem}
+ #battlesApp .battle-shell--match .battle-match-title h1{font-size:1.4rem}
+ #battlesApp .battle-shell--match .battle-pill--phase{font-size:.62rem;padding:6px}
+ #battlesApp .battle-shell--match .battle-options{grid-template-columns:1fr}
+}
+
+/* Compact V3 lobby. All match-stage rules remain unchanged. */
+#battlesApp .battle-shell--lobby{max-width:1240px;padding:12px clamp(12px,2.4vw,32px) 20px}
+#battlesApp .battle-shell--lobby .battle-top{padding:4px 0 10px;min-height:48px}
+#battlesApp .battle-shell--lobby .battle-back{padding:8px 13px;min-height:44px;display:inline-flex;align-items:center}
+#battlesApp .battle-shell--lobby .battle-notices:empty{display:none}
+#battlesApp .battle-shell--lobby .battle-alert{margin:8px 0;padding:8px 12px;font-size:.9rem}
+#battlesApp .battle-lobby-hero{display:flex;align-items:center;gap:15px;margin:12px 0;padding:12px 18px;min-height:84px;border-radius:16px}
+#battlesApp .battle-lobby-hero::after{content:"";inset:0;transform:none;background:linear-gradient(152deg,transparent 83%,#42dce31c 83.5%,transparent 86%,#8177ee26 88%,transparent 91%)}
+#battlesApp .battle-lobby-shield{width:92px;height:auto;flex:none;mix-blend-mode:screen}
+#battlesApp .battle-lobby-hero .battle-kicker:empty{display:none}
+#battlesApp .battle-lobby-hero h1{font-size:clamp(1.65rem,3vw,2.5rem);letter-spacing:-.035em;margin:0 0 4px;line-height:1.1}
+#battlesApp .battle-lobby-hero .battle-heading__subtitle{font-size:clamp(.82rem,1.4vw,1rem);line-height:1.35;margin:0}
+#battlesApp .battle-shell--lobby .battle-class-controls{margin:0 0 12px;gap:10px;flex-wrap:wrap;flex-direction:row;align-items:center;padding:0}
+#battlesApp .battle-shell--lobby .battle-class-select-label{font-size:.78rem;gap:8px;flex-direction:row;align-items:center}
+#battlesApp .battle-shell--lobby .battle-class-static{gap:8px;flex-direction:row;align-items:center}
+#battlesApp .battle-shell--lobby .battle-class-static__value{min-height:44px;padding:8px 12px;font-size:.9rem}
+#battlesApp .battle-shell--lobby .battle-class-select-wrap{min-width:160px;width:auto}
+#battlesApp .battle-shell--lobby .battle-pill--safe{font-size:.76rem;padding:6px 10px}
+#battlesApp .battle-shell--lobby .battle-panel{padding:15px 18px;border-radius:16px;min-width:0}
+#battlesApp .battle-shell--lobby .battle-panel__head h2{font-size:1.25rem;line-height:1.25;margin:0 0 9px}
+#battlesApp .battle-shell--lobby .battle-panel__head p{font-size:.82rem;margin:0 0 8px}
+#battlesApp .battle-shell--lobby .battle-challenge-versus{gap:10px;padding:8px 10px;margin-bottom:10px;border-radius:12px}
+#battlesApp .battle-shell--lobby .battle-challenge-player{flex-direction:row;gap:10px;text-align:left;min-width:0}
+#battlesApp .battle-shell--lobby .battle-challenge-player:last-child{justify-content:flex-end;text-align:right}
+#battlesApp .battle-shell--lobby .battle-challenge-player .battle-avatar{width:44px;height:44px;border-radius:12px;font-size:1rem}
+#battlesApp .battle-shell--lobby .battle-challenge-player span:last-child{gap:2px}
+#battlesApp .battle-shell--lobby .battle-challenge-player small{font-size:.67rem}
+#battlesApp .battle-shell--lobby .battle-challenge-player strong{font-size:clamp(.85rem,1.6vw,1.2rem)}
+#battlesApp .battle-shell--lobby .battle-challenge-versus .battle-vs{width:36px;height:36px;font-size:.95rem;transform:none}
+#battlesApp .battle-shell--lobby .battle-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#battlesApp .battle-shell--lobby .battle-select-label{gap:4px;font-size:.76rem;min-width:0}
+#battlesApp .battle-shell--lobby .battle-picker__trigger{min-height:44px;padding:8px 12px;font-size:.9rem}
+#battlesApp .battle-shell--lobby .battle-challenge__footer{margin-top:10px;gap:8px}
+#battlesApp .battle-shell--lobby .battle-challenge__footer p{font-size:.83rem;line-height:1.35;flex:1}
+#battlesApp .battle-shell--lobby .battle-challenge__footer .battle-btn{min-height:44px;padding:8px 17px;font-size:.95rem;width:auto}
+#battlesApp .battle-shell--lobby .battle-two-column{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;margin-top:12px;align-items:start}
+#battlesApp .battle-shell--lobby .battle-empty-state{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;text-align:left;border-radius:12px}
+#battlesApp .battle-shell--lobby .battle-empty-state img{flex:none;width:45px;height:auto;mix-blend-mode:screen}
+#battlesApp .battle-shell--lobby .battle-empty-state strong{font-size:.95rem}
+#battlesApp .battle-shell--lobby .battle-empty-state p{font-size:.82rem;margin:3px 0 0}
+#battlesApp .battle-shell--lobby .battle-request-list{gap:7px}
+#battlesApp .battle-shell--lobby .battle-request{padding:8px;gap:8px}
+#battlesApp .battle-shell--lobby .battle-request .battle-avatar{width:36px;height:36px;border-radius:10px;font-size:.85rem}
+#battlesApp .battle-shell--lobby .battle-request__info{min-width:0;gap:3px}
+#battlesApp .battle-shell--lobby .battle-request__info strong{font-size:.93rem}
+#battlesApp .battle-shell--lobby .battle-request__info small{font-size:.8rem}
+#battlesApp .battle-shell--lobby .battle-request-actions{gap:5px}
+#battlesApp .battle-shell--lobby .battle-table-wrap{border-radius:10px}
+#battlesApp .battle-shell--lobby table{font-size:.86rem}
+#battlesApp .battle-shell--lobby th,#battlesApp .battle-shell--lobby td{padding:8px 7px}
+#battlesApp .battle-shell--lobby thead th{font-size:.68rem;letter-spacing:.035em}
+#battlesApp .battle-shell--lobby tbody th{font-size:.88rem;overflow-wrap:anywhere}
+#battlesApp .battle-shell--lobby .battle-rank{font-size:1rem}
+#battlesApp .battle-shell--lobby .battle-table-wrap th .battle-avatar{width:28px;height:28px;margin-inline-end:5px;font-size:.7rem;border-radius:8px}
+#battlesApp .battle-shell--lobby .battle-no-ranks{padding:12px!important;font-size:.85rem}
+@media(max-width:720px){
+ #battlesApp .battle-shell--lobby .battle-two-column{grid-template-columns:minmax(0,1fr)}
+ #battlesApp .battle-shell--lobby .battle-panel{padding:12px}
+ #battlesApp .battle-lobby-shield{width:60px}
+ #battlesApp .battle-shell--lobby .battle-challenge-player .battle-avatar{width:34px;height:34px;font-size:.8rem}
+ #battlesApp .battle-shell--lobby .battle-challenge-player{gap:5px}
+ #battlesApp .battle-shell--lobby .battle-challenge-versus{gap:6px;padding:8px}
+}
+@media(max-width:440px){
+ #battlesApp .battle-shell--lobby .battle-top__brand{font-size:.7rem;gap:4px}
+ #battlesApp .battle-shell--lobby .battle-back{font-size:.78rem}
+ #battlesApp .battle-shell--lobby .battle-choice-grid{grid-template-columns:minmax(0,1fr)}
+ #battlesApp .battle-shell--lobby .battle-challenge__footer{flex-direction:column;align-items:stretch}
+ #battlesApp .battle-shell--lobby .battle-challenge__footer .battle-btn{width:100%}
+}
+
+/* Loading state shares the compact lobby header and class-control geometry. */
+#battlesApp .battle-shell--lobby .battle-class-controls .battle-class-select-wrap{width:clamp(160px,24vw,260px);max-width:100%;min-width:0}
+#battlesApp .battle-shell--lobby .battle-class-controls .battle-picker{max-width:100%}
+#battlesApp .battle-shell--lobby .battle-class-controls .battle-class-select-label{width:auto;max-width:100%;min-width:0}
+#battlesApp .battle-loading-state{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:20px auto;padding:14px 20px;border:1px solid #76cbd655;border-radius:14px;background:#152c4ce8;color:#e6f4ff;box-sizing:border-box}
+#battlesApp .battle-loading-state>span:last-child{display:grid;gap:4px;min-width:0}
+#battlesApp .battle-loading-state strong{font-size:1rem;line-height:1.35}
+#battlesApp .battle-loading-state small{font-size:.85rem;color:#b8d0e8}
+#battlesApp .battle-loading-spinner{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #69dfeb30;border-top-color:#69dfeb;animation:battle-loading-spin .9s linear infinite}
+@keyframes battle-loading-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#battlesApp .battle-loading-spinner{animation:none}}
+
+#battlesApp .battle-btn.is-battle-pending{opacity:.85;cursor:progress;outline:2px solid #67dbe8;outline-offset:2px;filter:brightness(1.1)}
+#battlesApp .battle-btn:active:not(:disabled){transform:scale(.97)}

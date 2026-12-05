@@ -3,21 +3,20 @@ import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1';
 import { escapeHtml } from '../views/html.js';
 import { buildClassInsights, buildPathwayAnalytics, buildProblemDrilldown, buildStudentProfile } from './analytics.js';
 import { buildVocabularyInterventionDraft, createLearningIntervention } from './interventions.js';
-import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1';
+import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { buildWeeklyUsage, MAX_WEEKS_BACK } from './weekly-usage.js';
 import { buildFollowUpPlan, teamsFollowUpMessage } from './follow-up-plan.js';
 import { generateVocabularyActivity, renderVocabularyActivityStudio } from './teacher-activity-studio.js';
-import { buildMeritStatus, SKILLS_PER_MERIT } from './merits.js?v=adaptive-v3-2c-v1';
+import { buildMeritStatus, SKILLS_PER_MERIT } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { loadVocabularyTeacherData, loadVocabularyTeacherClassList, loadUnitReadinessContent } from './teacher-data.js?v=adaptive-v3-2c-v1';
-import { loadVocabularyStaffUsage, renderVocabularyStaffUsage, updateVocabularyUsageStudentRows } from './staff-usage.js?v=adaptive-v3-2c-v1';
 import { evaluateUnitReadiness } from './pathway-readiness.js?v=meaning-recovery-v1';
 import { coverageFromReadiness } from './pathway-coverage.js?v=meaning-recovery-v1';
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
 import { selectedUnit, unitOccurrences } from './teacher-units.js';
-import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=adaptive-v3-2c-v1';
+import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 import { renderVocabularyError } from './views.js';
 
-const teacherState = { readiness:new Map(), root:null, client:null, profile:null, data:null, fullDataLoaded:false, fullDataPromise:null, currentClass:null, currentDrilldown:null, currentStudent:null, currentInsights:null, weeklyWeeksAgo:0, followUpPlan:null, usageData:null, ngslReportData:null, ngslClassId:"all", usageDays:30, usageClassId:"all", usageStudentId:null, usageReturnClass:null, activityConfig:{type:"forms",minutes:10,level:"standard",variant:0} };
+const teacherState = { readiness:new Map(), root:null, client:null, profile:null, data:null, fullDataLoaded:false, fullDataPromise:null, currentClass:null, currentDrilldown:null, currentStudent:null, currentInsights:null, weeklyWeeksAgo:0, followUpPlan:null, ngslReportData:null, ngslClassId:"all", activityConfig:{type:"forms",minutes:10,level:"standard",variant:0} };
 
 function showTeacherLoading(message) {
   const status=teacherState.root?.querySelector?.('[data-vocab-loading-status]');
@@ -42,7 +41,7 @@ function renderClassChooser() {
     <div class="vocab-dashboard-panels">
       <div class="vocab-dashboard-panel vocab-dashboard-panel--insights"><p class="vocab-dashboard-panel-label"><span aria-hidden="true">◈</span> LEARNING INSIGHTS</p><h2>Understand their progress</h2><div class="vocab-dashboard-tools">
         <button type="button" class="vocab-dashboard-tool vocab-dashboard-tool--strong" data-action="teacher-open-diagnostic" data-initial-class="all"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">◎</span><span><strong>Diagnostic results</strong><small>Vocabulary baseline and next steps</small></span><span aria-hidden="true">↗</span></button>
-        <button type="button" class="vocab-dashboard-tool" data-action="teacher-open-usage"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▥</span><span><strong>Usage overview</strong><small>Participation, activity and progress</small></span><span aria-hidden="true">↗</span></button>
+        <button type="button" class="vocab-dashboard-tool" data-action="teacher-open-usage"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▥</span><span><strong>Usage overview</strong><small>Open Student Progress · Vocabulary Usage</small></span><span aria-hidden="true">↗</span></button>
       </div></div>
       <div class="vocab-dashboard-panel vocab-dashboard-panel--accounts"><p class="vocab-dashboard-panel-label"><span aria-hidden="true">▣</span> CLASSROOM ADMIN</p><h2>Get students signed in</h2><div class="vocab-dashboard-tools">
         <button type="button" class="vocab-dashboard-tool vocab-dashboard-tool--login" data-action="teacher-create-login-cards"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▤</span><span><strong>Create student login cards</strong><small>Choose a class · select students · print</small></span><span aria-hidden="true">↗</span></button>
@@ -77,48 +76,6 @@ function backFromNGSLReport(){
  const current=teacherState.currentClass;
  if(current)void openClass(current.id).catch(showError);
  else renderClassChooser();
-}
-
-function showStaffUsage({preserveStudentList=false}={}) {
-  if(!teacherState.usageData)return;
-  const current=preserveStudentList?teacherState.root.querySelector('[data-staff-usage]'):null;
-  const saved=current?{
-    view:current.dataset.studentView,
-    query:current.dataset.studentQuery??'',
-    limit:current.dataset.studentLimit??'10',
-    classesExpanded:current.querySelector('[data-action="staff-usage-toggle-classes"]')?.getAttribute('aria-expanded')==='true'
-  }:null;
-  renderVocabularyStaffUsage(teacherState.root,teacherState.usageData,{
-    days:teacherState.usageDays,classId:teacherState.usageClassId,studentId:teacherState.usageStudentId
-  });
-  if(!saved)return;
-  const panel=teacherState.root.querySelector('[data-staff-usage]');
-  if(!panel)return;
-  panel.dataset.studentView=saved.view;
-  panel.dataset.studentQuery=saved.query;
-  panel.dataset.studentLimit=saved.limit;
-  const input=panel.querySelector('[data-action="staff-usage-search"]');
-  if(input)input.value=saved.query;
-  updateVocabularyUsageStudentRows(teacherState.root);
-  if(saved.classesExpanded){
-    const toggle=panel.querySelector('[data-action="staff-usage-toggle-classes"]');
-    if(toggle)toggle.click();
-  }
-}
-async function openStaffUsage() {
-  teacherState.usageReturnClass=teacherState.currentClass?.id??null;
-  if(!teacherState.usageData) {
-    showTeacherLoading('Loading recorded Vocabulary usage…');
-    teacherState.usageData=await loadVocabularyStaffUsage(teacherState.client,teacherState.profile);
-  }
-  teacherState.usageClassId='all';teacherState.usageStudentId=null;
-  showStaffUsage();
-}
-function returnFromStaffUsage() {
-  const prior=teacherState.usageReturnClass;
-  if(prior && teacherState.data.classes.some(row=>row.id===prior))void openClass(prior).catch(showError);
-  else if(teacherState.data.classes.length===1)void openClass(teacherState.data.classes[0].id).catch(showError);
-  else renderClassChooser();
 }
 
 function pathwayAnalytics(classData, students = classData.students) {
@@ -394,13 +351,6 @@ async function createRecommendation(target) {
 
 function showError(error) { renderVocabularyError(teacherState.root, error instanceof Error ? error.message : 'Teacher vocabulary analytics are unavailable right now.'); }
 
-function filterStaffUsageStudents(event) {
-  const input=event.target?.closest?.('[data-action="staff-usage-search"]');
-  if(!input)return;
-  // A name search spans every permitted student, regardless of the selected tab.
-  updateVocabularyUsageStudentRows(teacherState.root,{...(String(input.value).trim()?{view:'all'}:{}),query:input.value});
-}
-
 function handleStaffUsageChange(event) {
  const diagnostic=event.target?.closest?.('[data-action="ngsl-report-select-class"]');
  if(diagnostic){
@@ -412,14 +362,7 @@ function handleStaffUsageChange(event) {
   return;
  }
 
-  const target=event.target?.closest?.('[data-action="staff-usage-select-class"]');
-  if(!target)return;
-  const requested=target.value;
-  if(requested==='all'||teacherState.usageData?.classes.some(row=>row.id===requested)){
-    teacherState.usageClassId=requested;
-    teacherState.usageStudentId=null;
-    showStaffUsage();
-  }
+
 }
 
 function handleClick(event) {
@@ -428,37 +371,9 @@ function handleClick(event) {
   if (!action) return;
   if (action === 'teacher-open-diagnostic') void openNGSLReport(target.dataset.initialClass??teacherState.currentClass?.id??'all').catch(showError);
   else if (action === 'ngsl-report-back') backFromNGSLReport();
-  else if (action === 'teacher-open-usage') void openStaffUsage().catch(showError);
+  else if (action === 'teacher-open-usage') globalThis.location.assign('./?report=vocabulary');
   else if (action === 'teacher-manage-student-passwords') void openStaffStudentPasswords().catch(showError);
   else if (action === 'teacher-create-login-cards') void openTeacherLoginCards().catch(showError);
-  else if (action === 'staff-usage-back') returnFromStaffUsage();
-  else if (action === 'staff-usage-days') {
-    teacherState.usageDays=Number(target.dataset.value);
-    teacherState.usageStudentId=null;showStaffUsage();
-  }
-  else if (action === 'staff-usage-class') {
-    const requested=target.dataset.value;
-    if(requested==='all'||teacherState.usageData?.classes.some(row=>row.id===requested)){
-      teacherState.usageClassId=requested;teacherState.usageStudentId=null;showStaffUsage();
-    }
-  }
-  else if (action === 'staff-usage-toggle-classes') {
-    const grid=teacherState.root.querySelector('[data-usage-class-grid]');
-    const expanded=target.getAttribute('aria-expanded')!=='true';
-    for(const card of grid?.querySelectorAll('[data-class-extra]')??[])card.hidden=!expanded;
-    target.setAttribute('aria-expanded',String(expanded));
-    target.innerHTML=(expanded?'Show fewer classes':'Show all '+target.dataset.total+' classes')+' <span aria-hidden="true">'+(expanded?'⌃':'⌄')+'</span>';
-  }
-  else if (action === 'staff-usage-view') {
-    updateVocabularyUsageStudentRows(teacherState.root,{view:target.dataset.value});
-  }
-  else if (action === 'staff-usage-more-students') {
-    updateVocabularyUsageStudentRows(teacherState.root,{more:true});
-  }
-  else if (action === 'staff-usage-student') {
-    const requested=target.dataset.value;
-    teacherState.usageStudentId=requested||null;showStaffUsage({preserveStudentList:true});
-  }
   else if (action === 'teacher-open-class') void openClass(target.dataset.classId).catch(showError);
   else if (action === 'teacher-week-previous') changeWeeklyWeek(1);
   else if (action === 'teacher-week-next') changeWeeklyWeek(-1);
@@ -486,7 +401,6 @@ export async function initialiseVocabularyTeacher({ root, client, profile }) {
     teacherState.data = await loadVocabularyTeacherClassList(client,profile);
     root.addEventListener('click', handleClick);
     root.addEventListener('change', handleStaffUsageChange);
-    root.addEventListener('input', filterStaffUsageStudents);
     renderClassChooser();
   } catch (error) {
     renderVocabularyError(root, error instanceof Error ? error.message : 'Teacher vocabulary analytics are unavailable right now.');

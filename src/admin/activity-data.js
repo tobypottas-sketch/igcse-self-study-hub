@@ -1,10 +1,11 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1';
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1';
+import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
 
-import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1';
+import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
+import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
@@ -38,12 +39,12 @@ function previewDashboard(now, meritOnly) {
     pendingMerits:students[0].pendingMerits, preview:true };
 }
 
-function loadActivityRows(client, meritOnly, requestedTypes = null) {
+function loadActivityRows(client, meritOnly, requestedTypes = null, assignedActorId = null) {
   const types = requestedTypes ?? ['student','vocabulary_global_mastery','vocabulary_unit_mastery','merit_award'];
   if (!requestedTypes && !meritOnly) types.push('unit_check');
   return fetchAllRows(() => ({
     async range(from, to) {
-      const result = await client.rpc('teacher_activity_rows',{}, { count:'exact' })
+      const result = await client.rpc('teacher_activity_rows',{p_types:types,p_assigned_only:assignedActorId!==null}, { count:'exact' })
         .in('record_type',types).order('record_type').order('payload').range(from,to);
       if (result.error) throw Object.assign(new Error('Unable to load staff activity records.'), {
         code:result.error.code, status:result.status
@@ -91,19 +92,26 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null } = {}) {
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, measure = (_,work) => work() } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
   // Keep the original full-data path for Staff Administration and the merit notifier.
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';
-  const [records, [occurrences, classes]] = await Promise.all([
-    loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null), loadReportingCatalogue(client)
+  const batched = progressive && useEvidenceRpc;
+  const revisionRequest = batched ? measure('catalogue-revision', () => loadOverviewCatalogueRevision(client)) : null;
+  const [occurrencesRequest, classesRequest] = loadReportingCatalogue(client,{split:true,readiness:batched,beforeOccurrences:revisionRequest});
+  const timedOccurrences = measure('catalogue-occurrences', () => occurrencesRequest);
+  const catalogue = timedOccurrences.then(value=>({value}),error=>({error}));
+  const [records, classes, assigned] = await Promise.all([
+    measure('roster', () => loadActivityRows(client, meritOnly, rosterFirst?['student']:progressive?['student','unit_check','merit_award']:null,assignedActorId)),
+    classesRequest,
+    assignedActorId === null ? null : measure('scope', () => loadAssignedClassIds(client,assignedActorId))
   ]);
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
-  const assigned = assignedActorId === null ? null : await loadAssignedClassIds(client,assignedActorId);
+  const scopedClasses=classes.filter(c=>assigned===null||assigned.has(c.id));
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
     displayName:row.display_name,
@@ -112,13 +120,14 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     meritPathwaysRequired:thresholdByClass.get(row.class_id) ?? 2
   }));
   if(rosterFirst){
-    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:classes.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[...new Map(occurrences.map(o=>[Number(o.unit_number),{unitNumber:Number(o.unit_number),unitTitle:o.unit_title}])).values()],detailsPending:true,rosterPendingAnalytics:true};
+    const roster={students:students.map(s=>({studentId:s.id,displayName:s.displayName,classId:s.classId,className:s.className,practiceState:'insufficient-evidence'})),classes:scopedClasses.map(c=>({classId:c.id,className:c.class_name})),vocabUnits:[],detailsPending:true,rosterPendingAnalytics:true};
     if(onRosterReady(roster)===false)return null;
     await new Promise(resolve=>setTimeout(resolve,0));
   }
-  const loadMissions=()=>fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
+  const fetchDetailRows=batched?fetchOverviewRowsForIds:fetchAllRowsForIds;
+  const loadMissions=()=>fetchDetailRows(students.map(s=>s.id),ids=>client.from('vocabulary_missions').select('mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,set_number,outcome,completed_at',{count:'exact'}).in('student_id',ids).order('mission_id'),{label:'merit missions'}).then(value=>({value}),error=>({error}));
   const loadAdaptive=async()=>{
-    const evidence=await fetchAllRowsForIds(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
+    const evidence=await fetchDetailRows(students.map(s=>s.id),ids=>client.from('vocabulary_verified_adaptive_evidence')
       .select('student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot',{count:'exact'})
       .in('student_id',ids).eq('unit_number',4).order('student_id').order('pathway_id').order('set_number'),
       {label:'scoped verified accelerated completions'}).catch(error=>{
@@ -134,14 +143,16 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       {label:'published adaptive membership'});
     return filterCurrentVerifiedAdaptiveEvidence(evidence,members);
   };
-  const adaptiveRequest=loadAdaptive();
+  const adaptiveRequest=progressive?null:loadAdaptive().then(value=>({value}),error=>({error}));
   const missionsRequest=progressive?null:loadMissions();
-  const numbersRequest = meritOnly ? Promise.resolve(new Map()) : loadScopedStudentNumbers(client, students);
-  const evidenceRequest = meritOnly ? Promise.resolve(null) : loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now})).then(value=>({value}),error=>({error}));
+  const numbersRequest = meritOnly ? Promise.resolve(new Map()) : measure('student-numbers', () => loadScopedStudentNumbers(client, students));
+  const evidenceRequest = meritOnly ? Promise.resolve(null) : measure('class-evidence', () => loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}),{assignedOnly:progressive&&useEvidenceRpc?assignedActorId!==null:null})).then(value=>({value}),error=>({error}));
   if(rosterFirst){
-    const extra=await loadActivityRows(client,false,['unit_check','merit_award']);
+    const extra=await loadActivityRows(client,false,['unit_check','merit_award'],assignedActorId);
     rows=[...rows,...extra];
   }
+  const {value:occurrences,error:catalogueError}=await catalogue;
+  if(catalogueError)throw catalogueError;
   const scopedIds=new Set(students.map(s=>s.id));
   const normalizeGlobal = source => payloads(source,'vocabulary_global_mastery').filter(row=>scopedIds.has(row.student_id)).map(row => ({
     studentId:row.student_id,
@@ -184,7 +195,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     const coverageByUnit = await loadReportingCoverage(client, normalizedOccurrences);
     const globalMastery=normalizeGlobal(rows),unitMastery=normalizeUnit(rows);
     const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
+    const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
+    if(adaptiveError)throw adaptiveError;
     const status = buildMeritStatus({ missions:mr.value,students, occurrences:normalizedOccurrences, globalMastery, unitMastery, awards, coverageByUnit, adaptiveCompletions });
     const byId = new Map(status.map(row => [row.studentId,row.pendingNumbers]));
     // A student enrolled in more than one of my classes still earns each merit only once.
@@ -196,7 +208,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0),...(assigned===null?{}:{assignedClassCount:classes.filter(c=>assigned.has(c.id)).length})};
   }
   const vocabUnits=[...new Map(normalizedOccurrences.map(o=>[o.unitNumber,{unitNumber:o.unitNumber,unitTitle:o.unitTitle}])).values()];
-  const classList=classes.map(c=>({classId:c.id,className:c.class_name}));
+  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name}));
   // Non-progressive callers overlap coverage computation with the evidence and number requests.
   const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
   const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);
@@ -212,29 +224,41 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       if (membership?.class_id === student.classId) student.startedAt = membership.started_at;
     }
     activity = evidence;
-  } catch {
+  } catch(error) {
+    if(error?.code==='42501')throw error;
     engagementAvailable = false;
   }
   const common={students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
   if(progressive){
-    const usage=buildActivityDashboard({...common,detailsPending:true});
+    const usage=await measure('provisional-model', () => buildActivityDashboard({...common,detailsPending:true}));
     // A false return means the requesting view/account is no longer current.
     if(onUsageReady({...usage,classes:classList,vocabUnits,detailsPending:true})===false)return null;
     // Yield so the browser can paint usage before the heavier detail calculations.
     await new Promise(resolve=>setTimeout(resolve,0));
-    const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
-      loadActivityRows(client,false,['vocabulary_global_mastery','vocabulary_unit_mastery']),
-      loadReportingCoverage(client,normalizedOccurrences),
-      loadMissions(),adaptiveRequest
-    ]);
-    if(mr.error)throw mr.error;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions});
+    const revision=await revisionRequest;
+    const rosterKey=JSON.stringify([revision,students.map(s=>[s.id,s.classId,s.meritPathwaysRequired])]);
+    const fetchDetails=async()=>{
+      const types=['vocabulary_global_mastery','vocabulary_unit_mastery'];
+      const loadMastery = batched
+        ? () => Promise.all(types.map(type => measure(type, () => loadActivityRows(client,false,[type],assignedActorId)))).then(parts=>parts.flat())
+        : () => loadActivityRows(client,false,types,assignedActorId);
+      const [detailRows,coverageByUnit,mr,adaptiveCompletions]=await Promise.all([
+        measure('mastery',loadMastery),
+        batched ? loadOverviewCoverage(client,occurrences,revision,measure) : loadReportingCoverage(client,normalizedOccurrences),
+        measure('missions',loadMissions),measure('adaptive',loadAdaptive)
+      ]);
+      if(mr.error)throw mr.error;
+      return {missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions};
+    };
+    const details=await (batched&&revision===null?fetchDetails():loadSharedDetails(rosterKey,fetchDetails));
+    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,measure}));
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
   if(coverageResult.error)throw coverageResult.error;
   const mr=await missionsRequest;if(mr.error)throw mr.error;
-    const adaptiveCompletions=await adaptiveRequest;
+    const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
+    if(adaptiveError)throw adaptiveError;
     const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }

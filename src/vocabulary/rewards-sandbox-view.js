@@ -16,7 +16,7 @@ const shopRewardIllustration=(rewardId,category)=>
     : rewardId);
 
 import {leaderboardModal,installLeaderboardModal} from './rewards-leaderboard-modal.js';
-import {hasBadgeCatalog,PREMIUM_COLLECTIONS,visibleEquipmentCategories} from './rewards-premium-registry.js?v=player-avatars-v1';
+import {hasBadgeCatalog,visibleEquipmentCategories} from './rewards-premium-registry.js?v=player-avatars-v1';
 import {AVATAR_COLLECTIONS,renderLeaderboardAvatar} from './rewards-avatars.js';
 import {applyRewardTheme,studentIdentityView,renderIdentityAvatar} from './rewards-equipped-home.js?v=player-avatars-v1';
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({
@@ -31,8 +31,6 @@ const LIVE_EFFECT_IDS=new Set([
   'forest-fireflies','ocean-bubbles','sakura-petals','midnight-starlight',
   'rainbow-aura','sparkle','stardust-trail','electric-pulse','golden-sunrays','pixel-burst'
 ]);
-const blockverse=PREMIUM_COLLECTIONS.find(collection=>collection.id==='blockverse');
-const blockverseIds=new Set(blockverse.rewards.map(([id])=>id));
 
 function liveEffectDemo(item){
   if(item?.category!=='effects'||!LIVE_EFFECT_IDS.has(item.reward_id))return '';
@@ -91,7 +89,8 @@ export function renderProductionShop(root,shop,options={}){
  if(shop?.shopMode!=='production'||!shop?.purchasesEnabled||shop?.walletStatus!=='ready')throw Error('Verified production shop not ready');
  return renderSharedShop(root,shop,options,true);
 }
-function renderSharedShop(root,shop,{category='themes',ownership='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={}}={},production=false){
+const galleryCache=new WeakMap();
+function renderSharedShop(root,shop,{category='themes',ownership='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={},galleryOnly=false}={},production=false){
  if(!production&&(!shop?.sandboxEnabled||shop.shopMode!=='sandbox'))throw Error('Sandbox not enabled');
   const owned=ownedMap(shop);
   const active={};
@@ -154,8 +153,36 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       ${demo?`<button type="button" class="vocab-effect-demo-toggle" data-action="sandbox-preview-effect" data-reward-id="${escapeHtml(item.reward_id)}" aria-pressed="false" aria-label="Preview animation for ${escapeHtml(item.name)}">Preview</button></div>`:''}
     </article>`;
   };
-  const collection=visible.filter(item=>blockverseIds.has(item.reward_id));
-  const shopCards=(collection.length?visible.filter(item=>!blockverseIds.has(item.reward_id)):visible).map(renderCard).join('');
+  const shopCards=visible.map(renderCard).join('');
+  const existing=galleryOnly?root.querySelector?.('.vocab-shop-redesign'):null;
+  const grid=existing?.querySelector('.vocab-shop-main .vocab-rewards-grid');
+  const cache=galleryCache.get(root);
+  if(grid&&cache?.shop===shop&&cache.shell===existing&&cache.busy===busy){
+    // Only the catalogue changes. Preserve hero, leaderboard, equipment, focus,
+    // horizontal toolbar scroll and already decoded cards on revisited filters.
+    const key=category+'|'+ownership;
+    const previous=cache.views.get(cache.key);
+    if(previous){
+      // Cached cards retain artwork, not active animations. Leaving a filter
+      // must stop all previews, including when the user returns to it later.
+      if(cache.key!==key)for(const button of grid.querySelectorAll('.vocab-effect-demo-toggle[aria-pressed="true"]'))toggleShopEffectPreview(button);
+      previous.nodes=[...grid.childNodes];
+    }
+    let next=cache.views.get(key);
+    if(!next){
+      const template=root.ownerDocument.createElement('template');
+      template.innerHTML=(shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>').replace(/data-action="sandbox-/g,production?'data-action="real-':'data-action="sandbox-');
+      next={nodes:[...template.content.childNodes]};cache.views.set(key,next);
+    }
+    if(cache.key!==key)grid.replaceChildren(...next.nodes);
+    cache.key=key;
+    for(const button of existing.querySelectorAll('.vocab-shop-filter-line button')){
+      const active=button.dataset.category?button.dataset.category===category:button.dataset.ownership===ownership;
+      if(button.dataset.ownership)button.dataset.shopCategory=category;
+      button.classList.toggle('is-active',active);button.setAttribute('aria-pressed',String(active));
+    }
+    return;
+  }
   const equipment=visibleCategories.map(([id,label])=>{
     const reward=rewards.find(item=>item.reward_id===active[id]);
     return `<div class="vocab-shop-equipped__item"><small>${escapeHtml(label.slice(0,-1))}</small>
@@ -196,13 +223,8 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
       </div>
       <div class="vocab-shop-right">
       <section class="vocab-shop-main" aria-label="Shop rewards">
-        <div class="vocab-shop-filter-line"><nav class="vocab-rewards-filters" aria-label="Filter rewards">${tabs}</nav>
-          </div><nav class="vocab-rewards-filters" aria-label="Filter ownership">${ownershipTabs}</nav>
-        ${collection.length?`<section class="vocab-shop-blockverse" aria-labelledby="vocab-shop-blockverse-title">
-          <h2 id="vocab-shop-blockverse-title">${escapeHtml(blockverse.label)}</h2>
-          <div class="vocab-rewards-grid">${collection.map(renderCard).join('')}</div>
-        </section>`:''}
-        ${shopCards||!collection.length?`<div class="vocab-rewards-grid">${shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>'}</div>`:''}
+        <div class="vocab-shop-filter-line"><nav class="vocab-rewards-filters" aria-label="Filter rewards">${tabs}</nav><nav class="vocab-rewards-filters vocab-shop-ownership-filters" aria-label="Filter ownership">${ownershipTabs}</nav></div>
+        <div class="vocab-rewards-grid">${shopCards||'<p class="vocab-shop-empty-list">No rewards in this category.</p>'}</div>
       </section>
       <section class="vocab-shop-equipped" aria-label="Equipped rewards">
         <div class="vocab-shop-equipped__heading"><span class="vocab-shop-equipped__eyebrow">YOUR COLLECTION</span><h2>Equipped now</h2><p>${visibleCategories.length} slots · Your current look</p></div>
@@ -221,6 +243,9 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
     .replace('TEST XP ONLY · Your learning progress is unaffected','REAL XP REWARDS · Purchases do not reduce your earned learning XP');
   }
   root.innerHTML=html;
+  const shell=root.querySelector?.('.vocab-shop-redesign');
+  const initialGrid=shell?.querySelector('.vocab-shop-main .vocab-rewards-grid');
+  if(initialGrid){const key=category+'|'+ownership;galleryCache.set(root,{shop,shell,busy,key,views:new Map([[key,{nodes:[...initialGrid.childNodes]}]])});}
   // Apply the verified equipped theme on every shop render, including sandbox
   // filters and post-purchase rerenders. The hero's data attribute alone does
   // not style the root or page background.
