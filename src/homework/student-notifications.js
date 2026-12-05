@@ -22,8 +22,26 @@ export function startStudentNotifications({root,client,isCurrent}) {
     button.setAttribute('aria-label','Notifications'+(unread.length?' ('+unread.length+' unread)':''));
     if(dialog.open)return;
   };
+  const grouped=()=>{
+    const groups=new Map();
+    for(const n of items){
+      const key=n.assignment_id?'assignment:'+n.assignment_id:'event:'+n.key;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(n);
+    }
+    const priority={overdue:0,due:1,assigned:2,completed:3,merit:4};
+    return [...groups.values()].map(events=>{
+      const unread=events.filter(n=>!n.read_at);
+      const ranked=[...events].sort((a,b)=>(priority[a.kind]??9)-(priority[b.kind]??9));
+      return {main:ranked[0],events,unread};
+    }).sort((a,b)=>Number(!a.unread.length)-Number(!b.unread.length)||(priority[a.main.kind]??9)-(priority[b.main.kind]??9)||Date.parse(b.main.created_at)-Date.parse(a.main.created_at));
+  };
+  let filter='all';
   const paint=()=>{
-    dialog.innerHTML='<header class="sn-header"><div><span>STUDENT HUB</span><h2 id="sn-title">Notifications</h2><p>Your homework and learning updates</p></div><button type="button" class="button" data-sn-close aria-label="Close notifications">×</button></header><div class="sn-tools"><strong>'+items.filter(n=>!n.read_at).length+' unread</strong><button class="button" data-sn-all '+(items.some(n=>!n.read_at)?'':'disabled')+'>Mark all as read</button></div><div class="sn-list">'+(items.map(n=>'<article class="sn-item" data-kind="'+h(n.kind)+'" data-unread="'+String(!n.read_at)+'"><div class="sn-glyph" aria-hidden="true">'+glyph(n.kind)+'</div><div class="sn-copy"><strong>'+h(headings[n.kind]??'Update')+'</strong><p>'+h(n.title)+'</p>'+(n.due_at&&n.kind!=='completed'?'<small>Due '+h(date(n.due_at))+' · China time</small>':'')+'<small>'+h(date(n.created_at))+'</small><div class="sn-actions">'+(n.assignment_id?'<button class="button button--primary" data-sn-view="'+h(n.key)+'">View homework</button>':'')+(!n.read_at?'<button class="button" data-sn-read="'+h(n.key)+'">Mark as read</button>':'<span>Read</span>')+'</div></div>'+(!n.read_at?'<span class="sn-dot" aria-label="Unread"></span>':'')+'</article>').join('')||'<p class="sn-empty">You’re all caught up.</p>')+'</div><p role="status" class="sn-status">'+(failed?'Notifications temporarily unavailable. Try reopening.':'')+'</p><footer><button class="button" data-sn-close>Remind me later</button></footer>';
+    const unreadCount=items.filter(n=>!n.read_at).length;
+    const groups=grouped().filter(g=>filter==='all'||g.unread.length);
+    dialog.innerHTML='<header class="sn-header"><div><span>STUDENT HUB</span><h2 id="sn-title">Notifications</h2><p>Homework & learning updates</p></div><button type="button" class="button" data-sn-close aria-label="Close notifications">×</button></header><div class="sn-tools"><div class="sn-filters" aria-label="Filter notifications"><button type="button" data-sn-filter="all" aria-pressed="'+(filter==='all')+'">All</button><button type="button" data-sn-filter="unread" aria-pressed="'+(filter==='unread')+'">Unread · '+unreadCount+'</button></div><button class="button" data-sn-all '+(unreadCount?'':'disabled')+'>Mark all as read</button><span class="sn-sr">'+unreadCount+' unread</span></div><div class="sn-list">'+(groups.map(({main:n,events,unread})=>'<article class="sn-item" data-kind="'+h(n.kind)+'" data-unread="'+Boolean(unread.length)+'"><div class="sn-glyph" aria-hidden="true">'+glyph(n.kind)+'</div><div class="sn-copy"><strong>'+h(headings[n.kind]??'Update')+'</strong><p>'+h(n.title)+'</p>'+(n.due_at&&n.kind!=='completed'?'<small>Due '+h(date(n.due_at))+' · China time</small>':'')+'<small>'+h(date(n.created_at))+'</small>'+(events.length>1?'<div class="sn-related">'+events.filter(e=>e!==n).map(e=>'<span>'+h(headings[e.kind]??'Update')+'</span>').join('')+'</div>':'')+'<div class="sn-actions">'+(n.assignment_id?'<button class="button button--primary" data-sn-view="'+h(n.key)+'">View homework</button>':'')+(unread.length?'<button class="button" data-sn-read="'+h(n.key)+'">Mark as read</button>':'<span>Read</span>')+'</div></div>'+(unread.length?'<span class="sn-dot" aria-label="Unread"></span>':'')+'</article>').join('')||'<p class="sn-empty">You’re all caught up.</p>')+'</div><p role="status" class="sn-status">'+(failed?'Notifications temporarily unavailable. Try reopening.':'')+'</p><footer><button class="button" data-sn-close>Remind me later</button></footer>';
+
   };
   const open=()=>{if(!valid()||dialog.open)return;paint();dialog.showModal();};
   const refresh=async()=>{
@@ -57,9 +75,12 @@ export function startStudentNotifications({root,client,isCurrent}) {
     const target=e.target.closest('button');
     if(!target||writing)return;
     if(target.hasAttribute('data-sn-close')){dialog.close();return;}
+    if(target.dataset.snFilter){filter=target.dataset.snFilter;paint();dialog.querySelector('[data-sn-filter="'+filter+'"]')?.focus();return;}
     const key=target.dataset.snRead??target.dataset.snView;
     if(target.hasAttribute('data-sn-all')||key){
-      const keys=key?[key]:items.filter(n=>!n.read_at).map(n=>n.key);
+      const selected=items.find(n=>n.key===key);
+      const keys=key?items.filter(n=>!n.read_at&&(n.key===key||(selected?.assignment_id&&n.assignment_id===selected.assignment_id))).map(n=>n.key):items.filter(n=>!n.read_at).map(n=>n.key);
+      if(!keys.length&&target.hasAttribute('data-sn-view')){dialog.close();root.querySelector('[data-action="homework-centre"]')?.click();return;}
       target.disabled=true;
       if(await acknowledge(keys)){
         if(target.hasAttribute('data-sn-view')){
