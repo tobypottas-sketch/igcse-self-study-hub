@@ -513,3 +513,14 @@
 .hw-centre .hw-assignment-progress.hw-sr { position:absolute; inset:0 auto auto 0; width:1px; height:1px; margin:0; padding:0; clip-path:inset(50%); overflow:hidden; }
 .hw-centre .hw-card-title::after { content:' ›'; color:#007f75; }
 .hw-centre--staff, .hw-assignment-grid, .hw-card-performance { box-sizing:border-box; min-width:0; }
+
+/* Compact assignment actions; no change to card layout or student views. */
+.hw-card-menu { position:relative; flex:0 0 auto; }
+.hw-centre .hw-menu-toggle { display:grid; place-items:center; width:1.85rem; height:1.85rem; padding:0; border:1px solid var(--hw-line); border-radius:.5rem; background:white; color:var(--hw-ink); font-size:1.2rem; line-height:1; cursor:pointer; }
+.hw-card-menu-panel { position:absolute; z-index:20; right:0; top:calc(100% + .3rem); width:12rem; padding:.3rem; border:1px solid var(--hw-line); border-radius:.7rem; background:white; box-shadow:0 8px 24px #15313e22; }
+.hw-centre .hw-action-item { display:block; width:100%; text-align:left; padding:.65rem .6rem; border:0; border-radius:.35rem; background:white; color:var(--hw-ink); font:inherit; font-size:.82rem; font-weight:650; cursor:pointer; }
+.hw-centre .hw-action-item:hover { background:#eef6f5; }
+.hw-centre .hw-action-danger { color:#a13732; border-top:1px solid var(--hw-line); }
+.hw-centre .hw-action-danger:hover { background:#fff0ed; }
+.hw-centre .hw-action-item:disabled { opacity:.5; cursor:wait; }
+.hw-centre .hw-assignment-card:has(.hw-menu-toggle[aria-expanded="true"]) { z-index:5; }

@@ -44,6 +44,10 @@ async function open(page, { populated = false, staff = true, url = hub } = {}) {
           case 'homework_publish':
             Object.assign(assignment, { title: args.p_title, due_at: args.p_due });
             return { data: assignment.id };
+          case 'homework_delete':
+            if (!assignment.archived_at && !assignment.cancelled_at) return {error:{message:'Close first'}};
+            assignments.splice(assignments.findIndex(a=>a.id===args.p_id),1);
+            return {data:null};
           case 'homework_manage':
             if (args.p_action === 'edit') assignment.title = args.p_title;
             if (args.p_action === 'cancel') assignment.cancelled_at = due;
@@ -132,7 +136,8 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   await page.getByText('Archive assignment', { exact: true }).click();
   await page.getByRole('button', { name: 'Confirm archive' }).click();
   await expect(page.locator('.hw-detail-heading .hw-status')).toHaveText('Archived');
-  await expect(page.getByRole('button', { name: 'Assignment actions' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Assignment actions' }).click();
+  await expect(page.getByRole('button', { name: 'Delete assignment', exact:true })).toBeVisible();
 });
 
 for (const selected of [false, true]) {
@@ -240,4 +245,32 @@ test('homework cards use Usage Overview completion rings and current/history tab
   await page.getByRole('button',{name:'Current',exact:true}).click();
   await expect(page.locator('.hw-assignment-grid article')).toHaveCount(2);
   await verifyLayout(page);
+});
+
+test('duplicate is an unpublished draft requiring new class and deadline', async ({page}) => {
+  await open(page,{populated:true});
+  await page.getByRole('button',{name:'Actions for Vocabulary review'}).click();
+  await expect(page.getByRole('button',{name:'Delete assignment',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Duplicate assignment',exact:true}).click();
+  await expect(page.getByLabel('Title')).toHaveValue('Vocabulary review');
+  await expect(page.getByLabel('Missions to complete')).toHaveValue('3');
+  await expect(page.locator('select[name="class"]')).toHaveValue('');
+  await expect(page.getByLabel('Deadline (China time)')).toHaveValue('');
+  expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').length)).toBe(0);
+});
+test('closed assignment delete requires confirmation and refreshes the list', async ({page}) => {
+  await open(page,{populated:true});
+  await page.getByRole('button',{name:'View details for Vocabulary review'}).click();
+  await page.getByRole('button',{name:'Assignment actions'}).click();
+  await page.getByText('Cancel assignment',{exact:true}).click();
+  await page.getByRole('button',{name:'Confirm cancellation'}).click();
+  await page.getByRole('button',{name:'Assignment actions'}).click();
+  page.once('dialog',d=>d.dismiss());
+  await page.getByRole('button',{name:'Delete assignment',exact:true}).click();
+  expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_delete').length)).toBe(0);
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Delete assignment',exact:true}).click();
+  await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'View details for Context practice'})).toBeVisible();
+  expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_delete').length)).toBe(1);
 });
