@@ -46,10 +46,10 @@ export function renderCohortAudit(root,{pages=[],loading=false,error='',complete
  const tile=(value,label)=>`<div class="vocab-cohort-tile"><strong>${fmt(value)}</strong><span>${safe(label)}</span></div>`;
  root.innerHTML=`<main class="vocab-shell vocab-cohort-audit">
  <header class="vocab-topbar"><a href="./vocabulary.html" class="vocab-back">← Teacher analytics</a><span>Administrator · XP reconciliation</span></header>
- <section class="vocab-cohort-header"><span class="vocab-kicker">XP Rewards Shop · Release readiness</span>
+ <section class="vocab-cohort-header"><span class="vocab-kicker">XP Rewards Shop · Wallet health</span>
  <h1>Student XP reconciliation</h1>
- <p>Audit real vocabulary practice and mastery XP across all active students. Once every XP component reconciles, an administrator can explicitly initialize secure wallets. Purchases remain disabled.</p>
- <div class="vocab-cohort-guard">The cohort scan is read-only · Wallet initialization requires separate confirmation · Real purchases remain disabled</div></section>
+ <p>Audit real vocabulary practice and mastery XP across all active students. The student shop is operational for eligible accounts. Once every XP component reconciles, an administrator can explicitly initialize secure wallets.</p>
+ <div class="vocab-cohort-guard">The cohort scan is read-only · Wallet initialization requires separate confirmation · Existing shop purchases are unaffected by this scan</div></section>
  <section class="vocab-cohort-body" aria-live="polite">
  <div class="vocab-cohort-run"><div><h2>Cohort scan</h2><p>${complete?'Full audit complete':loading?'Scanning active student accounts…':error?'The audit did not complete.': 'Ready to check the complete cohort.'}</p></div>
  <button type="button" data-action="run-cohort-audit" ${loading||funding?'disabled':''}>${loading?'Checking…':complete?'Run audit again':'Run full read-only audit'}</button></div>
@@ -121,7 +121,7 @@ export async function startVocabularyCohortAudit({root,client,profile}){
   if(current.timeZoneSensitive!==0||current.walletDiscrepancies!==0||(current.missingWallets===0&&current.ledger.pending===0))return;
   // Explicit action; no XP credits may be produced by merely opening this screen.
   if(typeof globalThis.confirm!=='function'||!globalThis.confirm(
-    'Initialize verified XP wallets for '+current.examined+' students? This creates real spendable XP balances from server-verified progress. Real purchases remain disabled.'
+    'Initialize verified XP wallets for '+current.examined+' students? This creates real spendable XP balances from server-verified progress. Existing purchases and ownership are preserved.'
   ))return;
   running=true;
   let fundedStudents=0;
