@@ -405,12 +405,12 @@ body:has(#vocabularyApp.vocab-real-theme--midnight .vocab-shell[data-unit-theme]
 /* Equipped title is artwork, not merely a generic text chip. Keep the
    full approved PNG legible on the student profile without enlarging cards. */
 #vocabularyApp .vocab-student-identity__title-art{
- display:inline-grid;gap:2px;width:min(100%,235px);align-items:center;
+ display:inline-grid;gap:2px;width:min(100%,250px);align-items:center;
  border-radius:12px;overflow:visible;
 }
 #vocabularyApp .vocab-student-identity__title-art img{
- display:block;width:100%;height:auto;aspect-ratio:1.82;object-fit:cover;
- border-radius:12px;box-shadow:0 3px 12px rgba(26,50,89,.18);
+ display:block;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;
+ border-radius:0;box-shadow:none;background:transparent;
 }
 #vocabularyApp .vocab-student-identity__title-label{
  font-size:.72rem;font-weight:850;color:var(--reward-ink,#173f5c);
@@ -421,14 +421,14 @@ body:has(#vocabularyApp.vocab-real-theme--midnight .vocab-shell[data-unit-theme]
  border-radius:5px;line-height:1;
 }
 #vocabularyApp .vocab-student-identity-mini__title-art img{
- width:100%;height:100%;display:block;object-fit:cover;object-position:center;
+ width:100%;height:100%;display:block;object-fit:contain;object-position:center;
  border-radius:5px;
 }
 #vocabularyApp.vocab-real-theme--midnight .vocab-student-identity-mini__title-art img{
  box-shadow:0 0 0 1px rgba(255,255,255,.25);
 }
 @media(max-width:680px){
- #vocabularyApp .vocab-student-identity__title-art{width:min(100%,185px)}
+ #vocabularyApp .vocab-student-identity__title-art{width:min(100%,230px)}
  #vocabularyApp .vocab-student-identity-mini__title-art{width:74px;height:23px}
 }
 
@@ -480,3 +480,8 @@ body:has(#vocabularyApp.vocab-real-theme--midnight .vocab-shell[data-unit-theme]
   grid-template-columns:repeat(2,minmax(0,1fr));
  }
 }
+
+/* Full original title artwork: sidebar has no artificial aspect ratio or crop. */
+#vocabularyApp .vocab-sandbox-identity-preview .vocab-student-identity__title-art{width:min(100%,250px);max-width:100%;min-width:0;overflow:visible;justify-items:center}
+#vocabularyApp .vocab-sandbox-identity-preview .vocab-student-identity__title-art img{display:block;width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;object-position:center;border-radius:0;box-shadow:none;background:transparent}
+#vocabularyApp .vocab-student-identity-mini__title-art img{border-radius:0;box-shadow:none;background:transparent;object-fit:contain}
