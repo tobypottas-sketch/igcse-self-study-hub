@@ -662,8 +662,12 @@ Deno.serve(async req=>{
   }
   if(action==='leaderboard'){
     const since=new Date(now()-7*24*3600000).toISOString();
-    const {data:battles,error:error}=await db.from('vocabulary_battles').select('challenger_id,opponent_id,question_ids,challenger_answers,opponent_answers,ends_at')
-     .eq('class_id',classId).eq('sandbox_match',false).gte('ends_at',since).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}).limit(300);
+    // Only the explicitly designated test class may rank sandbox games.
+    const testRanking=classId==='88e7bcb7-c2ed-4bf9-98fb-ac18a0636e4f'&&allowed.get(classId)==='TEST CLASS';
+    let rankingQuery=db.from('vocabulary_battles').select('challenger_id,opponent_id,question_ids,challenger_answers,opponent_answers,ends_at')
+     .eq('class_id',classId).eq('status','accepted');
+    if(!testRanking)rankingQuery=rankingQuery.eq('sandbox_match',false);
+    const {data:battles,error:error}=await rankingQuery.gte('ends_at',since).lte('ends_at',new Date().toISOString()).order('ends_at',{ascending:false}).limit(300);
     if(error)return respond({error:'Leaderboard unavailable.'},503);
     const totals=new Map<string,{wins:number;played:number;score:number}>();
     for(const b of battles??[]){
@@ -680,6 +684,13 @@ Deno.serve(async req=>{
     const {data:members}=students.length?await db.from('student_class_memberships')
       .select('student_id').eq('class_id',classId).in('student_id',students).is('ended_at',null):{data:[]};
     const currentMembers=new Set((members??[]).map(m=>m.student_id));
+    if(testRanking){
+      // Identify authorised sandbox teachers using the same live access checks
+      // as battles; do not expose unrelated administrator identities.
+      const missing=students.filter(id=>!nameMap.has(id));
+      const participants=await Promise.all(missing.map(id=>participant(id,classId!)));
+      for(const p of participants)if(p?.role==='admin')nameMap.set(p.id,p.display_name);
+    }
     const avatars=await equippedAvatars(db,students.filter(id=>currentMembers.has(id)&&nameMap.has(id)));
     return respond({ok:true,ranking:[...totals].map(([id,t])=>({id,name:nameMap.get(id)??'Classmate',avatarId:avatars.get(id)??null,...t}))
       .sort((a,b)=>b.wins-a.wins||b.score-a.score||a.name.localeCompare(b.name)).slice(0,30)});

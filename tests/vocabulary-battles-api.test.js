@@ -14,7 +14,8 @@ const TEST='88888888-8888-4888-8888-888888888888';
 const MATCH='66666666-6666-4666-8666-666666666666';
 const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
 
-function createHarness({sandbox=false}={}){
+function createHarness({sandbox=false,testClass=false}={}){
+ const CLASS=testClass?'88e7bcb7-c2ed-4bf9-98fb-ac18a0636e4f':'44444444-4444-4444-8444-444444444444';
  let handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
@@ -32,7 +33,7 @@ function createHarness({sandbox=false}={}){
   {id:OUT,role:'student',active:true,display_name:'Outsider'}
  ];
  const classes=[
-  {id:CLASS,class_name:'G9 ESL 4',active:true},
+  {id:CLASS,class_name:testClass?'TEST CLASS':'G9 ESL 4',active:true},
   {id:OTHER,class_name:'G10 ESL 5',active:true}
  ];
  const teacher_classes=sandbox?[{teacher_id:ADMIN,class_id:CLASS}]:[];
@@ -283,3 +284,28 @@ for(const students of [10,20,40]){
   t.diagnostic(JSON.stringify({students,duels:pairs.length,requests:durations.length,answers:students*10,p50HandlerMs:Math.round(durations[Math.floor(durations.length*.5)]*100)/100,p95HandlerMs:Math.round(durations[Math.floor(durations.length*.95)]*100)/100,scope:'in-memory handler only; not hosted/network latency'}));
  });
 }
+
+test('sandbox wins appear only in the designated TEST CLASS leaderboard',async()=>{
+ const h=createHarness({sandbox:true,testClass:true});
+ const classId='88e7bcb7-c2ed-4bf9-98fb-ac18a0636e4f';
+ assert.equal((await h.call(ADMIN,{action:'challenge',classId,opponentId:OPP})).status,200);
+ assert.equal((await h.call(OPP,{action:'accept',battleId:MATCH})).status,200);
+ await h.call(ADMIN,{action:'ready',battleId:MATCH});
+ await h.call(OPP,{action:'ready',battleId:MATCH});
+ const match=h.matches[0];
+ match.starts_at=new Date(Date.now()-65000).toISOString();
+ match.ends_at=new Date(Date.now()-5000).toISOString();
+ match.challenger_answers=match.question_ids.slice(0,1).map((id,i)=>{
+  const source=JSON.parse(code.split('\n').find(line=>line.startsWith('{"id":"'+id+'"')).replace(/,$/,''));
+  return {i,choice:source.correct};
+ });
+ const ranking=await h.call(ADMIN,{action:'leaderboard',classId});
+ assert.equal(ranking.status,200);
+ assert.equal(ranking.payload.ranking[0].id,ADMIN);
+ assert.match(ranking.payload.ranking[0].name,/Teacher.*Sandbox/);
+ assert.equal(ranking.payload.ranking[0].wins,1);
+ assert.equal(ranking.payload.ranking[0].score,100);
+ assert.equal(ranking.payload.ranking[0].played,1);
+ assert.equal((await h.call(OUT,{action:'leaderboard',classId})).status,403);
+ assert.deepEqual((await h.call(OUT,{action:'leaderboard',classId:OTHER})).payload.ranking,[]);
+});
