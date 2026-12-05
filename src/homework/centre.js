@@ -411,7 +411,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)} <span aria-hidden="true">›</span></button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span></div>
           <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}

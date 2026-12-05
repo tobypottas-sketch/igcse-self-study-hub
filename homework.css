@@ -507,3 +507,9 @@
  .hw-ring{max-width:6.5rem;}
  .hw-centre .hw-view-tabs .button{padding:.35rem .55rem;}
 }
+
+/* Keep accessible-only progress in the card bounds; the general progress rule must not widen it. */
+.hw-centre .hw-assignment-card { position:relative; }
+.hw-centre .hw-assignment-progress.hw-sr { position:absolute; inset:0 auto auto 0; width:1px; height:1px; margin:0; padding:0; clip-path:inset(50%); overflow:hidden; }
+.hw-centre .hw-card-title::after { content:' ›'; color:#007f75; }
+.hw-centre--staff, .hw-assignment-grid, .hw-card-performance { box-sizing:border-box; min-width:0; }

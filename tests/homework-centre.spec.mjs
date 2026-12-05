@@ -203,7 +203,7 @@ test('discard unpublished homework returns to assignments without publishing', a
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Assignments/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Assignments/, level: 2 })).toBeVisible();
   expect(await page.evaluate(() => window.homeworkCalls.filter(call => call.name === 'homework_publish').length)).toBe(0);
   await page.getByRole('button', { name: 'Create homework' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('');
