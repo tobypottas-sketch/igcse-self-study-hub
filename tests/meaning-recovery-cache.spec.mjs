@@ -18,7 +18,7 @@ const homeVersion = 'admin-sandbox-v1';
 const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
-  ['src/vocabulary/exam-connections.js', 'exam-connections-v1'],
+  ['src/vocabulary/exam-connections.js', 'exam-connections-v2'],
   ['src/app.js', hubVersion],
   ['src/return-target.js', null],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
