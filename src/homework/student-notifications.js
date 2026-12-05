@@ -4,7 +4,7 @@ const date = value => new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeSt
 const headings = {assigned:'New homework assigned',due:'Homework due within 24 hours',overdue:'Homework overdue',completed:'Homework completed',merit:'School merit awarded'};
 const glyphs={assigned:'<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',due:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',overdue:'<path d="M12 3 2 20h20L12 3zm0 6v4m0 3v1"/>',completed:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',merit:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>'};
 const glyph=kind=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+(glyphs[kind]??glyphs.assigned)+'</svg>';
-export function startStudentNotifications({root,client,isCurrent}) {
+export function startStudentNotifications({root,client,isCurrent,autoOpen=true}) {
   const button=root.querySelector('[data-student-notifications]');
   if (!button) return ()=>{};
   const dialog=document.createElement('dialog');
@@ -52,7 +52,7 @@ export function startStudentNotifications({root,client,isCurrent}) {
       if(!valid())return;
       if(error||!Array.isArray(data))throw Error('Unavailable');
       items=data;failed=false;render();
-      if(!autoOpened&&items.some(n=>n.kind==='assigned'&&!n.read_at)&&!document.querySelector('dialog[open]')){
+      if(autoOpen&&!autoOpened&&items.some(n=>n.kind==='assigned'&&!n.read_at)&&!document.querySelector('dialog[open]')){
         autoOpened=true;open();
       }
     } catch { if(valid())failed=true; }

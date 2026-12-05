@@ -71,11 +71,28 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   await page.goto(origin+(mode==='admin-sandbox'?'/admin-sandbox.html':'/vocabulary.html'));
   if(mode==='admin-sandbox'){
     // The new workspace intentionally opens before the shop. Exercise that real navigation.
-    // Sample new-homework popup is expected on entry; dismiss it as a student would.
+    // Verify every dashboard control is actionable; notifications open on request.
     const popup=page.locator('dialog.sn-dialog[open]');
+    await page.locator('[data-student-notifications] [data-sn-count]:not([hidden])').waitFor();
+    assert.equal(await popup.count(),0,'sandbox must not block dashboard automatically');
+    for(const selector of ['.sandbox-tile','.sandbox-tool','.sandbox-topbar a']){
+      for(const control of await page.locator(selector).all())await control.click({trial:true});
+    }
+    await page.locator('[data-action="sandbox-complete"]').click();
+    await page.getByText('Sample mission advanced.',{exact:false}).waitFor();
+    await page.locator('[data-action="sandbox-merit"]').click();
+    await popup.getByText('Sample school merit — not awarded').waitFor();
+    await popup.getByRole('button',{name:'Remind me later',exact:true}).click();
+    await page.locator('[data-action="sandbox-reset"]').click();
+    await page.getByText('Sample homework and notifications reset.').waitFor();
+    await page.locator('[data-student-notifications]').click();
     await popup.waitFor({state:'visible'});
     await popup.getByRole('button',{name:'Remind me later',exact:true}).click();
     await popup.waitFor({state:'hidden'});
+    await page.locator('[data-action="sandbox-homework"]').click();
+    await page.getByText('Unit 4 — Transport practice',{exact:true}).waitFor();
+    await page.goto(origin+'/admin-sandbox.html');
+    await page.locator('[data-student-notifications] [data-sn-count]:not([hidden])').waitFor();
     await page.locator('[data-action="sandbox-shop"]').click();
   }else{
     await page.locator(mode==='production'?'[data-action="open-real-shop"]':'[data-action="open-sandbox-shop"]').click();
@@ -96,7 +113,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
     const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     const adminIdentityRevision=mode==='admin-sandbox'&&asset.startsWith('src/')?'-sandbox-identity-v1':'';
-    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v4':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
+    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v5':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
     assert.ok(loaded.has(url),asset);
   }
   assert.equal(await page.locator('[data-sandbox-identity]').count(),mode==='admin-sandbox'?1:0);
