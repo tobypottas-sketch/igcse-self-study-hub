@@ -1,12 +1,12 @@
 import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
 import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1';
-import { missionMeritProgress } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { missionMeritProgress, loadStudentNumberedMerits, numberedStudentMeritCopy } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
-import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
-import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1';
+import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
@@ -182,7 +182,7 @@ function homeEngagement() {
   const level = state.studentLedgerXp === null ? xp :
     Number.isSafeInteger(state.studentLedgerXp?.earned) ? levelFor(state.studentLedgerXp.earned) : null;
   if (!level) return null;
-  return { level, weekly:weeklyGoal(state.missions ?? []), merit:missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded,state.dashboard.adaptiveCompletions ?? []), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
+  return { level, weekly:weeklyGoal(state.missions ?? []), merit:state.meritUnavailable ? {copy:'School merit progress is temporarily unavailable.'} : state.numberedMerits ? numberedStudentMeritCopy(state.numberedMerits) : missionMeritProgress(state.missions ?? [],snapshot?.masteredPathwayCount ?? 0,state.meritAwarded,state.dashboard.adaptiveCompletions ?? []), achievementsUnlocked:list.filter(item => item.unlocked).length, achievementsTotal:list.length, newCount:newAchievements(list, state.userKey).length };
 }
 function openAchievements() {
   if (root?.querySelector?.('[data-achievements-backdrop]')) return;
@@ -623,15 +623,20 @@ async function showHome() {
   state.unitRequest += 1; state.loadingUnit = null;
   showStudentLoading('Loading your vocabulary progress…');
   clearClock(); state.currentUnitNumber = null; state.currentUnitTitle = null; state.content = null; state.practiceFocus = null; state.pathwayId = null; state.pathwayStage = null; state.pathwayChoice = null; state.mixedReview = false; state.setStep = null;
-  const [dashboard, missions, meritAwarded, ledger] = await Promise.all([
+  const [dashboard, missions, ledger, meritBalance] = await Promise.all([
     loadVocabularyDashboard(state.client, { preview:state.preview }),
     loadVocabularyMissions(state.client, { preview:state.preview }),
-    loadMeritAwardCount(state.client, { preview:state.preview }),
     state.preview || !state.client ? Promise.resolve({data:null}) :
-      Promise.resolve().then(()=>state.client.rpc('vocabulary_xp_student_activity')).catch(()=>({error:true}))
+      Promise.resolve().then(()=>state.client.rpc('vocabulary_xp_student_activity')).catch(()=>({error:true})),
+    (state.preview ? Promise.resolve(null) : loadStudentNumberedMerits(state.client))
+      .then(async data=>({data,legacyAwardCount:data ? null :
+        await loadMeritAwardCount(state.client,{preview:state.preview})}))
+      .catch(()=>({error:true}))
   ]);
   state.studentLedgerXp = ledger.error ? undefined : ledger.data;
-  state.dashboard = dashboard; state.missions = missions; state.meritAwarded = meritAwarded; state.units = buildUnits(state.dashboard);
+  state.meritUnavailable=Boolean(meritBalance.error);
+  state.numberedMerits=meritBalance.data ?? null;
+  state.dashboard = dashboard; state.missions = missions; state.meritAwarded = meritBalance.legacyAwardCount ?? null; state.units = buildUnits(state.dashboard);
   await evaluateUnitsThatLookMastered(dashboard);
   renderVocabularyHome(root, { displayName:state.profile.display_name, units:state.units, engagement:homeEngagement(), soundOn:soundEnabled(), preview:state.preview }); decoratePreview();
   ensureVisibleRewardsEntry(root.querySelector('.vocab-shell--home'));

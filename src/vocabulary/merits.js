@@ -177,3 +177,42 @@ export function missionMeritProgress(missions=[],mastered=0,awarded=0,adaptiveCo
  const toNext=Math.max(1,FIRST_MERIT_MISSIONS+(nextMissionMerit-1)*MISSIONS_PER_MERIT-totalCredits);
  return {passedMissions:passed,equivalentAchievementCredits,completedPathways:mastered,eligibleByProgress:eligible,earned,awarded:already,toNext,copy:toNext+' more qualifying '+(toNext===1?'achievement':'achievements')+' toward your next merit'};
 }
+
+// Before the compatible migration is installed, the server has only legacy merit data.
+async function numberedMeritRead(client,name,args) {
+  if (typeof client?.rpc !== 'function') return null;
+  const {data,error} = await client.rpc(name,args);
+  if (error?.code === 'PGRST202') return null;
+  if (error) throw error;
+  return data ?? null;
+}
+
+export function loadStudentNumberedMerits(client) {
+  return numberedMeritRead(client,'read_student_numbered_merits');
+}
+
+export function loadStaffNumberedMerits(client,all) {
+  return numberedMeritRead(client,'read_staff_numbered_merits',{p_all:all});
+}
+
+export function numberedStudentMeritCopy(balance) {
+  const pending = balance.pendingNumbers.length;
+  const counts = `${balance.awarded} awarded · ${pending} awaiting teacher approval.`;
+  if (balance.mode === 'frozen') return {copy:`${counts} School merit earning is paused.`};
+  const next = Math.max(1,Math.ceil((15-balance.creditFifteenths)/3));
+  const progress = balance.earnedToday >= 2
+    ? 'Daily limit reached. Further eligible sets carry forward.'
+    : `${next} more eligible mastered ${next===1?'set':'sets'} to earn your next merit.`;
+  return {copy:`${counts} ${progress} Up to two new merits per day (China time).`};
+}
+
+export function numberedMeritAlerts(data) {
+  if (!Array.isArray(data?.students) || !Number.isInteger(data.assignedClassCount))
+    throw Error('Incomplete numbered merit snapshot');
+  const students = data.students.filter(row=>row.pendingNumbers.length).map(row=>({
+    studentId:row.studentId,displayName:row.displayName,className:row.className,
+    pendingMeritNumbers:row.pendingNumbers,pendingMerits:row.pendingNumbers.length
+  }));
+  return {students,assignedClassCount:data.assignedClassCount,
+    pendingMerits:students.reduce((sum,row)=>sum+row.pendingMerits,0)};
+}

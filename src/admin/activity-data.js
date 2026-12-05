@@ -1,15 +1,15 @@
-import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1';
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2';
+import { buildMeritStatus, loadStaffNumberedMerits, numberedMeritAlerts } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
 import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
-import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 
 const previewAwarded = new Set();
 
@@ -117,6 +117,12 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
   // Keep the original full-data path for Staff Administration and the merit notifier.
+  const numberedRequest=loadStaffNumberedMerits(client,assignedActorId===null).then(value=>({value}),error=>({error}));
+  if (meritOnly) {
+    const {value,error}=await numberedRequest;
+    if(error)throw error;
+    if(value)return numberedMeritAlerts(value);
+  }
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';
   const batched = progressive && useEvidenceRpc;
@@ -273,7 +279,9 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       return {missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions};
     };
     const details=await (batched&&revision===null?fetchDetails():loadSharedDetails(rosterKey,fetchDetails));
-    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,measure}));
+    const {value:numberedMerits,error}=await numberedRequest;
+    if(error)throw error;
+    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,numberedMerits,measure}));
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
@@ -281,7 +289,9 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const mr=await missionsRequest;if(mr.error)throw mr.error;
     const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
     if(adaptiveError)throw adaptiveError;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
+    const {value:numberedMerits,error}=await numberedRequest;
+    if(error)throw error;
+    const dashboard=buildActivityDashboard({...common,numberedMerits,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
 

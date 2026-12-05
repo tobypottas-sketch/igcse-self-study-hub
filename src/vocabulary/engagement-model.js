@@ -4,7 +4,7 @@ import { STAR_THRESHOLDS } from './engagement-copy.js';
 import { buildUnitPathwayStates } from './pathway-view-model.js';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { registeredPathwayCoverage } from './pathway-coverage-store.js';
-import { SKILLS_PER_MERIT, verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { SKILLS_PER_MERIT, verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { isWordPathwayMastered } from './pathway-view-model.js';
 
 export const STREAK_MILESTONES = Object.freeze([3, 5, 8, 10]);

@@ -1,6 +1,6 @@
 import { timestampOf } from './periods.js';
 import { buildUnitPathwayStates,isWordPathwayMastered } from '../vocabulary/pathway-view-model.js';
-import { verifiedAdaptiveTargets } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { verifiedAdaptiveTargets } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 export function summarizeUnitChecks(rows, asOf) {
   const groups = new Map();

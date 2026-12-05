@@ -1,6 +1,6 @@
 import {filterCurrentVerifiedAdaptiveEvidence} from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import {fetchAllRows} from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
-import {buildMeritStatus} from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import {buildMeritStatus,numberedMeritAlerts} from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js?v=adaptive-v3-2c-v1';
 
 // Homepage notifier fast path. Stale coverage or a missing RPC uses the legacy
@@ -42,11 +42,13 @@ export async function refreshFastMeritSnapshot(client,{all=false,fallback,previo
     if(!sentRevision||data.revision!==sentRevision)throw Error('Invalid unchanged merit snapshot');
     return {snapshot:previous,revision:sentRevision};
   }
+  if(data?.state==='numbered') return {snapshot:decodeReadySnapshot(data),revision:null};
   if(typeof data?.revision!=='string'||!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(data.revision))throw Error('Invalid merit revision');
   return {snapshot:decodeReadySnapshot(data),revision:data.revision};
 }
 
 function decodeReadySnapshot(data){
+  if(data?.state==='numbered')return numberedMeritAlerts(data.numbered);
   if(data?.state!=='ready')throw Error('Invalid merit snapshot');
   const input=data.inputs;
   if(!input||!['students','missions','mastery','awards','occurrences'].every(k=>Array.isArray(input[k]))||!Number.isInteger(input.assignedClassCount))throw Error('Incomplete merit inputs');

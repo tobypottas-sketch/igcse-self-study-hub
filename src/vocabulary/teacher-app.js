@@ -1,19 +1,19 @@
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
-import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { escapeHtml } from '../views/html.js';
 import { buildClassInsights, buildPathwayAnalytics, buildProblemDrilldown, buildStudentProfile } from './analytics.js';
 import { buildVocabularyInterventionDraft, createLearningIntervention } from './interventions.js';
-import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { buildPracticeHabits, buildStudentHabits } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { buildWeeklyUsage, MAX_WEEKS_BACK } from './weekly-usage.js';
 import { buildFollowUpPlan, teamsFollowUpMessage } from './follow-up-plan.js';
 import { generateVocabularyActivity, renderVocabularyActivityStudio } from './teacher-activity-studio.js';
-import { buildMeritStatus, SKILLS_PER_MERIT } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { buildMeritStatus, loadStaffNumberedMerits, SKILLS_PER_MERIT } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { loadVocabularyTeacherData, loadVocabularyTeacherClassList, loadUnitReadinessContent } from './teacher-data.js?v=adaptive-v3-2c-v1';
 import { evaluateUnitReadiness } from './pathway-readiness.js?v=meaning-recovery-v1';
 import { coverageFromReadiness } from './pathway-coverage.js?v=meaning-recovery-v1';
 import { registerPathwayCoverage } from './pathway-coverage-store.js';
 import { selectedUnit, unitOccurrences } from './teacher-units.js';
-import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { renderTeacherOverview, weeklyUsagePanel, renderProblemArea, renderStudentVocabularyProfile, renderFollowUpPlan } from './teacher-views.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { renderVocabularyError } from './views.js';
 
 const teacherState = { readiness:new Map(), root:null, client:null, profile:null, data:null, fullDataLoaded:false, fullDataPromise:null, currentClass:null, currentDrilldown:null, currentStudent:null, currentInsights:null, weeklyWeeksAgo:0, followUpPlan:null, ngslReportData:null, ngslClassId:"all", activityConfig:{type:"forms",minutes:10,level:"standard",variant:0} };
@@ -100,6 +100,11 @@ function classHabits(classData) {
 }
 
 function classMerits(classData) {
+  if (classData.numberedMerits) {
+    const learners=new Set(classData.students.map(row=>row.id));
+    return {available:true,numbered:true,rows:classData.numberedMerits.students
+      .filter(row=>learners.has(row.studentId))};
+  }
   if (classData.meritsAvailable === false || classData.missionsAvailable === false) return { available:false, skillsPerMerit:SKILLS_PER_MERIT, rows:[] };
   const rows = buildMeritStatus({ students:classData.students, occurrences:classData.occurrences, unitMastery:classData.unitMastery ?? [], globalMastery:classData.mastery, awards:classData.awards ?? [], missions:classData.missions ?? [], adaptiveCompletions:classData.adaptiveCompletions ?? [], coverageByUnit:classData.meritCoverage });
   return { available:true, skillsPerMerit:SKILLS_PER_MERIT, rows };
@@ -168,7 +173,8 @@ async function openClass(classId) {
   }
   const classData = teacherState.data.classes.find(row => row.id === classId);
   if (!classData) return;
-  classData.meritCoverage = await loadReportingCoverage(teacherState.client, classData.occurrences);
+  classData.numberedMerits=await loadStaffNumberedMerits(teacherState.client,teacherState.profile.role==='admin');
+  if (!classData.numberedMerits) classData.meritCoverage=await loadReportingCoverage(teacherState.client,classData.occurrences);
   const { options, selected } = selectedUnit(classData);
   for (const unit of selected === 'all' ? options : options.filter(option => option.unitNumber === selected)) await ensureReadiness(unit.unitNumber);
   if (teacherState.currentClass?.id !== classId) teacherState.weeklyWeeksAgo = 0;
