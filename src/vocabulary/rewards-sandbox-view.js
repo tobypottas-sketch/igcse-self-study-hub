@@ -90,7 +90,7 @@ export function renderProductionShop(root,shop,options={}){
  return renderSharedShop(root,shop,options,true);
 }
 const galleryCache=new WeakMap();
-function renderSharedShop(root,shop,{category='themes',ownership='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={},galleryOnly=false}={},production=false){
+function renderSharedShop(root,shop,{category='themes',ownership='all',busy=false,message='',progress=null,studentName='Student',leaderboard=null,leaderboardView={},galleryOnly=false,showEquippedIdentity=false}={},production=false){
  if(!production&&(!shop?.sandboxEnabled||shop.shopMode!=='sandbox'))throw Error('Sandbox not enabled');
   const owned=ownedMap(shop);
   const active={};
@@ -127,6 +127,7 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
   </div>`:
     '<p class="vocab-shop-next__complete">You own every available cosmetic. Amazing collecting!</p>';
   const featuredArt=active.frames??'gold-frame';
+  const identity=!production&&showEquippedIdentity?studentIdentityView(shop,studentName):null;
   const selectedTitle=rewards.find(item=>item.reward_id===active.titles)?.name??'Vocabulary Explorer';
   const theme=active.themes??'';
   const renderCard=item=>{
@@ -211,8 +212,8 @@ function renderSharedShop(root,shop,{category='themes',ownership='all',busy=fals
     <div class="vocab-shop-content">
       <div class="vocab-shop-rail">
       <aside class="vocab-shop-sidebar" aria-label="Your real learning progress">
-        <h2>Your Progress</h2><div class="vocab-shop-level-mark"><span>Lv.</span><strong>${num(level)}</strong></div>
-        <strong class="vocab-shop-student-name">${escapeHtml(studentName)}</strong><small class="vocab-shop-student-title">${escapeHtml(selectedTitle)}</small>
+        <h2>Your Progress</h2>${identity?`<div class="vocab-sandbox-identity-preview" data-sandbox-identity aria-label="Equipped sandbox cosmetics">${renderIdentityAvatar(identity)}<strong class="vocab-shop-student-name">${escapeHtml(identity.name)}</strong>${identity.titleArt?`<span class="vocab-student-identity__title-art"><img src="${escapeHtml(identity.titleArt)}" alt="${escapeHtml(identity.title)} title" decoding="async"></span>`:identity.title?`<small class="vocab-shop-student-title">${escapeHtml(identity.title)}</small>`:'<small class="vocab-shop-student-title">No title equipped</small>'}<small class="vocab-sandbox-identity-caption">Test cosmetics preview</small></div>`:''}<div class="vocab-shop-level-mark"><span>Lv.</span><strong>${num(level)}</strong></div>
+        ${identity?'':`<strong class="vocab-shop-student-name">${escapeHtml(studentName)}</strong><small class="vocab-shop-student-title">${escapeHtml(selectedTitle)}</small>`}
         <p class="vocab-shop-level-copy">${format(currentXp)} XP ${nextXp==null?'· Top level':`/ ${format(nextXp)} XP`}</p>
         <div class="vocab-shop-meter" role="progressbar" aria-label="Progress to next learning level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${levelPercent}"><span style="width:${levelPercent}%"></span></div>
         <div class="vocab-shop-stat"><span aria-hidden="true">🎯</span><div><small>Weekly practice</small><strong>${weekly?escapeHtml(weekly.label):'Keep practising'}</strong></div></div>

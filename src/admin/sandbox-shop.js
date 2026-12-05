@@ -1,10 +1,10 @@
 import {getSupabaseClient} from '../supabase.js';
 import {getCurrentProfile} from '../auth.js';
-import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1';
+import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1-sandbox-identity-v1';
 const root=document.getElementById('vocabularyApp');
 let client,shop,category='themes',ownership='all',busy=false;
 function draw(message='',galleryOnly=false){
-  renderSandboxShop(root,shop,{category,ownership,busy,message,galleryOnly,studentName:'TEST STUDENT'});
+  renderSandboxShop(root,shop,{category,ownership,busy,message,galleryOnly,studentName:'TEST STUDENT',showEquippedIdentity:true});
   root.querySelector('[data-action="back-sandbox-home"]')?.remove();
   root.querySelector('.vocab-shop-leaderboard-slot')?.remove();
 }
