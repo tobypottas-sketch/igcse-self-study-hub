@@ -68,7 +68,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
     failNextUsage:false,routes:{},
-    queries:0, homeworkQueries:0, usageQueries:0, requests:0, rows:0, bytes:0
+    queries:0, homeworkQueries:0, notificationQueries:0, usageQueries:0, requests:0, rows:0, bytes:0
   };
   const client={
     auth:{
@@ -102,6 +102,10 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
             [days,classId,activityDate.slice(0,10),benchmark*12,0,benchmark]
           ]))};
         return transfer(data,true).then(data=>({data,error:null}));
+      }
+      if(name==='student_notifications_read'){
+        window.progressFixture.notificationQueries++;
+        return Promise.resolve({data:[],error:null});
       }
       if(name==='homework_read' && args?.p_count_only===true){
         window.progressFixture.homeworkQueries++;
@@ -355,8 +359,11 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         if(role==='student' && active && !reset){
           await page.getByRole('button',{name:'My Homework · 1 outstanding'}).waitFor();
           assert.equal(await page.evaluate(()=>window.progressFixture.homeworkQueries),1);
+          await page.waitForFunction(()=>window.progressFixture.notificationQueries===1);
+          assert.equal(await page.evaluate(()=>window.progressFixture.queries),0);
         } else {
           assert.equal(await page.evaluate(()=>window.progressFixture.homeworkQueries),0);
+          assert.equal(await page.evaluate(()=>window.progressFixture.notificationQueries),0);
         }
       } finally {await page.close();}
     }
