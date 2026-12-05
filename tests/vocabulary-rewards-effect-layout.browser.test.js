@@ -71,6 +71,11 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
   await page.goto(origin+(mode==='admin-sandbox'?'/admin-sandbox.html':'/vocabulary.html'));
   if(mode==='admin-sandbox'){
     // The new workspace intentionally opens before the shop. Exercise that real navigation.
+    // Sample new-homework popup is expected on entry; dismiss it as a student would.
+    const popup=page.locator('dialog.sn-dialog[open]');
+    await popup.waitFor({state:'visible'});
+    await popup.getByRole('button',{name:'Remind me later',exact:true}).click();
+    await popup.waitFor({state:'hidden'});
     await page.locator('[data-action="sandbox-shop"]').click();
   }else{
     await page.locator(mode==='production'?'[data-action="open-real-shop"]':'[data-action="open-sandbox-shop"]').click();
