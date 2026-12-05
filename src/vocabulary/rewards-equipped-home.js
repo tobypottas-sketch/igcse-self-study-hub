@@ -8,7 +8,7 @@ import {SUPPORTED_THEME_IDS,EQUIPMENT_CATEGORIES,visibleEquipmentCategories} fro
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const THEMES=new Set(SUPPORTED_THEME_IDS);
 const EFFECTS=new Set(['sparkle','electric-pulse','stardust-trail','forest-fireflies','ocean-bubbles','sakura-petals','midnight-starlight','rainbow-aura','golden-sunrays','pixel-burst']);
-const ANIMATED_EFFECTS=new Set(['forest-fireflies','ocean-bubbles','sakura-petals','midnight-starlight','rainbow-aura','golden-sunrays','pixel-burst']);
+const ANIMATED_EFFECTS=new Set(['sparkle','forest-fireflies','ocean-bubbles','sakura-petals','midnight-starlight','rainbow-aura','golden-sunrays','pixel-burst']);
 const CATEGORIES=EQUIPMENT_CATEGORIES;
 const ROOT_CLASSES=[...THEMES].map(x=>'vocab-real-theme--'+x);
 const EFFECT_CLASSES=[...EFFECTS].map(x=>'vocab-real-effect--'+x);
@@ -42,7 +42,7 @@ export function studentIdentityView(shop,displayName='Student'){
      'scholar-frame':'scholar-frame-overlay',
      'aurora-frame':'aurora-frame-overlay'
    }[active.frames]||active.frames):null,
-   badge:active.badges?rewardArtworkPath(active.badges):active.effects==='sparkle'?rewardArtworkPath('sparkle'):null,
+   badge:active.badges?rewardArtworkPath(active.badges):null,
    effectArt:['electric-pulse','stardust-trail'].includes(active.effects)||ANIMATED_EFFECTS.has(active.effects)?rewardArtworkPath(active.effects):null,
    animatedEffect:ANIMATED_EFFECTS.has(active.effects)?active.effects:null,
    effectName:active.effects?items.get(active.effects)?.name??'':'',

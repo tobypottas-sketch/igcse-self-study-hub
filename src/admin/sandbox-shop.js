@@ -1,6 +1,6 @@
 import {getSupabaseClient} from '../supabase.js';
 import {getCurrentProfile} from '../auth.js';
-import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1-sandbox-identity-v1';
+import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-sandbox-view.js?v=effect-preview-layout-v2-toolbar-gallery-v1-click-v1-sandbox-identity-v1-portrait-effects-v1';
 const root=document.getElementById('vocabularyApp');
 if(window.parent!==window&&new URLSearchParams(location.search).get('embedded')==='1')document.body.classList.add('sandbox-embedded');
 import {openHomework} from '../homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1';

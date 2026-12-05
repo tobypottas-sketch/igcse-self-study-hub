@@ -86,8 +86,7 @@
 #vocabularyApp [data-cosmetic-effect="rainbow-aura"]::before{
  content:"";position:absolute;inset:-8%;border-radius:50%;z-index:0;
  border:3px solid transparent;
- background:linear-gradient(#0000,#0000) padding-box,
- conic-gradient(from 20deg,#ffc9ee,#c4abff,#90eaff,#8ff5cc,#fff1a9,#ffb5d5) border-box;
+ background:conic-gradient(from 20deg,#ffc9ee,#c4abff,#90eaff,#8ff5cc,#fff1a9,#ffb5d5,#ffc9ee);
  filter:drop-shadow(0 0 5px #c8b2ff);pointer-events:none;
  animation:vocab-rainbow-shimmer 13s linear infinite;
 }
@@ -307,8 +306,7 @@
   inset:-10%;
   border:3px solid transparent;
   border-radius:50%;
-  background:linear-gradient(#0000,#0000) padding-box,
-    conic-gradient(#ff8ace,#ffdf9f,#91ffbf,#9cddff,#bb9cfa,#ff8ace) border-box;
+  background:conic-gradient(#ff8ace,#ffdf9f,#91ffbf,#9cddff,#bb9cfa,#ff8ace);
   pointer-events:none;
   filter:drop-shadow(0 0 5px #acbafa);
   z-index:1;
@@ -333,4 +331,51 @@
   #vocabularyApp .vocab-student-identity__avatar[data-cosmetic-effect="rainbow-aura"]::after{
     display:none!important;
   }
+}
+
+/* Equipped and preview rainbow: genuinely hollow rings, including transparent
+   framed avatars. Never paint the full conic-gradient disk over the portrait. */
+#vocabularyApp [data-cosmetic-effect="rainbow-aura"]::before,
+#vocabularyApp .vocab-student-identity__avatar[data-cosmetic-effect="rainbow-aura"]::after{
+ border:0;
+ -webkit-mask-image:radial-gradient(circle closest-side,transparent 0 76%,#000 81% 91%,transparent 100%);
+ mask-image:radial-gradient(circle closest-side,transparent 0 76%,#000 81% 91%,transparent 100%);
+ z-index:0!important;
+}
+#vocabularyApp .vocab-student-identity__avatar[data-cosmetic-effect="rainbow-aura"] > .vocab-student-identity__effect,
+#vocabularyApp .vocab-effect-preview[data-preview-effect="rainbow-aura"] .vocab-student-identity__effect{
+ -webkit-mask-image:radial-gradient(circle closest-side,transparent 0 48%,#000 61% 100%);
+ mask-image:radial-gradient(circle closest-side,transparent 0 48%,#000 61% 100%);
+ z-index:0!important;
+}
+#vocabularyApp .vocab-student-identity__avatar:is([data-cosmetic-effect="rainbow-aura"],[data-cosmetic-effect="sparkle"]) > .vocab-avatar-character{
+ position:absolute;z-index:4!important;visibility:visible;opacity:1;
+}
+#vocabularyApp .vocab-student-identity__avatar:is([data-cosmetic-effect="rainbow-aura"],[data-cosmetic-effect="sparkle"]) > .vocab-student-identity__frame{z-index:5!important}
+#vocabularyApp .vocab-student-identity__avatar:is([data-cosmetic-effect="rainbow-aura"],[data-cosmetic-effect="sparkle"]) > .vocab-student-identity__badge{z-index:6!important}
+#vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particles{inset:-18%;z-index:2}
+#vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle{
+ width:12%;height:12%;border-radius:0;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+ background:linear-gradient(135deg,#fff8d4,#f4b84b 48%,#b989ff);
+ animation:vocab-equipped-sparkle 3.2s ease-in-out infinite alternate;
+ animation-delay:var(--delay,0s)!important;
+}
+#vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle:nth-child(even){animation-duration:4.1s}
+#vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-student-identity__effect{opacity:.85;-webkit-mask-image:radial-gradient(circle closest-side,transparent 0 48%,#000 65% 100%);mask-image:radial-gradient(circle closest-side,transparent 0 48%,#000 65% 100%)}
+@keyframes vocab-equipped-sparkle{0%{transform:scale(.65) rotate(-12deg);opacity:.45}100%{transform:scale(1.2) rotate(12deg);opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ #vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle{animation:none!important;transform:none!important;opacity:.85!important}
+}
+@media print,(forced-colors:active){
+ #vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particles{display:none!important}
+}
+
+/* Match the shop preview's higher-specificity equipped sparkle rule. */
+@media(prefers-reduced-motion:reduce){
+ #vocabularyApp.vocab-real-effect--sparkle .vocab-student-identity__avatar[data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle{animation:none!important;transform:none!important;opacity:.85!important;will-change:auto!important}
+}
+
+/* Keep the equipped sparkle art within the compact profile geometry. */
+#vocabularyApp .vocab-student-identity__avatar.has-animated-effect[data-cosmetic-effect="sparkle"] > .vocab-student-identity__effect{
+ inset:0!important;width:100%!important;height:100%!important;animation:none!important;transform:none!important;
 }
