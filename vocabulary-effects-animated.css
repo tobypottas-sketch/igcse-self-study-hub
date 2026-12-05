@@ -374,3 +374,8 @@
 @media(prefers-reduced-motion:reduce){
  #vocabularyApp.vocab-real-effect--sparkle .vocab-student-identity__avatar[data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle{animation:none!important;transform:none!important;opacity:.85!important;will-change:auto!important}
 }
+
+/* Keep the equipped sparkle art within the compact profile geometry. */
+#vocabularyApp .vocab-student-identity__avatar.has-animated-effect[data-cosmetic-effect="sparkle"] > .vocab-student-identity__effect{
+ inset:0!important;width:100%!important;height:100%!important;animation:none!important;transform:none!important;
+}
