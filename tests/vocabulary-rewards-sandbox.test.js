@@ -71,3 +71,21 @@ test('regular students see no sandbox entry unless allowed by server',()=>{
   assert.match(app,/action === 'sandbox-buy'/);
   assert.match(app,/action === 'sandbox-equip'/);
 });
+
+test('admin sandbox profile renders equipped cosmetics together and redraws on unequip',()=>{
+ const root={innerHTML:''};
+ const rewards=[...sample.rewards,{reward_id:'forest-fireflies',category:'effects',name:'Forest Fireflies',xp_price:1},{reward_id:'pixel-badge',category:'badges',name:'Pixel Badge',xp_price:1}];
+ const owned=rewards.map(r=>({reward_id:r.reward_id,category:r.category,equipped:true}));
+ const shop={...sample,rewards,owned};
+ renderSandboxShop(root,shop,{showEquippedIdentity:true,studentName:'TEST STUDENT'});
+ const preview=()=>root.innerHTML.split('data-sandbox-identity')[1]?.split('</div>')[0]??'';
+ assert.match(preview(),/TEST STUDENT/);
+ assert.match(preview(),/vocab-student-identity__frame/);
+ assert.match(preview(),/vocab-student-identity__badge/);
+ assert.match(preview(),/data-cosmetic-effect="forest-fireflies"/);
+ assert.match(preview(),/Word Explorer/);
+ renderSandboxShop(root,{...shop,owned:[]},{showEquippedIdentity:true});
+ assert.doesNotMatch(preview(),/has-frame|has-badge|data-cosmetic-effect/);
+ renderSandboxShop(root,shop);
+ assert.doesNotMatch(root.innerHTML,/data-sandbox-identity/);
+});
