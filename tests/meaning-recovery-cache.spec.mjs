@@ -192,7 +192,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1');
-      assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
+      assert.ok(!hits.some(url=>['/src/admin/sandbox-shop.js','/src/admin/sandbox-student-data.js'].some(path=>url.startsWith(path))), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
       const usageRevision=await page.evaluate(async revision=>{
@@ -202,7 +202,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + operatorOnly), 'Merit migration code stays off browser startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'

@@ -4,7 +4,7 @@ import {renderSandboxShop,toggleShopEffectPreview} from '../vocabulary/rewards-s
 const root=document.getElementById('vocabularyApp');
 import {openHomework} from '../homework/centre.js?v=homework-student-polish-v1';
 import {startStudentNotifications} from '../homework/student-notifications.js?v=student-polish-v1';
-import {createSandboxStudentData} from './sandbox-student-data.js';
+import {createSandboxStudentData} from './sandbox-student-data.js?v=student-workspace-v1';
 let authorised=false,stopNotifications=()=>{},generation=0;
 const fixture=createSandboxStudentData();
 function clearView(){generation++;stopNotifications();stopNotifications=()=>{};}
