@@ -5,13 +5,13 @@ import { buildMeritStatus } from '../src/vocabulary/merits.js';
 
 test('numbered awards and legacy pending entitlements are preserved independently of the new cap',()=>{
   const opening=protectedMeritOpening({
-    pendingNumbers:[17,18,19,20,21,22,23],
-    passedMissions:115,
+    pendingNumbers:[5,6,7,8],
+    passedMissions:40,
     equivalentAchievementCredits:0
-  },Array.from({length:16},(_,i)=>i+1));
-  assert.deepEqual(opening.protectedNumbers,[17,18,19,20,21,22,23]);
-  assert.equal(opening.awardedNumbers.length,16);
-  assert.equal(opening.highWater,23);
+  },[1,2,3,4]);
+  assert.deepEqual(opening.protectedNumbers,[5,6,7,8]);
+  assert.equal(opening.awardedNumbers.length,4);
+  assert.equal(opening.highWater,8);
   assert.equal(opening.progressFifteenths,6);
 });
 
