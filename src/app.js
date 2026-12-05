@@ -17,7 +17,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1-notifications-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -422,8 +422,23 @@ export async function bootApp(clientOverride = null) {
   if (meritMount && typeof MutationObserver !== 'undefined') new MutationObserver(syncMeritMount).observe(root,{childList:true});
   document.addEventListener?.('visibilitychange',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
   globalThis.addEventListener?.('focus',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
+  let sandboxDialog=null;
+  function closeSandbox(){if(sandboxDialog?.open)sandboxDialog.close();}
+  function openSandbox(trigger){
+    if(sandboxDialog?.open)return;
+    const dialog=document.createElement('dialog');
+    dialog.className='sandbox-modal';
+    dialog.setAttribute('aria-labelledby','sandbox-modal-title');
+    dialog.innerHTML='<header class="sandbox-modal-header"><div><strong id="sandbox-modal-title">Student Sandbox</strong><small>Administrator preview environment</small></div><button type="button" class="sandbox-modal-close" aria-label="Close Student Sandbox">Close ×</button></header><iframe title="Student Sandbox workspace" src="admin-sandbox.html?embedded=1"></iframe>';
+    sandboxDialog=dialog;
+    dialog.querySelector('button').addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',()=>{dialog.remove();if(sandboxDialog===dialog)sandboxDialog=null;if(trigger.isConnected)trigger.focus();},{once:true});
+    dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
+    document.body.append(dialog);dialog.showModal();
+  }
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      closeSandbox();
       clearStudentNotifications();
       clearReportingData();
       activityGeneration++;
@@ -722,6 +737,7 @@ export async function bootApp(clientOverride = null) {
     }
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
+    if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
     if (action === 'homework-centre') {
       if (currentState.view !== 'home' || !currentState.profile?.active) return;
       const staff = staffProgress();
@@ -843,7 +859,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { closeSandbox(); clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
