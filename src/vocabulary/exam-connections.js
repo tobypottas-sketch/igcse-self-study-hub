@@ -8,11 +8,11 @@ export const EXAM_CONNECTIONS = Object.freeze({
   spelling_recall: { skill:'Independent vocabulary use', headline:'From memory to the page', purpose:'Recall and spell words independently.', transfer:'Write confidently without a word bank.' }
 });
 const objectives = Object.freeze({
-  recognise:'Recognise the language.',
-  match:'Match meaning and use.',
-  apply:'Choose words in context.',
-  recall:'Recall from memory.',
-  mastery:'Use language accurately.'
+  recognise:'I can recognise the language.',
+  match:'I can match meaning and use.',
+  apply:'I can choose words in context.',
+  recall:'I can recall from memory.',
+  mastery:'I can use language accurately.'
 });
 export function examConnection(pathwayId,stageId) {
   if (!Object.hasOwn(EXAM_CONNECTIONS,pathwayId)) return null;
