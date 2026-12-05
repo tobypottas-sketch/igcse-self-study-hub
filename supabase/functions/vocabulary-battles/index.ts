@@ -572,12 +572,14 @@ Deno.serve(async req=>{
   }
   if(sandbox&&(profile.must_change_password!==false||!await sandboxEnabled(uid)))return respond({error:'Sandbox access required.'},403);
   async function participant(id:string,cls:string){
-    const {data:p,error}=await db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',id).maybeSingle();
+    // Profile and student membership are independent reads. Both must still
+    // succeed for student access; the admin sandbox path retains its own checks.
+    const [{data:p,error},{data:m,error:me}]=await Promise.all([
+      db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',id).maybeSingle(),
+      db.from('student_class_memberships').select('student_id').eq('student_id',id).eq('class_id',cls).is('ended_at',null).maybeSingle()
+    ]);
     if(error||p?.active!==true)return null;
-    if(p.role==='student'){
-      const {data:m,error:me}=await db.from('student_class_memberships').select('student_id').eq('student_id',id).eq('class_id',cls).is('ended_at',null).maybeSingle();
-      return !me&&m?p:null;
-    }
+    if(p.role==='student')return !me&&m?p:null;
     if(p.role!=='admin'||p.must_change_password!==false||!await sandboxEnabled(id))return null;
     const {data:t,error:te}=await db.from('teacher_classes').select('class_id').eq('teacher_id',id).eq('class_id',cls).maybeSingle();
     return !te&&t?{...p,display_name:teacherName(p.display_name)}:null;
@@ -613,13 +615,15 @@ Deno.serve(async req=>{
   if(['lobby','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
   if(classId&&!allowed.has(classId))return respond({error:'Not a member of this class.'},403);
   if(action==='lobby'){
-    const {data:classMembers,error:cmError}=await db.from('student_class_memberships').select('student_id').eq('class_id',classId).is('ended_at',null);
+    const [{data:classMembers,error:cmError},{data:matches,error:bError}]=await Promise.all([
+      db.from('student_class_memberships').select('student_id').eq('class_id',classId).is('ended_at',null),
+      db.from('vocabulary_battles').select('id,class_id,challenger_id,opponent_id,unit_number,status,created_at,expires_at,challenger_ready_at,opponent_ready_at,starts_at,ends_at')
+        .eq('class_id',classId).or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20)
+    ]);
     if(cmError)return respond({error:'Class roster unavailable.'},503);
     const ids=[...new Set((classMembers??[]).map(m=>m.student_id))];
     const {data:students,error:sError}=await db.from('profiles').select('id,display_name').in('id',ids).eq('role','student').eq('active',true);
     if(sError)return respond({error:'Students unavailable.'},503);
-    const {data:matches,error:bError}=await db.from('vocabulary_battles').select('id,class_id,challenger_id,opponent_id,unit_number,status,created_at,expires_at,challenger_ready_at,opponent_ready_at,starts_at,ends_at')
-      .eq('class_id',classId).or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20);
     if(bError)return respond({error:'Challenges unavailable.'},503);
     const pending=(matches??[]).filter(b=>b.status==='pending'&&date(b.expires_at)>now());
     const active=(matches??[]).filter(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now()));
@@ -703,25 +707,34 @@ Deno.serve(async req=>{
     await db.from('vocabulary_battles').update({status:'cancelled'}).eq('id',battleId).eq('status','accepted').is('starts_at',null);
     return respond({error:'Battle expired while waiting for both players to get ready.'},409);
   }
-  if(action==='ready'){
-    if(b.status!=='accepted'||b.starts_at)return respond({error:'The countdown has already started, or the invitation is closed.'},409);
-    const key=opponentSide?'opponent_ready_at':'challenger_ready_at';
-    if(b[key])return respond({ok:true,ready:true});
-    const {data:updated,error:readyError}=await db.from('vocabulary_battles')
-     .update({[key]:new Date().toISOString()}).eq('id',battleId).eq('status','accepted').is('starts_at',null).is(key,null)
-     .select('id').maybeSingle();
-    if(readyError||!updated)return respond({error:'Could not confirm readiness. Refresh the battle.'},409);
-    return respond({ok:true,ready:true});
-  }
-  if(action==='status'&&b.status==='accepted'&&!b.starts_at&&b.challenger_ready_at&&b.opponent_ready_at){
+  // The second readiness update schedules the common countdown immediately.
+  // Concurrent calls can race, but only the first conditional update wins.
+  async function ensureStart(row:typeof b){
+    if(row.status!=='accepted'||row.starts_at||!row.challenger_ready_at||!row.opponent_ready_at)return row;
     const start=new Date(now()+5000),end=new Date(start.getTime()+DURATION);
     const {data:started}=await db.from('vocabulary_battles').update({starts_at:start.toISOString(),ends_at:end.toISOString()})
       .eq('id',battleId).eq('status','accepted').is('starts_at',null).select('starts_at,ends_at').maybeSingle();
-    if(started){b.starts_at=started.starts_at;b.ends_at=started.ends_at;}
-    else {
-      const {data:fresh}=await db.from('vocabulary_battles').select('starts_at,ends_at').eq('id',battleId).single();
-      if(fresh){b.starts_at=fresh.starts_at;b.ends_at=fresh.ends_at;}
+    if(started)return {...row,starts_at:started.starts_at,ends_at:started.ends_at};
+    const {data:fresh}=await db.from('vocabulary_battles').select('starts_at,ends_at').eq('id',battleId).single();
+    return fresh?{...row,starts_at:fresh.starts_at,ends_at:fresh.ends_at}:row;
+  }
+  if(action==='ready'){
+    if(b.status!=='accepted')return respond({error:'The invitation is closed.'},409);
+    const key=opponentSide?'opponent_ready_at':'challenger_ready_at';
+    let row=b;
+    if(!row[key]&&!row.starts_at){
+      const {data:updated,error:readyError}=await db.from('vocabulary_battles')
+        .update({[key]:new Date().toISOString()}).eq('id',battleId).eq('status','accepted').is('starts_at',null).is(key,null)
+        .select('*').maybeSingle();
+      if(readyError||!updated)return respond({error:'Could not confirm readiness. Refresh the battle.'},409);
+      row=updated;
     }
+    row=await ensureStart(row);
+    return respond({ok:true,ready:Boolean(row[key]),opponentReady:Boolean(row[opponentSide?'challenger_ready_at':'opponent_ready_at']),startsAt:row.starts_at,endsAt:row.ends_at,serverNow:now()});
+  }
+  if(action==='status'&&b.status==='accepted'&&!b.starts_at&&b.challenger_ready_at&&b.opponent_ready_at){
+    const row=await ensureStart(b);
+    b.starts_at=row.starts_at;b.ends_at=row.ends_at;
   }
   const ids=b.question_ids as string[];
   const field=opponentSide?'opponent_answers':'challenger_answers';
@@ -738,17 +751,36 @@ Deno.serve(async req=>{
     if(i!==own.length||!Number.isInteger(choice)||choice<0||choice>3)return respond({error:'Answer is out of order. Refresh your battle.'},409);
     const {data:updated,error:uError}=await db.from('vocabulary_battles')
       .update({[field]:[...own,{i,choice}]}).eq('id',battleId).eq('status','accepted').gt('ends_at',new Date().toISOString()).eq(field,JSON.stringify(own))
-      .select('id').maybeSingle();
+      .select('*').maybeSingle();
     if(uError||!updated)return respond({error:'Another answer was received. Refresh.'},409);
-    return respond({ok:true,correct:map.get(ids[i])?.correct===choice,points:map.get(ids[i])?.correct===choice?100:0});
+    // Return only the player's next public question and authoritative score.
+    // Use the committed row, including any concurrent opponent answers.
+    const committedOwn=(updated[field]??[]) as {i:number;choice:number}[];
+    const committedOther=(updated[opponentSide?'challenger_answers':'opponent_answers']??[]) as {i:number;choice:number}[];
+    const serverNow=now();
+    const next=map.get(ids[committedOwn.length]);
+    const expired=date(updated.ends_at)<=serverNow;
+    const finished=expired||(committedOwn.length>=ids.length&&committedOther.length>=ids.length);
+    const score=result(committedOwn,ids),otherScore=result(committedOther,ids);
+    const correct=map.get(ids[i])?.correct===choice;
+    return respond({ok:true,correct,points:correct?100:0,progress:{
+      id:updated.id,answered:committedOwn.length,opponentAnswered:committedOther.length,
+      score,opponentScore:finished?otherScore:null,serverNow,
+      question:!finished&&next?noAnswer(next):null,finished,
+      outcome:finished?(score>otherScore?'won':score<otherScore?'lost':'draw'):null
+    }});
   }
   if(action!=='status')return respond({error:'Unknown action.'},400);
-  const avatars=await equippedAvatars(db,[uid,other]);
+  // Avatar artwork is presentation metadata. The same battle may request a
+  // lightweight status after it has rendered both identities once.
+  // Membership and participant authorization above are never skipped.
+  const includeAvatars=input?.includeAvatars!==false;
+  const avatars=includeAvatars?await equippedAvatars(db,[uid,other]):null;
   const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
   const current=ids[own.length]?map.get(ids[own.length]):null;
   return respond({ok:true,id:b.id,status:b.status,unitNumber:b.unit_number,
    classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,sandboxMatch:Boolean(b.sandbox_match),
-   avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null,
+   ...(avatars?{avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null}:{}),
    challengerName:nameMap.get(b.challenger_id),opponentName:nameMap.get(b.opponent_id),
    startsAt:b.starts_at,endsAt:b.ends_at,expiresAt:b.expires_at,serverNow:now(),
    ready:Boolean(b[opponentSide?'opponent_ready_at':'challenger_ready_at']),

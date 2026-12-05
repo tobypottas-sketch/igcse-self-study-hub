@@ -7,6 +7,11 @@ on:
       - 'src/vocabulary/merits.js'
       - 'src/vocabulary/pathway-view-model.js'
       - 'tests/fast-merit-calculation.test.mjs'
+      - 'tests/mission-merit-policy.test.mjs'
+      - 'tests/vocabulary-adaptive-merits.test.js'
+      - 'tests/vocabulary-merit-atomic-evaluation.test.js'
+      - 'src/vocabulary/merit-atomic-evaluation.js'
+      - '.github/workflows/merit-calculation-equivalence.yml'
   push:
     branches: ['fix/merit-calculation-fast']
 concurrency:
@@ -21,4 +26,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/fast-merit-calculation.test.mjs tests/mission-merit-policy.test.mjs tests/home-merit-alert.test.js
+      - run: node --test tests/fast-merit-calculation.test.mjs tests/mission-merit-policy.test.mjs tests/home-merit-alert.test.js tests/vocabulary-adaptive-merits.test.js tests/vocabulary-adaptive-current-membership.test.js tests/vocabulary-merit-atomic-evaluation.test.js

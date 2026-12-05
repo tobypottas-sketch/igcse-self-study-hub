@@ -74,3 +74,7 @@ node --test tests/authenticated-adaptive/journey.spec.mjs || {
 }
 
 node tests/authenticated-adaptive/merit-load.mjs
+
+# Benchmark the candidate only in the disposable local stack, then roll it back.
+[[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-lookup.sql

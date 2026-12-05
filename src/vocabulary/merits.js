@@ -124,7 +124,8 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
     const studentMissions = missionsByStudent.get(student.id) ?? [];
     const completedPathways = countCompiledMastery(targets,unitByStudent.get(student.id),adaptiveByStudent.get(student.id));
     const pathwaysPerMerit = normalisePathwaysPerMerit(student.meritPathwaysRequired ?? student.merit_pathways_required);
-    const missionStatus=missionMeritProgress(studentMissions,completedPathways);
+    const studentAdaptive=(adaptiveByStudent.get(student.id)??[]).filter(row=>targets.some(t=>t.unit===row.unit_number&&t.pathwayId===row.pathway_id&&Array.isArray(row.membership_snapshot)&&row.membership_snapshot.every(id=>t.ids.includes(id))));
+    const missionStatus=missionMeritProgress(studentMissions,completedPathways,0,studentAdaptive);
     const eligibleByProgress = missionStatus.eligibleByProgress;
     const done = awardedByStudent.get(student.id) ?? new Set();
     const highestAwarded = done.size ? Math.max(...done) : 0;
@@ -138,13 +139,14 @@ export function buildMeritStatus({ students = [], occurrences = [], unitMastery 
       displayName:student.displayName ?? student.display_name ?? student.id,
       completedPathways,
       passedMissions:missionStatus.passedMissions,
+      equivalentAchievementCredits:missionStatus.equivalentAchievementCredits,
       pathwaysPerMerit,
       earned,
       eligibleByProgress,
       awarded:done.size,
       pendingNumbers,
       nextMeritNumber,
-      pathwaysToNext:Math.max(1,FIRST_MERIT_MISSIONS+(Math.max(1,earned+1-completedPathways)-1)*MISSIONS_PER_MERIT-missionStatus.passedMissions)
+      pathwaysToNext:Math.max(1,FIRST_MERIT_MISSIONS+(Math.max(1,earned+1-completedPathways)-1)*MISSIONS_PER_MERIT-missionStatus.passedMissions-missionStatus.equivalentAchievementCredits)
     };
   });
 }
@@ -161,9 +163,17 @@ export function qualifyingMissions(rows=[]){
  }
  return [...unique.values()];
 }
-export function missionMeritProgress(missions=[],mastered=0,awarded=0){
- const passed=qualifyingMissions(missions).length,bonus=Math.max(0,Math.floor(mastered||0)),eligible=missionMeritsForPasses(passed)+bonus,already=Math.max(0,Math.floor(awarded||0)),earned=Math.max(eligible,already);
+// Only canonical, current-membership-validated adaptive rows may be supplied here.
+// Equivalent credit is separate from actual passed mission records.
+export function missionMeritProgress(missions=[],mastered=0,awarded=0,adaptiveCompletions=[]){
+ const actual=qualifyingMissions(missions), keys=new Set(actual.map(({unit,path,stage,set})=>[unit,path,stage,set].join('|')));
+ const passed=keys.size;
+ for(const row of adaptiveCompletions){
+  if(!verifiedAdaptiveTargets([row]).size)continue;
+  for(const stage of ['recognise','match','apply','recall','mastery'])keys.add([row.unit_number,row.pathway_id,stage,row.set_number].join('|'));
+ }
+ const equivalentAchievementCredits=keys.size-passed, totalCredits=keys.size,bonus=Math.max(0,Math.floor(mastered||0)),eligible=missionMeritsForPasses(totalCredits)+bonus,already=Math.max(0,Math.floor(awarded||0)),earned=Math.max(eligible,already);
  const nextMissionMerit=Math.max(1,earned+1-bonus);
- const toNext=Math.max(1,FIRST_MERIT_MISSIONS+(nextMissionMerit-1)*MISSIONS_PER_MERIT-passed);
- return {passedMissions:passed,completedPathways:mastered,eligibleByProgress:eligible,earned,awarded:already,toNext,copy:toNext+' more qualifying passed '+(toNext===1?'mission':'missions')+' toward your next merit'};
+ const toNext=Math.max(1,FIRST_MERIT_MISSIONS+(nextMissionMerit-1)*MISSIONS_PER_MERIT-totalCredits);
+ return {passedMissions:passed,equivalentAchievementCredits,completedPathways:mastered,eligibleByProgress:eligible,earned,awarded:already,toNext,copy:toNext+' more qualifying '+(toNext===1?'achievement':'achievements')+' toward your next merit'};
 }

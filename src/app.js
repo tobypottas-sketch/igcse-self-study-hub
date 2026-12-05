@@ -1,23 +1,25 @@
-import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-recovery-v1';
+import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
+import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
 import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
+import { takeVocabularyUsageLink } from './reporting/usage-link.js?v=unified-reporting-v1';
 import { signIn, changePassword, getCurrentProfile } from './auth.js';
 import { loadApps } from './api.js';
 import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1';
-import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1';
+import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1';
+import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1';
 import { renderAdmin } from './views/admin.js';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31';
+import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -66,56 +68,166 @@ export async function bootApp(clientOverride = null) {
   let activityGeneration = 0;
   let progressGeneration = 0;
   let progressState = null;
-  let progressCache = null;
+  const progressCache = createReportingCache();
+  const usageCache = createReportingCache();
+  const detailCache = createReportingCache({maxEntries:2});
+  const clearReportingData=()=>{progressCache.clear();usageCache.clear();detailCache.clear();};
+  // In-memory snapshots are tied to the current authorised reporting visit and scope.
+  const reportFreshMs=30000;
+  const reportPaint=(name,start)=>{
+    const generation=progressGeneration;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(generation===progressGeneration)performance.measure('reporting-'+name,{start,end:performance.now()});
+    }));
+  };
+  let usageStylePromise=null;
+  // Detached DOM preserves controls and avoids duplicate IDs or hidden selectors.
+  const renderedReports=new Map();
+  const clearRenderedReports=()=>renderedReports.clear();
+  const reportIdentity=()=>JSON.stringify([currentState.profile?.id,currentState.profile?.role,progressState?.scope]);
+  const saveRenderedReport=()=>{
+    const dataSavedAt=usageSection()?progressState?.usageSavedAt:progressState?.snapshotSavedAt;
+    if(!dataSavedAt||Date.now()-dataSavedAt>=reportFreshMs)return;
+    if(!progressState||!staffProgress()||progressState.usageStudentId||progressState.classId||progressState.studentId||progressState.loading||progressState.refreshing||progressState.usageLoading||progressState.error||progressState.usageError)return;
+    const section=progressState.section;
+    if(section==='classes'&&(!progressState.snapshot||progressState.snapshot.detailsPending))return;
+    if(section==='vocabulary'&&!progressState.usageData)return;
+    const node=root.querySelector(':scope > .sp-shell');if(!node)return;
+    renderedReports.set(section,{identity:reportIdentity(),node,savedAt:dataSavedAt});
+  };
+  const restoreRenderedReport=section=>{
+    const saved=renderedReports.get(section);
+    if(!saved||saved.identity!==reportIdentity()||Date.now()-saved.savedAt>reportFreshMs)return false;
+    root.replaceChildren(saved.node);return true;
+  };
   let progressReturn = false;
   const staffProgress = () => ['admin','teacher'].includes(currentState.profile?.role) && currentState.profile.active === true && !currentState.profile.must_change_password;
-  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) renderStudentProgress(root,progressState,options); };
-  const loadProgress = async () => {
+  let usageModule=null;
+  const usageSection=()=>progressState?.section==='vocabulary';
+  const usageNav=()=>'<div class="sp-warm-tabs sp-unified-tabs" role="group" aria-label="Reporting sections"><button class="sp-button" data-action="sp-report-section" data-section="classes" aria-pressed="false">Class Overview</button><button class="sp-button" data-action="sp-report-section" data-section="vocabulary" aria-pressed="true">Vocabulary Usage</button></div>';
+  const drawUsage=()=>{
+    if(!staffProgress()||currentState.view!=='student-progress'||!usageSection())return;
+    renderedReports.delete('vocabulary');
+    const scope=progressState.scope==='all'&&currentState.profile.role==='admin'?'all':'mine';
+    const scopeNav=currentState.profile.role==='admin'?'<div class="sp-warm-tabs sp-scope-tabs" role="group" aria-label="Class access scope">'+['mine','all'].map(s=>'<button class="sp-button" data-action="sp-scope" data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+(s==='mine'?'My Classes':'All Classes')+'</button>').join('')+'</div>':'<span class="sp-scope-label">My Classes</span>';
+    root.innerHTML='<section class="sp-shell sp-warm-overview sp-unified-usage"><div class="sp-warm-hero"><div class="sp-warm-heading"><span class="sp-breadcrumb">Teacher analytics / Vocabulary Usage</span><h1>Student Progress</h1><p>Monitor vocabulary practice and progress.</p></div><div class="sp-warm-art" aria-hidden="true"></div><div class="sp-warm-actions"><button class="sp-button" data-action="sp-refresh">↻ Refresh</button><button class="sp-button" data-action="sp-home">‹ Back to Hub</button></div></div><div class="sp-unified-nav">'+usageNav()+scopeNav+'</div><div data-sp-usage-mount></div></section>';
+    const mount=root.querySelector('[data-sp-usage-mount]');
+    if(progressState.usageLoading&&!progressState.usageData){mount.innerHTML='<p role="status">Loading vocabulary usage…</p>';return;}
+    if(!progressState.usageData||!usageModule){mount.innerHTML='<p role="alert">Vocabulary usage is unavailable.</p><button class="sp-button" data-action="sp-refresh">Try again</button>';return;}
+    usageModule.renderVocabularyStaffUsage(mount,progressState.usageData,{days:progressState.usageDays,classId:progressState.usageClassId,studentId:progressState.usageStudentId,now:new Date(progressState.usageData.asOf??Date.now()),embedded:true});
+    if(progressState.usageLoading)mount.insertAdjacentHTML('afterbegin','<p role="status">Refreshing vocabulary usage. Showing the previous snapshot.</p>');
+    if(progressState.usageError)mount.insertAdjacentHTML('afterbegin','<p role="alert">Vocabulary usage refresh failed. Please retry.</p>');
+
+  };
+  const loadUsage=async({reuse=false}={})=>{
+    if(!staffProgress()||!usageSection())return;
+    const start=performance.now();
+    const generation=++progressGeneration,scope=currentState.profile.role==='admin'&&progressState.scope==='all'?'all':'mine';
+    const days=progressState.usageDays,identity=reportIdentity();
+    const fullKey=JSON.stringify([identity,'all-recorded']),recentKey=JSON.stringify([identity,'recent']);
+    const full=usageCache.get(fullKey),recent=usageCache.get(recentKey);
+    const key=full?.value.totals||days===0&&!recent?.value.totals?fullKey:recentKey;
+    const available=(days===0&&!recent?.value.totals?full:recent??full);
+    const retained=available?.value??null;
+    progressState={...progressState,usageData:retained,usageSavedAt:available?.savedAt,usageLoading:!reuse||!available||Date.now()-available.savedAt>=reportFreshMs,usageError:false};
+    drawUsage();
+    if(!progressState.usageLoading){reportPaint('usage-cache-hit',start);return;}
+    const profile=currentState.profile;
+    const valid=()=>generation===progressGeneration&&currentState.view==='student-progress'&&staffProgress()&&reportIdentity()===identity&&usageSection();
+    try{
+      const data=await usageCache.load(key,async()=>{
+        const moduleRequest=import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
+        const styleRequest=usageStylePromise??=new Promise((resolve,reject)=>{
+          const existing=document.querySelector('link[data-sp-usage-style]');
+          if(existing?.sheet){resolve();return;}
+          const link=existing??document.createElement('link');
+          link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2';
+          link.dataset.spUsageStyle='true';
+          link.addEventListener('load',resolve,{once:true});
+          link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});
+          if(!existing)document.head.append(link);
+        }).catch(error=>{usageStylePromise=null;throw error;});
+        const [summary]=await Promise.all([moduleRequest.then(module=>{
+          usageModule=module;
+          return module.loadVocabularyStaffUsage(client,profile,{scope,days});
+        }),styleRequest]);
+        return summary;
+      });
+      if(!valid())return;
+      progressState={...progressState,usageData:data,usageSavedAt:usageCache.get(key)?.savedAt,usageLoading:false,usageClassId:data.classes.some(c=>c.id===progressState.usageClassId)?progressState.usageClassId:'all'};drawUsage();reportPaint('usage-ready',start);
+    }catch(error){
+      if(!valid())return;
+      if(error?.code==='42501'){clearReportingData();clearRenderedReports();}
+      const transient=['57014','PGRST003','53300'].includes(error?.code);
+      progressState={...progressState,usageLoading:false,usageData:transient?retained:null,usageError:true};drawUsage();
+    }
+  };
+  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {renderedReports.delete('classes');renderStudentProgress(root,progressState,options);}} };
+  const loadProgress = async ({reuse=false}={}) => {
     if (!staffProgress() || !progressState) return;
+    if(usageSection())return loadUsage({reuse});
     activityGeneration++;
     progressReturn=false;
     let period;
     try { period = reportingPeriod(progressState.kind,{from:progressState.from,to:progressState.to}); if (progressState.kind==='custom' && period.end-period.start > 31*86400000) throw new RangeError('Choose at most 31 calendar days.'); }
     catch(error) { progressGeneration++; progressState={...progressState,error:error.message,snapshot:null,loading:false,period:null,awaitingDates:true}; drawProgress(); return; }
+    const start=performance.now();
     const generation=++progressGeneration, actor=currentState.profile.id;
-    const periodKey=JSON.stringify([progressState.kind,progressState.kind==='custom'?progressState.from:null,progressState.kind==='custom'?progressState.to:null,schoolDay(period.asOf)]);
-    const retained=progressState.snapshotKey===periodKey?progressState.snapshot:null;
-    const isCurrent=()=>generation===progressGeneration && currentState.view==='student-progress' && currentState.profile?.id===actor && staffProgress();
-    progressState={...progressState,period:retained?progressState.period:period,snapshot:retained,loading:true,refreshing:Boolean(retained),error:null,awaitingDates:false}; drawProgress();
+    const scope=currentState.profile.role==='admin'&&progressState.scope==='all'?'all':'mine';
+    const periodKey=JSON.stringify([progressState.kind,progressState.kind==='custom'?progressState.from:null,progressState.kind==='custom'?progressState.to:null,schoolDay(period.asOf),scope]);
+    const identity=reportIdentity();
+    const key=JSON.stringify([identity,periodKey]);
+    const cached=progressCache.get(key);
+    const retained=cached?.value.snapshot??null;
+    const isCurrent=()=>generation===progressGeneration && currentState.view==='student-progress' && staffProgress() && reportIdentity()===identity && !usageSection();
+    const fresh=reuse&&progressCache.fresh(key);
+    progressState={...progressState,period:cached?.value.period??period,snapshot:retained,snapshotKey:retained?periodKey:null,snapshotSavedAt:cached?.savedAt,loading:!fresh,refreshing:!fresh&&Boolean(retained),error:null,awaitingDates:false};
+    drawProgress();
+    if(fresh){reportPaint('overview-cache-hit',start);return;}
     try {
-      const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,onRosterReady:roster=>{
-        if(!isCurrent())return false;
-        // During refresh retain the existing snapshot until usage is ready.
-        if(retained)return true;
-        progressState={...progressState,period,snapshot:roster,snapshotKey:periodKey,refreshing:false,loading:true};drawProgress();
-        return true;
-      },onUsageReady:usage=>{
-        if(!isCurrent())return false;
-        progressState={...progressState,period,snapshot:usage,snapshotKey:periodKey,refreshing:false,loading:true}; drawProgress();
-        return true;
-      }});
-      if(!isCurrent()||!snapshot)return;
-      progressCache={actor,role:currentState.profile.role,key:periodKey,period,snapshot,savedAt:Date.now()};
-      progressState={...progressState,period,snapshot,snapshotKey:periodKey,refreshing:false,loading:false}; drawProgress();
+      const result=await progressCache.load(key,async publish=>{
+        const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,
+          measure:(stage,work)=>{
+            const start=performance.now();
+            const finish=()=>performance.measure('reporting-overview-'+stage,{start,end:performance.now()});
+            try {
+              const result=work();
+              if (typeof result?.then === 'function') return Promise.resolve(result).finally(finish);
+              finish();
+              return result;
+            } catch(error) { finish(); throw error; }
+          },
+          loadSharedDetails:(rosterKey,fetch)=>{
+            const detailKey=JSON.stringify([identity,rosterKey]);
+            return reuse&&detailCache.fresh(detailKey)?detailCache.get(detailKey).value:detailCache.load(detailKey,fetch);
+          },
+          onRosterReady:snapshot=>publish({period,snapshot}),onUsageReady:snapshot=>publish({period,snapshot})});
+        return snapshot?{period,snapshot}:null;
+      },partial=>{
+        if(!isCurrent()||retained)return;
+        progressState={...progressState,...partial,snapshotKey:periodKey};drawProgress();
+        reportPaint(partial.snapshot.rosterPendingAnalytics?'roster-ready':'overview-usage-ready',start);
+      });
+      if(!isCurrent()||!result)return;
+      progressState={...progressState,...result,snapshotKey:periodKey,snapshotSavedAt:progressCache.get(key)?.savedAt,refreshing:false,loading:false}; drawProgress();reportPaint('overview-ready',start);
     } catch(error) {
       if(!isCurrent())return;
       // Fail closed on any access error, and never present stale data as refreshed.
-      progressCache=null;
-      progressState={...progressState,snapshot:null,snapshotKey:null,refreshing:false,loading:false}; drawProgress();
+      if(error?.code==='42501')clearReportingData();
+      const transient=['57014','PGRST003','53300'].includes(error?.code);
+      const partial=transient&&progressState.snapshotKey===periodKey?progressState.snapshot:null;
+      progressState={...progressState,snapshot:partial,snapshotKey:partial?periodKey:null,refreshing:false,loading:false,error:transient?'Reporting request timed out. Refresh to retry; incomplete figures are not final.':'Unable to load authorised reporting data. Please retry.'}; drawProgress();
     }
   };
-  const openProgress = async () => {
+  const openProgress = async (section='classes') => {
     if(!staffProgress()) return;
+    clearRenderedReports();
     activityGeneration++;
     progressReturn=false;
     const today=schoolDay(Date.now());
-    progressState={kind:'thisWeek',from:today,to:today,classId:null,tab:'overview',search:'',sort:'name',meritsOnly:false};
-    const key=JSON.stringify(['thisWeek',null,null,today]);
-    if(progressCache?.actor===currentState.profile.id && progressCache.role===currentState.profile.role && progressCache.key===key && Date.now()-progressCache.savedAt<30000){
-      progressState={...progressState,snapshot:progressCache.snapshot,snapshotKey:key,period:progressCache.period};
-    }
+    progressState={section,usageDays:30,usageClassId:'all',scope:'mine',canViewAll:currentState.profile.role==='admin',kind:'thisWeek',from:today,to:today,classId:null,tab:'overview',search:'',sort:'name',meritsOnly:false};
     currentState={...currentState,view:'student-progress'};
-    await loadProgress();
+    await loadProgress({reuse:true});
   };
   let adminRefreshGeneration = 0;
   let activityListState = newActivityListState();
@@ -218,14 +330,14 @@ export async function bootApp(clientOverride = null) {
     meritRevision = null;
     meritScopeNeedsReload = true;
     if (cachedHomeState) cachedHomeState = {...cachedHomeState,meritSnapshot:null,activityDashboard:null};
-    progressCache = null;
+    clearReportingData();clearRenderedReports();
     activityLoadPromise = null;
     activityGeneration++;
     if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
     if (currentState.view === 'student-progress') {
       progressGeneration++;
       if (progressState) {
-        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false};
+        progressState = {...progressState,snapshot:null,snapshotKey:null,loading:false,refreshing:false,usageData:null,usageLoading:false};
         drawProgress();
       }
     }
@@ -238,6 +350,7 @@ export async function bootApp(clientOverride = null) {
   const refreshMerits = async ({ immediate = false } = {}) => {
     if (!eligibleForMerits() || meritTimer === null || meritAccount !== currentState.profile.id || (!immediate && document.hidden)) return;
     if (meritRequest) return meritRequest;
+    if(!immediate&&currentState.view==='student-progress'&&(progressState?.loading||progressState?.usageLoading))return;
     if (Date.now() < meritNextRead) { showMeritReadNotice(); return; }
     const generation = meritGeneration;
     const account = currentState.profile.id;
@@ -259,8 +372,9 @@ export async function bootApp(clientOverride = null) {
         const reloadScope = meritScopeNeedsReload;
         meritScopeNeedsReload = false;
         if (changed || reloadScope) {
+          if(changed){progressCache.invalidateSnapshots();detailCache.invalidateSnapshots();renderedReports.delete('classes');}
           activityLoadPromise = null;
-          if (currentState.view === 'student-progress' && !progressReturn && progressState && (progressState.snapshot || reloadScope) && !progressState.loading && !progressState.awaitingDates) {
+          if (currentState.view === 'student-progress' && !progressReturn && progressState && ((!usageSection()&&progressState.snapshot) || reloadScope) && !progressState.loading && !progressState.usageLoading && !progressState.awaitingDates) {
             // Reload the authorised roster as well as merits; never merge an alert-only roster into reporting data.
             void loadProgress();
           }
@@ -307,9 +421,9 @@ export async function bootApp(clientOverride = null) {
   globalThis.addEventListener?.('focus',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
-      progressCache=null;
+      clearReportingData();
       activityGeneration++;
-      progressGeneration++; progressState=null; progressReturn=false;
+      progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
@@ -352,7 +466,7 @@ export async function bootApp(clientOverride = null) {
       catch { failed = true; }
       if (currentState.profile?.id !== account || !eligibleForMerits() || !meritSnapshot) return;
       meritGeneration++; meritRequest = null; meritRevision = null;
-      activityLoadPromise = null; activityGeneration++; progressCache = null;
+      activityLoadPromise = null; activityGeneration++; clearReportingData();clearRenderedReports();
       const students = meritSnapshot.students.map(s => {
         const pendingMeritNumbers = (s.pendingMeritNumbers ?? []).filter(n => !confirmed.some(c => c.studentId === s.studentId && c.number === n));
         return {...s,pendingMeritNumbers,pendingMerits:pendingMeritNumbers.length};
@@ -363,7 +477,7 @@ export async function bootApp(clientOverride = null) {
       else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
       const status = mount.querySelector('[data-merit-clear-status]');
       if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
-      if (currentState.view === 'student-progress' && progressState && !progressReturn) void loadProgress();
+      if (currentState.view === 'student-progress' && progressState && !progressReturn && !usageSection()) void loadProgress();
       if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
       // A successful write needs immediate reconciliation, even during the ordinary read cooldown.
       if (confirmed.length) meritNextRead = 0;
@@ -437,12 +551,12 @@ export async function bootApp(clientOverride = null) {
 
   const renderCurrentState = async () => {
     activityGeneration++;
-    progressGeneration++; progressState=null; progressReturn=false;
+    progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
     stopBattleInvitations();
     currentState = await loadAppState(client);
     if(currentState.view==='home'&&currentState.profile?.role==='student')stopBattleInvitations=startBattleInvitations(client,currentState.profile);
-    if(currentState.view!=='home'||currentState.profile?.id!==progressCache?.actor||currentState.profile?.role!==progressCache?.role||currentState.profile?.active===false)progressCache=null;
+    if(!staffProgress())clearReportingData();
     if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
     if (currentState.view === 'change-password') { stopMerits(); renderChangePassword(root, currentState.profile); return; }
     if (currentState.view === 'home') {
@@ -453,6 +567,7 @@ export async function bootApp(clientOverride = null) {
       refreshHomeworkCount();
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
+      if(staffProgress()&&takeVocabularyUsageLink(globalThis.location,globalThis.history))await openProgress('vocabulary');
       return;
     }
     stopMerits();
@@ -615,14 +730,62 @@ export async function bootApp(clientOverride = null) {
       return;
     }
     if (action === 'student-progress') { await openProgress(); return; }
+    if(action?.startsWith('staff-usage-')){
+      if(!staffProgress()||currentState.view!=='student-progress'||!usageSection()||!progressState.usageData||!usageModule)return;
+      const value=target.dataset.value;
+      if(action==='staff-usage-days'&&['7','30','0'].includes(value)){
+        const start=performance.now();
+        progressState.usageDays=Number(value);progressState.usageStudentId=null;
+        const needsHistory=progressState.usageDays===0&&progressState.usageData.windowDays!==0;
+        const expired=Date.now()-progressState.usageSavedAt>=reportFreshMs;
+        if(needsHistory||expired)await loadUsage({reuse:true});
+        else {drawUsage();reportPaint('usage-period-ready',start);}
+      }
+      else if(action==='staff-usage-class'&&(value==='all'||progressState.usageData.classes.some(c=>c.id===value))){progressState.usageClassId=value;progressState.usageStudentId=null;drawUsage();}
+      else if(action==='staff-usage-student'&&(!value||progressState.usageData.profiles.some(p=>p.id===value))){
+        const start=performance.now();
+        progressState.usageStudentId=value||null;
+        usageModule.updateVocabularyUsageSpotlight(root,value);
+        reportPaint('usage-student-ready',start);
+      }
+      else if(action==='staff-usage-view')usageModule.updateVocabularyUsageStudentRows(root,{view:value});
+      else if(action==='staff-usage-more-students')usageModule.updateVocabularyUsageStudentRows(root,{more:true});
+      else if(action==='staff-usage-toggle-classes'){const expanded=target.getAttribute('aria-expanded')!=='true';for(const card of root.querySelectorAll('[data-class-extra]'))card.hidden=!expanded;target.setAttribute('aria-expanded',String(expanded));target.textContent=expanded?'Show fewer classes':'Show all '+target.dataset.total+' classes';}
+      return;
+    }
     if (action?.startsWith('sp-')) {
       if (!staffProgress() || currentState.view!=='student-progress' || !progressState) return;
+      if(action==='sp-report-section'){
+        const section=target.dataset.section;if(!['classes','vocabulary'].includes(section)||section===progressState.section)return;
+        const start=performance.now();
+        saveRenderedReport();
+        progressGeneration++;progressState={...progressState,section,classId:null,studentId:null,usageLoading:false,loading:false,refreshing:false,checkerToken:null};
+        if(restoreRenderedReport(section)){
+          requestAnimationFrame(()=>{if(progressState?.section===section)performance.measure('reporting-tab-cached-render',{start,end:performance.now()});});
+          return;
+        }
+        renderedReports.delete(section);
+        await loadProgress({reuse:true});return;
+      }
+      if (action==='sp-scope') {
+        const scope=target.dataset.scope;
+        if(currentState.profile.role!=='admin'||!['mine','all'].includes(scope)||scope===progressState.scope)return;
+        progressGeneration++; clearReportingData();clearRenderedReports();
+        progressState={...progressState,scope,usageData:null,usageClassId:'all',usageStudentId:null,classId:null,studentId:null,overviewGrade:'all',snapshot:null,snapshotKey:null,checkerToken:null,checkerKey:null,checkerRows:null,checkerLoading:false,meritsOnly:false,practiceOnly:false,inactiveOnly:false,tab:'overview'};
+        await loadProgress();return;
+      }
+      if(action==='sp-more-students'){
+        progressState.studentRowLimit=(progressState.studentRowLimit??10)+10;
+        updateProgressStudentRows(root,progressState);
+        return;
+      }
+      if (action==='sp-grade') { if(!progressState.classId && /^(all|other|\d+)$/.test(target.dataset.grade??'')){progressState={...progressState,overviewGrade:target.dataset.grade};drawProgress();root.querySelector('[data-action="sp-grade"][aria-pressed="true"]')?.focus({preventScroll:true});} return; }
       if (action==='sp-home') {await renderCurrentState();return;}
       if (action==='sp-all') {progressState={...progressState,classId:null,studentId:null,fullVocabulary:false,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();return;}
       if (action==='sp-sidebar-toggle') {progressState={...progressState,sidebarCollapsed:!progressState.sidebarCollapsed};drawProgress();root.querySelector('.sp-sidebar-toggle')?.focus({preventScroll:true});return;}
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
-      if (action==='sp-refresh' || action==='sp-apply') { await loadProgress(); return; }
-      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
+      if (action==='sp-refresh' || action==='sp-apply') { clearRenderedReports();await loadProgress({reuse:action==='sp-apply'}); return; }
+      if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; progressState={...progressState,classId:id,studentId:null,studentRowLimit:10,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
       if(action==='sp-checker-mode'){
         progressState={...progressState,checkerMode:target.dataset.mode,checkerPaths:target.dataset.mode==='any'?[]:(progressState.checkerPaths??[])};drawProgress();return;
       }
@@ -648,8 +811,8 @@ export async function bootApp(clientOverride = null) {
       }
       if (action==='sp-tab' && ['overview','students','learning','checker'].includes(target.dataset.tab)) {progressState={...progressState,tab:target.dataset.tab,studentId:null,fullVocabulary:false,inactiveOnly:false,practiceOnly:false};drawProgress();return;}
       if (action==='sp-overview-day') {progressState={...progressState,overviewDay:target.dataset.day};drawProgress();return;}
-      if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
-      if (action==='sp-toggle-merits') {progressState={...progressState,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
+      if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',studentRowLimit:10,meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
+      if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
       if (action==='sp-student' || action==='sp-full-student') {const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;
         if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
@@ -659,7 +822,7 @@ export async function bootApp(clientOverride = null) {
     if (action === 'writing-activity') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
       activityGeneration++;
-      progressGeneration++; progressState=null; progressReturn=false;
+      progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       currentState = { ...currentState, view:'writing-activity' };
       await openWritingActivity(root, client, {onBack:()=>renderCurrentState()});
     }
@@ -669,7 +832,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { stopBattleInvitations(); progressCache=null; stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
@@ -685,7 +848,7 @@ export async function bootApp(clientOverride = null) {
     else if (action === 'activity-scope-mine' || action === 'activity-scope-all') { if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return; activityListState=newActivityListState(); activityListState.state='merits'; await renderActivitySection({selectedStudentId:null,notice:'',activityScope:action==='activity-scope-all'?'all':'mine'},true); }
     else if (action === 'admin') await renderAdminSection('accounts', { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     else if (action === 'admin-back') {
-      activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;
+      activityGeneration++; progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       if (cachedHomeState) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
@@ -952,8 +1115,10 @@ export async function bootApp(clientOverride = null) {
   });
 
   root.addEventListener('input', event => {
+    if(event.target?.matches?.('[data-action="staff-usage-search"]')&&staffProgress()&&currentState.view==='student-progress'&&usageSection()&&usageModule){const query=event.target.value;usageModule.updateVocabularyUsageStudentRows(root,{...(query.trim()?{view:'all'}:{}),query});return;}
     if (event.target?.matches?.('[data-sp-search]') && currentState.view==='student-progress' && staffProgress() && progressState) {
       progressState.search=event.target.value;
+      progressState.studentRowLimit=10;
       updateProgressStudentRows(root,progressState);
     }
     if (event.target?.dataset?.adminFilter) applyAccountFilters();
@@ -962,6 +1127,7 @@ export async function bootApp(clientOverride = null) {
   root.addEventListener('change', async event => {
     if (currentState.view==='student-progress' && staffProgress() && progressState) {
       const target=event.target;
+      if(usageSection()&&target?.matches?.('[data-action="staff-usage-select-class"]')){const value=target.value;if(value==='all'||progressState.usageData?.classes.some(c=>c.id===value)){progressState.usageClassId=value;progressState.usageStudentId=null;drawUsage();}return;}
       if(target?.matches?.('[data-sp-checker-unit], [data-sp-checker-target], [data-sp-checker-path]')){
         if(target.matches('[data-sp-checker-unit]'))progressState={...progressState,checkerUnit:target.value,checkerKey:null,checkerToken:null,checkerLoading:false,checkerError:null};
         else if(target.matches('[data-sp-checker-target]'))progressState={...progressState,checkerTarget:target.value,checkerPaths:[]};
@@ -975,7 +1141,7 @@ export async function bootApp(clientOverride = null) {
           progressGeneration++; activityGeneration++;
           progressState={...progressState,snapshot:null,loading:false,period:null,awaitingDates:true};
           drawProgress();
-        } else await loadProgress();
+        } else await loadProgress({reuse:true});
         return;
       }
       if (target?.matches?.('[data-sp-from], [data-sp-to]')) {
@@ -987,6 +1153,7 @@ export async function bootApp(clientOverride = null) {
       }
       if (target?.matches?.('[data-sp-sort]')) {
         progressState.sort=target.value;
+        progressState.studentRowLimit=10;
         updateProgressStudentRows(root,progressState);
       }
     }

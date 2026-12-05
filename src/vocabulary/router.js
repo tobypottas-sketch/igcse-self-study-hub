@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '../supabase.js';
-import { renderVocabularyError } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1';
+import { renderVocabularyError } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1';
 import './foundational-interactions.js';
 import { redirectToHubSignIn, getSessionStorage } from '../return-target.js';
 import {NGSL_BASELINE_GATE_ENABLED} from './ngsl-entry-policy.js?v=compulsory-ngsl-v1';
@@ -14,6 +14,16 @@ async function routeVocabulary() {
     if (userError || !userData?.user) { redirectToHubSignIn(getSessionStorage(), window.location); return; }
     const { data:profile, error:profileError } = await client.from('profiles').select('id, role, display_name, active').eq('id', userData.user.id).single();
     if (profileError || !profile?.active) { window.location.replace('./'); return; }
+    // Templates preserve the original cascade positions without downloading staff
+    // styles during student startup. Restore them before any staff view renders.
+    if (profile.role === 'teacher' || profile.role === 'admin') {
+      await Promise.all([...document.querySelectorAll('template[data-vocab-staff-style]')].map(template => new Promise((resolve, reject) => {
+        const link = template.content.firstElementChild.cloneNode(true);
+        link.addEventListener('load', resolve, {once:true});
+        link.addEventListener('error', () => reject(new Error('Teacher styling could not load. Please try again.')), {once:true});
+        template.replaceWith(link);
+      })));
+    }
     const diagnosticWalkthroughRequested = new URLSearchParams(window.location.search).get('diagnostic-preview') === '1';
     if ((profile.role === 'teacher' || profile.role === 'admin') && diagnosticWalkthroughRequested) {
       const { startDiagnosticTeacherPreview } = await import('./diagnostic-teacher-walkthrough.js?v=ngsl-only-v2');
@@ -35,14 +45,14 @@ async function routeVocabulary() {
     if (staff && previewRequested) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening student preview…';
-      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1');
+      await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1');
       await import('./unit-check-controller.js?v=workspace-v5');
       return;
     }
     if (staff) {
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening teacher analytics…';
-      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=adaptive-v3-2c-v1');
+      const { initialiseVocabularyTeacher } = await import('./teacher-app.js?v=adaptive-v3-2c-v1-merit-integrity-v1-unified-reporting-v1');
       await initialiseVocabularyTeacher({ root, client, profile });
       return;
     }
@@ -69,10 +79,10 @@ async function routeVocabulary() {
       }
       const status=root.querySelector('[data-vocab-loading-status]');
       if(status) status.textContent='Opening your vocabulary…';
-      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-recovery-v1');
+      const {startBattleInvitations}=await import('./battle-invitations.js?v=invitation-style-v1');
       const stopInvitations=startBattleInvitations(client,profile);
       try {
-        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1');
+        await import('./app.js?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1');
         await import('./unit-check-controller.js?v=workspace-v5');
       } catch(error) { stopInvitations(); throw error; }
       return;

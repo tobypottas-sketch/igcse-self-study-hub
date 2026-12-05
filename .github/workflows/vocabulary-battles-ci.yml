@@ -6,6 +6,8 @@ on:
       - 'supabase/functions/vocabulary-battles/**'
       - 'supabase/migrations/*vocabulary_class_battles.sql'
       - 'src/vocabulary/battles-app.js'
+      - 'src/vocabulary/battle-invitations.js'
+      - 'tests/vocabulary-battle-poll-scheduling.test.js'
       - 'src/vocabulary/views.js'
       - 'vocabulary-battles.*'
       - 'vocabulary-battles-v2.css'
@@ -22,6 +24,8 @@ on:
       - 'supabase/functions/vocabulary-battles/**'
       - 'supabase/migrations/*vocabulary_class_battles.sql'
       - 'src/vocabulary/battles-app.js'
+      - 'src/vocabulary/battle-invitations.js'
+      - 'tests/vocabulary-battle-poll-scheduling.test.js'
       - 'vocabulary-battles.*'
       - 'vocabulary-battles-v2.css'
       - 'tests/vocabulary-battles-v2-ui.test.js'
@@ -45,7 +49,7 @@ jobs:
       - name: Check standalone arena JavaScript
         run: node --check src/vocabulary/battles-app.js
       - name: Verify battle safety and content
-        run: node --test tests/vocabulary-battles.test.js tests/vocabulary-battles-api.test.js tests/vocabulary-battles-banner-animation.test.js tests/vocabulary-battles-v2-ui.test.js
+        run: node --test tests/vocabulary-battles.test.js tests/vocabulary-battles-api.test.js tests/vocabulary-battles-banner-animation.test.js tests/vocabulary-battles-v2-ui.test.js tests/vocabulary-battle-poll-scheduling.test.js
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

@@ -15,23 +15,36 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
+  ['src/vocabulary/exam-connections.js', 'exam-connections-v1'],
   ['src/app.js', hubVersion],
-  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1'],
-  ['src/admin/activity-data.js', 'merit-notification-revision-v1'],
-  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1'],
+  ['src/return-target.js', null],
+  ['src/reporting/usage-link.js', 'unified-reporting-v1'],
+  ['src/reporting/snapshot-cache.js', 'reporting-architecture-v1'],
+  ['src/reporting/overview-coverage.js', 'cold-v1'],
+  ['src/reporting/activity-queries.js', 'adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1'],
+  ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1-unified-reporting-v1'],
+  ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1'],
+  ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
+  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1'],
+  ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1'],
+  ['src/vocabulary/battles-app.js', 'arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2-click-v1'],
   ['src/views/home.js', homeVersion],
-  ['src/views/student-progress.js', 'chart-alignment-v31'],
+  ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1'],
-  ['src/vocabulary/battle-invitations.js', 'invitation-recovery-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1'],
-  ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1'],
-  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1'],
+  ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1'],
+  ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1'],
+  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
-  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
@@ -45,6 +58,7 @@ const releaseModules = new Map([
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
+const lazyVocabularyUsage = 'src/vocabulary/staff-usage.js';
 const lazyHomework = 'src/homework/centre.js';
 const lazyRewardsSandbox = 'src/vocabulary/rewards-sandbox-view.js';
 const homeworkReference = 'src/reporting/homework-progress.js';
@@ -175,12 +189,18 @@ for (const [label, previousRelease, priorHubVersion] of [
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-detail-v2');
       assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
+      assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
+      const usageRevision=await page.evaluate(async revision=>{
+        const entry=await (await fetch('/src/app.js?v='+revision)).text();
+        return entry.match(/import\('\.\/(vocabulary\/staff-usage\.js\?[^']+)'\)/)?.[1];
+      },hubVersion);
+      assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
-          ? [expected, '/' + path + '?v=' + adaptiveVersion]
+          ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
           expectedUrls.sort(), `${label}: ${path}`);
@@ -199,6 +219,43 @@ for (const [label, previousRelease, priorHubVersion] of [
     }
   });
 }
+
+// Actual HTML parser and the authenticated router must leave staff-only links
+// inert on student startup, then restore them in their original cascade order.
+test('staff stylesheet templates are inert until restored', async t => {
+  const requests=[];
+  const server=createServer((req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname;
+    requests.push(path);
+    if(path==='/fixture.html'){
+      const html=readFileSync(resolve(root,'vocabulary.html'),'utf8')
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+      res.writeHead(200,{'content-type':'text/html'});res.end(html);return;
+    }
+    if(path.endsWith('.css')){res.writeHead(200,{'content-type':'text/css'});res.end('/* fixture */');return;}
+    res.writeHead(404);res.end();
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  t.after(()=>new Promise(r=>{server.close(r);server.closeAllConnections();}));
+  const browser=await chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.goto('http://127.0.0.1:'+server.address().port+'/fixture.html');
+  const deferred=await page.evaluate(()=>[...document.querySelectorAll('template[data-vocab-staff-style]')].map(t=>t.content.firstElementChild.getAttribute('href')));
+  assert.equal(deferred.length,7);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),73);
+  for(const url of deferred)assert.ok(!requests.includes('/'+url.split('?')[0]),url+' absent from startup');
+  const router=readFileSync(resolve(root,'src/vocabulary/router.js'),'utf8');
+  const start=router.indexOf("    if (profile.role === 'teacher' || profile.role === 'admin') {");
+  const end=router.indexOf('    const diagnosticWalkthroughRequested',start);
+  assert.ok(start>=0&&end>start);
+  await page.evaluate(async source=>{
+    await new Function('profile','return (async()=>{'+source+'})()')({role:'teacher'});
+  },router.slice(start,end));
+  assert.equal(await page.locator('template[data-vocab-staff-style]').count(),0);
+  assert.equal(await page.locator('link[rel=stylesheet]').count(),80);
+  for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
+});
 
 async function exerciseMeritPopup(page, origin) {
   await page.goto(origin + '/fixture.html');

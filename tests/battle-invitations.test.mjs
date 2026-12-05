@@ -17,7 +17,7 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
   const inv={id:'fixture',challengerName:'Student A',unitNumber:4,expiresAt:new Date(Date.now()+60000).toISOString()};
   globalThis.document={body,hidden:false,createElement:()=>new Element(),addEventListener:(n,f)=>listeners[n]=f,removeEventListener:()=>{}};
   globalThis.location={href:'https://example.test/hub/vocabulary.html'};
-  globalThis.window={addEventListener(){},removeEventListener(){},open:()=>({location:{replace:url=>destination=url},close(){}})};
+  globalThis.window={addEventListener(n,f){listeners[n]=f;},removeEventListener(){},open:()=>({location:{replace:url=>destination=url},close(){}})};
   let reads=0;
   const client={functions:{invoke:async(name,{body})=>{
     calls.push(body.action);
@@ -29,7 +29,16 @@ test('recipient accepts while a poll is pending; stale poll cannot restore invit
     await flush();
     const host=body.children[0],card=host.children[0];
     assert.ok(card);
-    listeners.visibilitychange();
+    assert.equal(card.children[0].textContent,'⚔  BATTLE INVITATION');
+    assert.equal(card.children[1].children[0].textContent,'Student A');
+    assert.equal(card.children[1].children[1].children[1].textContent,'UNIT 4');
+    const [accept,decline,dismiss]=card.children[3].children;
+    assert.equal(accept.style.gridColumn,'1 / -1');
+    assert.equal(accept.style.minHeight,'48px');
+    assert.equal(decline.style.minHeight,'44px');
+    assert.equal(dismiss.style.minHeight,'44px');
+    assert.equal(card.children[3].style.gridTemplateColumns,'minmax(0,1fr) minmax(0,1fr)');
+    listeners.online();
     await flush();
     assert.ok(resolvePoll);
     await card.children[3].children[0].events.click();
@@ -106,7 +115,10 @@ test('active practice receives an invitation after a failed read and reconnect, 
     events.online();
     await flush();
     assert.equal(reads,2);
-    assert.equal(body.children[1].children[0].children[1].textContent,'Classmate has challenged you · Unit 4');
+    const message=body.children[1].children[0].children[1];
+    assert.equal(message.children[0].textContent,'Classmate');
+    assert.equal(message.children[1].children[0].textContent,'has challenged you');
+    assert.equal(message.children[1].children[1].textContent,'UNIT 4');
     assert.equal(body.children[0],practice);
     assert.equal(practice.answer,'unfinished answer');
     stop();

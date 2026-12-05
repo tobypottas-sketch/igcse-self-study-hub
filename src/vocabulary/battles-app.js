@@ -10,7 +10,7 @@ const names=new Map();
 const state={
  client:null,profile:null,classes:[],classId:'',unit:1,opponent:'',lobby:null,board:[],
  battleId:null,battle:null,busy:false,polling:false,error:'',flash:'',timer:null,clock:null,
- viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,boardAt:0
+ viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0,boundaryAt:0
 };
 const seconds=date=>date?Math.max(0,Math.ceil((new Date(date).getTime()-(Date.now()+state.serverOffset))/1000)):0;
 const avatar=(name,side='a',size='',id=null)=>'<span class="battle-avatar battle-avatar--'+side+(size?' battle-avatar--'+size:'')+'" aria-hidden="true">'+'<span>'+e(avatarInitials(name))+'</span>'+renderAvatarArtwork(id)+'</span>';
@@ -18,14 +18,26 @@ const btn=(label,action,extra='',disabled=false)=>'<button type="button" class="
 const panel=(body,kind='')=>'<section class="battle-panel '+kind+'">'+body+'</section>';
 const heading=(eyebrow,title,subtitle)=>'<header class="battle-heading"><p class="battle-kicker">'+e(eyebrow)+'</p><h1>'+e(title)+'</h1><p class="battle-heading__subtitle">'+e(subtitle)+'</p></header>';
 
+// Prefer a fresh low-latency clock sample; do not let slow responses jerk the timer.
+function synchroniseClock(serverNow,sentAt,receivedAt){
+ const elapsed=receivedAt-sentAt;
+ if(!Number.isFinite(serverNow)||elapsed<0||elapsed>10000)return;
+ const sample=state.clockSample;
+ if(sample&&sentAt<sample.sentAt)return;
+ if(!sample||receivedAt-sample.receivedAt>15000||elapsed<=sample.elapsed+50){
+  state.serverOffset=serverNow+elapsed/2-receivedAt;
+  state.clockSample={sentAt,receivedAt,elapsed};
+ }
+}
 async function api(payload){
+ const sentAt=Date.now();
  const controller=new AbortController();
  let timer;
  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Connection slow. Reconnecting…'));},10000);});
  let response;
  try{response=await Promise.race([state.client.functions.invoke('vocabulary-battles',{body:payload,signal:controller.signal}),deadline]);}finally{clearTimeout(timer);}
  const {data,error}=response;
- if(Number.isFinite(data?.serverNow))state.serverOffset=data.serverNow-Date.now();
+ if(!error&&!data?.error)synchroniseClock(data?.serverNow??data?.progress?.serverNow,sentAt,Date.now());
  if(error||data?.error){
   let reason=data?.error;
   if(!reason&&error?.context?.json)try{reason=(await error.context.json())?.error;}catch{}
@@ -34,15 +46,54 @@ async function api(payload){
  return data;
 }
 function shell(){
- return '<header class="battle-top"><a href="'+(state.profile?.role==='admin'?'./admin-sandbox.html':'./vocabulary.html')+'" class="battle-back">'+(state.profile?.role==='admin'?'← Student Sandbox':'← Vocabulary Builder')+'</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V2</span></span></header>';
+ return '<header class="battle-top"><a href="'+(state.profile?.role==='admin'?'./admin-sandbox.html':'./vocabulary.html')+'" class="battle-back">'+(state.profile?.role==='admin'?'← Student Sandbox':'← Vocabulary Builder')+'</a><span class="battle-top__brand"><span aria-hidden="true">⚔️</span> CLASS BATTLES <span class="battle-top__edition">V3</span></span></header>';
 }
 function message(){
  return '<div class="battle-notices" aria-live="polite">'+(state.error?'<p class="battle-alert" role="alert">'+e(state.error)+'</p>':state.flash?'<p class="battle-alert battle-alert--ok" role="status">'+e(state.flash)+'</p>':'')+'</div>';
 }
+// Use ordinary HTML buttons instead of the OS-native select popup. Safari's
+// native option menu can ignore the page's typeface. Keep the original select
+// as the value/change-event source and a fallback if enhancement is unavailable.
+function enhanceBattleSelects(){
+ for(const select of root.querySelectorAll('select[data-battle-class],select[data-battle-unit],select[data-battle-opponent]')){
+  const picker=document.createElement('details');picker.className='battle-picker';
+  const summary=document.createElement('summary');summary.className='battle-picker__trigger';
+  const label=select.getAttribute('aria-label')||(select.hasAttribute('data-battle-unit')?'Vocabulary unit':'Choose a classmate');
+  summary.setAttribute('aria-label',label+': '+(select.selectedOptions[0]?.textContent??''));
+  summary.textContent=select.selectedOptions[0]?.textContent??'Choose…';
+  const menu=document.createElement('div');menu.className='battle-picker__menu';menu.setAttribute('role','group');menu.setAttribute('aria-label',label+' options');
+  for(const option of select.options){
+   const button=document.createElement('button');button.type='button';button.className='battle-picker__option';button.textContent=option.textContent;button.disabled=option.disabled;
+   button.setAttribute('aria-pressed',String(option.selected));
+   button.addEventListener('click',()=>{
+    select.value=option.value;
+    summary.textContent=option.textContent;
+    summary.setAttribute('aria-label',label+': '+option.textContent);
+    for(const [index,item] of [...menu.children].entries())item.setAttribute('aria-pressed',String(select.options[index].selected));
+    picker.open=false;summary.focus();
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+   menu.append(button);
+  }
+  picker.append(summary,menu);
+  picker.addEventListener('toggle',()=>{if(picker.open)for(const other of root.querySelectorAll('.battle-picker[open]'))if(other!==picker)other.open=false;});
+  picker.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&picker.open){event.preventDefault();picker.open=false;summary.focus();return;}
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const buttons=[...menu.querySelectorAll('button:not(:disabled)')];if(!buttons.length)return;
+   event.preventDefault();picker.open=true;
+   const index=buttons.indexOf(document.activeElement);
+   const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:event.key==='ArrowDown'?Math.min(index+1,buttons.length-1):index<0?buttons.length-1:Math.max(index-1,0);
+   buttons[next].focus();
+  });
+  select.after(picker);select.hidden=true;
+ }
+}
 function render(content,viewKey){
  if(!root)return;
  state.viewKey=viewKey;
- root.innerHTML='<main class="battle-shell">'+shell()+message()+content+'</main>';
+ root.innerHTML='<main class="battle-shell'+(state.battleId?' battle-shell--match':' battle-shell--lobby')+'">'+shell()+message()+content+'</main>';
+ enhanceBattleSelects();
  updateClock();
 }
 function pill(label,variant='') {return '<span class="battle-pill '+variant+'">'+e(label)+'</span>';}
@@ -51,7 +102,7 @@ function lobbyMarkup(){
  const classSelect=state.classes.length===1
   ? '<div class="battle-class-static"><span class="battle-class-static__label">MY CLASS</span><span class="battle-class-static__value"><span class="battle-class-static__dot" aria-hidden="true"></span>'+e(state.classes[0].name)+'</span></div>'
   : '<label class="battle-select-label battle-class-select-label">MY CLASS <span class="battle-class-select-wrap"><select data-battle-class aria-label="Choose your class">'+state.classes.map(c=>'<option value="'+e(c.id)+'"'+(c.id===state.classId?' selected':'')+'>'+e(c.name)+'</option>').join('')+'</select><span class="battle-class-select-chevron" aria-hidden="true"></span></span></label>';
- if(!lobby)return heading('CLASS BATTLES','The Battle Arena','Finding your classmates…')+panel(classSelect+'<p class="battle-empty">Loading the Arena…</p>');
+ if(!lobby)return '<section class="battle-lobby-hero"><img class="battle-lobby-shield" src="assets/vocabulary/battles/arena-shield.webp" alt="" width="150" height="81">'+heading('','Vocabulary Battles','10 questions · 60 seconds · Classmates only')+'</section><div class="battle-class-controls">'+classSelect+'</div><section class="battle-loading-state" role="status"><span class="battle-loading-spinner" aria-hidden="true"></span><span><strong>Loading the Arena…</strong><small>Finding your classmates</small></span></section>';
  const others=lobby.students??[];
  const selected=others.find(row=>row.id===state.opponent);
  const opponentSelect='<label class="battle-select-label">CHOOSE A CLASSMATE<select data-battle-opponent><option value="">Select your opponent…</option>'+others.map(row=>'<option value="'+e(row.id)+'"'+(row.id===state.opponent?' selected':'')+'>'+e(row.display_name)+'</option>').join('')+'</select></label>';
@@ -68,14 +119,14 @@ function lobbyMarkup(){
   const rival=names.get(b.challenger_id===lobby.me?b.opponent_id:b.challenger_id)??'Classmate';
   return '<article class="battle-request battle-request--active">'+avatar(rival,'b','sm',others.find(row=>row.id===(b.challenger_id===lobby.me?b.opponent_id:b.challenger_id))?.avatarId)+'<div class="battle-request__info"><strong>'+e(rival)+'</strong><small>Unit '+e(b.unit_number)+' · '+(b.starts_at?'Battle in progress':'Enter the ready room')+'</small></div>'+btn('Enter duel →','enter','data-id="'+e(b.id)+'" data-primary')+'</article>';
  }).join('');
- const invitations=active+pending||'<div class="battle-empty-state"><span aria-hidden="true">📨</span><strong>No challenges yet</strong><p>Invite a classmate to start a battle!</p></div>';
- const podium=state.board.slice(0,3).map((row,index)=>'<div class="battle-podium__entry battle-podium__entry--'+(index+1)+'"><span class="battle-podium__medal">'+['🥇','🥈','🥉'][index]+'</span>'+avatar(row.name,index===0?'gold':'b','sm',row.avatarId)+'<span><strong>'+e(row.name)+'</strong><small>'+row.wins+' win'+(row.wins===1?'':'s')+'</small></span></div>').join('');
+ const invitations=active+pending||'<div class="battle-empty-state"><img src="assets/vocabulary/battles/arena-mail.webp" alt="" width="45" height="38"><div><strong>No challenges yet</strong><p>Invite a classmate to start a battle!</p></div></div>';
+
  const rows=state.board.map((row,index)=>'<tr'+(row.id===lobby.me?' class="is-you"':'')+'><td><span class="battle-rank">'+(index<3?['🥇','🥈','🥉'][index]:index+1)+'</span></td><th scope="row">'+(row.avatarId?avatar(row.name,'b','sm',row.avatarId):'')+e(row.name)+(row.id===lobby.me?' <span class="battle-you">YOU</span>':'')+'</th><td>'+row.wins+'</td><td>'+row.played+'</td><td>'+row.score.toLocaleString('en')+'</td></tr>').join('')||'<tr><td colspan="5" class="battle-no-ranks">Complete the first duel to claim the top spot!</td></tr>';
- return '<section class="battle-lobby-hero">'+heading('⚔️ CLASS CHALLENGES','Vocabulary Battles','Pick your rival. Ten shared questions. Sixty seconds. One winner.')+'<div class="battle-lobby-hero__info"><span>🎯 10 questions</span><span>⏱ 60 seconds</span><span>🔒 Classmates only</span></div></section>'
+ return '<section class="battle-lobby-hero">'+'<img class="battle-lobby-shield" src="assets/vocabulary/battles/arena-shield.webp" alt="" width="150" height="81">'+heading('','Vocabulary Battles','10 questions · 60 seconds · Classmates only')+'</section>'
  +'<div class="battle-class-controls">'+classSelect+pill(state.profile?.role==='admin'?'Teacher sandbox · unranked':'No XP at stake','battle-pill--safe')+'</div>'
- +panel('<div class="battle-panel__head"><span class="battle-kicker">01 · NEW CHALLENGE</span><h2>Choose your opponent</h2><p>Invite someone from your own class to a vocabulary showdown.</p></div>'+versus+choice+'<div class="battle-challenge__footer"><p>Both players press Ready before the clock starts. The question set is identical.</p>'+btn('Send Challenge ⚔️','challenge','data-primary',!state.opponent||state.busy)+'</div>','battle-panel--challenge')
- +'<div class="battle-two-column">'+panel('<div class="battle-panel__head"><span class="battle-kicker">02 · MATCHMAKING</span><h2>Challenges <span class="battle-count-chip">'+((lobby.pending??[]).length+(lobby.active??[]).length)+'</span></h2><p>Invitations and ongoing matches from your class.</p></div><div class="battle-request-list">'+invitations+'</div>','battle-panel--invitations')
- +panel('<div class="battle-panel__head"><span class="battle-kicker">03 · CLASS RANKINGS</span><h2>Weekly Champions <span aria-hidden="true">🏆</span></h2><p>Wins and battle points from the last seven days.</p></div><div class="battle-podium">'+podium+'</div><div class="battle-table-wrap"><table><thead><tr><th>RANK</th><th>CLASSMATE</th><th>WINS</th><th>PLAYED</th><th>POINTS</th></tr></thead><tbody>'+rows+'</tbody></table></div>','battle-panel--leaderboard')+'</div>';
+ +panel('<div class="battle-panel__head"><h2>⚡ New challenge</h2></div>'+versus+choice+'<div class="battle-challenge__footer"><p>Both players must be ready · Identical questions</p>'+btn('Send Challenge ⚔️','challenge','data-primary',!state.opponent||state.busy)+'</div>','battle-panel--challenge')
+ +'<div class="battle-two-column">'+panel('<div class="battle-panel__head"><h2>Challenges <span class="battle-count-chip">'+((lobby.pending??[]).length+(lobby.active??[]).length)+'</span></h2></div><div class="battle-request-list">'+invitations+'</div>','battle-panel--invitations')
+ +panel('<div class="battle-panel__head"><h2>Weekly Champions <span aria-hidden="true">🏆</span></h2><p>Last seven days</p></div> <div class="battle-table-wrap"><table><thead><tr><th>RANK</th><th>CLASSMATE</th><th>WINS</th><th>PLAYED</th><th>POINTS</th></tr></thead><tbody>'+rows+'</tbody></table></div>','battle-panel--leaderboard')+'</div>';
 }
 function phaseFor(b){
  if(!b)return 'loading';
@@ -83,9 +134,9 @@ function phaseFor(b){
  if(b.status==='declined'||b.status==='cancelled')return 'closed';
  if(b.finished)return 'finished';
  if(!b.startsAt)return 'ready';
- if(b.question)return 'question';
  if(seconds(b.startsAt)>0)return 'countdown';
  if(seconds(b.endsAt)===0)return 'timeout';
+ if(b.question)return 'question';
  if(b.answered>=b.total)return 'answered';
  return 'countdown';
 }
@@ -97,14 +148,14 @@ function matchSignature(b){
 }
 function matchup(b){
  const rival=b.challengerId===state.profile.id?b.opponentName:b.challengerName;
- return '<section class="battle-matchup" aria-label="Players and scores"><div class="battle-fighter battle-fighter--self">'+avatar(state.profile.display_name,'a','',b.avatarId)+'<div><small>YOU · PLAYER 1</small><strong>'+e(state.profile.display_name)+'</strong><b data-own-score>'+b.score+' <span>PTS</span></b></div></div><div class="battle-matchup__vs"><span>VS</span><small>UNIT '+e(b.unitNumber)+'</small></div><div class="battle-fighter battle-fighter--rival">'+avatar(rival,'b','',b.opponentAvatarId)+'<div><small>CLASSMATE · PLAYER 2</small><strong>'+e(rival)+'</strong><b data-rival-progress>'+(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>')+'</b></div></div></section>';
+ return '<section class="battle-matchup" aria-label="Players and scores"><div class="battle-fighter battle-fighter--self">'+avatar(state.profile.display_name,'a','',b.avatarId)+'<div><small>YOU · PLAYER 1</small><strong>'+e(state.profile.display_name)+'</strong></div><b data-own-score>'+b.score+' <span>PTS</span></b></div><div class="battle-matchup__vs"><img class="battle-arena-shield" src="assets/vocabulary/battles/arena-shield.webp" alt="Versus" width="150" height="81"><small>UNIT '+e(b.unitNumber)+'</small></div><div class="battle-fighter battle-fighter--rival">'+avatar(rival,'b','',b.opponentAvatarId)+'<div><small>CLASSMATE · PLAYER 2</small><strong>'+e(rival)+'</strong></div><b data-rival-progress>'+(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>')+'</b></div></section>';
 }
 function readyCard(name,ready,side,avatarId){
  return '<div class="battle-ready-card battle-ready-card--'+side+'">'+avatar(name,side,'',avatarId)+'<strong>'+e(name)+'</strong><span class="battle-ready-status '+(ready?'is-ready':'')+'">'+(ready?'✓ READY':'◌ WAITING')+'</span></div>';
 }
 function battleContent(b,phase){
  const rival=b.challengerId===state.profile.id?b.opponentName:b.challengerName;
- if(phase==='pending')return '<div class="battle-wait"><div class="battle-scene-icon" aria-hidden="true">📨</div><p class="battle-kicker">INVITATION SENT</p><h2>Waiting for a response</h2><p>Your opponent can accept the invitation from the Arena lobby.</p>'+btn('Cancel invite','cancel','data-id="'+e(b.id)+'"')+'</div>';
+ if(phase==='pending')return '<div class="battle-wait battle-wait--invited"><img class="battle-invite-art" src="assets/vocabulary/battles/arena-mail.webp" alt="" width="91" height="76"><h2>Waiting for '+e(rival)+'</h2><p>Challenge sent · Awaiting acceptance</p><div class="battle-wait-dots" aria-hidden="true"><i></i><i></i><i></i></div>'+btn('Cancel invitation','cancel','data-id="'+e(b.id)+'"')+'</div>';
  if(phase==='closed')return '<div class="battle-wait"><div class="battle-scene-icon" aria-hidden="true">🛡️</div><h2>Invitation '+e(b.status)+'</h2><p>Head back to the Arena to start another challenge.</p></div>';
  if(phase==='finished'){
   const result=b.outcome==='won'?{icon:'🏆',label:'VICTORY!',message:'You won the duel!',theme:'win'}:b.outcome==='lost'?{icon:'🛡️',label:'GOOD BATTLE',message:'Your classmate takes this round.',theme:'loss'}:{icon:'🤝',label:'A DRAW!',message:'An evenly matched duel!',theme:'draw'};
@@ -121,7 +172,7 @@ function matchMarkup(){
  const b=state.battle;
  if(!b)return heading('BATTLE IN PROGRESS','Preparing your duel','Loading match information…')+btn('Retry connection','retry')+btn('← Back to challenges','back');
  const phase=phaseFor(b);
- return '<div class="battle-match-title">'+heading('⚡ LIVE VOCABULARY DUEL','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE MATCH':'MATCH SETUP','battle-pill--phase')+'</div>'
+ return '<div class="battle-match-title">'+heading('','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE BATTLE':'MATCH SETUP','battle-pill--phase')+'</div>'
   +matchup(b)+panel(battleContent(b,phase),'battle-panel--play battle-panel--'+phase)
   +(b.sandboxMatch?'<p role="note">Teacher sandbox battle · not counted in weekly rankings.</p>':'')+'<footer class="battle-match-footer">'+btn('← Back to challenges','back')+'<small>Private server scoring · No XP gained or lost</small></footer>';
 }
@@ -129,23 +180,24 @@ function updateClock(){
  if(!root||!state.battle)return;
  const b=state.battle,phase=phaseFor(b);
  const countdown=root.querySelector('[data-countdown]');
- if(countdown)countdown.textContent=String(seconds(b.startsAt));
+ if(countdown){const value=String(seconds(b.startsAt));if(countdown.textContent!==value)countdown.textContent=value;}
  const clock=root.querySelector('[data-time-left]');
  if(clock){
-  clock.textContent=seconds(b.endsAt)+'s';
-  clock.closest('[data-timer]')?.classList.toggle('is-urgent',seconds(b.endsAt)<=10);
+  const remaining=seconds(b.endsAt),value=remaining+'s';
+  if(clock.textContent!==value)clock.textContent=value;
+  clock.closest('[data-timer]')?.classList.toggle('is-urgent',remaining<=10);
  }
  // Request new phase when client clock crosses a phase boundary, without
  // replacing an in-progress question or its answer buttons every tick.
- if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&!root.querySelector('[data-countdown]'))&&!state.polling&&!state.busy){
-  void refresh();
+ if((phase==='timeout'||phase==='question'&&root.querySelector('[data-countdown]')||phase==='countdown'&&(!root.querySelector('[data-countdown]')||seconds(b.startsAt)===0))&&!state.polling&&!state.busy){
+  if(Date.now()-state.boundaryAt>=1000&&!document.hidden){state.boundaryAt=Date.now();void refresh();}
  }
 }
 function patchMatchHud(b){
  const score=root.querySelector('[data-own-score]');
- if(score)score.innerHTML=b.score+' <span>PTS</span>';
+ if(score){const value=b.score+' <span>PTS</span>';if(score.innerHTML!==value)score.innerHTML=value;}
  const opp=root.querySelector('[data-rival-progress]');
- if(opp)opp.innerHTML=(b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>');
+ if(opp){const value=b.finished?b.opponentScore+' <span>PTS</span>':b.opponentAnswered+' / '+b.total+' <span>DONE</span>';if(opp.innerHTML!==value)opp.innerHTML=value;}
  updateClock();
 }
 function lobbySignature(lobby,board){
@@ -163,7 +215,10 @@ async function refresh({force=false}={}){
  try{
   if(state.battleId){
    const id=state.battleId;
-   const b=await api({action:'status',battleId:id});
+   const previous=state.battle?.id===id?state.battle:null;
+   const includeAvatars=!previous||!Object.hasOwn(previous,'avatarId')||!Object.hasOwn(previous,'opponentAvatarId');
+   const response=await api({action:'status',battleId:id,...(!includeAvatars?{includeAvatars:false}:{})});
+   const b={...previous,...response};
    if(epoch!==state.requestEpoch||id!==state.battleId)return;
    state.battle=b;
    if(state.error){state.error='';force=true;}
@@ -171,8 +226,8 @@ async function refresh({force=false}={}){
     if(state.flash==='You’re ready! Waiting for the other player.')state.flash='';
    }
    const sig=matchSignature(b);
-   if(force||state.viewKey!==sig)render(matchMarkup(),sig);
-   else patchMatchHud(b);
+   if(state.viewKey!==sig)render(matchMarkup(),sig);
+   else {patchMatchHud(b);if(force){const notices=root.querySelector('.battle-notices');if(notices)notices.outerHTML=message();}}
   }else if(state.classId){
    const classId=state.classId;
    const lobby=await api({action:'lobby',classId});
@@ -187,8 +242,8 @@ async function refresh({force=false}={}){
    const sig=lobbySignature(lobby,state.board);
    // A teacher may have a student selecting a long name from the dropdown.
    // Never replace the focused select during background polling.
-   const usingSelect=root?.querySelector('select:focus');
-   if(force||state.viewKey!==sig&&!usingSelect)render(lobbyMarkup(),sig);
+   const usingSelect=root?.querySelector('select:focus')||root?.querySelector('.battle-picker[open], .battle-picker:focus-within');
+   if(!usingSelect&&(force||state.viewKey!==sig))render(lobbyMarkup(),sig);
   }
  }catch(err){
   if(epoch===state.requestEpoch){state.error=err.message;
@@ -201,7 +256,9 @@ async function act(action,target){
  if(action==='retry'){void refresh({force:true});return;}
  if(action==='back'){state.dismissedBattle=state.battleId;state.requestEpoch++;state.battleId=null;state.battle=null;state.viewKey='';state.boardAt=0;render(lobbyMarkup(),'lobby-loading');void refresh({force:true});return;}
  if(action==='enter'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
+ let advanced=false;
  state.busy=true;state.requestEpoch++;state.error='';state.flash='';target.disabled=true;
+  target.classList.add('is-battle-pending');target.setAttribute('aria-busy','true');
  try{
   if(action==='ready'){
    if(!state.battleId)return;
@@ -220,9 +277,19 @@ async function act(action,target){
    root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=true);
    const result=await api({action:'answer',battleId:state.battleId,index:state.battle.answered,choice:Number(target.dataset.choice)});
    state.flash=result.correct?'Correct! +100 points':'Keep going — next question!';
+   const progress=result.progress;
+   if(progress?.id===state.battleId&&progress.answered===state.battle.answered+1){
+    state.battle={...state.battle,...progress};
+    render(matchMarkup(),matchSignature(state.battle));
+    advanced=true;
+   }
   }
  }catch(err){state.error=err.message;}
- finally{state.busy=false;target.disabled=false;}
+ finally{state.busy=false;target.disabled=false;target.classList.remove('is-battle-pending');target.removeAttribute('aria-busy');
+  // Failed or legacy answers must remain retryable even if recovery is slow.
+  if(action==='answer'&&!advanced)root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=false);
+ }
+ if(advanced){if(state.pollAgain){state.pollAgain=false;void refresh();}return;}
  state.viewKey='';
  await refresh({force:true});
 }
@@ -277,7 +344,8 @@ root?.addEventListener('click',event=>{
  const target=event.target.closest?.('[data-battle-act]');
  if(target)void act(target.dataset.battleAct,target);
 });
-function startTimers(){if(!state.timer)state.timer=setInterval(()=>void refresh(),2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
+document.addEventListener('click',event=>{for(const picker of root?.querySelectorAll('.battle-picker[open]')??[])if(!picker.contains(event.target))picker.open=false;});
+function startTimers(){if(!state.timer)state.timer=setInterval(()=>{if(!document.hidden&&!state.battle?.finished)void refresh();},2000);if(!state.clock)state.clock=setInterval(updateClock,250);}
 window.addEventListener('pageshow',()=>{if(state.client){startTimers();void refresh({force:true});}});
 window.addEventListener('online',()=>void refresh({force:true}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh({force:true});});

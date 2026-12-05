@@ -1,4 +1,4 @@
-import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1';
+import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1';
 import { createAttemptPersistence } from './attempt-persistence.js';
 import { encodeSlotAnswer, decodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
 
@@ -127,7 +127,7 @@ export function createAdaptiveJourney({root,client,userId,pathway,setNumber,unit
     if (outcome === 'mastered') {
       finished = true;
       feedback = null;
-      render({ title:'Adaptive Challenge complete', message:'You completed Recall and Mastery.', action:'return' });
+      render({ title:'Adaptive Challenge complete', message:'You completed Recall and Mastery.', action:'return', completed:true });
     }
     await onComplete(outcome);
     if (!finished) closed = true;
