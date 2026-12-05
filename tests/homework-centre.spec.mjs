@@ -274,3 +274,28 @@ test('closed assignment delete requires confirmation and refreshes the list', as
   await expect(page.getByRole('button',{name:'View details for Context practice'})).toBeVisible();
   expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_delete').length)).toBe(1);
 });
+
+test('student notification inbox acknowledges once and opens homework',async({page})=>{
+ await page.route(hub+'notification-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="homework.css"><main id="mount"><button data-student-notifications>Bell <span data-sn-count hidden></span></button><button data-action="homework-centre">My Homework</button></main>'}));
+ await page.goto(hub+'notification-test');
+ await page.evaluate(async()=>{
+  const {startStudentNotifications}=await import('./src/homework/student-notifications.js');
+  const root=document.querySelector('#mount');
+  const event={key:'assigned:a1',kind:'assigned',title:'Transport practice',assignment_id:'a1',created_at:new Date().toISOString(),due_at:new Date(Date.now()+86400000).toISOString(),read_at:null};
+  window.acks=[];
+  root.querySelector('[data-action="homework-centre"]').onclick=()=>{root.dataset.opened='yes';};
+  window.stopInbox=startStudentNotifications({root,isCurrent:()=>true,client:{rpc:async(name,args)=>{
+    if(name==='student_notifications_ack'){window.acks.push(args.p_keys);event.read_at=new Date().toISOString();return {data:null};}
+    return {data:[event]};
+  }}});
+ });
+ await expect(page.getByRole('dialog')).toBeVisible();
+ await expect(page.getByText('New homework assigned')).toBeVisible();
+ await page.getByRole('button',{name:'View homework'}).click();
+ await expect(page.locator('#mount')).toHaveAttribute('data-opened','yes');
+ await expect(page.getByRole('dialog')).toBeHidden();
+ expect(await page.evaluate(()=>window.acks)).toEqual([['assigned:a1']]);
+ await page.getByRole('button',{name:'Notifications',exact:true}).click();
+ await expect(page.getByText('0 unread')).toBeVisible();
+ await page.evaluate(()=>window.stopInbox());
+});

@@ -14,8 +14,8 @@ const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html']
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'admin-sandbox-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1';
+const homeVersion = 'admin-sandbox-v1-notifications-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v2'],
@@ -64,6 +64,7 @@ const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 const operatorOnly = 'src/vocabulary/merit-recalibration.js';
 const lazyVocabularyUsage = 'src/vocabulary/staff-usage.js';
 const lazyHomework = 'src/homework/centre.js';
+const lazyStudentNotifications = 'src/homework/student-notifications.js';
 const lazyRewardsSandbox = 'src/vocabulary/rewards-sandbox-view.js';
 const homeworkReference = 'src/reporting/homework-progress.js';
 // These reporting and ingestion helpers have no import from the shared startup graph.
@@ -177,7 +178,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     const requestCount = requests.length;
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
-      assert.ok(!hits.some(url => [lazyHomework, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
+      assert.ok(!hits.some(url => [lazyHomework, lazyStudentNotifications, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
       for (const path of activeLearningOffStartup) {
         assert.ok(!hits.some(url => url.split('?')[0] === '/' + path), `${label}: ${path} stays off the startup path`);
       }
@@ -201,7 +202,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + operatorOnly), 'Merit migration code stays off browser startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'

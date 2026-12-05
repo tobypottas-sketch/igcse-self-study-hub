@@ -190,6 +190,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
           </div>
           <div class="home-account-controls">
             ${meritBellMarkup(model, profile)}
+            ${profile.role === 'student' ? '<button type="button" class="sn-bell" data-student-notifications aria-label="Notifications"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-11 12a2 2 0 0 0 4 0"/></svg><span data-sn-count hidden></span></button>' : ''}
             ${staffWorkspace?'<details class="home-account-menu"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>My account <span aria-hidden="true">⌄</span></summary><div class="home-account-menu__panel"><button type="button" class="button button--ghost home-password" data-action="change-password">Change password</button>'+ (model.showAdminControls?'<a class="button button--ghost" href="admin-sandbox.html">Student Sandbox</a>':'') +'<button type="button" class="button button--ghost home-logout" data-action="logout">Log out</button></div></details>':'<button class="button button--ghost home-logout" data-action="logout">Log out</button>'}
           </div>
         </div>
