@@ -69,7 +69,21 @@ test('operator cutover reconciles new commits, survives replay and freezes witho
     assert.equal((await run('activate')).alreadyActive,true);
     assert.deepEqual((await owner.query('select private.merit_v2_pending_numbers($1) n',[s])).rows[0].n,
       [17,18,19,20,21,22,23,24]);
-    for(let n=1;n<=5;n++)await owner.query("select private.record_merit_v2_set($1,4,'meaning',$2,'standard')",[s,n]);
+    for(let n=1;n<=4;n++)await owner.query("select private.record_merit_v2_set($1,4,'meaning',$2,'standard')",[s,n]);
+    const challenge='00000000-0000-4000-8000-000000000003';
+    await owner.query(`insert into public.vocabulary_unit_occurrences
+      select 'word'||n,4,true,'live' from generate_series(1,10) n;
+      insert into public.vocabulary_set_members select 'word'||n,4,'meaning',5,n from generate_series(1,10) n;`);
+    await owner.query("insert into public.vocabulary_pathway_sets values($1,4,'meaning',5,'active')",[s]);
+    await owner.query(`insert into public.vocabulary_adaptive_challenges
+      values($1,$2,4,'meaning',5,1,array(select 'word'||n from generate_series(1,10) n),null)`,[challenge,s]);
+    await writer.query('begin');
+    await writer.query("update public.vocabulary_pathway_sets set status='maintain' where set_number=5");
+    const replay=owner.query("insert into public.vocabulary_adaptive_completions values($1,$2,4,'meaning',5,1,'verified_accelerated')",
+      [challenge,s]);
+    await writer.query('commit');
+    await replay;
+    assert.equal((await owner.query('select count(*)::int n from private.merit_v2_set_credits')).rows[0].n,5);
     assert.equal((await run('freeze')).frozen,true);
     assert.deepEqual((await owner.query('select private.merit_v2_pending_numbers($1) n',[s])).rows[0].n,
       [17,18,19,20,21,22,23,24,25]);

@@ -173,10 +173,8 @@ async function openClass(classId) {
   }
   const classData = teacherState.data.classes.find(row => row.id === classId);
   if (!classData) return;
-  [classData.meritCoverage,classData.numberedMerits]=await Promise.all([
-    loadReportingCoverage(teacherState.client, classData.occurrences),
-    loadStaffNumberedMerits(teacherState.client,teacherState.profile.role==='admin')
-  ]);
+  classData.numberedMerits=await loadStaffNumberedMerits(teacherState.client,teacherState.profile.role==='admin');
+  if (!classData.numberedMerits) classData.meritCoverage=await loadReportingCoverage(teacherState.client,classData.occurrences);
   const { options, selected } = selectedUnit(classData);
   for (const unit of selected === 'all' ? options : options.filter(option => option.unitNumber === selected)) await ensureReadiness(unit.unitNumber);
   if (teacherState.currentClass?.id !== classId) teacherState.weeklyWeeksAgo = 0;
