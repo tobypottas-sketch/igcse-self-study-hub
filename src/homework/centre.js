@@ -376,21 +376,31 @@ export async function openHomework({ mount, client, staff, onBack }) {
   const overview = () => load(async () => {
     const assignments = await homeworkRpc(client, 'homework_read');
     if (!staff) {
-      const groups = { upcoming: [], overdue: [], completed: [] };
+      const groups = { overdue: [], upcoming: [], completed: [] };
+      let finished=0;
       for (const a of assignments) {
         const student = a.students?.[0];
         const complete = Boolean(student?.completed_at);
         const closed = Boolean(a.archived_at || student?.transferred_at);
         const group = complete || closed ? 'completed' : student?.status === 'overdue' ? 'overdue' : 'upcoming';
-        groups[group].push(`<article class="hw-card"><h3>${h(a.title)}</h3><p>${h(requirements(a))}</p>
-          <p>Due ${h(dateLabel(a.due_at))} (China time)</p>${a.instructions ? `<p class="hw-instructions">${h(a.instructions)}</p>` : ''}
-          ${progressBar(student?.mission_count, a.mission_target)}
-          <p>${h(closed && !complete ? 'Closed' : labels[student?.status] ?? 'Progress unavailable')}</p>
-          ${!complete && !closed ? `<a class="button button--primary" href="./vocabulary.html?unit=${encodeURIComponent(a.unit_number)}&amp;pathway=${encodeURIComponent(a.pathway_id)}">${student?.mission_count ? 'Continue' : 'Start'}</a>` : ''}</article>`);
+        if (complete) finished++;
+        const status=closed&&!complete?'Closed':labels[student?.status]??'Progress unavailable';
+        const state=complete?'completed':closed?'closed':student?.status??'unknown';
+        const known=Number.isInteger(student?.mission_count);
+        const percent=known?Math.max(0,Math.min(100,Math.round(student.mission_count/a.mission_target*100))):null;
+        groups[group].push(`<article class="hw-card hw-learner-card" data-state="${h(state)}">
+          <header class="hw-learner-card-head"><span class="hw-learner-icon">${icon(complete?'preview':'book')}</span><div><span class="hw-learner-eyebrow">VOCABULARY BUILDER</span><h3>${h(a.title)}</h3></div><span class="hw-status" data-state="${h(state)}">${h(status)}</span></header>
+          <p class="hw-learner-requirements">${h(requirements(a))}</p>
+          <div class="hw-learner-deadline">${icon('calendar')} <span>Due ${h(dateLabel(a.due_at))} <small>· China time</small></span></div>
+          ${a.instructions?`<p class="hw-instructions hw-learner-instructions">${h(a.instructions)}</p>`:''}
+          <div class="hw-learner-progress"><div><strong>Mission progress</strong><span>${percent===null?'—':percent+'%'}</span></div>${progressBar(student?.mission_count,a.mission_target)}</div>
+          <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="./vocabulary.html?unit=${encodeURIComponent(a.unit_number)}&amp;pathway=${encodeURIComponent(a.pathway_id)}">${student?.mission_count?'Continue':'Start'}</a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
       }
-      const headings = { upcoming: 'Upcoming', overdue: 'Overdue', completed: 'History' };
-      content.innerHTML = Object.entries(groups).map(([group, cards]) =>
-        `<section class="hw-student-group"><h2>${headings[group]} <span>${cards.length}</span></h2>${cards.join('') || '<p class="hw-empty-inline">No assignments.</p>'}</section>`).join('');
+      const headings = { upcoming:'Upcoming',overdue:'Overdue',completed:'History' };
+      const hints = { upcoming:'Keep up with your assigned practice.',overdue:'Complete these assignments first.',completed:'Your completed and closed assignments.' };
+      const empty = { upcoming:'No upcoming assignments.',overdue:'No overdue homework. Great work!',completed:'No homework history yet.' };
+      content.innerHTML = `<section class="hw-learner-summary" aria-label="Your homework overview">${metric('Upcoming',groups.upcoming.length)}${metric('Overdue',groups.overdue.length,'danger')}${metric('Completed',finished,'good')}</section>
+        <div class="hw-learner-groups">${Object.entries(groups).map(([group,cards])=>`<section class="hw-student-group" data-group="${group}"><header class="hw-learner-section"><div><h2>${icon(group==='overdue'?'calendar':group==='completed'?'preview':'book')} ${headings[group]} <span>${cards.length}</span></h2><p>${hints[group]}</p></div></header>${cards.length?`<div class="hw-learner-grid">${cards.join('')}</div>`:`<p class="hw-empty-inline hw-learner-empty">${empty[group]}</p>`}</section>`).join('')}</div>`;
       return;
     }
     content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">${icon('list')} Assignments <span>${assignments.length}</span></h2><div class="hw-actions"><button class="button" data-hw-refresh>Refresh data</button><button class="button button--primary" data-hw-create>${icon('plus')} Create homework</button></div></header>

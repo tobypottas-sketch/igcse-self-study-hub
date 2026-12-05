@@ -299,3 +299,16 @@ test('student notification inbox acknowledges once and opens homework',async({pa
  await expect(page.getByText('0 unread')).toBeVisible();
  await page.evaluate(()=>window.stopInbox());
 });
+
+for(const width of [390,768,1440]){
+ test('learner homework polish fits '+width+'px',async({page},info)=>{
+  await page.setViewportSize({width,height:900});
+  await open(page,{populated:true,staff:false});
+  await expect(page.getByRole('region',{name:'Your homework overview'})).toBeVisible();
+  await expect(page.locator('.hw-learner-card')).toHaveCount(1);
+  await expect(page.getByRole('link',{name:'Start',exact:true})).toBeVisible();
+  await expect(page.locator('.hw-learner-progress')).toContainText('0%');
+  await verifyLayout(page);
+  await page.screenshot({path:info.outputPath('learner-polish-'+width+'.png'),fullPage:true});
+ });
+}
