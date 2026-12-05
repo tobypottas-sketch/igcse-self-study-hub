@@ -24,6 +24,23 @@ const labels = {
   completed: 'Completed on time', completed_late: 'Completed late',
   in_progress: 'In progress', not_started: 'Not started', overdue: 'Overdue'
 };
+const countOf = (summary, key) => Number.isInteger(summary?.[key]) && summary[key] >= 0 ? summary[key] : 0;
+const completedOf = summary => countOf(summary,'completed') + countOf(summary,'completed_late');
+const rateOf = summary => countOf(summary,'assigned') ? Math.round(100 * completedOf(summary) / countOf(summary,'assigned')) : 0;
+const isCurrent = a => !a.archived_at && !a.cancelled_at;
+const needsAttention = s => ['overdue','not_started','in_progress'].includes(s.status);
+const statusRank = s => ({overdue:0,not_started:1,in_progress:2,completed_late:3,completed:4}[s] ?? 5);
+const assignmentStatus = a => a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
+  : countOf(a.summary,'assigned') && completedOf(a.summary) === countOf(a.summary,'assigned') ? 'Completed'
+  : Date.parse(a.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
+const metric = (label, value, tone = '', note = '') => `<div class="hw-metric" data-tone="${tone}"><span class="hw-metric-icon">${icon(({good:'preview',attention:'people',danger:'calendar'})[tone] ?? 'list')}</span><div class="hw-metric-copy"><strong>${value}</strong><span>${label}</span>${note ? `<small>${note}</small>` : ''}</div></div>`;
+const ring = summary => {
+  const total = countOf(summary,'assigned'), done = completedOf(summary);
+  const percent = total ? Math.min(100,Math.max(0,rateOf(summary))) : 0;
+  return `<div class="hw-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" fill="none" stroke="#d6ebe8" stroke-width="10"/><circle cx="50" cy="50" r="43" fill="none" stroke="#008b7b" stroke-width="10" pathLength="100" stroke-dasharray="${percent} 100" transform="rotate(-90 50 50)"/></svg><div><strong>${total ? percent+'%' : '—'}</strong><span>Completion</span></div></div>${total ? `<progress class="hw-sr hw-assignment-progress" value="${done}" max="${total}" aria-label="Students who completed the assignment"></progress>` : ''}`;
+};
+const miniStat = (label, value, glyph, tone = '') => `<div class="hw-mini-stat" data-tone="${tone}">${icon(glyph)}<strong>${value}</strong><span>${label}</span></div>`;
+const statusBreakdown = summary => `<div class="hw-breakdown" aria-label="Completion breakdown">${Object.entries(labels).map(([key,label]) => `<span data-state="${key}"><i aria-hidden="true"></i><b>${countOf(summary,key)}</b> ${label}</span>`).join('')}</div>`;
 const option = (value, text) => `<option value="${h(value)}">${h(text)}</option>`;
 const dateLabel = value => value ? deadlineFormat.format(new Date(value)) : '—';
 const localInput = value => new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 16);
@@ -42,7 +59,7 @@ function progressBar(count, target) {
 
 export async function openHomework({ mount, client, staff, onBack }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
-  mount.innerHTML = `<main class="hw-centre"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Set vocabulary practice and see who has completed it.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${artwork('centre')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : ''}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${artwork('centre')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
   mount.querySelector('h1').focus();
   const content = mount.querySelector('[data-hw-content]');
@@ -195,12 +212,14 @@ export async function openHomework({ mount, client, staff, onBack }) {
     const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
     if (!assignment) throw new Error('This assignment is unavailable.');
     const totals = assignment.summary ?? {};
-    const complete = (totals.completed ?? 0) + (totals.completed_late ?? 0);
+    const complete = completedOf(totals);
+    const students = [...(assignment.students ?? [])].sort((a,b) => statusRank(a.status)-statusRank(b.status) || a.display_name.localeCompare(b.display_name));
+    const attention = students.filter(needsAttention);
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
     const editable = !assignment.cancelled_at && !assignment.archived_at;
     const canArchive = !assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now());
     const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
-    content.innerHTML = `<button class="button hw-detail-back" data-hw-list>← Assignments</button>
+    content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><button class="button" data-hw-refresh>Refresh data</button></div>
       <section class="hw-detail-heading">
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
         <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p></div>
@@ -216,17 +235,30 @@ export async function openHomework({ mount, client, staff, onBack }) {
       ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
       ${editable ? '<details class="hw-manage-panel"><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
       ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details class="hw-manage-panel"><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}</div>
+      <section class="hw-detail-summary" aria-label="Assignment completion">
+        ${metric('Assigned', totals.assigned ?? 0)}
+        ${metric('Completed', complete, 'good', `${percentage}% of recipients`)}
+        ${metric('Outstanding', Math.max(0,(totals.assigned ?? 0)-complete), 'attention')}
+        ${metric('Overdue', totals.overdue ?? 0, 'danger')}
+      </section>
+      <section class="hw-completion-panel" aria-label="Class completion"><div class="hw-completion-title"><h3>Class completion</h3><strong>${percentage}%</strong></div>
+        <progress class="hw-assignment-progress" value="${complete}" max="${Math.max(1,totals.assigned ?? 0)}" aria-label="Class completion"></progress>
+        ${statusBreakdown(totals)}</section>
+      <section class="hw-attention-panel" aria-labelledby="hw-attention-heading"><div class="hw-page-tools"><div><h3 id="hw-attention-heading">${attention.length ? 'Needs attention' : 'No students needing attention'}</h3><p>${attention.length ? (assignment.archived_at || assignment.cancelled_at ? 'Incomplete work at closure or last recorded status.' : 'Students who have not completed this assignment.') : 'No outstanding student status to follow up.'}</p></div>
+        ${attention.length ? '<button class="button" data-hw-copy>Copy names</button>' : ''}</div>
+        ${attention.length ? `<div class="hw-attention-names">${attention.slice(0,8).map(s=>`<span data-state="${h(s.status)}">${h(s.display_name)} <small>${h(labels[s.status])}</small></span>`).join('')}${attention.length>8 ? `<button class="button" data-hw-show-attention>View all ${attention.length}</button>` : ''}</div>` : ''}<p class="hw-copy-feedback" role="status" data-hw-copy-feedback hidden></p></section>
+      <section class="hw-student-panel" aria-labelledby="hw-student-heading"><div class="hw-page-tools"><h3 id="hw-student-heading">Student progress</h3><label class="hw-student-search"><span class="hw-sr">Search students</span><input type="search" data-hw-student-search placeholder="Search students"></label></div>
       <div class="hw-actions hw-detail-filters" aria-label="Filter students">
-        <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button>
+        <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button><button class="button" data-hw-status="attention" aria-pressed="false">${attention.length} outstanding</button>
         ${Object.entries(labels).map(([status,label]) => `<button class="button" data-hw-status="${status}" aria-pressed="false">${totals[status] ?? 0} ${label.toLowerCase()}</button>`).join('')}
       </div>
       <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
-      <tbody>${(assignment.students ?? []).map(student => `<tr data-status="${h(student.status)}">
+      <tbody>${students.map(student => `<tr data-status="${h(student.status)}">
         <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred'].filter(Boolean).join(' · '))}</small></th>
         <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target)}</td>
-        <td data-label="Status">${h(labels[student.status] ?? 'Unavailable')}</td>
+        <td data-label="Status"><span class="hw-status" data-state="${h(student.status)}">${h(labels[student.status] ?? 'Unavailable')}</span></td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
-      <p data-hw-none hidden>No students match this status.</p>`;
+      <p data-hw-none hidden>No students match this filter.</p></section>`;
     content.querySelector('[data-hw-list]').onclick = overview;
     const menuButton = content.querySelector('[data-hw-manage]');
     const menu = content.querySelector('#hw-manage-actions');
@@ -247,10 +279,37 @@ export async function openHomework({ mount, client, staff, onBack }) {
     }
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
-    for (const button of filters) button.onclick = () => {
-      for (const other of filters) other.setAttribute('aria-pressed', String(button === other));
-      for (const row of rows) row.hidden = Boolean(button.dataset.hwStatus && row.dataset.status !== button.dataset.hwStatus);
+    let selectedStatus = '';
+    const studentSearch = content.querySelector('[data-hw-student-search]');
+    const filterRows = () => {
+      const query = studentSearch.value.trim().toLowerCase();
+      for (const row of rows) {
+        const matches = !selectedStatus || (selectedStatus === 'attention' ? needsAttention({status:row.dataset.status}) : row.dataset.status === selectedStatus);
+        row.hidden = !matches || !row.querySelector('th').textContent.toLowerCase().includes(query);
+      }
       content.querySelector('[data-hw-none]').hidden = rows.some(row => !row.hidden);
+    };
+    for (const button of filters) button.onclick = () => {
+      selectedStatus = button.dataset.hwStatus;
+      for (const other of filters) other.setAttribute('aria-pressed', String(button === other));
+      filterRows();
+    };
+    studentSearch.oninput = filterRows;
+    content.querySelector('[data-hw-refresh]').onclick = () => detail(id);
+    const showAttention = content.querySelector('[data-hw-show-attention]');
+    if (showAttention) showAttention.onclick = () => {
+      studentSearch.value = '';
+      filters.find(b=>b.dataset.hwStatus==='attention').click();
+      studentSearch.focus();
+    };
+    const copy = content.querySelector('[data-hw-copy]');
+    if (copy) copy.onclick = async () => {
+      const feedback = content.querySelector('[data-hw-copy-feedback]');
+      feedback.hidden = false;
+      try {
+        await navigator.clipboard.writeText(attention.map(s=>s.display_name).join('\n'));
+        feedback.textContent = 'Outstanding student names copied.';
+      } catch { feedback.textContent = 'Clipboard unavailable. Select the names in the student table.'; }
     };
     const manage = async (action, args = {}) => {
       await homeworkRpc(client, 'homework_manage', { p_id: id, p_action: action, ...args });
@@ -304,21 +363,41 @@ export async function openHomework({ mount, client, staff, onBack }) {
         `<section class="hw-student-group"><h2>${headings[group]} <span>${cards.length}</span></h2>${cards.join('') || '<p class="hw-empty-inline">No assignments.</p>'}</section>`).join('');
       return;
     }
-    content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">${icon('list')} Assignments <span>${assignments.length}</span></h2><button class="button button--primary" data-hw-create>${icon('plus')} Create homework</button></header><div class="hw-actions hw-filters">
+    content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">${icon('list')} Assignments <span>${assignments.length}</span></h2><div class="hw-actions"><button class="button" data-hw-refresh>Refresh data</button><button class="button button--primary" data-hw-create>${icon('plus')} Create homework</button></div></header>
+      <div data-hw-overview-metrics></div><div class="hw-actions hw-filters">
       <label><span>${icon('people')} Class</span><select data-hw-class>${option('', 'All classes')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
       <label><span>${icon('search')} Search</span><input type="search" data-hw-search placeholder="Search assignments"></label>
       <label><span>${icon('filter')} Status</span><select data-hw-filter>${option('', 'All assignments')}${['Upcoming','Overdue','Completed','Cancelled','Archived'].map(s => option(s,s)).join('')}</select></label>
-      <label><span>${icon('sort')} Sort</span><select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}</select></label></div>
-      <div data-hw-results></div></section>`;
+      <label><span>${icon('sort')} Sort</span><select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}${option('overdue','Most overdue')}${option('lowest','Lowest completion')}${option('highest','Highest completion')}</select></label></div>
+      <div class="hw-view-tabs" aria-label="Assignment views"><button type="button" class="button" data-hw-view="" aria-pressed="true">All assignments</button><button type="button" class="button" data-hw-view="current" aria-pressed="false">Current</button><button type="button" class="button" data-hw-view="history" aria-pressed="false">History</button></div><div class="hw-results-heading"><h3>${icon('list')} <span data-hw-result-title>Assignments</span></h3><span data-hw-result-count></span></div><div data-hw-results class="hw-assignment-grid"></div></section>`;
     content.querySelector('[data-hw-create]').onclick = create;
+    content.querySelector('[data-hw-refresh]').onclick = overview;
     const classFilter = content.querySelector('[data-hw-class]');
     const search = content.querySelector('[data-hw-search]');
     const statusFilter = content.querySelector('[data-hw-filter]');
     const sort = content.querySelector('[data-hw-sort]');
     const results = content.querySelector('[data-hw-results]');
+    let view = '';
+    const tabs = [...content.querySelectorAll('[data-hw-view]')];
     const draw = () => {
-      const sorted = [...assignments].sort((a,b) => sort.value === 'title' ? a.title.localeCompare(b.title)
+      const scoped = assignments.filter(a=>!classFilter.value || a.class_id===classFilter.value);
+      const current = scoped.filter(isCurrent);
+      const total = current.reduce((n,a)=>n+countOf(a.summary,'assigned'),0);
+      const done = current.reduce((n,a)=>n+completedOf(a.summary),0);
+      const overdue = current.reduce((n,a)=>n+countOf(a.summary,'overdue'),0);
+      const active = current.filter(a=>assignmentStatus(a)!=='Completed');
+      content.querySelector('[data-hw-overview-metrics]').innerHTML = `<p class="hw-scope-label">Current assignments · ${classFilter.value ? 'Selected class' : 'All your classes'} · archived and cancelled excluded</p><section class="hw-dashboard-metrics" aria-label="Current homework overview">
+        ${metric('Active assignments',active.length,'', 'Open and overdue')}
+        ${metric('Completion rate',total ? Math.round(100*done/total)+'%' : '—','good', `${done} of ${total} student assignments`)}
+        ${metric('Outstanding',Math.max(0,total-done),'attention','Student assignments')}
+        ${metric('Overdue',overdue,'danger','Student assignments')}
+        </section>`;
+      const sorted = [...assignments].sort((a,b) => sort.value === 'overdue' ? countOf(b.summary,'overdue')-countOf(a.summary,'overdue')
+        : sort.value === 'lowest' ? rateOf(a.summary)-rateOf(b.summary)
+        : sort.value === 'highest' ? rateOf(b.summary)-rateOf(a.summary)
+        : sort.value === 'title' ? a.title.localeCompare(b.title)
         : sort.value === 'new' ? Date.parse(b.assigned_at) - Date.parse(a.assigned_at) : Date.parse(a.due_at) - Date.parse(b.due_at));
+      let visibleCount = 0;
       results.innerHTML = sorted.map(a => {
         const summary = a.summary ?? {};
         const assigned = summary.assigned ?? 0;
@@ -326,26 +405,38 @@ export async function openHomework({ mount, client, staff, onBack }) {
         const remaining = assigned - done;
         const status = a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
           : assigned && !remaining ? 'Completed' : Date.parse(a.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
-        if ((classFilter.value && a.class_id !== classFilter.value) ||
+        if ((view === 'current' && !isCurrent(a)) || (view === 'history' && isCurrent(a)) ||
+            (classFilter.value && a.class_id !== classFilter.value) ||
             (statusFilter.value && status !== statusFilter.value) ||
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
-        return `<article class="hw-card hw-row"><div><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><h3>${h(a.title)}</h3><p>${h(a.class_name)} · ${h(requirements(a))}</p>
-          <p>Due ${h(dateLabel(a.due_at))} · ${done}/${assigned} complete${assigned ? ` (${Math.round(100*done/assigned)}%)` : ''} · ${remaining} outstanding</p>
-          ${assigned > 0 ? `<progress class="hw-assignment-progress" value="${done}" max="${assigned}" aria-label="Students who completed the assignment"></progress>` : ''}</div>
-          <button class="button" data-hw-id="${h(a.id)}">View details<span class="hw-sr"> for ${h(a.title)}</span></button></article>`;
+        visibleCount++;
+        return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span></div>
+          <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
+          <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
+          ${miniStat('Completed',done+'/'+assigned,'preview','good')}
+          ${miniStat('Outstanding',Math.max(0,remaining),'people','attention')}
+          ${miniStat('Overdue',countOf(summary,'overdue'),'calendar','danger')}
+          </div><div class="hw-card-secondary"><span>${countOf(summary,'in_progress')} in progress</span><span>${countOf(summary,'not_started')} not started</span><span>${countOf(summary,'completed_late')} late</span></div></div></div>
+          <div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">China time</span></div></article>`;
       }).join('') || (assignments.length
         ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
         : `<div class="hw-empty hw-empty--first">${artwork('empty')}<div><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>${icon('plus')} Create your first assignment</button></div></div>`);
+      content.querySelector('[data-hw-result-title]').textContent = view === 'current' ? 'Current assignments' : view === 'history' ? 'Assignment history' : 'Assignments';
+      content.querySelector('[data-hw-result-count]').textContent = visibleCount + (visibleCount === 1 ? ' assignment' : ' assignments');
+      for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.hwView===view));
       const first = results.querySelector('[data-hw-first]');
       if (first) first.onclick = create;
       const reset = results.querySelector('[data-hw-reset]');
       if (reset) reset.onclick = () => {
+        view = '';
         classFilter.value = search.value = statusFilter.value = '';
         draw();
         search.focus();
       };
       for (const button of results.querySelectorAll('[data-hw-id]')) button.onclick = () => detail(button.dataset.hwId);
     };
+    for (const tab of tabs) tab.onclick = () => { view = tab.dataset.hwView; statusFilter.value = ''; draw(); };
     search.oninput = draw;
     classFilter.onchange = statusFilter.onchange = sort.onchange = draw;
     draw();
