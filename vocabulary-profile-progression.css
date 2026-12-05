@@ -2,7 +2,7 @@
    Live information only; empty values disappear rather than showing invented XP.
    Comes after theme styles so dark collection colour rules remain intact. */
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity{
-  grid-template-columns:100px minmax(0,1.8fr) minmax(180px,1fr) 190px;
+  grid-template-columns:100px minmax(0,1.8fr) minmax(180px,1fr) minmax(190px,250px);
   gap:18px;
   min-height:154px;
   padding:20px 24px;
@@ -25,12 +25,12 @@
 }
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-art{
   width:100%;
-  max-width:190px; /* 136 -> 190: +39.7% */
+  max-width:250px;
   gap:0;
 }
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-art img{
-  width:100%;height:auto;aspect-ratio:1.82;object-fit:contain;
-  border-radius:12px;max-height:122px;
+  width:100%;height:auto;aspect-ratio:auto;object-fit:contain;
+  border-radius:0;max-height:145px;box-shadow:none;background:transparent;
 }
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__progress{
   display:grid;min-width:0;
@@ -124,7 +124,7 @@
     grid-column:1 / -1;grid-row:3;justify-self:center;justify-items:center;
   }
   #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-art{
-    max-width:170px;
+    max-width:230px;
   }
 }
 @media print,(forced-colors:active){

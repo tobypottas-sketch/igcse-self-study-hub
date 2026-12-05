@@ -76,8 +76,8 @@ for(const width of [1280,820,390])test('compact identity: actual artwork, names 
   assert.ok(ax.nodes.some(n=>n.role?.value==='StaticText'&&n.name?.value.startsWith(summaryPrefix)),'equipment details must be readable text in the accessibility tree');
   // The approved 190px title replaces the original 136px asset at a 1.82 aspect
   // ratio. It stacks on mobile, adding up to 30px to the old height budget.
-  const titleHeightAllowance = m.title ? Math.ceil((190 - 136) / 1.82) : 0;
-  const maxHeight = width === 390 ? (index === 3 ? 280 : 220) + titleHeightAllowance : 170;
+  const titleHeightAllowance = m.title ? 65 : 0;
+  const maxHeight = width === 390 ? (index === 3 ? 280 : 220) + titleHeightAllowance : 205;
   assert.ok(m.profile.h <= maxHeight, 'compact natural-height profile');
   assert.ok(m.real.y>=m.profile.y+m.profile.h,'real shop stays below profile');
   if(m.sandbox){
@@ -85,11 +85,20 @@ for(const width of [1280,820,390])test('compact identity: actual artwork, names 
    else assert.ok(m.sandbox.y>=m.real.y+m.real.h);
   }
   if(width===1280&&index<2)assert.ok(m.name.h<m.line*1.5,'ordinary desktop names use one line');
-  if(m.title)assert.ok(m.title<=190,'title illustration stays within the approved banner width');
+  if(m.title)assert.ok(m.title<=250,'title illustration stays within the enlarged banner width');
   for(const a of m.art){assert.ok(a.loaded);assert.ok(a.x>=m.profile.x&&a.x+a.w<=m.profile.x+m.profile.w&&a.y>=m.profile.y&&a.y+a.h<=m.profile.y+m.profile.h,'all artwork layers fit inside card');}
   if(index===0)assert.equal(await page.locator('.vocab-student-identity__avatar').evaluate(x=>getComputedStyle(x).animationName),'none');
   if(scenario.mode==='sandbox')assert.equal(await page.locator('.vocab-student-identity__eyebrow').innerText(),'Preview');
  }
  assert.deepEqual(missing,[],'all real styles and artwork must load locally');
 
+});
+
+for(const width of [1440,820,390])test('equipped premium titles remain uncropped at '+width,{skip:!pw},async t=>{
+ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://localhost').pathname;if(p==='/fixture'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><meta name="viewport" content="width=device-width">'+links+'<main id="vocabularyApp"><aside class="vocab-shop-sidebar" style="width:min(100%,300px);box-sizing:border-box"><div class="vocab-sandbox-identity-preview" style="display:grid;justify-items:center"></div></aside></main>');}try{const f=path.resolve(root,'.'+p);if(!f.startsWith(root+path.sep))throw Error();res.setHeader('Content-Type',p.endsWith('.css')?'text/css':p.endsWith('.js')?'text/javascript':p.endsWith('.png')?'image/png':'image/svg+xml');res.end(fs.readFileSync(f));}catch{res.writeHead(404);res.end();}});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await pw.chromium.launch({executablePath:process.env.CHROMIUM_PATH});t.after(async()=>{await browser.close();await new Promise(r=>server.close(r))});const page=await browser.newPage({viewport:{width,height:850}});await page.goto('http://127.0.0.1:'+server.address().port+'/fixture');
+ for(const title of ['the-pathfinder','master-builder','cyber-legend','word-explorer']){
+ const metrics=await page.evaluate(async title=>{const {studentIdentityView}=await import('/src/vocabulary/rewards-equipped-home.js');const reward={reward_id:title,category:'titles',name:title};const id=studentIdentityView({shopMode:'sandbox',sandboxEnabled:true,rewards:[reward],owned:[{...reward,equipped:true}]},'Test Student');const p=document.querySelector('.vocab-sandbox-identity-preview');p.innerHTML='<span class="vocab-student-identity__title-art"><img alt="" src="'+id.titleArt+'"></span>';const im=p.querySelector('img');await im.decode();const b=im.getBoundingClientRect(),c=p.getBoundingClientRect(),s=getComputedStyle(im);return{w:b.width,h:b.height,ratio:im.naturalWidth/im.naturalHeight,fit:s.objectFit,radius:s.borderRadius,shadow:s.boxShadow,inside:b.left>=c.left-.5&&b.right<=c.right+.5};},title);
+ assert.equal(metrics.fit,'contain',title);assert.equal(metrics.radius,'0px',title);assert.equal(metrics.shadow,'none',title);assert.ok(metrics.inside,title);assert.ok(metrics.w>0&&metrics.w<=250.5,title);assert.ok(Math.abs(metrics.w/metrics.h-metrics.ratio)<.03,title+' natural ratio');
+ }
 });
