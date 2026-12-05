@@ -229,3 +229,15 @@ test('teacher command dashboard shows scoped live data and filters without extra
   expect(await page.evaluate(()=>window.homeworkCalls.length)).toBe(before);
   await verifyLayout(page);
 });
+
+test('homework cards use Usage Overview completion rings and current/history tabs', async ({page}) => {
+  await page.setViewportSize({width:1440,height:900});
+  await open(page,{populated:true});
+  await expect(page.locator('.hw-assignment-grid .hw-ring')).toHaveCount(2);
+  await expect(page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'}).locator('.hw-ring')).toContainText('50%');
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  await expect(page.getByText('No matching assignments')).toBeVisible();
+  await page.getByRole('button',{name:'Current',exact:true}).click();
+  await expect(page.locator('.hw-assignment-grid article')).toHaveCount(2);
+  await verifyLayout(page);
+});

@@ -436,3 +436,74 @@
   .hw-metric { padding:.7rem; }
   .hw-student-panel { padding:.65rem; }
 }
+
+/* Usage Overview visual parity: one summary strip, compact scope tabs and completion-ring cards. */
+.hw-centre--staff { --hw-ink:#15313e; --hw-muted:#526c7b; --hw-line:#dce5e9; --hw-accent:#007f75; max-width:92rem; }
+.hw-centre--staff .hw-dashboard-metrics,.hw-centre--staff .hw-detail-summary {
+  gap:0; padding:.85rem .35rem; border:1px solid var(--hw-line); border-radius:1rem;
+  background:#fff; box-shadow:0 9px 23px #15313e09;
+}
+.hw-centre--staff .hw-metric { display:flex; align-items:center; gap:.75rem; padding:.25rem .85rem; border:0; border-radius:0; box-shadow:none; background:transparent; }
+.hw-centre--staff .hw-metric+.hw-metric { border-inline-start:1px solid #dce5e9; }
+.hw-metric-icon { display:grid; place-items:center; flex:0 0 2.8rem; height:2.8rem; background:#eee9ff; color:#7155ce; border-radius:50%; font-size:1.2rem; }
+.hw-metric[data-tone="good"] .hw-metric-icon { background:#dcf2e8; color:#23865b; }
+.hw-metric[data-tone="attention"] .hw-metric-icon { background:#e2f2ff; color:#0878ac; }
+.hw-metric[data-tone="danger"] .hw-metric-icon { background:#fff0d0; color:#a76b10; }
+.hw-metric-copy { display:grid; gap:.15rem; min-width:0; }
+.hw-centre--staff .hw-metric strong { font-size:clamp(1.5rem,2.8vw,2.25rem); letter-spacing:-.045em; color:var(--hw-ink); }
+.hw-metric-copy>span { font-size:.82rem; color:#35596b; }
+.hw-centre--staff .hw-metric small { font-size:.68rem; }
+.hw-centre .hw-view-tabs { display:inline-flex; max-width:100%; gap:.25rem; padding:.25rem; border:1px solid var(--hw-line); background:#fff; border-radius:.8rem; }
+.hw-centre .hw-view-tabs .button { border:0; min-height:2rem; padding:.35rem .8rem; border-radius:.55rem; background:transparent; color:#173b4a; font-size:.8rem; }
+.hw-centre .hw-view-tabs .button[aria-pressed="true"] { color:white; background:linear-gradient(105deg,#008c84,#00666f); }
+.hw-results-heading { display:flex; align-items:center; justify-content:space-between; gap:.6rem; margin:1rem 0 .65rem; }
+.hw-centre .hw-results-heading h3 { font-size:1.2rem; letter-spacing:-.035em; }
+.hw-results-heading .hw-icon { color:#008b7b; }
+.hw-results-heading>span { font-size:.8rem; color:#426575; font-weight:700; }
+.hw-assignment-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; align-items:stretch; }
+.hw-assignment-grid>.hw-empty { grid-column:1/-1; }
+.hw-centre .hw-assignment-card {
+  display:flex; flex-direction:column; align-items:stretch; gap:.65rem; min-width:0; margin:0; padding:.95rem;
+  border:1px solid var(--hw-line); border-radius:.95rem; background:linear-gradient(150deg,#fff 62%,#f5faf9);
+  box-shadow:0 5px 18px #15313e08;
+}
+.hw-centre .hw-assignment-card[data-state] { border-inline-start:1px solid var(--hw-line); }
+.hw-card-top { display:flex; justify-content:space-between; align-items:flex-start; gap:.45rem; }
+.hw-card-top h3 { flex:1; min-width:0; }
+.hw-centre .hw-card-title { font:inherit; font-weight:800; color:var(--hw-ink); letter-spacing:-.025em; background:none; border:0; padding:0; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+.hw-card-title span { color:#007f75; padding-inline-start:.2rem; }
+.hw-card-title:hover { color:#007f75; text-decoration:underline; text-underline-offset:.2em; }
+.hw-card-top .hw-status { flex-shrink:0; font-size:.7rem; margin:0; }
+.hw-centre .hw-assignment-info .hw-class-name { display:flex; justify-content:space-between; gap:.35rem; flex-wrap:wrap; font-weight:650; color:#5b7381; font-size:.78rem; }
+.hw-recipient-count { padding:.12rem .35rem; background:#edf2f5; color:#426575; border-radius:99px; font-size:.68rem; }
+.hw-card-performance { display:grid; grid-template-columns:minmax(4.6rem,.8fr) minmax(0,1.7fr); gap:.55rem; align-items:center; margin-block:.3rem; }
+.hw-ring { position:relative; aspect-ratio:1; width:100%; max-width:8rem; justify-self:center; }
+.hw-ring svg { display:block; width:100%; height:100%; }
+.hw-ring>div { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.hw-ring strong { font-size:clamp(1.25rem,2vw,1.9rem); font-weight:850; letter-spacing:-.045em; color:var(--hw-ink); line-height:1.05; }
+.hw-ring span { font-size:clamp(.58rem,.8vw,.73rem); color:#426575; }
+.hw-mini-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; }
+.hw-mini-stat { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.3rem; text-align:center; min-width:0; padding:.15rem .2rem; }
+.hw-mini-stat+.hw-mini-stat { border-inline-start:1px solid #dce5e9; }
+.hw-mini-stat .hw-icon { color:#008b7b; }
+.hw-mini-stat[data-tone="danger"] .hw-icon { color:#b76b21; }
+.hw-mini-stat strong { font-size:clamp(.92rem,1.3vw,1.15rem); color:var(--hw-ink); font-variant-numeric:tabular-nums; }
+.hw-mini-stat span { font-size:.63rem; color:#426575; overflow-wrap:anywhere; }
+.hw-card-secondary { display:flex; flex-wrap:wrap; gap:.25rem .5rem; border-top:1px solid #e2eaee; margin-top:.55rem; padding-top:.45rem; font-size:.68rem; color:#526c7b; }
+.hw-card-footer { display:flex; justify-content:space-between; align-items:center; gap:.4rem; flex-wrap:wrap; margin-top:auto; color:#526c7b; font-size:.72rem; }
+.hw-card-footer .hw-icon { color:#008b7b; }
+.hw-open-hint { color:#617783; }
+@media(max-width:75rem){.hw-assignment-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:52rem){
+ .hw-centre--staff .hw-dashboard-metrics,.hw-centre--staff .hw-detail-summary {grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:.65rem;}
+ .hw-centre--staff .hw-metric:nth-child(3){border-inline-start:0;}
+}
+@media(max-width:40rem){
+ .hw-assignment-grid{grid-template-columns:minmax(0,1fr);}
+ .hw-centre--staff .hw-metric{padding:.3rem .45rem;gap:.4rem;}
+ .hw-metric-icon{flex-basis:2rem;height:2rem;font-size:.92rem;}
+ .hw-metric-copy>span{font-size:.73rem;}
+ .hw-card-performance{grid-template-columns:minmax(4.5rem,.8fr) minmax(0,1.7fr);}
+ .hw-ring{max-width:6.5rem;}
+ .hw-centre .hw-view-tabs .button{padding:.35rem .55rem;}
+}
