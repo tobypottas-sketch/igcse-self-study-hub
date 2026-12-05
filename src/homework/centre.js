@@ -13,6 +13,7 @@ const icons = {
   preview: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/>'
 };
 const icon = name => `<svg class="hw-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
+const studentArt=(name,cls)=>`<img class="${cls}" src="assets/homework/artwork-v2/${name}.png" alt="" decoding="async" aria-hidden="true">`;
 const artwork = name => `<img class="hw-art hw-art--${name}" src="assets/homework/${name}-v1.svg" width="400" height="230" alt="" decoding="async">`;
 const panelHeading = (id, glyph, title, art) => `<header class="hw-panel-heading"><h3 id="${id}">${icon(glyph)} ${title}</h3>${artwork(art)}</header>`;
 
@@ -59,7 +60,7 @@ function progressBar(count, target) {
 
 export async function openHomework({ mount, client, staff, onBack }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
-  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${artwork('centre')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
   mount.querySelector('h1').focus();
   const content = mount.querySelector('[data-hw-content]');
@@ -390,7 +391,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
         const percent=known?Math.max(0,Math.min(100,Math.round(student.mission_count/a.mission_target*100))):null;
         groups[group].push(`<article class="hw-card hw-learner-card" data-state="${h(state)}">
           <header class="hw-learner-card-head"><span class="hw-learner-icon">${icon(complete?'preview':'book')}</span><div><span class="hw-learner-eyebrow">VOCABULARY BUILDER</span><h3>${h(a.title)}</h3></div><span class="hw-status" data-state="${h(state)}">${h(status)}</span></header>
-          <p class="hw-learner-requirements">${h(requirements(a))}</p>
+          <div class="hw-learner-unit-line"><p class="hw-learner-requirements">${h(requirements(a))}</p>${studentArt(Number(a.unit_number)===3?'food':Number(a.unit_number)===4?'transport':'vocabulary','hw-learner-unit-art')}</div>
           <div class="hw-learner-deadline">${icon('calendar')} <span>Due ${h(dateLabel(a.due_at))} <small>· China time</small></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
           ${a.instructions?`<p class="hw-instructions hw-learner-instructions">${h(a.instructions)}</p>`:''}
           <div class="hw-learner-progress"><div><strong>Mission progress</strong><span>${percent===null?'—':percent+'%'}</span></div>${progressBar(student?.mission_count,a.mission_target)}</div>
@@ -398,8 +399,8 @@ export async function openHomework({ mount, client, staff, onBack }) {
       }
       const outstanding=[...groups.overdue,...groups.upcoming];
       content.innerHTML = `<section class="hw-learner-summary" aria-label="Your homework overview">${metric('Upcoming',groups.upcoming.length)}${metric('Overdue',groups.overdue.length,'danger')}${metric('Completed',finished,'good')}</section>
-        <div class="hw-learner-groups"><section class="hw-student-group" data-group="current"><header class="hw-learner-section"><div><h2>${icon('book')} To do <span>${outstanding.length}</span></h2><p>${groups.overdue.length?'Overdue work first, then nearest deadline.':'Your next assignments, in deadline order.'}</p></div></header>${outstanding.length?`<div class="hw-learner-grid">${outstanding.join('')}</div>`:'<p class="hw-learner-empty">You’re all caught up. No homework to do!</p>'}</section>
-        <details class="hw-student-group hw-learner-history" data-group="completed"><summary class="hw-learner-section"><strong>${icon('preview')} History <span>${groups.completed.length}</span></strong><span class="hw-history-toggle">Completed & closed · Show / hide</span></summary>${groups.completed.length?`<div class="hw-learner-grid">${groups.completed.join('')}</div>`:'<p class="hw-learner-empty">No homework history yet.</p>'}</details></div>`;
+        <div class="hw-learner-groups"><section class="hw-student-group" data-group="current"><header class="hw-learner-section"><div><h2>${icon('book')} To do <span>${outstanding.length}</span></h2><p>${groups.overdue.length?'Overdue work first, then nearest deadline.':'Your next assignments, in deadline order.'}</p></div></header>${outstanding.length?`<div class="hw-learner-grid">${outstanding.join('')}</div>`:`<p class="hw-learner-empty">${studentArt('history','hw-empty-art')}<span>You’re all caught up. No homework to do!</span></p>`}</section>
+        <details class="hw-student-group hw-learner-history" data-group="completed"><summary class="hw-learner-section"><strong>${icon('preview')} History <span>${groups.completed.length}</span></strong><span class="hw-history-toggle">Completed & closed · Show / hide</span>${studentArt('history','hw-learner-history-art')}</summary>${groups.completed.length?`<div class="hw-learner-grid">${groups.completed.join('')}</div>`:'<p class="hw-learner-empty">No homework history yet.</p>'}</details></div>`;
       return;
     }
     content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">${icon('list')} Assignments <span>${assignments.length}</span></h2><div class="hw-actions"><button class="button" data-hw-refresh>Refresh data</button><button class="button button--primary" data-hw-create>${icon('plus')} Create homework</button></div></header>

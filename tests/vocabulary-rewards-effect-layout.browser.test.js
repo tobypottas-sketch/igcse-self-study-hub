@@ -75,6 +75,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     const popup=page.locator('dialog.sn-dialog[open]');
     await page.locator('[data-student-notifications] [data-sn-count]:not([hidden])').waitFor();
     assert.equal(await popup.count(),0,'sandbox must not block dashboard automatically');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].length===6&&[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].every(i=>i.complete&&i.naturalWidth>0));
     for(const selector of ['.sandbox-tile','.sandbox-tool','.sandbox-topbar a']){
       for(const control of await page.locator(selector).all())await control.click({trial:true});
     }
@@ -113,7 +114,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
     const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     const adminIdentityRevision=mode==='admin-sandbox'&&asset.startsWith('src/')?'-sandbox-identity-v1':'';
-    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v5':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
+    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v6':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
     assert.ok(loaded.has(url),asset);
   }
   assert.equal(await page.locator('[data-sandbox-identity]').count(),mode==='admin-sandbox'?1:0);
