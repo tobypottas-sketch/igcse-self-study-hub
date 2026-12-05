@@ -92,6 +92,26 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
+// Optional display metadata; existing assignment and profile RLS remain authoritative.
+export async function loadClassTeacherNames(client, classIds) {
+  const allowed = new Set(classIds);
+  try {
+    const assignments = await fetchAllRowsForIds(classIds, ids => client.from('teacher_classes')
+      .select('class_id,teacher_id',{count:'exact'}).in('class_id',ids).order('class_id').order('teacher_id'), {label:'class teachers'});
+    const scoped = assignments.filter(a => allowed.has(a.class_id) && a.teacher_id);
+    const profiles = await fetchAllRowsForIds(scoped.map(a=>a.teacher_id), ids => client.from('profiles')
+      .select('id,display_name,role,active',{count:'exact'}).in('id',ids).order('id'), {label:'teacher names'});
+    const byId = new Map(profiles.filter(p=>p.active!==false && ['teacher','admin'].includes(p.role) && p.display_name?.trim()).map(p=>[p.id,p.display_name.trim()]));
+    const names = new Map();
+    for (const a of scoped) {
+      if (!byId.has(a.teacher_id)) continue;
+      if (!names.has(a.class_id)) names.set(a.class_id,new Set());
+      names.get(a.class_id).add(byId.get(a.teacher_id));
+    }
+    return new Map([...names].map(([id,values])=>[id,[...values].sort((a,b)=>a.localeCompare(b))]));
+  } catch { return new Map(); } // Optional names must not block reporting.
+}
+
 export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, measure = (_,work) => work() } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
@@ -112,6 +132,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
   const scopedClasses=classes.filter(c=>assigned===null||assigned.has(c.id));
+  const teacherNamesRequest = progressive ? loadClassTeacherNames(client,scopedClasses.map(c=>c.id)) : Promise.resolve(new Map());
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
     displayName:row.display_name,
@@ -208,7 +229,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0),...(assigned===null?{}:{assignedClassCount:classes.filter(c=>assigned.has(c.id)).length})};
   }
   const vocabUnits=[...new Map(normalizedOccurrences.map(o=>[o.unitNumber,{unitNumber:o.unitNumber,unitTitle:o.unitTitle}])).values()];
-  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name}));
+  const teacherNames=await teacherNamesRequest;
+  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name,teacherNames:teacherNames.get(c.id)??[]}));
   // Non-progressive callers overlap coverage computation with the evidence and number requests.
   const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
   const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);
