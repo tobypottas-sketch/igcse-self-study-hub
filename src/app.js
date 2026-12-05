@@ -17,7 +17,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1-notifications-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -61,6 +61,9 @@ export async function bootApp(clientOverride = null) {
 
   let currentState = { view:'login' };
   let stopBattleInvitations=()=>{};
+  let stopStudentNotifications=()=>{};
+  let notificationGeneration=0;
+  const clearStudentNotifications=()=>{notificationGeneration++;stopStudentNotifications();};
   let assessorController = null;
   let cachedHomeState = null;
   let adminLoadPromise = null;
@@ -421,6 +424,7 @@ export async function bootApp(clientOverride = null) {
   globalThis.addEventListener?.('focus',() => { if (!document.hidden) void refreshMerits({immediate:true}); });
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      clearStudentNotifications();
       clearReportingData();
       activityGeneration++;
       progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
@@ -554,6 +558,7 @@ export async function bootApp(clientOverride = null) {
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
     stopBattleInvitations();
+    clearStudentNotifications();
     currentState = await loadAppState(client);
     if(currentState.view==='home'&&currentState.profile?.role==='student')stopBattleInvitations=startBattleInvitations(client,currentState.profile);
     if(!staffProgress())clearReportingData();
@@ -565,6 +570,11 @@ export async function bootApp(clientOverride = null) {
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
       refreshHomeworkCount();
+      if(currentState.profile?.role==='student' && currentState.profile.active===true) {
+        const account=currentState.profile.id,generation=notificationGeneration;
+        const isCurrent=()=>generation===notificationGeneration&&currentState.view==='home'&&currentState.profile?.id===account;
+        void import('./homework/student-notifications.js?v=notifications-v1').then(({startStudentNotifications})=>{if(isCurrent())stopStudentNotifications=startStudentNotifications({root,client,isCurrent});}).catch(()=>{});
+      }
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
       if(staffProgress()&&takeVocabularyUsageLink(globalThis.location,globalThis.history))await openProgress('vocabulary');
@@ -717,6 +727,7 @@ export async function bootApp(clientOverride = null) {
       const staff = staffProgress();
       if (!staff && currentState.profile.role !== 'student') return;
       stopMerits();
+      clearStudentNotifications();
       currentState = { ...currentState, view: 'homework' };
       const mount = document.createElement('div');
       mount.textContent = 'Loading homework…';
@@ -832,7 +843,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {

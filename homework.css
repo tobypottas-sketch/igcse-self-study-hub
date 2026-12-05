@@ -524,3 +524,29 @@
 .hw-centre .hw-action-danger:hover { background:#fff0ed; }
 .hw-centre .hw-action-item:disabled { opacity:.5; cursor:wait; }
 .hw-centre .hw-assignment-card:has(.hw-menu-toggle[aria-expanded="true"]) { z-index:5; }
+
+/* Student notification inbox */
+.sn-bell {position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid #b9d8dc;background:#fff;color:#17676b;cursor:pointer}
+.sn-bell [data-sn-count]{position:absolute;right:-3px;top:-5px;background:#a93835;color:#fff;border:2px solid white;border-radius:99px;min-width:20px;padding:2px 4px;font-size:11px;font-weight:800}
+.sn-bell [hidden]{display:none!important}
+.sn-dialog{box-sizing:border-box;width:min(94vw,510px);max-height:85dvh;padding:0;border:1px solid #d4e3e9;border-radius:19px;background:#fff;color:#173644;box-shadow:0 24px 90px #142f4960;overflow:auto}
+.sn-dialog::backdrop{background:#10293866}
+.sn-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px;background:linear-gradient(120deg,#15445b,#087b78);color:#fff}
+.sn-header span{font-size:.7rem;letter-spacing:.12em;font-weight:800;color:#c7f0ed}
+.sn-header h2{font-size:1.6rem;color:#fff;margin:5px 0}
+.sn-header p{font-size:.85rem;color:#e2f4f5;margin:0}
+.sn-header .button{background:#fff;color:#173644}
+.sn-tools,.sn-dialog footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #e3edf0}
+.sn-list{padding:0 16px}
+.sn-item{display:flex;gap:12px;padding:15px 0;border-bottom:1px solid #e3edf0;align-items:flex-start}
+.sn-glyph{flex:0 0 40px;height:40px;display:grid;place-items:center;border-radius:12px;background:#dcefeb;color:#087b78;font-size:1.3rem;font-weight:800}
+.sn-item[data-kind="overdue"] .sn-glyph{background:#fce7e2;color:#a33c34}
+.sn-copy{min-width:0;flex:1;overflow-wrap:anywhere}
+.sn-copy p{margin:4px 0;font-size:.9rem}
+.sn-copy small{display:block;color:#536e7b;font-size:.75rem;margin:3px 0}
+.sn-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
+.sn-actions .button,.sn-tools .button,.sn-dialog footer .button{font-size:.78rem;padding:7px 10px;min-height:34px}
+.sn-actions span{font-size:.75rem;color:#536e7b}
+.sn-dot{flex:0 0 8px;height:8px;background:#087b78;border-radius:50%;margin-top:5px}
+.sn-status,.sn-empty{padding:8px 16px;font-size:.85rem;color:#536e7b}
+.sn-dialog footer{justify-content:flex-end;border:0}
