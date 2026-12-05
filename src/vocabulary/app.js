@@ -103,7 +103,7 @@ function decoratePreview() {
   const topbar = shell.querySelector?.('.vocab-topbar');
   const banner = document.createElement('aside');
   banner.className = 'vocab-preview-banner'; banner.dataset.staffPreviewBanner = 'true';
-  banner.innerHTML = '<div><strong>STAFF PREVIEW</strong><span>Results are not recorded and will not affect student analytics.</span></div><a class="vocab-button" href="./vocabulary.html">Back to teacher analytics</a>';
+  banner.innerHTML = '<div><strong>STAFF PREVIEW</strong><span>Results are not recorded and will not affect student analytics.</span></div><a class="vocab-button" href="'+(new URLSearchParams(window.location.search).get('sandbox')==='1'?'./admin-sandbox.html':'./vocabulary.html')+'">'+(new URLSearchParams(window.location.search).get('sandbox')==='1'?'Back to Student Sandbox':'Back to teacher analytics')+'</a>';
   if (topbar?.after) topbar.after(banner); else shell.prepend(banner);
 }
 function showSyncWarning(error) {
@@ -1574,7 +1574,7 @@ async function initialise() {
         .catch(() => console.warn('Active learning timing unavailable.'));
     }
     await showHome();
-    if (!state.preview) {
+    if (!state.preview || (profile.role==='admin' && new URLSearchParams(window.location.search).get('sandbox')==='1')) {
       const params = new URLSearchParams(window.location.search);
       const requestedUnit = Number(params.get('unit'));
       const requestedPathway = params.get('pathway');
@@ -1586,6 +1586,7 @@ async function initialise() {
         }
         return;
       }
+      if(state.preview)return;
       const pathway = readAdaptiveJourneyRoute(globalThis.localStorage,state.userKey);
       if (pathway) {
         await openUnit(4);

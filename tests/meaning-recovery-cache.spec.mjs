@@ -41,9 +41,9 @@ const releaseModules = new Map([
   ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1'],
   ['src/reporting/student-progress-overview.js', 'class-teacher-names-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1'],
   ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1'],
   ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
@@ -192,7 +192,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
       assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1');
-      assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
+      assert.ok(!hits.some(url=>['/src/admin/sandbox-shop.js','/src/admin/sandbox-student-data.js'].some(path=>url.startsWith(path))), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
       const usageRevision=await page.evaluate(async revision=>{
@@ -202,7 +202,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + operatorOnly), 'Merit migration code stays off browser startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'

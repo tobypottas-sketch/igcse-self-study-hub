@@ -69,7 +69,15 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     await route.fulfill({json:{data,error:null}});
   });
   await page.goto(origin+(mode==='admin-sandbox'?'/admin-sandbox.html':'/vocabulary.html'));
-  if(mode!=='admin-sandbox'){
+  if(mode==='admin-sandbox'){
+    // The new workspace intentionally opens before the shop. Exercise that real navigation.
+    // Sample new-homework popup is expected on entry; dismiss it as a student would.
+    const popup=page.locator('dialog.sn-dialog[open]');
+    await popup.waitFor({state:'visible'});
+    await popup.getByRole('button',{name:'Remind me later',exact:true}).click();
+    await popup.waitFor({state:'hidden'});
+    await page.locator('[data-action="sandbox-shop"]').click();
+  }else{
     await page.locator(mode==='production'?'[data-action="open-real-shop"]':'[data-action="open-sandbox-shop"]').click();
     await page.locator('.vocab-shop-leaderboard__list').waitFor({state:'attached'});
   }
@@ -88,7 +96,8 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
     const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     const adminIdentityRevision=mode==='admin-sandbox'&&asset.startsWith('src/')?'-sandbox-identity-v1':'';
-    assert.ok(loaded.has(asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision),asset);
+    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v2':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
+    assert.ok(loaded.has(url),asset);
   }
   assert.equal(await page.locator('[data-sandbox-identity]').count(),mode==='admin-sandbox'?1:0);
   if(mode==='admin-sandbox')assert.ok(await page.locator('[data-sandbox-identity] .vocab-student-identity__avatar').isVisible());
