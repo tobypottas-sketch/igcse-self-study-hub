@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXAM_CONNECTIONS, examConnection } from '../src/vocabulary/exam-connections.js';
+import { EXAM_CONNECTIONS, EXAM_OBJECTIVES, examConnection } from '../src/vocabulary/exam-connections.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from '../src/vocabulary/pathway-model.js';
 import { renderPracticeSheet, renderVocabularyQuestion } from '../src/vocabulary/views.js';
 
@@ -31,4 +31,20 @@ test('adaptive signposts appear during learning and after verified completion, n
   renderVocabularyQuestion(root,{...base,adaptive:{setNumber:1,status:{title:'Complete',message:'You completed Recall and Mastery.',action:'return',completed:true},presentation:{instruction:'Complete'}}});
   assert.match(root.innerHTML,/data-exam-connection="after"/);
   assert.doesNotMatch(root.innerHTML,/data-exam-connection="during"/);
+});
+
+test('30 unique objectives cover every permitted pathway-stage and use explicit exam references',()=>{
+ const objectives=Object.values(EXAM_OBJECTIVES).flatMap(Object.values);
+ assert.equal(objectives.length,30);
+ assert.equal(new Set(objectives).size,30);
+ for(const {id} of VOCABULARY_PATHWAYS){
+  for(const {id:stage} of PATHWAY_STAGES){
+   const c=examConnection(id,stage);
+   assert.match(c.objective,/^I can /);
+   assert.match(c.reference,/^[RWL][1-4]/);
+   assert.match(c.transfer,/Paper 1/);
+  }
+ }
+ assert.match(examConnection('spelling_recall','match').objective,/spelling errors/);
+ assert.match(examConnection('meaning','mastery').objective,/contextual meaning/);
 });
