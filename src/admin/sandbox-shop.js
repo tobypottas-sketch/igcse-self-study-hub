@@ -41,7 +41,7 @@ root.addEventListener('click',async event=>{
   if(action==='sandbox-reset'){fixture.reset();home();return;}
   if(action==='sandbox-complete'){fixture.complete();home();return;}
   if(action==='sandbox-merit'){fixture.merit();home();return;}
-  if(action==='sandbox-shop'){clearView();busy=true;try{shop=await invoke('status');draw();}catch{home();root.querySelector('.sandbox-note').textContent='Test shop unavailable. Try again.';}finally{busy=false;}return;}
+  if(action==='sandbox-shop'){clearView();busy=true;try{shop=await invoke('status');busy=false;draw();}catch{home();root.querySelector('.sandbox-note').textContent='Test shop unavailable. Try again.';}finally{busy=false;}return;}
   if(!shop)return;
   if(action==='sandbox-filter'){category=button.dataset.category??button.dataset.shopCategory;ownership=button.dataset.ownership??'all';draw('',true);return;}
   if(action==='sandbox-preview-effect'){
