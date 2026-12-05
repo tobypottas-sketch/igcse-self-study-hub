@@ -104,7 +104,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
   const roster = async classId => (await homeworkRpc(client, 'homework_classes', { p_class: classId }))[0]?.students ?? [];
   const studentOptions = students => students.map(student =>
     `<label class="hw-check"><input type="checkbox" name="student" value="${h(student.id)}"> ${h(student.name)}</label>`).join('');
-  const create = () => {
+  const create = (source = null) => {
     let requestId = crypto.randomUUID();
     centre.classList.add('hw-centre--create');
     content.innerHTML = `<header class="hw-hero hw-hero--create"><button class="button" data-hw-list>← Assignments</button>
@@ -159,7 +159,22 @@ export async function openHomework({ mount, client, staff, onBack }) {
     form.addEventListener('change', event => {
       if (event.target.name === 'scope') recipientList.hidden = form.elements.scope.value !== 'selected';
     });
+    if (source) {
+      form.elements.title.value = source.title;
+      form.elements.instructions.value = source.instructions ?? '';
+      form.elements.target.value = source.mission_target;
+      form.elements.unit.value = String(source.unit_number);
+    }
     updatePathways();
+    if (source) {
+      form.elements.pathway.value = source.pathway_id;
+      form.elements.class.value = '';
+      form.elements.due.value = '';
+      content.querySelector('.hw-hero-copy p').textContent = 'Copied assignment. Choose a class, recipients and a new deadline before publishing.';
+      content.querySelector('[data-hw-list]').onclick = () => {
+        if (window.confirm('Discard this unpublished homework? Your changes will be lost.')) overview();
+      };
+    }
     submit(form, data => {
       const selected = data.get('scope') === 'selected' ? data.getAll('student') : null;
       if (!rosterReady || !students.length || selected?.length === 0) throw new Error('Choose a class and eligible recipients.');
@@ -208,6 +223,16 @@ export async function openHomework({ mount, client, staff, onBack }) {
       });
     });
   };
+  const deleteAssignment = async (assignment, button) => {
+    if (isCurrent(assignment) || button.disabled) return;
+    if (!window.confirm('Permanently delete "' + assignment.title + '"? Homework completion history for this assignment will be removed. Vocabulary progress, XP and merits will not change. This cannot be undone.')) return;
+    button.disabled = true;
+    errorBox.hidden = true;
+    try {
+      await homeworkRpc(client, 'homework_delete', { p_id: assignment.id });
+      await overview();
+    } catch (error) { showError(error); button.disabled = false; }
+  };
   const detail = id => load(async () => {
     const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
     if (!assignment) throw new Error('This assignment is unavailable.');
@@ -224,9 +249,11 @@ export async function openHomework({ mount, client, staff, onBack }) {
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
         <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p></div>
         <div class="hw-detail-tools"><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span>
-          ${editable || canArchive ? '<button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>' : ''}</div>
+          <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button></div>
       </section>
       <div id="hw-manage-actions" class="hw-manage-actions" hidden>
+      <button type="button" class="hw-action-item" data-hw-duplicate>Duplicate assignment</button>
+      ${!isCurrent(assignment) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-delete>Delete assignment</button>' : ''}
       ${editable ? `<details class="hw-manage-panel"><summary>Edit title, instructions or deadline</summary><form class="hw-form" data-hw-edit>
         <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
         <label>Instructions<textarea name="instructions" maxlength="4000">${h(assignment.instructions)}</textarea></label>
@@ -277,6 +304,9 @@ export async function openHomework({ mount, client, staff, onBack }) {
         if (panel.open) for (const other of menu.querySelectorAll('details[open]')) if (other !== panel) other.open = false;
       });
     }
+    content.querySelector('[data-hw-duplicate]').onclick = () => create(assignment);
+    const deleteButton = content.querySelector('[data-hw-delete]');
+    if (deleteButton) deleteButton.onclick = () => deleteAssignment(assignment, deleteButton);
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
     let selectedStatus = '';
@@ -370,7 +400,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
       <label><span>${icon('filter')} Status</span><select data-hw-filter>${option('', 'All assignments')}${['Upcoming','Overdue','Completed','Cancelled','Archived'].map(s => option(s,s)).join('')}</select></label>
       <label><span>${icon('sort')} Sort</span><select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}${option('overdue','Most overdue')}${option('lowest','Lowest completion')}${option('highest','Highest completion')}</select></label></div>
       <div class="hw-view-tabs" aria-label="Assignment views"><button type="button" class="button" data-hw-view="" aria-pressed="true">All assignments</button><button type="button" class="button" data-hw-view="current" aria-pressed="false">Current</button><button type="button" class="button" data-hw-view="history" aria-pressed="false">History</button></div><div class="hw-results-heading"><h3>${icon('list')} <span data-hw-result-title>Assignments</span></h3><span data-hw-result-count></span></div><div data-hw-results class="hw-assignment-grid"></div></section>`;
-    content.querySelector('[data-hw-create]').onclick = create;
+    content.querySelector('[data-hw-create]').onclick = () => create();
     content.querySelector('[data-hw-refresh]').onclick = overview;
     const classFilter = content.querySelector('[data-hw-class]');
     const search = content.querySelector('[data-hw-search]');
@@ -411,7 +441,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden><button type="button" class="hw-action-item" data-hw-card-view>View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>Duplicate assignment</button>${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
           <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
@@ -426,7 +456,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
       content.querySelector('[data-hw-result-count]').textContent = visibleCount + (visibleCount === 1 ? ' assignment' : ' assignments');
       for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.hwView===view));
       const first = results.querySelector('[data-hw-first]');
-      if (first) first.onclick = create;
+      if (first) first.onclick = () => create();
       const reset = results.querySelector('[data-hw-reset]');
       if (reset) reset.onclick = () => {
         view = '';
@@ -435,6 +465,29 @@ export async function openHomework({ mount, client, staff, onBack }) {
         search.focus();
       };
       for (const button of results.querySelectorAll('[data-hw-id]')) button.onclick = () => detail(button.dataset.hwId);
+      const menus = [...results.querySelectorAll('.hw-card-menu')];
+      const close = menu => {
+        menu.querySelector('.hw-card-menu-panel').hidden = true;
+        menu.querySelector('.hw-menu-toggle').setAttribute('aria-expanded','false');
+      };
+      for (const menu of menus) {
+        const a = assignments.find(item => item.id === menu.closest('article').querySelector('[data-hw-id]').dataset.hwId);
+        const toggle = menu.querySelector('.hw-menu-toggle');
+        const panel = menu.querySelector('.hw-card-menu-panel');
+        toggle.onclick = () => {
+          const opening = panel.hidden;
+          menus.forEach(close);
+          if (opening) { panel.hidden = false; toggle.setAttribute('aria-expanded','true'); }
+        };
+        menu.onkeydown = event => {
+          if (event.key === 'Escape') { close(menu); toggle.focus(); }
+        };
+        menu.onfocusout = event => { if (!menu.contains(event.relatedTarget)) close(menu); };
+        panel.querySelector('[data-hw-card-view]').onclick = () => detail(a.id);
+        panel.querySelector('[data-hw-card-duplicate]').onclick = () => create(a);
+        const remove = panel.querySelector('[data-hw-card-delete]');
+        if (remove) remove.onclick = () => deleteAssignment(a, remove);
+      }
     };
     for (const tab of tabs) tab.onclick = () => { view = tab.dataset.hwView; statusFilter.value = ''; draw(); };
     search.oninput = draw;
