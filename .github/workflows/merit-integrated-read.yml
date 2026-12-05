@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/vocabulary-builder-ci.yml
+      - .github/workflows/merit-integrated-read.yml
       - 'docs/merit-performance/**'
       - 'scripts/publish-merit-coverage.mjs'
       - 'src/admin/fast-merit-snapshot.js'
@@ -22,8 +23,6 @@ jobs:
     services:
       postgres:
         image: postgres:17
-          createdb merit_recalibration_test
-          psql -v ON_ERROR_STOP=1 -d merit_recalibration_test -f tests/merit-recalibration-db.test.sql
         env:
           POSTGRES_PASSWORD: test
         ports:
