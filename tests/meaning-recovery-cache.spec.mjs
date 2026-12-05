@@ -15,36 +15,39 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v2'],
   ['src/app.js', hubVersion],
   ['src/return-target.js', null],
+  ['src/views/admin.js', 'numbered-merits-v2'],
+  ['src/vocabulary/merit-awards.js', adaptiveVersion + '-numbered-merits-v2'],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
   ['src/reporting/snapshot-cache.js', 'reporting-architecture-v1'],
   ['src/reporting/overview-coverage.js', 'cold-v1'],
   ['src/reporting/activity-queries.js', 'adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1'],
-  ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1-unified-reporting-v1'],
-  ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1'],
-  ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1'],
-  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1'],
-  ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1'],
+  ['src/vocabulary/merits.js', 'adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/vocabulary/student-progress.js', 'adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/vocabulary/practice-habits.js', 'adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/vocabulary/teacher-app.js', 'adaptive-v3-2c-v1-merit-integrity-v1-unified-reporting-v1-numbered-merits-v2'],
+  ['src/vocabulary/teacher-views.js', 'adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/admin/activity-model.js', 'adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2'],
+  ['src/reporting/vocabulary.js', 'adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/admin/fast-merit-snapshot.js', 'merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2'],
+  ['src/admin/activity-data.js', 'merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1-class-teacher-names-v1-numbered-merits-v2'],
   ['src/vocabulary/battles-app.js', 'arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2-click-v1'],
   ['src/views/home.js', homeVersion],
-  ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1'],
+  ['src/views/student-progress.js', 'chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1'],
+  ['src/reporting/student-progress-overview.js', 'class-teacher-names-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2'],
   ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2'],
   ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
-  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1'],
+  ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
@@ -202,7 +205,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
-          ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1']
+          ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
           expectedUrls.sort(), `${label}: ${path}`);
@@ -217,6 +220,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
     if (previousRelease === currentProduction) {
       await exerciseMeritPopup(warm, origin);
+      await exerciseMeritPopup(warm, origin, true);
       await exerciseAdaptiveStudent(warm, origin);
     }
   });
@@ -259,9 +263,9 @@ test('staff stylesheet templates are inert until restored', async t => {
   for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
 });
 
-async function exerciseMeritPopup(page, origin) {
+async function exerciseMeritPopup(page, origin, numbered = false) {
   await page.goto(origin + '/fixture.html');
-  await page.evaluate(async url => {
+  await page.evaluate(async ({url,numbered}) => {
     const {bootApp} = await import(url);
     const root = document.createElement('main');
     root.id = 'app';
@@ -281,7 +285,9 @@ async function exerciseMeritPopup(page, origin) {
       mission_kind:'pathway', outcome:'pass', completed_at:'2026-11-29T00:00:00Z'
     })));
     const awards = [];
+    const pending = new Map(students.map(({id})=>[id,[17]]));
     const calls = {auth:0,writes:[],complete:null,addNewMerit() {
+      pending.get('student-a').push(18);
       for (const pathway_stage of ['recognise','match','apply','recall','mastery']) {
         missions.push({...missions[0],unit_number:2,pathway_stage});
       }
@@ -303,6 +309,10 @@ async function exerciseMeritPopup(page, origin) {
         };
       })},
       rpc:async name => {
+        if (numbered && name==='read_conditional_merit_inputs') return {data:{state:'numbered',
+          numbered:{assignedClassCount:2,students:students.map(s=>({studentId:s.id,displayName:s.display_name,
+            className:s.class_name,pendingNumbers:pending.get(s.id).filter(number=>
+              !awards.some(a=>a.student_id===s.id&&a.merit_number===number))}))}}};
         if (name==='read_conditional_merit_inputs') return {error:{code:'PGRST202'}};
         if (name!=='read_fast_merit_inputs') throw new Error('Unexpected RPC: ' + name);
         return {data:{state:'ready',version:'canonical-readiness-v1',coverage:{},inputs:{
@@ -310,7 +320,7 @@ async function exerciseMeritPopup(page, origin) {
         }}};
       }
     });
-  }, '/src/app.js?v=' + hubVersion);
+  }, {url:'/src/app.js?v=' + hubVersion,numbered});
 
   const dialog = page.locator('[data-merit-dialog]');
   const clear = dialog.locator('[data-student-id="student-a"]');
@@ -342,19 +352,20 @@ async function exerciseMeritPopup(page, origin) {
   assert.deepEqual(await clear.boundingBox(),clearBounds);
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
-  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)]]});
+  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',numbered?17:1)]]});
   await page.evaluate(() => {window.meritBatch.addNewMerit();window.meritBatch.complete(null);});
   await count(2);
   assert.equal(await clear.count(),0);
   await dialog.locator('[data-merit-dismiss]').click();
   await count(3);
   await badge.click();
-  assert.equal(await clear.getAttribute('data-merit-numbers'),'[2]');
+  assert.equal(await clear.getAttribute('data-merit-numbers'),numbered?'[18]':'[2]');
   assert.deepEqual(await dialog.locator('.merit-dialog__class-heading span').allTextContents(),['2 merits','1 merit']);
   assert.ok(await badge.isVisible());
 
-  page.on('dialog', d => d.accept());
-  const expectedBulk = [row('student-a',2),row('student-b',1),row('student-c',1)];
+  const acceptDialog = d => d.accept();
+  page.on('dialog', acceptDialog);
+  const expectedBulk = [row('student-a',numbered?18:2),row('student-b',numbered?17:1),row('student-c',numbered?17:1)];
   await all.click();
   await awaitWrites(2);
   assert.equal(await all.getAttribute('aria-busy'),'true');
@@ -367,10 +378,11 @@ async function exerciseMeritPopup(page, origin) {
 
   await all.click();
   await awaitWrites(3);
-  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',1)],expectedBulk,expectedBulk]});
+  assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',numbered?17:1)],expectedBulk,expectedBulk]});
   await page.evaluate(() => window.meritBatch.complete(null));
   await page.waitForFunction(() => !document.querySelector('#app .home-merit-bell__count'));
   assert.equal(await dialog.locator('.merit-dialog__class-heading').count(),0);
+  page.off('dialog', acceptDialog);
 }
 
 async function exerciseAdaptiveStudent(page, origin) {

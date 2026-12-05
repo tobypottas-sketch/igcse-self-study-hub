@@ -1,7 +1,7 @@
 import { escapeHtml } from '../views/html.js';
 import { fetchAllRows } from './teacher-paging.js?v=adaptive-v3-2c-v1';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
-import { verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 // Read-only and student-scoped. Counting answered attempts includes retries, which are labelled as attempts.
 // Exact HEAD counts avoid the PostgREST 1,000-row cap; active seconds are paged and summed.

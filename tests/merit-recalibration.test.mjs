@@ -39,3 +39,26 @@ test('opening evaluates deduplicated legacy mission progress through the existin
     awardedNumbers:[],protectedNumbers:[1],highWater:1,progressFifteenths:9
   });
 });
+
+test('authoritative balances show pending, awarded, carry-over and rollback clearly',async()=>{
+  const {numberedStudentMeritCopy,numberedMeritAlerts}=await import('../src/vocabulary/merits.js');
+  const student={studentId:'s',displayName:'Example',className:'Class',awarded:16,
+    pendingNumbers:[17,18,19,20,21,22,23],creditFifteenths:9,earnedToday:0,mode:'active'};
+  assert.match(numberedStudentMeritCopy(student).copy,/16 awarded · 7 awaiting teacher approval.*2 more eligible mastered sets/);
+  assert.match(numberedStudentMeritCopy({...student,earnedToday:2}).copy,/Daily limit reached.*carry forward/);
+  assert.match(numberedStudentMeritCopy({...student,mode:'frozen'}).copy,/School merit earning is paused/);
+  assert.deepEqual(numberedMeritAlerts({students:[student],assignedClassCount:1}).students[0].pendingMeritNumbers,student.pendingNumbers);
+});
+
+test('the conditional notifier consumes numbered balances without consulting legacy evidence',async()=>{
+  const {refreshFastMeritSnapshot}=await import('../src/admin/fast-merit-snapshot.js');
+  const reads=[];
+  const result=await refreshFastMeritSnapshot({async rpc(name){
+    reads.push(name);
+    return {data:{state:'numbered',numbered:{assignedClassCount:1,students:[
+      {studentId:'s',displayName:'Example',className:'Class',pendingNumbers:[17,18,19,20,21,22,23]}
+    ]}}};
+  }},{fallback:()=>assert.fail('legacy fallback used')});
+  assert.deepEqual(reads,['read_conditional_merit_inputs']);
+  assert.equal(result.snapshot.pendingMerits,7);
+});

@@ -3,7 +3,7 @@
 export async function saveVocabularyMerits(client, actorId, studentId, meritNumbers) {
   const numbers=[...new Set(meritNumbers)].sort((a,b)=>a-b);
   if(!numbers.length)return;
-  if(!actorId || !studentId || !numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=1000))
+  if(!actorId || !studentId || !numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=2147483647))
     throw new Error('Invalid merit request');
   // A backlog can exceed ten merits. Keep each server request bounded and
   // preserve the possibility of retrying an already-confirmed earlier batch.
@@ -20,7 +20,7 @@ export async function saveVocabularyMerits(client, actorId, studentId, meritNumb
 }
 
 export async function saveVocabularyMeritSelection(client, expectedActorId, entries) {
-  if (!expectedActorId || !entries.every(({studentId,number})=>studentId && Number.isInteger(number) && number>=1 && number<=1000)) {
+  if (!expectedActorId || !entries.every(({studentId,number})=>studentId && Number.isInteger(number) && number>=1 && number<=2147483647)) {
     throw new Error('Invalid merit selection');
   }
   const unique = [...new Map(entries.map(entry => [JSON.stringify([entry.studentId,entry.number]),entry])).values()];

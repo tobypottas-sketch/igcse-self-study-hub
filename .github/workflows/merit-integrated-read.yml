@@ -34,12 +34,16 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/merit-integrated-read.test.mjs tests/fast-merit-calculation.test.mjs tests/merit-coverage-snapshot.test.mjs tests/mission-merit-policy.test.mjs tests/merit-recalibration.test.mjs
+      - run: npm install --no-save --package-lock=false pg@8.16.3
       - run: |
           psql -v ON_ERROR_STOP=1 -f tests/merit-snapshot-db-fixture.sql -f tests/merit-snapshot-db-read-dependency.sql -f docs/merit-performance/candidate-snapshot.sql -f docs/merit-performance/compact-read-candidate.sql -f tests/merit-snapshot-db-checks.sql -f tests/merit-snapshot-db-compact-checks.sql
           createdb merit_popup_batch_test
           psql -v ON_ERROR_STOP=1 -d merit_popup_batch_test -f tests/merit-popup-batch-db.test.sql
           createdb merit_recalibration_test
           psql -v ON_ERROR_STOP=1 -d merit_recalibration_test -f tests/merit-recalibration-db.test.sql
+          psql -v ON_ERROR_STOP=1 -d merit_recalibration_test -f tests/merit-recalibration-runtime.test.sql
+          createdb merit_cutover_test
+          MERIT_RECALIBRATION_TEST_DATABASE_URL=postgresql://postgres:test@localhost:5432/merit_cutover_test node --test tests/merit-recalibration-cutover.test.mjs
         env:
           PGHOST: localhost
           PGPORT: 5432

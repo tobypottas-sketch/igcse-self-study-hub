@@ -1,15 +1,15 @@
-import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1';
-import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2';
+import { buildMeritStatus, loadStaffNumberedMerits, numberedMeritAlerts } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
 import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
-import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1';
+import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 
 const previewAwarded = new Set();
 
@@ -92,11 +92,37 @@ export async function loadAssignedClassIds(client, actorId) {
   return new Set(rows.map(row=>row.class_id).filter(Boolean));
 }
 
+// Optional display metadata; existing assignment and profile RLS remain authoritative.
+export async function loadClassTeacherNames(client, classIds) {
+  const allowed = new Set(classIds);
+  try {
+    const assignments = await fetchAllRowsForIds(classIds, ids => client.from('teacher_classes')
+      .select('class_id,teacher_id',{count:'exact'}).in('class_id',ids).order('class_id').order('teacher_id'), {label:'class teachers'});
+    const scoped = assignments.filter(a => allowed.has(a.class_id) && a.teacher_id);
+    const profiles = await fetchAllRowsForIds(scoped.map(a=>a.teacher_id), ids => client.from('profiles')
+      .select('id,display_name,role,active',{count:'exact'}).in('id',ids).order('id'), {label:'teacher names'});
+    const byId = new Map(profiles.filter(p=>p.active!==false && ['teacher','admin'].includes(p.role) && p.display_name?.trim()).map(p=>[p.id,p.display_name.trim()]));
+    const names = new Map();
+    for (const a of scoped) {
+      if (!byId.has(a.teacher_id)) continue;
+      if (!names.has(a.class_id)) names.set(a.class_id,new Set());
+      names.get(a.class_id).add(byId.get(a.teacher_id));
+    }
+    return new Map([...names].map(([id,values])=>[id,[...values].sort((a,b)=>a.localeCompare(b))]));
+  } catch { return new Map(); } // Optional names must not block reporting.
+}
+
 export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, measure = (_,work) => work() } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
   // Keep the original full-data path for Staff Administration and the merit notifier.
+  const numberedRequest=loadStaffNumberedMerits(client,assignedActorId===null).then(value=>({value}),error=>({error}));
+  if (meritOnly) {
+    const {value,error}=await numberedRequest;
+    if(error)throw error;
+    if(value)return numberedMeritAlerts(value);
+  }
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';
   const batched = progressive && useEvidenceRpc;
@@ -112,6 +138,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const thresholdByClass = new Map(classes.map(row => [row.id, Number(row.merit_pathways_required) || 2]));
   let rows = records ?? [];
   const scopedClasses=classes.filter(c=>assigned===null||assigned.has(c.id));
+  const teacherNamesRequest = progressive ? loadClassTeacherNames(client,scopedClasses.map(c=>c.id)) : Promise.resolve(new Map());
   const students = payloads(rows,'student').filter(row => assigned === null || assigned.has(row.class_id)).map(row => ({
     id:row.student_id,
     displayName:row.display_name,
@@ -208,7 +235,8 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     return {students:alerts,pendingMerits:alerts.reduce((sum,s)=>sum+s.pendingMerits,0),...(assigned===null?{}:{assignedClassCount:classes.filter(c=>assigned.has(c.id)).length})};
   }
   const vocabUnits=[...new Map(normalizedOccurrences.map(o=>[o.unitNumber,{unitNumber:o.unitNumber,unitTitle:o.unitTitle}])).values()];
-  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name}));
+  const teacherNames=await teacherNamesRequest;
+  const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name,teacherNames:teacherNames.get(c.id)??[]}));
   // Non-progressive callers overlap coverage computation with the evidence and number requests.
   const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
   const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);
@@ -251,7 +279,9 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
       return {missions:mr.value,globalMastery:normalizeGlobal(detailRows),unitMastery:normalizeUnit(detailRows),coverageByUnit,adaptiveCompletions};
     };
     const details=await (batched&&revision===null?fetchDetails():loadSharedDetails(rosterKey,fetchDetails));
-    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,measure}));
+    const {value:numberedMerits,error}=await numberedRequest;
+    if(error)throw error;
+    const dashboard=await measure('final-model', () => buildActivityDashboard({...common,...details,numberedMerits,measure}));
     return {...dashboard,classes:classList,vocabUnits};
   }
   const coverageResult=await coverageRequest;
@@ -259,7 +289,9 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const mr=await missionsRequest;if(mr.error)throw mr.error;
     const {value:adaptiveCompletions,error:adaptiveError}=await adaptiveRequest;
     if(adaptiveError)throw adaptiveError;
-    const dashboard=buildActivityDashboard({...common,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
+    const {value:numberedMerits,error}=await numberedRequest;
+    if(error)throw error;
+    const dashboard=buildActivityDashboard({...common,numberedMerits,missions:mr.value,globalMastery:normalizeGlobal(rows),unitMastery:normalizeUnit(rows),coverageByUnit:coverageResult.value,adaptiveCompletions});
   return selectedPeriod ? {...dashboard,classes:classList,vocabUnits} : dashboard;
 }
 

@@ -1,5 +1,5 @@
 // Default operation is read-only. The disposable rehearsal also rolls back
-// its temporary ledger rows. This tool cannot activate the policy.
+// its temporary ledger rows. Live state changes require an explicit approval token.
 import {createHash} from 'node:crypto';
 import {Client} from 'pg';
 import {atomicMeritCoverage} from '../src/vocabulary/merit-atomic-evaluation.js';
@@ -10,10 +10,15 @@ import {protectedMeritOpening} from '../src/vocabulary/merit-recalibration.js';
 
 const mode = process.argv[2] ?? '--report';
 const databaseUrl = process.env.MERIT_RECALIBRATION_DATABASE_URL;
-if (!databaseUrl || !['--report','--rehearse'].includes(mode)) {
-  throw new Error('Set MERIT_RECALIBRATION_DATABASE_URL and choose --report or --rehearse');
+if (!databaseUrl || !['--report','--rehearse','--activate','--freeze'].includes(mode)) {
+  throw new Error('Set MERIT_RECALIBRATION_DATABASE_URL and choose --report, --rehearse, --activate or --freeze');
 }
 const rehearse = mode === '--rehearse';
+const activate = mode === '--activate';
+const mutate = activate || mode === '--freeze';
+if (mutate && process.env.MERIT_RECALIBRATION_APPROVAL !== mode.slice(2)) {
+  throw new Error('Explicit approval for this merit policy operation is required');
+}
 if (rehearse && !['localhost','127.0.0.1','[::1]'].includes(new URL(databaseUrl).hostname)) {
   throw new Error('The rehearsal requires a disposable local database');
 }
@@ -32,10 +37,10 @@ const group = (rows, key) => {
 };
 
 async function reconcile() {
-  await db.query(rehearse ? 'begin isolation level repeatable read' :
+  await db.query((rehearse || activate) ? 'begin isolation level repeatable read' :
     'begin isolation level repeatable read read only');
   await db.query("set local statement_timeout='30s'");
-  if (rehearse) {
+  if (rehearse || activate) {
     await db.query("set local lock_timeout='1s'");
     // Take locks before acquiring any evidence snapshot. A busy writer causes
     // a retryable failure rather than silently dropping concurrent progress.
@@ -45,7 +50,10 @@ async function reconcile() {
       public.vocabulary_set_members,public.vocabulary_missions,public.vocabulary_unit_mastery,
       public.vocabulary_adaptive_challenges,public.vocabulary_adaptive_completions,
       public.vocabulary_pathway_sets,public.vocabulary_merit_awards in share mode`);
-    await db.query('lock table private.merit_v2_openings in share row exclusive mode');
+    await db.query('lock table private.merit_v2_policy,private.merit_v2_openings in share row exclusive mode');
+    const [{mode}] = await read('select mode from private.merit_v2_policy where singleton');
+    if (activate && mode === 'active') return {alreadyActive:true};
+    if (mode !== 'legacy') throw new Error('Expected legacy mode before cutover');
   }
   const [{cutoff, state}] = await read(`select clock_timestamp()::text cutoff,
     public.vocabulary_atomic_merit_catalogue_state() as state`);
@@ -102,12 +110,14 @@ async function reconcile() {
     studentsWithPartialProgress:sum.studentsWithPartialProgress+Number(row.progressFifteenths>0)
   }),{students:0,awarded:0,pending:0,studentsWithPartialProgress:0});
 
-  if (rehearse) {
-    const stage = row => db.query(`select private.stage_merit_v2_opening(
-      $1::uuid,$2::timestamptz,$3::text,$4::integer[],$5::integer[],$6::integer) as installed`,
-      [row.id,cutoff,row.proof,row.awardedNumbers,row.protectedNumbers,row.progressFifteenths]);
-    for(const row of openings) if (!(await stage(row)).rows[0].installed) throw new Error('Expected empty rehearsal ledger');
-    for(const row of openings) if ((await stage(row)).rows[0].installed) throw new Error('Opening replay inserted twice');
+  if (rehearse || activate) {
+    const stage = () => db.query(`select count(*) filter(where private.stage_merit_v2_opening(
+      x.id,$1::timestamptz,x.proof,x."awardedNumbers",x."protectedNumbers",x."progressFifteenths"))::int as installed
+      from jsonb_to_recordset($2::jsonb) as x(id uuid,proof text,"awardedNumbers" integer[],
+        "protectedNumbers" integer[],"progressFifteenths" integer)`,
+      [cutoff,JSON.stringify(openings)]);
+    if ((await stage()).rows[0].installed!==openings.length) throw new Error('Expected empty opening ledger');
+    if (rehearse && (await stage()).rows[0].installed!==0) throw new Error('Opening replay inserted twice');
     const actual=await read(`select student_id,awarded_numbers,protected_numbers,high_water,progress_fifteenths
       from private.merit_v2_openings order by student_id`);
     if (actual.length!==openings.length || actual.some((a,i)=>{
@@ -117,15 +127,30 @@ async function reconcile() {
         JSON.stringify(a.awarded_numbers)!==JSON.stringify(e.awardedNumbers) ||
         JSON.stringify(a.protected_numbers)!==JSON.stringify(e.protectedNumbers);
     })) throw new Error('Protected ledger differs from legacy calculation');
-    totals.protectedPendingInRehearsal=actual.reduce((n,row)=>n+row.protected_numbers.length,0);
+    totals.protectedPending=actual.reduce((n,row)=>n+row.protected_numbers.length,0);
+    const changed=await db.query(`update private.merit_v2_policy set mode='active',cutoff=$1
+      where singleton and mode='legacy' returning cutoff::text`,[cutoff]);
+    if(changed.rowCount!==1)throw new Error('Policy activation did not reconcile');
+    const [{count}] = await read(`select count(*)::int from private.merit_v2_openings o
+      where o.protected_numbers is distinct from private.merit_v2_pending_numbers(o.student_id)`);
+    if(count!==0)throw new Error('Numbered pending projection differed from the opening');
+    totals.cutoff=changed.rows[0].cutoff;
   }
   return totals;
 }
 
 try {
   await db.connect();
-  const totals=await reconcile();
-  await db.query('rollback');
+  let totals;
+  if (mode === '--freeze') {
+    await db.query('begin');
+    await db.query("set local statement_timeout='10s'");
+    await db.query('select private.freeze_merit_v2()');
+    totals={frozen:true};
+  } else {
+    totals=await reconcile();
+  }
+  await db.query(mutate ? 'commit' : 'rollback');
   console.log(JSON.stringify({mode,...totals}));
 } catch (error) {
   // The error detail can contain student identifiers. Keep console output aggregate-only.

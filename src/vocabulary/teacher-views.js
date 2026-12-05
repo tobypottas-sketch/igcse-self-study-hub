@@ -3,7 +3,7 @@ import { teamsFollowUpMessage } from './follow-up-plan.js';
 import { renderVocabularyActivityStudio } from './teacher-activity-studio.js';
 import { skillLabel } from './skill-profile.js';
 import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from './pathway-model.js';
-import { habitsLastPractice } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1';
+import { habitsLastPractice } from './practice-habits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 // Teacher / admin analytics views. Presentation only: every figure comes from the builders that already feed these screens.
 // One status-pill system (data-tone: done / mid / start / locked / warn / quiet) and one button system (primary / secondary / quiet).
@@ -152,8 +152,8 @@ function meritPanel(merits) {
   if (merits.available === false) return '<aside class="vocab-merit-panel vocab-merit-panel--quiet" data-merit-panel><strong>Merits</strong> <span>Merit evidence unavailable. Refresh to retry.</span></aside>';
   const pending = (merits.rows ?? []).filter(row => row.pendingNumbers.length);
   if (!pending.length) return `<aside class="vocab-merit-panel vocab-merit-panel--quiet" data-merit-panel><strong>Merits</strong> <span>None waiting.</span></aside>`;
-  const list = pending.map(row => `<li class="vocab-merit-row" data-merit-student="${escapeHtml(row.studentId)}"><span><strong>${escapeHtml(row.displayName)}</strong><small>${escapeHtml(row.passedMissions ?? 0)} qualifying missions passed${row.equivalentAchievementCredits ? ` + ${escapeHtml(row.equivalentAchievementCredits)} equivalent achievement credits` : ''} · ${escapeHtml(row.pendingNumbers.length)} merit${row.pendingNumbers.length === 1 ? '' : 's'} to award</small></span><button class="vocab-button vocab-button--secondary" data-action="teacher-award-merit" data-student-id="${escapeHtml(row.studentId)}">Mark awarded</button></li>`).join('');
-  return `<article class="vocab-teacher-panel vocab-merit-panel" data-merit-panel><h2 title="First merit after three qualifying achievement credits, then one per five additional credits, plus one per mastered pathway. Verified accelerated achievements count only once alongside standard missions. Tap Mark awarded after you have given it.">Merits to award (${pending.length})</h2><ul class="vocab-merit-list">${list}</ul></article>`;
+  const list = pending.map(row => `<li class="vocab-merit-row" data-merit-student="${escapeHtml(row.studentId)}"><span><strong>${escapeHtml(row.displayName)}</strong><small>${merits.numbered ? `${escapeHtml(row.awarded)} awarded · ` : `${escapeHtml(row.passedMissions ?? 0)} qualifying missions passed${row.equivalentAchievementCredits ? ` + ${escapeHtml(row.equivalentAchievementCredits)} equivalent achievement credits` : ''} · `}${escapeHtml(row.pendingNumbers.length)} merit${row.pendingNumbers.length === 1 ? '' : 's'} to award</small></span><button class="vocab-button vocab-button--secondary" data-action="teacher-award-merit" data-student-id="${escapeHtml(row.studentId)}">Mark awarded</button></li>`).join('');
+  return `<article class="vocab-teacher-panel vocab-merit-panel" data-merit-panel><h2 title="${merits.numbered ? 'Includes protected and newly earned merits. Tap Mark awarded after you have given them.' : 'First merit after three qualifying achievement credits, then one per five additional credits, plus one per mastered pathway. Verified accelerated achievements count only once alongside standard missions. Tap Mark awarded after you have given it.'}">Merits to award (${pending.length})</h2><ul class="vocab-merit-list">${list}</ul></article>`;
 }
 function stat(labelText, value, detail, extra = '') { return `<article class="vocab-insight-card"><p>${escapeHtml(labelText)}</p><strong>${escapeHtml(value)}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${extra}</article>`; }
 

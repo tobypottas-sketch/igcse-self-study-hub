@@ -28,7 +28,31 @@ Deno.serve(async(request)=>{
     if(authError||!user)return json({error:'Session expired'},401);
     const payload=await request.json().catch(()=>null);
     const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
-    if (Array.isArray(payload?.entries)) {
+    const isBatch = Array.isArray(payload?.entries);
+    if (isBatch && payload.expectedActorId !== user.id) return json({error:'Authentication changed'},403);
+    const limit = isBatch ? 1024 : 10;
+    const requested = isBatch ? payload.entries : Array.isArray(payload?.meritNumbers)
+      ? payload.meritNumbers.map((number:unknown)=>({studentId:payload.studentId,number})) : null;
+    if (!requested || requested.length < 1 || requested.length > limit ||
+      requested.some((entry:{studentId?:string,number?:number})=>
+        !UUID.test(entry?.studentId ?? '') || !Number.isSafeInteger(entry?.number) ||
+        Number(entry.number) < 1 || Number(entry.number) > 2147483647))
+      return json({error:'Invalid merit selection'},400);
+    const normalized = new Map<string,{studentId:string,number:number}>();
+    for (const {studentId,number} of requested) normalized.set(studentId+':'+number,{studentId,number});
+    const entries = [...normalized.values()];
+    if (new Set(entries.map(entry=>entry.studentId)).size>256)
+      return json({error:'Invalid merit selection'},400);
+    const {data:numbered,error:numberedError}=await service.rpc('confirm_numbered_merits',{
+      p_actor:user.id,p_entries:entries
+    });
+    // The compatible Edge Function can be deployed ahead of the migration.
+    if(numberedError && numberedError.code!=='PGRST202') throw numberedError;
+    if(numbered) {
+      if(numbered.ok!==true)return json({error:'Merit eligibility changed; refresh and retry'},409);
+      return json(isBatch ? numbered : {ok:true,recorded:entries.map(entry=>entry.number)});
+    }
+    if (isBatch) {
       if (payload.expectedActorId !== user.id) return json({error:'Authentication changed'},403);
       if (payload.entries.length < 1 || payload.entries.length > 1024)
         return json({error:'Invalid merit selection'},400);
