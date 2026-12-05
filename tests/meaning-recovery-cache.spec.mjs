@@ -58,6 +58,7 @@ const releaseModules = new Map([
   ['src/vocabulary/graphics-delivery.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
+const operatorOnly = 'src/vocabulary/merit-recalibration.js';
 const lazyVocabularyUsage = 'src/vocabulary/staff-usage.js';
 const lazyHomework = 'src/homework/centre.js';
 const lazyRewardsSandbox = 'src/vocabulary/rewards-sandbox-view.js';
@@ -195,8 +196,9 @@ for (const [label, previousRelease, priorHubVersion] of [
         return entry.match(/import\('\.\/(vocabulary\/staff-usage\.js\?[^']+)'\)/)?.[1];
       },hubVersion);
       assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
+      assert.ok(!hits.some(url => url.split('?')[0] === '/' + operatorOnly), 'Merit migration code stays off browser startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, homeworkReference, 'src/admin/sandbox-shop.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'
