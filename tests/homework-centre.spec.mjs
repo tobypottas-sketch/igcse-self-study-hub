@@ -291,6 +291,8 @@ test('student notification inbox acknowledges once and opens homework',async({pa
  });
  await expect(page.getByRole('dialog')).toBeVisible();
  await expect(page.getByText('New homework assigned')).toBeVisible();
+ await expect(page.locator('.sn-header-art')).toBeVisible();
+ await expect.poll(()=>page.locator('.sn-illustration').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
  await page.getByRole('button',{name:'View homework'}).click();
  await expect(page.locator('#mount')).toHaveAttribute('data-opened','yes');
  await expect(page.getByRole('dialog')).toBeHidden();
@@ -306,6 +308,8 @@ for(const width of [390,768,1440]){
   await open(page,{populated:true,staff:false});
   await expect(page.getByRole('region',{name:'Your homework overview'})).toBeVisible();
   await expect(page.locator('.hw-learner-card')).toHaveCount(1);
+  await expect(page.locator('.hw-learner-unit-art')).toBeVisible();
+  await expect.poll(()=>page.locator('.hw-learner-hero-art,.hw-learner-unit-art,.hw-learner-history-art').evaluateAll(imgs=>imgs.length>=3&&imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
   await expect(page.getByRole('link',{name:'Start',exact:true})).toBeVisible();
   await expect(page.locator('.hw-learner-progress')).toContainText('0%');
   await verifyLayout(page);
