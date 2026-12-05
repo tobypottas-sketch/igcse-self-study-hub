@@ -15,7 +15,7 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1-notifications-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v2'],
@@ -191,7 +191,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const entry = await (await fetch(url)).text();
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
-      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-actions-v1');
+      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1');
       assert.ok(!hits.some(url=>url.startsWith('/src/admin/sandbox-shop.js')), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
