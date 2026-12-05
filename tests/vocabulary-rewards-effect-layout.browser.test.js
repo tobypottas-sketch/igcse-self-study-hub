@@ -114,7 +114,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     ...(mode==='admin-sandbox'?['src/admin/sandbox-shop.js']:[])]){
     const revision=asset==='vocabulary-shop-card-polish-v2.css'?'v3-toolbar-gallery-v1-click-v1':asset==='vocabulary-effect-shop-previews.css'?'v2':'v2-toolbar-gallery-v1-click-v1';
     const adminIdentityRevision=mode==='admin-sandbox'&&asset.startsWith('src/')?'-sandbox-identity-v1':'';
-    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v6':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
+    const url=asset==='src/admin/sandbox-shop.js'?asset+'?v=student-workspace-v7':asset+'?v=effect-preview-layout-'+revision+adminIdentityRevision;
     assert.ok(loaded.has(url),asset);
   }
   assert.equal(await page.locator('[data-sandbox-identity]').count(),mode==='admin-sandbox'?1:0);

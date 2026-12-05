@@ -329,3 +329,24 @@ test('learner summary icons stay circular and history is collapsed',async({page}
  await expect(history).toHaveAttribute('open','');
  await verifyLayout(page);
 });
+
+test('compact notification panel centers close glyph and uses full-size completion art',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await page.route(hub+'notification-compact-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css"><main id="mount"><button data-student-notifications>Bell <span data-sn-count hidden></span></button></main>'}));
+ await page.goto(hub+'notification-compact-test');
+ await page.evaluate(async()=>{
+ const {startStudentNotifications}=await import('./src/homework/student-notifications.js');
+ const now=new Date().toISOString();
+ const events=['overdue','due','completed'].map((kind,i)=>({key:'k'+i,assignment_id:'a'+i,kind,title:'Unit '+i+' practice',created_at:now,due_at:kind==='completed'?null:now,read_at:kind==='completed'?now:null}));
+ startStudentNotifications({root:document.querySelector('#mount'),isCurrent:()=>true,autoOpen:false,client:{rpc:async()=>({data:events})}});
+ });
+ await expect(page.locator('[data-sn-count]')).toHaveText('2');
+ await page.locator('[data-student-notifications]').click();
+ await expect(page.locator('.sn-item')).toHaveCount(3);
+ await expect.poll(()=>page.locator('.sn-illustration').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
+ const geometry=await page.evaluate(()=>{const b=document.querySelector('.sn-header [data-sn-close]').getBoundingClientRect(),s=document.querySelector('.sn-close-icon').getBoundingClientRect(),list=document.querySelector('.sn-list');return {x:Math.abs(b.x+b.width/2-s.x-s.width/2),y:Math.abs(b.y+b.height/2-s.y-s.height/2),scroll:list.scrollHeight-list.clientHeight,width:document.querySelector('.sn-dialog').getBoundingClientRect().width,art:[...document.querySelectorAll('.sn-glyph')].map(e=>e.getBoundingClientRect().height)}});
+ expect(geometry.x).toBeLessThan(1);expect(geometry.y).toBeLessThan(1);expect(geometry.width).toBeLessThanOrEqual(620);expect(geometry.scroll).toBeLessThanOrEqual(2);expect(new Set(geometry.art).size).toBe(1);
+ await expect(page.locator('.sn-item[data-kind="completed"] img')).toHaveAttribute('src','assets/homework/artwork-v3/completed.svg');
+ await page.getByRole('button',{name:'Close notifications'}).click();
+ await expect(page.getByRole('dialog')).toBeHidden();
+});

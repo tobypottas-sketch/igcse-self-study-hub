@@ -588,7 +588,7 @@ export async function bootApp(clientOverride = null) {
       if(currentState.profile?.role==='student' && currentState.profile.active===true) {
         const account=currentState.profile.id,generation=notificationGeneration;
         const isCurrent=()=>generation===notificationGeneration&&currentState.view==='home'&&currentState.profile?.id===account;
-        void import('./homework/student-notifications.js?v=student-polish-v1-experience-v2-artwork-v2').then(({startStudentNotifications})=>{if(isCurrent())stopStudentNotifications=startStudentNotifications({root,client,isCurrent});}).catch(()=>{});
+        void import('./homework/student-notifications.js?v=student-polish-v1-experience-v2-artwork-v2-finish-v1').then(({startStudentNotifications})=>{if(isCurrent())stopStudentNotifications=startStudentNotifications({root,client,isCurrent});}).catch(()=>{});
       }
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
@@ -749,7 +749,7 @@ export async function bootApp(clientOverride = null) {
       mount.textContent = 'Loading homework…';
       root.replaceChildren(mount);
       try {
-        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2');
+        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1');
         if (mount.isConnected) await openHomework({ mount, client, staff, onBack: renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
