@@ -296,7 +296,7 @@ test('student notification inbox acknowledges once and opens homework',async({pa
  await expect(page.getByRole('dialog')).toBeHidden();
  expect(await page.evaluate(()=>window.acks)).toEqual([['assigned:a1']]);
  await page.getByRole('button',{name:'Notifications',exact:true}).click();
- await expect(page.getByText('0 unread')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Unread · 0'})).toBeVisible();
  await page.evaluate(()=>window.stopInbox());
 });
 
@@ -312,3 +312,16 @@ for(const width of [390,768,1440]){
   await page.screenshot({path:info.outputPath('learner-polish-'+width+'.png'),fullPage:true});
  });
 }
+
+test('learner summary icons stay circular and history is collapsed',async({page})=>{
+ await page.setViewportSize({width:1440,height:900});
+ await open(page,{populated:true,staff:false});
+ const icons=await page.locator('.hw-learner-summary .hw-metric-icon').evaluateAll(nodes=>nodes.map(n=>({w:n.getBoundingClientRect().width,h:n.getBoundingClientRect().height})));
+ expect(icons.length).toBe(3);
+ for(const i of icons)expect(Math.abs(i.w-i.h)).toBeLessThan(1);
+ const history=page.locator('.hw-learner-history');
+ await expect(history).not.toHaveAttribute('open','');
+ await history.locator('summary').click();
+ await expect(history).toHaveAttribute('open','');
+ await verifyLayout(page);
+});

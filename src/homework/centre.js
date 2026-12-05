@@ -59,7 +59,7 @@ function progressBar(count, target) {
 
 export async function openHomework({ mount, client, staff, onBack }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
-  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : ''}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${artwork('centre')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${artwork('centre')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
   mount.querySelector('h1').focus();
   const content = mount.querySelector('[data-hw-content]');
@@ -378,10 +378,10 @@ export async function openHomework({ mount, client, staff, onBack }) {
     if (!staff) {
       const groups = { overdue: [], upcoming: [], completed: [] };
       let finished=0;
-      for (const a of assignments) {
+      for (const a of [...assignments].sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))) {
         const student = a.students?.[0];
         const complete = Boolean(student?.completed_at);
-        const closed = Boolean(a.archived_at || student?.transferred_at);
+        const closed = Boolean(a.archived_at || a.cancelled_at || student?.transferred_at);
         const group = complete || closed ? 'completed' : student?.status === 'overdue' ? 'overdue' : 'upcoming';
         if (complete) finished++;
         const status=closed&&!complete?'Closed':labels[student?.status]??'Progress unavailable';
@@ -391,16 +391,15 @@ export async function openHomework({ mount, client, staff, onBack }) {
         groups[group].push(`<article class="hw-card hw-learner-card" data-state="${h(state)}">
           <header class="hw-learner-card-head"><span class="hw-learner-icon">${icon(complete?'preview':'book')}</span><div><span class="hw-learner-eyebrow">VOCABULARY BUILDER</span><h3>${h(a.title)}</h3></div><span class="hw-status" data-state="${h(state)}">${h(status)}</span></header>
           <p class="hw-learner-requirements">${h(requirements(a))}</p>
-          <div class="hw-learner-deadline">${icon('calendar')} <span>Due ${h(dateLabel(a.due_at))} <small>· China time</small></span></div>
+          <div class="hw-learner-deadline">${icon('calendar')} <span>Due ${h(dateLabel(a.due_at))} <small>· China time</small></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
           ${a.instructions?`<p class="hw-instructions hw-learner-instructions">${h(a.instructions)}</p>`:''}
           <div class="hw-learner-progress"><div><strong>Mission progress</strong><span>${percent===null?'—':percent+'%'}</span></div>${progressBar(student?.mission_count,a.mission_target)}</div>
           <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="./vocabulary.html?unit=${encodeURIComponent(a.unit_number)}&amp;pathway=${encodeURIComponent(a.pathway_id)}">${student?.mission_count?'Continue':'Start'}</a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
       }
-      const headings = { upcoming:'Upcoming',overdue:'Overdue',completed:'History' };
-      const hints = { upcoming:'Keep up with your assigned practice.',overdue:'Complete these assignments first.',completed:'Your completed and closed assignments.' };
-      const empty = { upcoming:'No upcoming assignments.',overdue:'No overdue homework. Great work!',completed:'No homework history yet.' };
+      const outstanding=[...groups.overdue,...groups.upcoming];
       content.innerHTML = `<section class="hw-learner-summary" aria-label="Your homework overview">${metric('Upcoming',groups.upcoming.length)}${metric('Overdue',groups.overdue.length,'danger')}${metric('Completed',finished,'good')}</section>
-        <div class="hw-learner-groups">${Object.entries(groups).map(([group,cards])=>`<section class="hw-student-group" data-group="${group}"><header class="hw-learner-section"><div><h2>${icon(group==='overdue'?'calendar':group==='completed'?'preview':'book')} ${headings[group]} <span>${cards.length}</span></h2><p>${hints[group]}</p></div></header>${cards.length?`<div class="hw-learner-grid">${cards.join('')}</div>`:`<p class="hw-empty-inline hw-learner-empty">${empty[group]}</p>`}</section>`).join('')}</div>`;
+        <div class="hw-learner-groups"><section class="hw-student-group" data-group="current"><header class="hw-learner-section"><div><h2>${icon('book')} To do <span>${outstanding.length}</span></h2><p>${groups.overdue.length?'Overdue work first, then nearest deadline.':'Your next assignments, in deadline order.'}</p></div></header>${outstanding.length?`<div class="hw-learner-grid">${outstanding.join('')}</div>`:'<p class="hw-learner-empty">You’re all caught up. No homework to do!</p>'}</section>
+        <details class="hw-student-group hw-learner-history" data-group="completed"><summary class="hw-learner-section"><strong>${icon('preview')} History <span>${groups.completed.length}</span></strong><span class="hw-history-toggle">Completed & closed · Show / hide</span></summary>${groups.completed.length?`<div class="hw-learner-grid">${groups.completed.join('')}</div>`:'<p class="hw-learner-empty">No homework history yet.</p>'}</details></div>`;
       return;
     }
     content.innerHTML = `<section class="hw-board" aria-labelledby="hw-assignments"><header class="hw-board-head"><h2 id="hw-assignments">${icon('list')} Assignments <span>${assignments.length}</span></h2><div class="hw-actions"><button class="button" data-hw-refresh>Refresh data</button><button class="button button--primary" data-hw-create>${icon('plus')} Create homework</button></div></header>
