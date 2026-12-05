@@ -29,3 +29,5 @@
 
 /* Compact exam cards; original Cambridge wordmark on a white surface. */
 .vocab-exam-connection{padding:10px 12px;gap:9px;margin:8px 0}.vocab-exam-content{gap:4px}.vocab-exam-course{background:#fff;color:#173648;border:1px solid #cbd5df;letter-spacing:0;flex-wrap:wrap;padding:4px 7px}.vocab-exam-emblem{display:block;width:100px;height:25px;object-fit:contain;object-position:left center;flex:none}.vocab-exam-transfer{padding:4px 7px}.vocab-exam-objective,.vocab-exam-evidence{padding-top:4px}.vocab-exam-connection .vocab-exam-kicker{margin-top:0}.vocab-exam-connection--during{padding:8px 10px}.vocab-exam-connection--during .vocab-exam-icon{width:28px;height:28px}.vocab-exam-connection--during .vocab-exam-icon svg{width:17px;height:17px}@media(max-width:480px){.vocab-exam-connection{padding:8px;gap:6px}.vocab-exam-emblem{width:88px;height:23px}.vocab-exam-course{font-size:.63rem}}
+
+.vocab-exam-emblem{width:44px;height:44px;object-position:center;object-fit:contain}@media(max-width:480px){.vocab-exam-emblem{width:38px;height:38px}}
