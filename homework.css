@@ -357,3 +357,82 @@
   .hw-detail-tools { margin-inline-start:auto; }
   .hw-detail-table :is(th,td) { padding:.2rem; }
 }
+
+/* Teacher command dashboard: use the existing read snapshot, never extra per-row requests. */
+.hw-centre--staff { max-width: 86rem; }
+.hw-centre--staff .hw-hero { min-height: 0; gap: .7rem; padding-block: 1rem; margin-bottom: 1rem; }
+.hw-centre--staff .hw-hero h1 { font-size: clamp(1.65rem,3.2vw,2.5rem); }
+.hw-centre--staff .hw-hero .hw-art { width: min(26%,18rem); }
+.hw-centre--staff .hw-board { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.hw-centre--staff .hw-board-head { margin: 0 0 .55rem; }
+.hw-centre--staff .hw-board-head .hw-actions { margin: 0; }
+.hw-centre .hw-scope-label { font-size: .8rem; color: var(--hw-muted); margin: .5rem 0; }
+.hw-dashboard-metrics,.hw-detail-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; margin:.65rem 0; }
+.hw-metric { min-width:0; display:grid; align-content:start; gap:.25rem; padding:.9rem 1rem; background:#fff; border:1px solid var(--hw-line); border-top:3px solid #9ab5c5; border-radius:.8rem; box-shadow:0 4px 12px #17354708; }
+.hw-metric > span { color:#526577; font-size:.8rem; font-weight:700; }
+.hw-metric strong { font-size:clamp(1.5rem,3vw,2.15rem); font-variant-numeric:tabular-nums; line-height:1.15; }
+.hw-metric small { color:var(--hw-muted); font-size:.73rem; }
+.hw-metric[data-tone="good"] { border-top-color:#258b75; }
+.hw-metric[data-tone="good"] strong { color:#126a58; }
+.hw-metric[data-tone="attention"] { border-top-color:#d3a14b; }
+.hw-metric[data-tone="danger"] { border-top-color:#c75f58; }
+.hw-metric[data-tone="danger"] strong { color:#a33d37; }
+.hw-centre--staff .hw-filters { background:#fff; padding:.75rem; margin:.85rem 0; }
+.hw-centre .hw-assignment-card { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1.4fr) auto; gap:1.1rem; align-items:center; padding:1rem; border-inline-start:3px solid #a8b9c4; }
+.hw-centre .hw-assignment-card[data-state="overdue"] { border-inline-start-color:#c75f58; }
+.hw-centre .hw-assignment-card[data-state="completed"] { border-inline-start-color:#258b75; }
+.hw-assignment-info,.hw-assignment-stats { min-width:0; }
+.hw-centre .hw-assignment-info h3 { font-size:1.2rem; overflow-wrap:anywhere; }
+.hw-centre .hw-assignment-info p { margin:.25rem 0; font-size:.85rem; }
+.hw-centre .hw-assignment-info .hw-class-name { font-weight:750; color:#21465b; }
+.hw-deadline { font-variant-numeric:tabular-nums; }
+.hw-completion-title { display:flex; justify-content:space-between; align-items:center; gap:.5rem; margin-bottom:.45rem; }
+.hw-completion-title strong { color:#146c62; font-variant-numeric:tabular-nums; }
+.hw-centre progress { appearance:none; -webkit-appearance:none; border:0; background:#e3eaf0; border-radius:99px; height:.6rem; overflow:hidden; color:#218977; accent-color:#218977; }
+.hw-centre progress::-webkit-progress-bar { background:#e3eaf0; border-radius:99px; }
+.hw-centre progress::-webkit-progress-value { background:#218977; border-radius:99px; }
+.hw-centre progress::-moz-progress-bar { background:#218977; border-radius:99px; }
+.hw-centre .hw-assignment-progress { width:100%; display:block; height:.65rem; }
+.hw-breakdown { display:flex; flex-wrap:wrap; gap:.35rem .8rem; margin-top:.65rem; font-size:.76rem; color:#526577; }
+.hw-breakdown span { display:inline-flex; align-items:center; gap:.25rem; }
+.hw-breakdown i { display:inline-block; width:.52rem; height:.52rem; border-radius:50%; background:#9baab8; }
+.hw-breakdown [data-state="completed"] i { background:#258b75; }
+.hw-breakdown [data-state="completed_late"] i { background:#bd8527; }
+.hw-breakdown [data-state="in_progress"] i { background:#427fba; }
+.hw-breakdown [data-state="overdue"] i { background:#b94d45; }
+.hw-centre .hw-outstanding { font-size:.85rem; font-weight:750; color:#334b60; margin:.5rem 0 0; }
+.hw-status[data-state="completed_late"] { background:#fff0d0; color:#825b13; }
+.hw-status[data-state="in_progress"] { background:#e0edfa; color:#225b91; }
+.hw-status[data-state="not_started"] { background:#edf1f4; color:#475b6c; }
+.hw-page-tools { display:flex; align-items:center; justify-content:space-between; gap:.65rem; flex-wrap:wrap; }
+.hw-completion-panel,.hw-attention-panel,.hw-student-panel { padding:1rem; background:white; border:1px solid var(--hw-line); border-radius:.85rem; margin:.65rem 0; }
+.hw-attention-panel { border-inline-start:3px solid #d3a14b; }
+.hw-attention-panel p { font-size:.85rem; color:var(--hw-muted); margin:.3rem 0; }
+.hw-attention-names { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
+.hw-attention-names > span { display:inline-flex; flex-wrap:wrap; gap:.3rem .5rem; align-items:center; background:#f3f6f8; border:1px solid #dce5eb; border-radius:.5rem; padding:.4rem .55rem; font-size:.83rem; font-weight:650; overflow-wrap:anywhere; }
+.hw-attention-names > span[data-state="overdue"] { background:#fff1ed; border-color:#f0d3cb; }
+.hw-attention-names small { color:var(--hw-muted); font-size:.72rem; font-weight:500; }
+.hw-student-search { flex:0 1 17rem; min-width:0; }
+.hw-centre .hw-detail-table { border-collapse:separate; border-spacing:0; border-radius:.65rem; overflow:hidden; }
+.hw-detail-table thead { background:#edf3f7; }
+.hw-detail-table tbody tr[data-status="overdue"] { background:#fff8f6; }
+.hw-detail-table tbody tr[data-status="completed"] { background:#f4fbf8; }
+.hw-detail-table .hw-status { margin:0; white-space:normal; }
+.hw-detail-table .hw-progress progress { min-width:2.5rem; }
+.hw-centre--staff .hw-form-panel { background:white; border-top:3px solid #9ab5c5; }
+.hw-centre--staff .hw-panel-heading { min-height:3rem; }
+.hw-centre--staff .hw-panel-heading .hw-art { width:5.5rem; }
+@media(max-width:60rem) {
+  .hw-centre .hw-assignment-card { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .hw-assignment-card .hw-details-link { grid-column:1/-1; justify-self:end; }
+}
+@media(max-width:42rem) {
+  .hw-dashboard-metrics,.hw-detail-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hw-centre .hw-assignment-card { grid-template-columns:minmax(0,1fr); gap:.75rem; }
+  .hw-assignment-card .hw-details-link { justify-self:stretch; }
+  .hw-centre--staff .hw-board-head { flex-wrap:wrap; }
+  .hw-centre--staff .hw-hero { padding-inline-end:1rem; }
+  .hw-centre--staff .hw-hero .hw-art { display:none; }
+  .hw-metric { padding:.7rem; }
+  .hw-student-panel { padding:.65rem; }
+}

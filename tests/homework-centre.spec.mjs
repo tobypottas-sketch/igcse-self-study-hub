@@ -208,3 +208,24 @@ test('discard unpublished homework returns to assignments without publishing', a
   await page.getByRole('button', { name: 'Create homework' }).click();
   await expect(page.getByLabel('Title')).toHaveValue('');
 });
+
+test('teacher command dashboard shows scoped live data and filters without extra requests', async ({page}) => {
+  await page.setViewportSize({width:390,height:860});
+  await open(page,{populated:true});
+  const metrics=page.getByRole('region',{name:'Current homework overview'});
+  await expect(metrics).toContainText('1 of 4 student assignments');
+  await page.locator('[data-hw-class]').selectOption('c1');
+  await expect(metrics).toContainText('1 of 2 student assignments');
+  await page.getByRole('button',{name:'View details for Vocabulary review'}).click();
+  await expect(page.getByRole('region',{name:'Assignment completion'})).toContainText('50%');
+  await expect(page.getByRole('heading',{name:'Needs attention'})).toBeVisible();
+  await expect(page.locator('.hw-attention-names')).toContainText('Example Student');
+  const before=await page.evaluate(()=>window.homeworkCalls.length);
+  await page.getByRole('button',{name:'1 outstanding'}).click();
+  await page.getByRole('searchbox',{name:'Search students'}).fill('missing');
+  await expect(page.getByText('No students match this filter.')).toBeVisible();
+  await page.getByRole('searchbox',{name:'Search students'}).fill('Example');
+  await expect(page.getByRole('rowheader',{name:'Example Student'})).toBeVisible();
+  expect(await page.evaluate(()=>window.homeworkCalls.length)).toBe(before);
+  await verifyLayout(page);
+});
