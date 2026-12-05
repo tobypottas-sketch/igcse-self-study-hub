@@ -63,3 +63,10 @@ test('mixed cohort audit shows opening balances, ledger awards, and unsettled hi
   'Students with potentially withheld historical milestones'])assert.ok(root.innerHTML.includes(label));
  assert.throws(()=>aggregateCohortAudit([first,{...mixed,summary:{...mixed.summary,ledger:{...ledger,available:191}}}]),/did not reconcile/);
 });
+
+test('audit copy distinguishes live shop from read-only reconciliation',()=>{
+ const root={innerHTML:''};renderCohortAudit(root,{pages:[first,second],complete:true});
+ assert.match(root.innerHTML,/shop is operational for eligible accounts/);
+ assert.match(root.innerHTML,/Existing shop purchases are unaffected by this scan/);
+ assert.doesNotMatch(root.innerHTML,/purchases remain disabled/i);
+});
