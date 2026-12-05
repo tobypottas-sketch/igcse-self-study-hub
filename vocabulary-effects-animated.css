@@ -369,3 +369,8 @@
 @media print,(forced-colors:active){
  #vocabularyApp [data-cosmetic-effect="sparkle"] .vocab-cosmetic-particles{display:none!important}
 }
+
+/* Match the shop preview's higher-specificity equipped sparkle rule. */
+@media(prefers-reduced-motion:reduce){
+ #vocabularyApp.vocab-real-effect--sparkle .vocab-student-identity__avatar[data-cosmetic-effect="sparkle"] .vocab-cosmetic-particle{animation:none!important;transform:none!important;opacity:.85!important;will-change:auto!important}
+}
