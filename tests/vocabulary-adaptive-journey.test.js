@@ -170,14 +170,14 @@ test('leaving via the adaptive Unit control exits without submitting or settling
 
 test('the adaptive visual revision is carried through the cached entry points', () => {
   const source = path => readFileSync(new URL('../'+path,import.meta.url),'utf8');
-  assert.match(source('vocabulary.html'),/router\.js\?v=[^"]+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1"/);
+  assert.match(source('vocabulary.html'),/router\.js\?v=[^"]+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2"/);
   assert.match(source('vocabulary.html'),/vocabulary-study-app\.css\?v=adaptive-visual-r1"/);
   assert.match(source('vocabulary.html'),/pathway-question-progress\.js\?v=adaptive-visual-r1"/);
   const router = source('src/vocabulary/router.js');
-  assert.equal((router.match(/import\('\.\/app\.js\?v=[^']+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1'\)/g) ?? []).length,2);
+  assert.equal((router.match(/import\('\.\/app\.js\?v=[^']+adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2'\)/g) ?? []).length,2);
   const app = source('src/vocabulary/app.js');
-  assert.match(app,/adaptive-journey\.js\?v=[^']+adaptive-visual-r1-exam-v1'/);
+  assert.match(app,/adaptive-journey\.js\?v=[^']+adaptive-visual-r1-exam-v1-skills-v2'/);
   for (const text of [router,app,source('src/vocabulary/adaptive-journey.js')]) {
-    assert.match(text,/views\.js\?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1'/);
+    assert.match(text,/views\.js\?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2'/);
   }
 });
