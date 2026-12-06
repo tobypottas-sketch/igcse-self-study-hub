@@ -73,7 +73,7 @@ export const families = {
   independence:[['independent','adjective','The workshop helps older residents stay ____ at home.'],['independently','adverb','After two training shifts, he could run the stall ____.']],
   democratic:[['democracy','noun','Open debate is a key feature of any healthy ____.'],['democratically','adverb','The committee chose its chairperson ____ by secret ballot.']],
   reinforce:[['reinforcement','noun','The weakened wall needed extra ____ before the rains arrived.'],['reinforced','verb','Strong teamwork ____ everyone’s commitment to the project.']],
-  awareness:[['aware','adjective','More pupils are now ____ of how to recycle electronics safely.'],['unaware','adjective','Many residents were ____ that the free repair café met every Saturday.']],
+  awareness:[['aware','adjective','More pupils are now ____ of how to recycle electronics safely.'],['unaware','adjective','Because no posters were put up, many residents were ____ that the free repair café met every Saturday.']],
   observation:[['observe','verb','Volunteers quietly ____ the nesting birds from the hide.'],['observer','noun','An independent ____ recorded the results of the ballot.']],
   campaigning:[['campaign','verb','Residents continue to ____ for safer cycle lanes near the school.'],['campaigner','noun','The young ____ addressed the council about reducing plastic waste.']],
   consumerism:[['consume','verb','Modern households ____ far more packaging than fifty years ago.'],['consumer','noun','Every ____ can choose to repair items rather than replace them.']],
