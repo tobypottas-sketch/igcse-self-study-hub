@@ -72,6 +72,19 @@ for (const width of [390, 820, 1440]) {
       const card = page.locator('.vocab-unit-card[data-unit="11"]');
       await card.waitFor();
       assert.match(await card.innerText(), /Human Achievements/);
+      assert.ok(await card.evaluate(element => {
+        const title = element.querySelector('.vocab-unit-card__title');
+        const art = element.querySelector('[data-unit-art="11"]').getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        const lines = [...range.getClientRects()];
+        return lines.length <= 2 && title.scrollWidth <= title.clientWidth + 1
+          && lines.every(line => line.right <= art.left + 2);
+      }), 'both title words fit beside the card artwork');
+      if (width === 390) {
+        await card.scrollIntoViewIfNeeded();
+        await capture(page, 'unit-11-selection-390');
+      }
       await card.click();
       await page.locator('.vocab-pathway-card[data-pathway="meaning"]:not([disabled])').waitFor();
       await page.waitForFunction(() => {
