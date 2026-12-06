@@ -15,14 +15,14 @@ const openUnit = app.match(/async function openUnit\(unitNumber\) \{([\s\S]*?)\n
 // ── Lifecycle, statically ──────────────────────────────────────────────────────────────────────────
 test('cold openUnit never renders the unit before its data is ready', () => {
   assert.ok(openUnit, 'openUnit found');
-  const renders = [...openUnit.matchAll(/renderCurrentUnit\(\)/g)].map(match => match.index);
+  const renders = [...openUnit.matchAll(/renderCurrentUnit\(/g)].map(match => match.index);
   assert.equal(renders.length, 3, 'cached path renders at once, repaints only if the server rows changed, and the cold path renders once after loading');
   const cachedBlock = openUnit.slice(openUnit.indexOf('if (cached) {'), openUnit.indexOf('state.loadingUnit = unitNumber'));
-  assert.match(cachedBlock, /renderCurrentUnit\(\)/, 'cached units still render immediately');
+  assert.match(cachedBlock, /renderCurrentUnit\(\{ entering:true \}\)/, 'cached units still render immediately');
   const awaitLoad = openUnit.indexOf('await Promise.all([contentPromise, masteryPromise');          // content, mastery and the server-held Set progression
   assert.ok(awaitLoad > 0);
   assert.ok(renders[2] > awaitLoad, 'the cold render happens only after content and mastery are awaited');
-  assert.ok(openUnit.indexOf('renderCurrentUnit()') < openUnit.indexOf('state.loadingUnit = unitNumber'));
+  assert.ok(openUnit.indexOf('renderCurrentUnit({ entering:true })') < openUnit.indexOf('state.loadingUnit = unitNumber'));
   assert.doesNotMatch(openUnit, /state\.content = null/, 'no placeholder state');
   assert.doesNotMatch(openUnit, /attempts\(\)\.reset/);
 });
@@ -72,7 +72,7 @@ browserTest('cached unit still renders immediately, without reloading or waiting
   assert.equal(r.loadCalls, 1, 'the unit data was not loaded a second time');
   assert.deepEqual(r.later, r.immediately);
   assert.equal(r.scrollsDuringCachedOpen, 0, 'opening a cached unit moves nothing: no scroll happens after it renders');
-  assert.equal(r.log.scrolls, 0, 'nothing in the whole open → back → open flow starts a scroll; html has scroll-behavior:smooth, so one still running after a navigation would resume on the next page');
+  assert.equal(r.log.scrolls, 0, 'nothing in the whole open → back → open flow starts a scroll from an already-top position');
 });
 
 browserTest('a slow first request cannot overwrite a later unit navigation', async () => {

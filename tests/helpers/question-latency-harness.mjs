@@ -87,7 +87,7 @@ export function installRoutes(page, root) {
   const at = rel => path.join(root, rel);
   return Promise.all([
     page.route('**/src/supabase.js', route => route.fulfill({ body:FAKE_SUPABASE, contentType:'text/javascript' })),
-    page.route('**/src/vocabulary/router.js', route => route.fulfill({ body:"import './app.js';", contentType:'text/javascript' })),
+    page.route('**/src/vocabulary/router.js*', route => route.fulfill({ body:"import './app.js';", contentType:'text/javascript' })),
     // Timeline: wrap the persistence controller (enqueue/settled/retry/...), local marking and question rendering.
     page.route('**/src/vocabulary/attempt-persistence.js', async route => route.fulfill({ contentType:'text/javascript', body:await wrapped(at('src/vocabulary/attempt-persistence.js'), src => SEAM_HEAD + src.replace('export function createAttemptPersistence(', 'function __createAttemptPersistence(') + `
 export function createAttemptPersistence(options) {

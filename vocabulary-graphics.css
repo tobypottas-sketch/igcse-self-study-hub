@@ -95,7 +95,8 @@
   .vocab-shell[data-unit-overview="education"] .vocab-unit-hero.has-png-art,
   .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero.has-png-art{
     padding-right:18px!important;
-    padding-bottom:150px!important;
+    /* Leave room for the 190px illustration and its 8px bottom inset. */
+    padding-bottom:198px!important;
   }
   .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art,
   .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art,
