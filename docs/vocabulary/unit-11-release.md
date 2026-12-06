@@ -2,7 +2,7 @@
 
 The 50 targets, spellings and source order come from the supplied **0511_UNIT_11(1).docx** handout. Definitions, usage examples, passages, checks and game prompts were authored for the Hub. Unit 11 has its own lexical IDs so publishing it cannot overwrite earlier senses or evidence under shared words such as *achievement*.
 
-The unit uses the current standard five-stage Set progression. It inherits any adaptive features available to all units. Unit 4’s specific adaptive pilot enrolment stays scoped to that pilot. Word Families keeps the existing eligibility rules, so only genuinely related forms count. The Precision & Use Mastery instruction avoids giving away the target word *precise*.
+The unit uses the current standard five-stage Set progression. It inherits any adaptive features available to all units. Unit 4’s specific adaptive pilot enrolment stays scoped to that pilot. Word Families keeps the existing eligibility rules, so only genuinely related forms count. The Precision & Use tasks for *precise* practise the related form *precisely*.
 
 ## Publication
 

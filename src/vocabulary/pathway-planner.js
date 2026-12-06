@@ -3,7 +3,7 @@ import { deriveContentSeed } from './mission-seed.js';
 import { buildActivity } from './activity-factory.js?v=meaning-recovery-v1';
 import { PATHWAY_STAGES, activityTypesForPathwayStage, pathwayDefinition } from './pathway-model.js';
 import { availableActivityTypesForTarget } from './session-targets.js?v=meaning-recovery-v1';
-import { PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js?v=meaning-recovery-v1-unit11-v1';
+import { PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js?v=meaning-recovery-v1';
 import { registeredPathwayCoverage } from './pathway-coverage-store.js';
 import { UnreviewedContentError } from './reviewed-content.js';
 import { assessBuiltQuestion } from './question-quality-gate.js?v=meaning-recovery-v1';

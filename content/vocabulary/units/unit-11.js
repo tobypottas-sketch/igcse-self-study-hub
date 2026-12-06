@@ -65,9 +65,9 @@ const activities = lexicon.flatMap(([term, , , plain, alternative, model, retrie
     activityContentId:`u11_${id}_${keyFor(term)}`, unitNumber, contentType, status,
     activityData:{ ...data, linkedVocabularyIds, primaryEvidenceTargetId:linkedVocabularyIds[0] }
   });
-  const precision = (suffix, source, sentence) => activity(`precision_${suffix}`, 'writing_set', {
+  const precision = (suffix, source, sentence, answer = term, wrong = gapOptions.split('|')) => activity(`precision_${suffix}`, 'writing_set', {
     taskType:'improve_vocabulary', prompt:`Replace “${source}” with the best term.`,
-    sourceText:substitute(sentence, source), acceptedAnswers:[term], distractors:gapOptions.split('|')
+    sourceText:substitute(sentence, source), acceptedAnswers:[answer], distractors:wrong
   });
   return [
     activity('phrase', 'phrase_set', {
@@ -82,8 +82,10 @@ const activities = lexicon.flatMap(([term, , , plain, alternative, model, retrie
         text:substitute(retrieval, word), misconceptionCategory:'meaning_shift', reason:`Changes the meaning of “${term}”.`
       }))
     }),
-    precision('a', plain, model),
-    precision('b', alternative, retrieval),
+    ...(term === 'precise' ? [
+      precision('a', 'exactly', 'The surveyor marked the boundary {term} to the nearest centimetre.', 'precisely', ['roughly','casually','randomly']),
+      precision('b', 'with great accuracy', 'The gymnast landed {term} in the centre of the marked square.', 'precisely', ['awkwardly','roughly','unevenly'])
+    ] : [precision('a', plain, model), precision('b', alternative, retrieval)]),
     ...(families[term] ?? []).map(([answer, , sourceText], i) => activity(`family_${i + 1}`, 'writing_set', {
       taskType:'word_family', prompt:`Use the correct form from the ${term} word family.`,
       sourceText, acceptedAnswers:[answer]

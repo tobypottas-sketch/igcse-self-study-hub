@@ -318,7 +318,7 @@ function upgradePassage(args, definition) {
   const others=usable.filter(row=>row.id!==first.id), distance=row=>SLOT_DISTANCE.indexOf(relateSlots(accepted(first.data),accepted(row.data),index));
   const furthest=Math.max(...others.map(distance)), second=shuffle(others.filter(row=>distance(row)===furthest),`${args.seed}:upgrade-second`)[0];
   const pair=[first,second], answers=pair.map(row=>accepted(row.data));
-  return base({definition,occurrence:args.occurrence,contentId:first.id,contentSource:'unit_activity',prompt:'Replace the highlighted wording in each sentence.',markingReference:{acceptedAnswers:answers.flat(),slotAnswers:answers},extra:{sourceText:pair.map(row=>text(row.data.sourceText)).join(' '),slots:pair.map((row,index)=>({label:weakLabel(row.data,index),sourceText:text(row.data.sourceText)})),activityContentId:first.id,activityVariantId:`q${second.index}`,taskType:'improve_vocabulary',primaryEvidenceTargetId:first.data.primaryEvidenceTargetId ?? args.item.vocabularyId}});
+  return base({definition,occurrence:args.occurrence,contentId:first.id,contentSource:'unit_activity',prompt:'Upgrade the weak wording in each sentence with a precise word or phrase.',markingReference:{acceptedAnswers:answers.flat(),slotAnswers:answers},extra:{sourceText:pair.map(row=>text(row.data.sourceText)).join(' '),slots:pair.map((row,index)=>({label:weakLabel(row.data,index),sourceText:text(row.data.sourceText)})),activityContentId:first.id,activityVariantId:`q${second.index}`,taskType:'improve_vocabulary',primaryEvidenceTargetId:first.data.primaryEvidenceTargetId ?? args.item.vocabularyId}});
 }
 
 // Spelling & Recall · Match. A visible set of four words in which exactly one is misspelled; the learner spots it. The three correct

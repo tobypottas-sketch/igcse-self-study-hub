@@ -62,10 +62,7 @@ const releaseModules = new Map([
   ['src/vocabulary/graphics-manifest.js', null],
   ['src/vocabulary/games/games-data.js', null],
   ['src/vocabulary/games/games-data-unit-11.js', null],
-  ['src/vocabulary/unit-themes.js', null],
-  ['src/vocabulary/pathway-activity-builder.js', version + '-unit11-v1'],
-  ['src/vocabulary/activity-factory.js', version],
-  ['src/vocabulary/pathway-planner.js', version]
+  ['src/vocabulary/unit-themes.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
 const operatorOnly = 'src/vocabulary/merit-recalibration.js';
