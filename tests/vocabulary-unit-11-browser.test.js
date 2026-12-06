@@ -98,6 +98,7 @@ for (const width of [390, 820, 1440]) {
         };
         await startMeaning();
         await capture(page, 'unit-11-meaning');
+        assert.equal(await page.locator('.vocab-shell--session[data-unit-theme=human-achievements]').count(), 1);
         for (let done = 0; done < 10; done += 1) {
           const progress = await page.evaluate(() => window.__unit11Progress);
           assert.equal(progress, `${done} / 10 activities`);

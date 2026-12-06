@@ -31,7 +31,7 @@ The reigning [[6]], who had set the highest official score three years earlier, 
   ['routine','They perform a sequence of moves on the floor.',['premise','wound','recognition','routine']],
   ['disqualification','Officials would remove them from the competition.',['disqualification','sympathy','endurance','dehydration']],
   ['synchronised','Everyone lands at the same time.',['rhythmic','competitive','synchronised','misleading']],
-  ['somersault','Each gymnast turns completely in the air.',['trampoline','somersault','pole','keel']],
+  ['somersault','Each gymnast turns completely in the air.',['trampoline','pole','somersault','keel']],
   ['record holder','This person holds the highest official score.',['spectator','founder','volunteer','record holder']]
 ], [
   para('spectator','A person watching from the balcony noticed that one mat was loose. Which word replaces “person watching”?','The person is in the audience.',['spectator','precursor','volunteer','record holder']),
