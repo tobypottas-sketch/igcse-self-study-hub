@@ -151,9 +151,14 @@ for (const [name, width, height, sandbox, nested, embedded] of [
           if (cached) await page.evaluate(() => window.__releaseUnitReads());
           if (cached && !sandbox) await page.waitForFunction(() => window.__cachedUnitRepaint);
           await page.waitForFunction(() => window.__unitScrollFrames.length >= 5);
-          if (width === 390 && !sandbox && !cached && [7, 11].includes(unit)) {
+          if (width === 390 && !cached && [7, 9, 10, 11].includes(unit)) {
             await page.waitForFunction(() => document.querySelector('[data-unit-hero-art] img')?.naturalWidth);
-            await capture(page, `unit-${unit}-mobile`);
+            assert.ok(await overview.evaluate(hero => {
+              const art = hero.querySelector('[data-unit-hero-art] img').getBoundingClientRect();
+              const mastery = hero.querySelector('[data-learning-progress]').getBoundingClientRect();
+              return art.top >= mastery.bottom;
+            }), `Unit ${unit} artwork leaves the mobile mastery breakdown visible`);
+            if (!sandbox && [7, 11].includes(unit)) await capture(page, `unit-${unit}-mobile`);
           }
           const frames = await page.evaluate(() => {
             window.__sampleUnitScroll();
