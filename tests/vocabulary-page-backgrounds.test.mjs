@@ -15,8 +15,8 @@ const views = read('src/vocabulary/views.js');
 const art = file => `assets/vocabulary/themes/${file}`;
 const FILES = ['vocabulary-home-background.svg', 'sports-free-time-overview.svg', 'sports-free-time-overview-compact.svg', 'digital-life-overview.svg', 'digital-life-overview-compact.svg', 'food-and-drink-overview.svg', 'food-and-drink-overview-compact.svg', 'transport-overview.svg', 'transport-overview-compact.svg', 'holidays-overview.svg', 'holidays-overview-compact.svg', 'learning-study-skills-overview.svg', 'learning-study-skills-overview-compact.svg', 'interviews-overview.svg', 'interviews-overview-compact.svg', 'work-overview.svg', 'work-overview-compact.svg', 'communication-overview.svg', 'communication-overview-compact.svg', 'education-overview.svg', 'education-overview-compact.svg'];
 
-test('Units 1 to 11 have an overview illustration; every other overview stays plain', () => {
-  assert.deepEqual({ ...UNIT_OVERVIEW_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements' });
+test('Units 1 to 12 have an overview illustration; every other overview stays plain', () => {
+  assert.deepEqual({ ...UNIT_OVERVIEW_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers' });
   assert.equal(unitOverviewAttr(4), ' data-unit-overview="transport"');
   assert.equal(unitOverviewAttr(5), ' data-unit-overview="holidays"');
   assert.equal(unitOverviewAttr(6), ' data-unit-overview="learning-study-skills"');
@@ -27,18 +27,18 @@ test('Units 1 to 11 have an overview illustration; every other overview stays pl
   assert.equal(unitOverviewAttr(3), ' data-unit-overview="food-and-drink"');
   assert.equal(unitOverviewAttr(2), ' data-unit-overview="digital-life"');
   assert.equal(unitOverviewAttr(1), ' data-unit-overview="sports-free-time"');
-  for (const unit of [12, 13, 0, null, undefined, 'x']) assert.equal(unitOverviewAttr(unit), '', `unit ${unit}`);
+  for (const unit of [13, 14, 0, null, undefined, 'x']) assert.equal(unitOverviewAttr(unit), '', `unit ${unit}`);
   assert.equal((views.match(/unitOverviewAttr\(/g) ?? []).length, 1, 'one use in views.js');
   const host = { innerHTML:'' };
-  for (const unitNumber of [1,2,3,4,5,6,7,8,9,10,11,12]) {
+  for (const unitNumber of [1,2,3,4,5,6,7,8,9,10,11,12,13]) {
     renderVocabularyUnit(host, { unitNumber, unitTitle:'Practice' });
     const main = host.innerHTML.match(/<main[^>]+>/)?.[0] ?? '';
     assert.ok(main.includes(`data-unit-number="${unitNumber}"`));
-    if (unitNumber <= 11) assert.ok(main.includes(unitOverviewAttr(unitNumber)));
+    if (unitNumber <= 12) assert.ok(main.includes(unitOverviewAttr(unitNumber)));
     else assert.doesNotMatch(main, /data-unit-overview/);
   }
   // The activity wallpapers keep their own attribute and mapping.
-  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements' });
+  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers' });
 });
 
 test('the page backgrounds extend the one theme stylesheet, are light, decorative-only and hidden for print / forced colours', () => {
@@ -91,7 +91,7 @@ test('the Digital Life and Food and Drink overviews match the approved Unit 1 ov
   const facts = svg => ({ viewBox: svg.match(/viewBox="([^"]+)"/)[1], opacity: svg.match(/<svg[^>]*\sopacity="([\d.]+)"/)?.[1], widths: [...new Set([...svg.matchAll(/stroke-width="([\d.]+)"/g)].map(m => Number(m[1])))].filter(w => w >= 3) });
   const palette = svg => new Set([...svg.matchAll(/(?:stroke|fill)="(#[0-9a-f]{6})"/gi)].map(m => m[1].toLowerCase()));
   const a = facts(sports);
-  for (const id of ['digital-life', 'food-and-drink', 'transport', 'holidays', 'learning-study-skills', 'interviews', 'work', 'communication', 'education', 'human-achievements']) {
+  for (const id of ['digital-life', 'food-and-drink', 'transport', 'holidays', 'learning-study-skills', 'interviews', 'work', 'communication', 'education', 'human-achievements', 'organisations-and-volunteers']) {
     const overview = read(art(`${id}-overview.svg`)), wall = read(art(`${id}-wallpaper.svg`)), b = facts(overview);
     assert.equal(b.viewBox, a.viewBox, id); assert.equal(b.opacity, a.opacity, id);
     assert.ok(Math.max(...b.widths) <= Math.max(...a.widths) && Math.min(...b.widths) >= 2.2, `${id} stroke widths ${b.widths} vs ${a.widths}`);

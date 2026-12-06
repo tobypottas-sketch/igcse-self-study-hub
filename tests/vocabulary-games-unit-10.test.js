@@ -44,12 +44,12 @@ function enumerate(content, data, runs = 60) {
 const rows10 = enumerate(unit10, data10.blitz);
 const rows10All = enumerate(unit10, { ...data10.blitz, excluded: [] });
 
-test('registration: Units 1-10 have both games, Unit 12 and beyond stay unavailable', () => {
-  assert.deepEqual(Object.keys(GAMES_BY_UNIT).map(Number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+test('registration: Units 1-10 have both games, Unit 13 and beyond stay unavailable', () => {
+  assert.deepEqual(Object.keys(GAMES_BY_UNIT).map(Number), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.deepEqual(availableGames(10), ['blitz', 'connections']);
   assert.equal(data10.blitz.confusable, BLITZ_CONFUSABLE_U10); assert.equal(data10.blitz.excluded, BLITZ_EXCLUDED_U10); assert.equal(data10.connections.puzzles, CONNECTIONS_PUZZLES_U10);
   assert.match(renderGamesEntry(10), /Unit 10/); assert.match(renderLobby(10), /data-game="blitz"/); assert.match(renderLobby(10), /data-game="connections"/);
-  for (const u of [12, 13, 0, NaN, null, '12']) { assert.equal(gamesFor(u), null); assert.deepEqual(availableGames(u), []); assert.equal(renderGamesEntry(u), ''); }
+  for (const u of [13, 14, 0, NaN, null, '13']) { assert.equal(gamesFor(u), null); assert.deepEqual(availableGames(u), []); assert.equal(renderGamesEntry(u), ''); }
 });
 
 test('Blitz: the audited Unit 10 pool has the pinned size and counts, with no id served twice', () => {

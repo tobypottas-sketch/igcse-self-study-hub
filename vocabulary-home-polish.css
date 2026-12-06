@@ -100,15 +100,17 @@
   }
 }
 
-/* Fit both words in the Human Achievements card without splitting either word. */
-.vocab-unit-card[data-unit="11"]{
+/* Fit multi-word titles in Units 11 and 12 without splitting individual words. */
+.vocab-unit-card[data-unit="11"],
+.vocab-unit-card[data-unit="12"]{
   container-type:inline-size;
 }
 
-.vocab-unit-card[data-unit="11"] > strong.vocab-unit-card__title{
+.vocab-unit-card[data-unit="11"] > strong.vocab-unit-card__title,
+.vocab-unit-card[data-unit="12"] > strong.vocab-unit-card__title{
   max-width:100%;
   font-size:.875rem;
-  font-size:clamp(.8rem,14cqi,1.3rem);
+  font-size:clamp(.78rem,12.5cqi,1.25rem);
   overflow-wrap:normal;
   word-break:normal;
 }

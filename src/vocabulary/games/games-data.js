@@ -8,6 +8,7 @@ import { BLITZ_CONFUSABLE_U8, BLITZ_MEANING_OPTIONS_U8, BLITZ_EXCLUDED_U8, CONNE
 import { BLITZ_CONFUSABLE_U9, BLITZ_MEANING_OPTIONS_U9, BLITZ_EXCLUDED_U9, CONNECTIONS_PUZZLES_U9 } from './games-data-unit-09.js';
 import { BLITZ_CONFUSABLE_U10, BLITZ_MEANING_OPTIONS_U10, BLITZ_EXCLUDED_U10, CONNECTIONS_PUZZLES_U10 } from './games-data-unit-10.js';
 import { BLITZ_CONFUSABLE_U11, CONNECTIONS_PUZZLES_U11 } from './games-data-unit-11.js';
+import { BLITZ_CONFUSABLE_U12, CONNECTIONS_PUZZLES_U12 } from './games-data-unit-12.js';
 // Games data for Unit 1 (Unit 2 lives in games-data-unit-02.js and is registered below): (1) Word Blitz near-neighbour groups, (2) the curated Connections puzzles.
 //
 // Word Blitz: words in one group never appear as options in the same question, because a distractor could be argued as also correct.
@@ -289,6 +290,10 @@ export const GAMES_BY_UNIT = Object.freeze({
   11:Object.freeze({
     blitz:Object.freeze({ confusable:BLITZ_CONFUSABLE_U11, meaningOptions:Object.freeze({}), excluded:Object.freeze([]) }),
     connections:Object.freeze({ puzzles:CONNECTIONS_PUZZLES_U11 })
+  }),
+  12:Object.freeze({
+    blitz:Object.freeze({ confusable:BLITZ_CONFUSABLE_U12, meaningOptions:Object.freeze({}), excluded:Object.freeze([]) }),
+    connections:Object.freeze({ puzzles:CONNECTIONS_PUZZLES_U12 })
   })
 });
 export function gamesFor(unitNumber, registry = GAMES_BY_UNIT) { return registry[String(Math.trunc(Number(unitNumber)))] ?? null; }
