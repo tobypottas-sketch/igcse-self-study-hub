@@ -8,9 +8,11 @@ const css=fs.readFileSync(path.join(root,'vocabulary-arena-premium.css'),'utf8')
 const html=fs.readFileSync(path.join(root,'vocabulary.html'),'utf8');
 const views=fs.readFileSync(path.join(root,'src/vocabulary/views.js'),'utf8');
 test('availability count is semantic and never a white chip',()=>{
- assert.match(views,/class="vocab-pathway-card__coverage-label">WORD COVERAGE/);
+ assert.match(views,/class="vocab-pathway-card__coverage-label">PRACTICE VOCABULARY/);
  assert.match(views,/class="vocab-pathway-card__coverage-count"/);
- assert.match(views,/state\.coverageCount \/ Math\.max\(1,state\.totalCount\)/);
+ assert.doesNotMatch(views,/class="vocab-pathway-card__coverage-track"/);
+ assert.match(css,/"cta cta" "exam exam"/);
+ assert.match(css,/grid-area:exam!important/);
  assert.match(css,/\.vocab-pathway-card__coverage:not\(\.vocab-pathway-card__held\)/);
  assert.match(css,/background:none!important/);
 });
