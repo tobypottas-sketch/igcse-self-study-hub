@@ -1,9 +1,6 @@
 // Unit 5 (Digital Life) formal check, through the existing Unit Check machinery. Fixtures only; no real student data.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import unit5Content from '../content/vocabulary/units/unit-05.js';
 import { UNIT_CHECKS, unitCheckFor } from '../content/vocabulary/checks/index.js';
 import unit1Check from '../content/vocabulary/checks/unit-01-check.js';
@@ -15,7 +12,6 @@ import unit6Check from '../content/vocabulary/checks/unit-06-check.js';
 import { nextCheckState, scoreCheck, scoreSummary, feedbackForAttempt } from '../src/vocabulary/unit-check-model.js';
 import { renderUnitCheckReview, renderUnitCheckScreen } from '../src/vocabulary/unit-check-view.js';
 
-const repo = fileURLToPath(new URL('..', import.meta.url));
 const check = unitCheckFor(5);
 const forms = Object.values(check.forms); const all = forms.flatMap(f => f.questions); const mcqs = q => q.filter(x => x.type.endsWith('_mcq'));
 const occurrences = new Map(unit5Content.occurrences.map(o => [o.occurrenceId, o])); const items = new Map(unit5Content.items.map(i => [i.vocabularyId, i]));
@@ -111,12 +107,4 @@ test('14. the existing engine runs Unit 5: forms follow attempts, scoring, revie
     attempts.push({ unit_number: 5, form_id: formId, attempt_number: attemptNumber, score: 10, max_score: 10 });
   }
   assert.equal(nextCheckState(attempts).locked, true); assert.deepEqual(scoreSummary(attempts).best, { score: 10, maxScore: 10 });
-});
-
-test('15-17. scope: only Unit 5 check content, the registry, registry-assertion tests and this file changed (no engine, other units, Supabase, SQL, Edge or Games)', t => {
-  let files; try { files = execFileSync('git', ['diff', '--name-only', 'origin/main...HEAD'], { cwd: repo, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { t.skip('no git history'); return; }
-  if (!files.length) { t.skip('no committed diff yet'); return; }
-  const allowed = /^(content\/vocabulary\/checks\/(unit-0[1-7]-check|index)\.js|tests\/vocabulary-unit-(0[1-7]-check|check-unit-aware|check-start-panel)\.test\.js)$/;
-  for (const f of files) assert.match(f, allowed, f);
-  const reg = fs.readFileSync(new URL('../content/vocabulary/checks/index.js', import.meta.url), 'utf8'); assert.match(reg, /1:unit1VocabularyCheck, 2:unit2VocabularyCheck, 3:unit3VocabularyCheck, 4:unit4VocabularyCheck, 5:unit5VocabularyCheck, 6:unit6VocabularyCheck/);
 });

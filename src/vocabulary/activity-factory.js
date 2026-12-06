@@ -1,6 +1,6 @@
 import { buildActivity as buildLegacyActivity } from './activity-builder.js';
 import { buildFoundationalActivity, FOUNDATIONAL_ACTIVITY_TYPES } from './foundational-activity-builder.js?v=meaning-recovery-v1';
-import { buildPathwayActivity, buildPrecisionApply, PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js?v=meaning-recovery-v1';
+import { buildPathwayActivity, buildPrecisionApply, PATHWAY_ACTIVITY_TYPES } from './pathway-activity-builder.js?v=meaning-recovery-v1-unit11-v1';
 import { buildSpellingChoiceActivity } from './spelling-choice-builder.js?v=meaning-recovery-v1';
 import { buildSpellInContextActivity } from './spelling-context-builder.js?v=meaning-recovery-v1';
 import { AnswerLeakError, findAnswerLeak } from './answer-leak-guard.js';
