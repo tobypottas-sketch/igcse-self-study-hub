@@ -57,10 +57,11 @@ jobs:
         env:
           ADAPTIVE_VISUAL_SCREENSHOTS: ${{ runner.temp }}/adaptive-visual
           UNIT11_SHOTS_DIR: ${{ runner.temp }}/adaptive-visual/unit-11
+          UNIT12_SHOTS_DIR: ${{ runner.temp }}/adaptive-visual/unit-12
           ADAPTIVE_VISUAL_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ -n "$ADAPTIVE_VISUAL_BASE" ]; then git fetch --depth=1 origin "$ADAPTIVE_VISUAL_BASE"; fi
-          node --test tests/vocabulary-adaptive-visual.browser.test.js tests/vocabulary-unit-11-browser.test.js
+          node --test tests/vocabulary-adaptive-visual.browser.test.js tests/vocabulary-unit-11-browser.test.js tests/vocabulary-unit-12-browser.test.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:

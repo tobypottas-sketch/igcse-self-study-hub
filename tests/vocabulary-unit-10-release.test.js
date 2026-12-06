@@ -159,7 +159,7 @@ test('the lock matches the release, release discovery and tooling know Units 1â€
   assert.equal(lock.words, 48);
   assert.equal(lock.memberRows, 220);
   assert.deepEqual(releaseFingerprint(unit10), { version: lock.version, contentChecksum: lock.contentChecksum, membershipChecksum: lock.membershipChecksum, words: lock.words, memberRows: lock.memberRows });
-  assert.deepEqual(releaseNumbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(releaseNumbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   const first = generatedChunks(10);
   const second = generatedChunks(10);
   assert.equal(first.length, 5);

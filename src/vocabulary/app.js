@@ -725,6 +725,9 @@ async function openUnit(unitNumber) {
     state.setRows = cached.setRows ?? [];
     state.finishPending = false;
     renderCurrentUnit();
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, left:0, behavior:'instant' });
+    if (typeof document !== 'undefined') { if (document.documentElement) document.documentElement.scrollTop = 0; if (document.body) document.body.scrollTop = 0; }
+    if (typeof root !== 'undefined' && root && typeof root.scrollTo === 'function') root.scrollTo({ top:0, left:0, behavior:'instant' }); else if (typeof root !== 'undefined' && root && 'scrollTop' in root) root.scrollTop = 0;
     // A cached unit paints at once from the Set progression this browser last read; the server's current state replaces it as soon as it arrives.
     const shown = JSON.stringify(state.setRows);
     refreshSetRows().then(() => {
@@ -765,6 +768,9 @@ async function openUnit(unitNumber) {
     state.unitCache.set(unitNumber, { content:state.content, globalMastery:state.globalMastery, unitMastery:state.unitMastery, currentUnitTitle:state.currentUnitTitle, setRows:state.setRows });
     state.loadingUnit = null;
     renderCurrentUnit();
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, left:0, behavior:'instant' });
+    if (typeof document !== 'undefined') { if (document.documentElement) document.documentElement.scrollTop = 0; if (document.body) document.body.scrollTop = 0; }
+    if (typeof root !== 'undefined' && root && typeof root.scrollTo === 'function') root.scrollTo({ top:0, left:0, behavior:'instant' }); else if (typeof root !== 'undefined' && root && 'scrollTop' in root) root.scrollTop = 0;
     if (attempts().blocked) showSyncWarning(new Error('Vocabulary progress is still unsaved.'));
   } catch (error) {
     // A superseded request must not paint an error over the screen the student moved on to.

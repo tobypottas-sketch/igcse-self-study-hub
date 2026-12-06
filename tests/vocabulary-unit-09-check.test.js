@@ -104,11 +104,11 @@ test('4. completing and retrying Unit 9 persists unit_number 8 through forms A, 
   assert.match(controller, /unitNumber:active\.unitNumber/);
 });
 
-test('5. existing checks stay registered; Units 1 to 11 are registered and Unit 12 has no check', () => {
+test('5. existing checks stay registered; Units 1 to 12 are registered and Unit 13 has no check', () => {
   assert.equal(unitCheckFor(1), unit1Check);
   assert.equal(unitCheckFor(4), unit4Check);
-  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1','2','3','4','5','6','7','8','9','10','11']);
-  assert.equal(unitCheckFor(12), null);
+  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1','2','3','4','5','6','7','8','9','10','11','12']);
+  assert.equal(unitCheckFor(13), null);
 });
 
 const BLUEPRINT = {

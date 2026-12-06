@@ -154,6 +154,20 @@ export const GRAPHIC_DELIVERY = Object.freeze({
     "originalWidth": 860,
     "sourceHash": "15dad4faab6a5b39065964ff475f5fdb7f22fb8760c9e581dcc1d759da5542df"
   },
+  "units/unit-12.png": {
+    "variants": [
+      {
+        "src": "assets/vocabulary/delivery/units/unit-12.5604d21f9bcb.webp",
+        "width": 640
+      },
+      {
+        "src": "assets/vocabulary/delivery/units/unit-12.015558a2159c.webp",
+        "width": 860
+      }
+    ],
+    "originalWidth": 860,
+    "sourceHash": "3f63fcbcf43a93e61e28894810ad56e0dbe872d1bbb07c7f9309d2ed8b38aad0"
+  },
   "pathways/meaning.png": {
     "variants": [
       {
