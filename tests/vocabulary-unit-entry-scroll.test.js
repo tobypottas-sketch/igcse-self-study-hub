@@ -105,9 +105,14 @@ for (const [name, width, height, sandbox, nested, embedded] of [
       await page.route('**/src/supabase.js', route => route.fulfill({ contentType:'text/javascript', body:fixture }));
       if (sandbox) {
         if (embedded) {
-          await host.setContent(`<iframe title="Student Sandbox workspace" src="${origin}/admin-sandbox.html?embedded=1"
-            style="width:1180px;height:760px"></iframe>`);
-          page = host.frames()[1];
+          const hostUrl = `${origin}/sandbox-test-host`;
+          await host.route(hostUrl, route => route.fulfill({
+            contentType:'text/html',
+            body:'<!doctype html><iframe title="Student Sandbox workspace" src="/admin-sandbox.html?embedded=1" style="width:1180px;height:760px"></iframe>'
+          }));
+          await host.goto(hostUrl);
+          page = host.frame({ url:`${origin}/admin-sandbox.html?embedded=1` });
+          assert.ok(page, 'the same-origin Sandbox iframe is loaded');
         } else {
           await page.goto(`${origin}/admin-sandbox.html`);
         }
