@@ -79,7 +79,7 @@ export async function runColdUnitFlow({ root, width = 1280, height = 560, scenar
   try {
     const page = await browser.newPage({ viewport:{ width, height } });
     await page.route('**/src/supabase.js', route => route.fulfill({ body:FAKE_SUPABASE, contentType:'text/javascript' }));
-    await page.route('**/src/vocabulary/router.js', route => route.fulfill({ body:"import './app.js';", contentType:'text/javascript' }));
+    await page.route('**/src/vocabulary/router.js*', route => route.fulfill({ body:"import './app.js';", contentType:'text/javascript' }));
     await page.addInitScript(() => { window.__gates = {}; window.__calls = []; });
     await page.goto(`${origin}/vocabulary.html`, { waitUntil:'load' });
     await page.waitForSelector('.vocab-unit-card');

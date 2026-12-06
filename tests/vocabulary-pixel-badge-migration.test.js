@@ -58,6 +58,6 @@ test('migration preserves original purchase ownership, never touches wallets and
 test('returning browsers load the corrected Badge renderer',()=>{
  const app=read('src/vocabulary/app.js'),router=read('src/vocabulary/router.js'),html=read('vocabulary.html');
  assert.match(app,/rewards-equipped-home\.js\?v=player-avatars-v1/);
- assert.equal((router.match(/import\('\.\/app\.js\?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit12-v1'\)/g)||[]).length,2);
+ assert.equal((router.match(/import\('\.\/app\.js\?v=adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1'\)/g)||[]).length,2);
  assert.match(html,/router\.js\?v=adaptive-v3-2c-v1/);
 });

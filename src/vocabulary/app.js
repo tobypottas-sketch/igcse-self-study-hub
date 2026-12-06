@@ -685,7 +685,16 @@ async function openMyProgress() {
     }
   }
 }
-function renderCurrentUnit() {
+function resetUnitEntryScroll() {
+  const documentScroller = root.ownerDocument.scrollingElement;
+  // The Vocabulary page scrolls its own document, including inside Student Sandbox.
+  // Reset any local scroll container as well, without scrolling the Sandbox host.
+  for (let scroller = root; scroller && scroller !== documentScroller; scroller = scroller.parentElement) {
+    if (scroller.scrollTop !== 0) scroller.scrollTo({ top:0, behavior:'instant' });
+  }
+  documentScroller?.scrollTo({ top:0, behavior:'instant' });
+}
+function renderCurrentUnit({ entering = false } = {}) {
   state.activeLearningV2?.stop();
   if (!state.currentUnitNumber) return;
   const cachedOccurrences = (state.dashboard?.occurrences ?? []).filter(row => Number(row.unit_number) === Number(state.currentUnitNumber));
@@ -698,6 +707,8 @@ function renderCurrentUnit() {
   // Only meaningful once the unit's readiness is known (its content has loaded); until then no completion claim is made.
   const completion = state.content ? progressSnapshot({ occurrences, unitMastery:state.unitMastery, globalMastery:state.globalMastery, adaptiveCompletions:state.dashboard?.adaptiveCompletions ?? [] }).units?.[state.currentUnitNumber] ?? null : null;
   renderVocabularyUnit(root, { unitNumber:state.currentUnitNumber, unitTitle:state.currentUnitTitle, progress, pathwayStates, contentReady:Boolean(state.content), completion }); decoratePreview();
+  // Replace the old screen before resetting its scroll offset, in the same paint.
+  if (entering) resetUnitEntryScroll();
 }
 // A cold unit open renders the unit screen exactly once, after its content and mastery have loaded. While it
 // loads, the Home screen stays mounted (no placeholder unit DOM, no second render) and only the clicked card is
@@ -724,10 +735,7 @@ async function openUnit(unitNumber) {
     state.unitMastery = cached.unitMastery;
     state.setRows = cached.setRows ?? [];
     state.finishPending = false;
-    renderCurrentUnit();
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, left:0, behavior:'instant' });
-    if (typeof document !== 'undefined') { if (document.documentElement) document.documentElement.scrollTop = 0; if (document.body) document.body.scrollTop = 0; }
-    if (typeof root !== 'undefined' && root && typeof root.scrollTo === 'function') root.scrollTo({ top:0, left:0, behavior:'instant' }); else if (typeof root !== 'undefined' && root && 'scrollTop' in root) root.scrollTop = 0;
+    renderCurrentUnit({ entering:true });
     // A cached unit paints at once from the Set progression this browser last read; the server's current state replaces it as soon as it arrives.
     const shown = JSON.stringify(state.setRows);
     refreshSetRows().then(() => {
@@ -767,10 +775,7 @@ async function openUnit(unitNumber) {
     state.currentUnitTitle = occurrences[0]?.unitTitle ?? preloadedOccurrences[0]?.unit_title ?? state.units.find(unit => Number(unit.unitNumber) === Number(unitNumber))?.unitTitle ?? `Unit ${unitNumber}`;
     state.unitCache.set(unitNumber, { content:state.content, globalMastery:state.globalMastery, unitMastery:state.unitMastery, currentUnitTitle:state.currentUnitTitle, setRows:state.setRows });
     state.loadingUnit = null;
-    renderCurrentUnit();
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo({ top:0, left:0, behavior:'instant' });
-    if (typeof document !== 'undefined') { if (document.documentElement) document.documentElement.scrollTop = 0; if (document.body) document.body.scrollTop = 0; }
-    if (typeof root !== 'undefined' && root && typeof root.scrollTo === 'function') root.scrollTo({ top:0, left:0, behavior:'instant' }); else if (typeof root !== 'undefined' && root && 'scrollTop' in root) root.scrollTop = 0;
+    renderCurrentUnit({ entering:true });
     if (attempts().blocked) showSyncWarning(new Error('Vocabulary progress is still unsaved.'));
   } catch (error) {
     // A superseded request must not paint an error over the screen the student moved on to.
