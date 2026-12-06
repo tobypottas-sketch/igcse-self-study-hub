@@ -1,4 +1,4 @@
-import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2';
+import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1';
 import { createAttemptPersistence } from './attempt-persistence.js';
 import { encodeSlotAnswer, decodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
 
