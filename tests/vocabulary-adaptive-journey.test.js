@@ -178,6 +178,6 @@ test('the adaptive visual revision is carried through the cached entry points', 
   const app = source('src/vocabulary/app.js');
   assert.match(app,/adaptive-journey\.js\?v=[^']+adaptive-visual-r1-exam-v1-skills-v2'/);
   for (const text of [router,app,source('src/vocabulary/adaptive-journey.js')]) {
-    assert.match(text,/views\.js\?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2'/);
+    assert.match(text,/views\.js\?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'/);
   }
 });
