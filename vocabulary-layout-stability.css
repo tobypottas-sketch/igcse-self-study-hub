@@ -10,8 +10,9 @@
     "coverage art"
     "evidence evidence"
     "ladder ladder"
-    "cta cta";
-  grid-template-rows:auto auto auto 80px auto auto;
+    "cta cta"
+    "exam exam";
+  grid-template-rows:auto auto auto 80px auto auto 1fr;
   column-gap:20px;
   row-gap:14px;
   padding:28px 30px 24px!important;
@@ -198,8 +199,9 @@
       "coverage art"
       "evidence evidence"
       "ladder ladder"
-      "cta cta";
-    grid-template-rows:auto auto auto 88px auto auto;
+      "cta cta"
+    "exam exam";
+    grid-template-rows:auto auto auto 88px auto auto 1fr;
     row-gap:12px;
     padding:20px!important;
     min-height:0;
@@ -268,3 +270,5 @@
   font-size:var(--fs-xs);
   font-weight:850;
 }
+
+.vocab-pathway-card > .vocab-exam-card-skill{grid-area:exam;align-self:end;justify-self:start;width:fit-content;max-width:100%;}
