@@ -1,0 +1,72 @@
+// The four clues follow the existing situation → context → plain → meaning sequence.
+export const BLITZ_CONFUSABLE_U11 = Object.freeze([
+  ["role model","founder","volunteer","record holder"],
+  ["routine","technique","somersault"],
+  ["achievement","recognition","heroism","commitment"],
+  ["disqualification","discontinued"],
+  ["dehydration","hypothermia","fluid","moisture"],
+  ["rhythmic","synchronised","precise"],
+  ["precursor","premise","core"],
+  ["sabre","pole","keel"],
+  ["adapt","resemble"]
+]);
+const rows = [
+  ["achievement",["achievements"],["trampoline","premise"],"An inventor spent five years perfecting a low-cost water filter.","Crossing the ocean alone was her greatest ….","accomplishment","something difficult that someone succeeds in doing"],
+  ["role model",["role models"],["premise","peninsula"],"Younger runners copied the captain’s habit of encouraging every teammate.","The patient coach became a … for younger players.","person to look up to","someone whose positive behaviour inspires others"],
+  ["record holder",["record holders"],["peninsula","sympathy"],"Nobody has yet jumped higher than the athlete whose official mark was set in 2018.","The … ran the fastest time ever measured on this course.","person with the best result","the person who officially has the best result ever recorded in an activity"],
+  ["competitive",[],["civil","multiple"],"Even during a board game at home, Maya played every move to win.","Even in friendly matches the twins were highly ….","eager to win","strongly motivated to win or perform better than others"],
+  ["spectator",["spectators"],["wound","debut"],"Alex bought a seat in the stands to watch the final.","A … in the front row caught the ball.","onlooker","a person who watches an event in person"],
+  ["precursor",["precursors"],["venture","endurance"],"Decades before modern cinema, a spinning drum made a series of drawings look as if they moved.","The simple glider was a … to the powered aircraft.","forerunner","an earlier thing that led to or prepared the way for something later"],
+  ["premise",["premises"],["endurance","moisture"],"The group built its entire plan on the idea that spectators would arrive by bus.","The project rested on the … that everyone could learn to swim.","starting assumption","an idea or assumption on which an argument or plan is based"],
+  ["resemble",[],["recruited","underestimated"],"The new helmet looks almost exactly like the earlier design.","The new blades … the wings of a bird.","look like","to look like or be similar to something or someone"],
+  ["sabre",["sabres","saber"],["moisture","trampoline"],"During the fencing bout, Lina scored by striking with the edge of her blade.","The fencer lifted her … before the bout.","curved sword","a sword with a curved blade or the sporting sword used in one form of fencing"],
+  ["multiple",[],["civil","competitive"],"Instead of trying once, Dev was allowed a second, third and fourth go.","The explorers had … routes to choose from.","several","existing in more than one number or involving several things"],
+  ["braided",[],["multiple","discontinued"],"The sailor crossed three lengths of cord over one another to make a stronger line.","The sailor tied the boat to a … rope.","plaited","made by weaving three or more strands together"],
+  ["debut",["debuts"],["sympathy","wound"],"After years of local competitions, Dan performed abroad in public for the first time.","The gymnast made her international … at sixteen.","first public appearance","the first public appearance or performance of a person or work"],
+  ["strain",[],["sympathy","wound"],"After carrying the boat uphill, Jia’s shoulder muscles hurt from the effort.","Landing repeatedly puts … on the knees.","physical stress","physical stress on a part of the body caused by effort"],
+  ["misleading",[],["inhabited","civil"],"The poster made the class think entry was free, although every visitor had to pay.","The headline was … because it left out the main result.","deceptive","giving someone an incorrect impression or idea"],
+  ["precise",[],["braided","inhabited"],"The judge reported the winning time to the nearest hundredth of a second.","The engineer gave … measurements for each part.","exact","exact and carefully stated or measured"],
+  ["synchronised",[],["inhabited","misleading"],"All eight performers raised their arms at the same instant.","The dancers took three … steps as the music began.","coordinated","timed so that actions happen together"],
+  ["discontinued",[],["competitive","multiple"],"The factory stopped making this model for good at the end of the year.","Replacement parts for the … model are hard to find.","withdrawn","no longer made, provided or carried on"],
+  ["routine",["routines"],["moisture","trampoline"],"The gymnast performed the same planned series of five moves for each judge.","The gymnast added a new turn to her floor ….","set sequence","a fixed sequence of actions, especially in a performance"],
+  ["rhythmic",[],["competitive","multiple"],"The paddles entered the water in time with the steady beat of the drum.","The rowers kept pace with … strokes.","regularly patterned","following a regular repeated beat or pattern"],
+  ["obstacle",["obstacles"],["premise","peninsula"],"A fallen branch completely blocked the cyclists’ route.","A fallen tree was the last … on the course.","barrier","something that blocks movement or makes progress difficult"],
+  ["pole",["poles"],["peninsula","sympathy"],"The vaulter took a long, flexible rod from its case before her jump.","The athlete planted the … before lifting off.","long rod","a long, straight, usually narrow piece of wood or metal"],
+  ["disqualification",[],["sympathy","wound"],"Officials removed the runner from the race for deliberately leaving the track.","Starting before the signal can lead to ….","exclusion from a contest","removal from a competition because a rule was broken"],
+  ["trampoline",["trampolines"],["endurance","moisture"],"The athlete landed on a spring-supported mat and was bounced into the air again.","She practised landing in the centre of the ….","spring mat","a sheet of strong material stretched on springs for jumping"],
+  ["somersault",["somersaults"],["debut","venture"],"The diver tucked her legs in and turned head over heels before straightening.","The diver did a … before entering the water.","full body flip","a movement in which the body turns a complete circle forwards or backwards"],
+  ["technique",["techniques"],["venture","endurance"],"The climber showed the class a way to save energy by placing the feet differently.","The coach improved her landing ….","method","a particular way of doing something skilfully"],
+  ["tandem",[],["competitive","multiple"],"One paddler sat immediately behind the other in the same narrow boat.","They crossed the lake in a … kayak.","two-seat","arranged one behind another or designed for two people in that position"],
+  ["capsize",[],["recruited","underestimated"],"A wave rolled the small sailing boat over and left both sailors in the water.","Sharp waves can … a small kayak.","turn over in water","to overturn in water, or cause a boat to overturn"],
+  ["moisture",[],["sympathy","wound"],"Tiny drops formed inside the camera lens after the team came in from the cold.","The crew wiped the … off the inside of the windows.","dampness","a small amount of water in the air or on or in something"],
+  ["peninsula",["peninsulas"],["debut","venture"],"The road followed a narrow strip of land that had sea on three sides.","The team sailed around the … before sunset.","land almost surrounded by water","an area of land that is nearly surrounded by water and connected to a larger land area"],
+  ["vital",[],["inhabited","misleading"],"The crew could not leave safely without knowing the tide times.","A supply of fresh water is … on a long voyage.","essential","extremely important or necessary"],
+  ["wound",["wounds"],["endurance","moisture"],"A sharp shell cut through the swimmer’s skin, and the medic covered the injury.","The medic cleaned the … and covered it.","open injury","an injury that breaks or cuts the skin"],
+  ["inhabited",[],["misleading","civil"],"Ten families still live year-round on the small island.","The crew hoped to reach an … island before dark.","populated","having people or animals living in a place"],
+  ["keel",["keels"],["debut","venture"],"The boat builder repaired the heavy central structure beneath the hull.","The yacht’s … was damaged when it struck a rock.","underwater support structure","the main lengthwise structure along the bottom of a boat, often helping to keep it stable"],
+  ["dehydration",[],["premise","peninsula"],"After hours of exercise with no water, the runner had a dry mouth and felt faint.","Regular drinks help prevent … during a long race.","lack of water in the body","a condition in which the body has lost too much water"],
+  ["fluid",[],["peninsula","sympathy"],"The runner drank water to replace what she had lost through sweat.","Water is a useful replacement for … lost through sweating.","liquid","a substance that can flow, especially a liquid"],
+  ["hypothermia",[],["sympathy","wound"],"After falling into the icy lake, the sailor’s body temperature dropped dangerously low.","The swimmer risked … in the icy water.","dangerously low body temperature","a dangerous drop in body temperature"],
+  ["core",["cores"],["debut","venture"],"Keeping people safe was the central principle of the entire expedition.","Teamwork lies at the … of the rescue service.","centre","the central and most important part of something"],
+  ["adapt",[],["recruited","underestimated"],"When waves made their first route unsafe, the crew changed its plan to suit the conditions.","The crew needed to … when the wind changed.","adjust","to change or adjust to suit a new situation"],
+  ["endurance",[],["venture","moisture"],"The cyclist could continue pedalling for hours, even after the others became exhausted.","The marathon tested her … more than her speed.","stamina","the ability to keep going through prolonged effort or difficulty"],
+  ["volunteer",["volunteers"],["sympathy","wound"],"Leila gave up her Saturday to collect litter at the beach without being paid.","A … handed out water at the halfway point.","unpaid helper","a person who freely offers to do work, usually without pay"],
+  ["commitment",[],["wound","debut"],"Nadia promised to coach every week and kept doing so for three years.","Her … to the team meant she came to every practice.","dedication","a firm promise or willingness to give time and effort to something"],
+  ["recruited",[],["adapt","resemble"],"The team invited three new candidates to sign up, and all three joined.","The organisers … twenty students to help at the event.","enlisted","persuaded or selected people to join an organisation or team"],
+  ["venture",["ventures"],["peninsula","sympathy"],"The cousins put their savings into starting a bike hire scheme that might fail.","The students’ repair shop began as a small business ….","risky project","a new project that involves some risk"],
+  ["founder",["founders"],["endurance","moisture"],"Nora set up the organisation herself and found its first place to meet.","The … opened the club with just six members.","person who set it up","the person who starts an organisation or institution"],
+  ["civil",[],["misleading","competitive"],"A group campaigned for every citizen to be treated equally under the law.","The speaker campaigned for … rights.","relating to citizens","relating to citizens and their rights or ordinary public life"],
+  ["recognition",[],["trampoline","premise"],"The city publicly praised the team for keeping the river clean.","The rescue team received … for its work.","public acknowledgement","public acknowledgement or praise for what someone has done"],
+  ["invention",["inventions"],["premise","peninsula"],"The pupils created a device that could water a plant using rain collected from the roof.","His … allowed people to purify water without electricity.","new creation","a device or method that someone has created for the first time"],
+  ["heroism",[],["peninsula","sympathy"],"A passer-by risked his own safety to guide two children out of the fire.","The lifeguard’s … saved two swimmers.","bravery","great courage in a dangerous or difficult situation"],
+  ["underestimated",[],["capsize","adapt"],"The hikers expected an easy climb, but it took twice as long as they had predicted.","Her rivals … her ability to finish the race.","rated too low","judged someone or something to be less capable, serious or difficult than it really was"],
+  ["sympathy",[],["premise","peninsula"],"When her teammate broke an ankle, Sara sent a kind message saying how sorry she felt.","Fans expressed … when the injured runner withdrew.","compassion","understanding and concern for someone who is upset or suffering"]
+];
+
+export const CONNECTIONS_PUZZLES_U11 = Object.freeze(rows.map(
+  ([target, accept, help, situation, context, plain, meaning]) => ({
+    target, accept, help, why:meaning,
+    clues:[{ text:situation, kind:'situation' }, { text:context, kind:'context' },
+      { text:plain, kind:'plain' }, { text:meaning, kind:'meaning' }]
+  })
+));

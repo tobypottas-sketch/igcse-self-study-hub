@@ -1,0 +1,13 @@
+<svg opacity=".85" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M0 0h410C270 63 190 138 0 162Zm1190 0h410v162C1445 144 1340 62 1190 0Z" fill="#4fa9ac" opacity=".10"/>
+  <path d="M0 827c271-118 500 30 806 21 334-10 457-154 794-170v222H0Z" fill="#7d9db8" opacity=".13"/>
+  <path d="M0 857c257-76 572 72 901-6 240-57 458-82 699-65v114H0Z" fill="#4fa9ac" opacity=".14"/>
+  <g stroke="#4fa9ac" stroke-width="3" opacity=".5">
+    <g transform="translate(166 220) rotate(-12)"><circle r="37"/><circle r="28"/><path d="m-31-23-23-55h30l24 40m31 15 23-55H24L0-38"/></g>
+    <g transform="translate(1390 523) rotate(-12)"><path d="M-85 0q50 15 101-3l69-34q-8 28-34 37-90 33-136 0Zm4 37q24-8 46 0t47 0m17 6q21-7 42 0M-43-46 57 20m-97-66-24-20-10 7 27 18m101 65 22 15 8-7-24-15"/></g>
+  </g>
+  <g stroke="#7d9db8" stroke-width="3" opacity=".43">
+    <g transform="translate(1418 200) rotate(10)"><path d="M-37-43h74v22C37 7 22 28 0 28S-37 7-37-21Zm0 12h-29c0 29 14 38 42 38m61-38h29c0 29-14 38-42 38M0 28v31m-29 0h58l8 18h-74z"/></g>
+    <g transform="translate(160 575) rotate(-8)"><path d="M-70 29H70m-65-6v-58m52 58v-58M0-21h64M-70-3q22-37 47-35M-68 13q18-24 30-23"/></g>
+  </g>
+</svg>

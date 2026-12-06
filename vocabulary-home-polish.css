@@ -100,6 +100,19 @@
   }
 }
 
+/* Fit both words in the Human Achievements card without splitting either word. */
+.vocab-unit-card[data-unit="11"]{
+  container-type:inline-size;
+}
+
+.vocab-unit-card[data-unit="11"] > strong.vocab-unit-card__title{
+  max-width:100%;
+  font-size:.875rem;
+  font-size:clamp(.8rem,14cqi,1.3rem);
+  overflow-wrap:normal;
+  word-break:normal;
+}
+
 /* Battles CTA must stay inside its actual home layout container.
    Viewport-relative centering previously pushed its left edge and sword
    artwork under the theme's clipping boundary on wide student screens. */

@@ -140,6 +140,20 @@ export const GRAPHIC_DELIVERY = Object.freeze({
     "originalWidth": 1000,
     "sourceHash": "71724f03c2d9252f116eddb0fe3466ca6d86305e0fdb262924eaa2c7b2fdd225"
   },
+  "units/unit-11.png": {
+    "variants": [
+      {
+        "src": "assets/vocabulary/delivery/units/unit-11.1ec2035ac508.webp",
+        "width": 640
+      },
+      {
+        "src": "assets/vocabulary/delivery/units/unit-11.930107dfa1bb.webp",
+        "width": 860
+      }
+    ],
+    "originalWidth": 860,
+    "sourceHash": "15dad4faab6a5b39065964ff475f5fdb7f22fb8760c9e581dcc1d759da5542df"
+  },
   "pathways/meaning.png": {
     "variants": [
       {
