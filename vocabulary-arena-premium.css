@@ -28,8 +28,8 @@
   --unit-accent:var(--study-accent,#55c3d6);
   display:grid!important;
   grid-template-columns:minmax(0,1fr) clamp(108px,13vw,150px)!important;
-  grid-template-areas:"identity art" "status art" "coverage art" "evidence evidence" "ladder ladder" "cta cta"!important;
-  grid-template-rows:auto auto auto minmax(80px,auto) auto auto!important;
+  grid-template-areas:"identity art" "status art" "coverage art" "evidence evidence" "ladder ladder" "cta cta" "exam exam"!important;
+  grid-template-rows:auto auto minmax(38px,auto) minmax(80px,auto) auto auto 1fr!important;
   align-content:start!important;align-items:start!important;
   gap:9px 18px!important;min-width:0!important;min-height:0!important;
   padding:20px 22px 17px!important;border-radius:12px!important;
@@ -535,4 +535,9 @@
  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] :is(.vocab-unit-check-card,.vocab-support-card) :is(h2,h3,p,small,strong,em){
   color:CanvasText!important;
  }
+}
+
+/* Cambridge relevance has an explicit grid cell, never an auto-placed cell. */
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card > .vocab-exam-card-skill{
+  grid-area:exam!important;align-self:end!important;justify-self:start!important;width:fit-content!important;max-width:100%!important;margin:0!important;
 }
