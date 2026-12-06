@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findChromium, loadPlaywright, serve } from './helpers/pathway-geometry-harness.mjs';
@@ -10,8 +11,8 @@ import { unitCheckFor } from '../content/vocabulary/checks/index.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const playwright = loadPlaywright();
-const executablePath = await findChromium();
-const browserTest = playwright && executablePath ? test : test.skip;
+const executablePath = await findChromium() ?? playwright?.chromium.executablePath();
+const browserTest = playwright && executablePath && existsSync(executablePath) ? test : test.skip;
 const members = membershipRowsForUnit(11).map(({ unit, pathway, set, position, occurrenceId }) => ({
   unit_number:unit, pathway_id:pathway, set_number:set, position, occurrence_id:occurrenceId
 }));
@@ -44,8 +45,9 @@ const capture = async (page, filename) => {
 for (const width of [390, 820, 1440]) {
   browserTest(`Unit 11 student entry, pathways, banner and activities at ${width}px`, async () => {
     const { server, origin } = await serve(root);
-    const browser = await playwright.chromium.launch({ executablePath });
+    let browser;
     try {
+      browser = await playwright.chromium.launch({ executablePath });
       const page = await browser.newPage({ viewport:{ width, height:950 }, reducedMotion:'reduce' });
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -53,6 +55,19 @@ for (const width of [390, 820, 1440]) {
       await page.route('**/src/vocabulary/router.js*', route => route.fulfill({
         contentType:'text/javascript', body:"import './app.js'; import './unit-check-controller.js';"
       }));
+      if (width === 1440) {
+        const views = await readFile(new URL('../src/vocabulary/views.js', import.meta.url), 'utf8');
+        await page.route('**/src/vocabulary/views.js*', route => route.fulfill({
+          contentType:'text/javascript',
+          body:views.replace('export function renderVocabularyQuestion(', 'function originalRenderVocabularyQuestion(') + `
+            export function renderVocabularyQuestion(root, options) {
+              window.__unit11Question = options.question;
+              window.__unit11Progress = options.sessionLabel;
+              return originalRenderVocabularyQuestion(root, options);
+            }
+          `
+        }));
+      }
       await page.goto(`${origin}/vocabulary.html`);
       const card = page.locator('.vocab-unit-card[data-unit="11"]');
       await card.waitFor();
@@ -76,12 +91,34 @@ for (const width of [390, 820, 1440]) {
 
       // Use the normal unit and game controls. The server fixture supplies published content and student state.
       if (width === 1440) {
-        await page.locator('.vocab-pathway-card[data-pathway="meaning"]').click();
-        await page.locator('[data-action="start-recommended"][data-pathway="meaning"]').click();
-        await page.locator('.vocab-shell--session [data-choice-answer]').first().waitFor();
+        const startMeaning = async () => {
+          await page.locator('.vocab-pathway-card[data-pathway="meaning"]').click();
+          await page.locator('[data-action="start-recommended"][data-pathway="meaning"]').click();
+          await page.locator('.vocab-shell--session [data-choice-answer]').first().waitFor();
+        };
+        await startMeaning();
         await capture(page, 'unit-11-meaning');
-        await page.locator('[data-action="leave-session"]').click();
-        await page.locator('.vocab-pathway-card[data-pathway="meaning"]').waitFor();
+        for (let done = 0; done < 10; done += 1) {
+          const progress = await page.evaluate(() => window.__unit11Progress);
+          assert.equal(progress, `${done} / 10 activities`);
+          const choice = await page.evaluate(() => {
+            const { acceptedAnswers } = window.__unit11Question.markingReference;
+            return [...document.querySelectorAll('[data-choice-answer]')]
+              .findIndex(button => acceptedAnswers.includes(button.dataset.choiceAnswer));
+          });
+          assert.ok(choice >= 0);
+          await page.locator('[data-choice-answer]').nth(choice).click();
+          await page.locator('[data-action="next-question"]').click();
+          if (done === 2) {
+            await page.reload();
+            await card.click();
+            await startMeaning();
+          }
+        }
+        await page.locator('[data-session-finish-heading]').waitFor();
+        await capture(page, 'unit-11-meaning-completion');
+        await page.reload();
+        await card.click();
       }
       if (width === 390) {
         for (const form of Object.values(unitCheckFor(11).forms)) {
@@ -115,7 +152,7 @@ for (const width of [390, 820, 1440]) {
       }
       assert.deepEqual(errors, []);
     } finally {
-      await browser.close();
+      await browser?.close();
       server.close();
     }
   });
