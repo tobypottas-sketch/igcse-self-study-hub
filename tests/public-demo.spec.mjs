@@ -1,0 +1,120 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+
+const origin = 'http://127.0.0.1:4173';
+const demo = origin + '/demo.html';
+const storageKey = 'igcse-hub:public-demo:v1';
+const sizes = [[1440, 900], [768, 1024], [390, 844]];
+
+for (const [width, height] of sizes) {
+  test(`public demo journey at ${width} × ${height}`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    const directory = testInfo.outputPath('demo-evidence');
+    await mkdir(directory, { recursive: true });
+    const requests = [];
+    const blocked = [];
+    const errors = [];
+    const timings = {};
+    page.on('request', request => requests.push({ url: request.url(), method: request.method(), type: request.resourceType() }));
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', async route => {
+      const request = route.request();
+      if (!request.url().startsWith(origin + '/') || request.method() !== 'GET' || ['fetch', 'xhr', 'websocket'].includes(request.resourceType())) {
+        blocked.push(request.url());
+        await route.abort();
+      } else await route.continue();
+    });
+    page.on('dialog', dialog => dialog.accept());
+
+    async function capture(label) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), label).toBe(true);
+      await page.screenshot({ path: directory + '/' + label + '.png', animations: 'disabled' });
+    }
+
+    async function open(path, name) {
+      const start = performance.now();
+      await page.goto(demo + path);
+      await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
+      timings[path || 'home'] = Math.round(performance.now() - start);
+    }
+
+    try {
+      await open('', 'Welcome, Demo Student');
+      await capture('home');
+      await page.evaluate(key => {
+        localStorage.setItem('sb-test-auth-token', JSON.stringify({ role: 'teacher', access_token: 'sentinel' }));
+        localStorage.setItem(key, '{broken');
+      }, storageKey);
+      await page.reload();
+      await expect(page.getByText('4,200 demo XP')).toBeVisible();
+      await page.locator('a[data-app="vocabulary_paraphrase"]').click();
+      await page.locator('[data-action="open-unit"][data-unit="12"]').click();
+      await expect(page.getByRole('heading', { name: 'Organisations and Volunteers' })).toBeVisible();
+      await capture('unit-overview');
+      await page.locator('[data-pathway="meaning"]').click();
+      await page.locator('[data-action="demo-start"]').first().click();
+      await expect(page.locator('[data-choice-answer]').first()).toBeVisible();
+      await capture('vocabulary-activity');
+      for (let i = 0; i < 10; i += 1) {
+        await page.locator('[data-choice-answer]').first().click();
+        await page.locator('[data-action="next-question"]').click();
+      }
+      await expect(page.locator('[data-study-completion]')).toBeVisible();
+      await capture('mission-completion');
+      const mission = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).missions, storageKey);
+      expect(Object.keys(mission)).toHaveLength(1);
+
+      await open('#shop', 'XP REWARDS SHOP');
+      await capture('shop');
+      await page.getByRole('button', { name: /^Avatars \(/ }).click();
+      const avatar = page.locator('article[data-reward-id="avatar-pixel-bot"]');
+      await avatar.getByRole('button', { name: 'Claim' }).click();
+      await avatar.getByRole('button', { name: 'Equip' }).click();
+      await expect(avatar.getByRole('button', { name: 'Equipped' })).toBeDisabled();
+      await capture('shop-equipped');
+
+      await open('#diagnostic', 'Vocabulary Diagnostic');
+      await page.getByRole('button', { name: 'Start sample diagnostic' }).click();
+      await capture('diagnostic');
+      for (let i = 0; i < 6; i += 1) {
+        await page.locator('[data-demo-option]').first().click();
+        await page.locator('[data-quiz-next]').click();
+      }
+      await expect(page.getByRole('heading', { name: 'Practice complete' })).toBeVisible();
+
+      await open('#review', 'Review Writing Studio');
+      await page.locator('#demo-draft').fill('A draft that stays on this browser.');
+      await page.reload();
+      await expect(page.locator('#demo-draft')).toHaveValue('A draft that stays on this browser.');
+      await capture('writing');
+
+      await open('#homework', 'My Homework');
+      await expect(page.getByText('Unit 4 — Transport practice', { exact: true })).toBeVisible();
+      await capture('homework');
+      await open('#leaderboard', 'Vocabulary Leaderboard');
+      await page.getByRole('button', { name: 'Wider demo' }).click();
+      await capture('leaderboard');
+      await open('#battle', 'Class Battles');
+      await page.getByRole('button', { name: 'Challenge Leni Vale' }).click();
+      await expect(page.locator('[data-demo-option]').first()).toBeVisible();
+      await capture('battle');
+      for (let i = 0; i < 6; i += 1) {
+        await page.locator('[data-demo-option]').first().click();
+        await page.locator('[data-quiz-next]').click();
+      }
+      await expect(page.getByText(/Leni Vale \(simulated\) scored/)).toBeVisible();
+
+      await open('?mode=staff&user=pretend#admin', 'Page unavailable');
+      await page.getByRole('button', { name: 'Reset Demo' }).click();
+      await expect(page.getByRole('heading', { name: 'Welcome, Demo Student' })).toBeVisible();
+      expect(await page.evaluate(key => [localStorage.getItem(key), localStorage.getItem('sb-test-auth-token')], storageKey))
+        .toEqual([null, '{"role":"teacher","access_token":"sentinel"}']);
+      expect(blocked).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      await writeFile(directory + '/network-and-timing.json', JSON.stringify({ width, height, requests, blocked, errors, timings }, null, 2));
+    }
+  });
+}

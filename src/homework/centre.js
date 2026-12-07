@@ -58,7 +58,7 @@ function progressBar(count, target) {
   return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="Missions completed"></progress><span>${count}/${target} missions</span></div>`;
 }
 
-export async function openHomework({ mount, client, staff, onBack }) {
+export async function openHomework({ mount, client, staff, onBack, practiceHref = (unit, pathway) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
   mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
@@ -395,7 +395,7 @@ export async function openHomework({ mount, client, staff, onBack }) {
           <div class="hw-learner-deadline">${icon('calendar')} <span>Due ${h(dateLabel(a.due_at))} <small>· China time</small></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
           ${a.instructions?`<p class="hw-instructions hw-learner-instructions">${h(a.instructions)}</p>`:''}
           <div class="hw-learner-progress"><div><strong>Mission progress</strong><span>${percent===null?'—':percent+'%'}</span></div>${progressBar(student?.mission_count,a.mission_target)}</div>
-          <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="./vocabulary.html?unit=${encodeURIComponent(a.unit_number)}&amp;pathway=${encodeURIComponent(a.pathway_id)}">${student?.mission_count?'Continue':'Start'}</a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
+          <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="${h(practiceHref(a.unit_number, a.pathway_id))}">${student?.mission_count?'Continue':'Start'}</a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
       }
       const outstanding=[...groups.overdue,...groups.upcoming];
       content.innerHTML = `<section class="hw-learner-summary" aria-label="Your homework overview">${metric('Upcoming',groups.upcoming.length)}${metric('Overdue',groups.overdue.length,'danger')}${metric('Completed',finished,'good')}</section>
