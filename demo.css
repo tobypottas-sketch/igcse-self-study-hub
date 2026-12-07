@@ -1,0 +1,34 @@
+.demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .55rem clamp(.75rem, 4vw, 3rem);
+  background: #092637;
+  color: #fff;
+  font: 600 .875rem/1.3 system-ui, sans-serif;
+}
+.demo-bar a, .demo-bar button {
+  color: inherit;
+  font: inherit;
+  padding: .4rem .55rem;
+}
+.demo-bar button { background: transparent; border: 1px solid #739ba9; border-radius: .5rem; cursor: pointer; }
+.demo-bar span { color: #8eead8; }
+.demo-bar :focus-visible, #vocabularyApp :focus-visible { outline: 3px solid #168fa2; outline-offset: 3px; }
+.demo-bar :is(a, button):active, #vocabularyApp :is(button, a.app-card):active { transform: translateY(2px); }
+.demo-hub-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin: 1rem 0; }
+.demo-panel { width: min(920px, calc(100% - 2rem)); margin: 1.5rem auto; }
+.demo-panel textarea { width: 100%; min-height: 13rem; }
+.demo-panel progress { width: 100%; }
+.demo-panel .button { margin: .25rem; }
+.demo-identity { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.demo-table { width: 100%; text-align: left; border-collapse: collapse; }
+.demo-table :is(td, th) { padding: .65rem; border-bottom: 1px solid #92acb6; }
+.demo-table [aria-current] { font-weight: 750; }
+.demo-unit-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.demo-hub-actions a:hover, .demo-bar a:hover { text-decoration: underline; }
+.demo-writing-art { width: 100%; max-height: 14rem; object-fit: cover; border-radius: .75rem; }
+.demo-panel #demo-plan { min-height: 5rem; }
+.demo-check { display: block; margin-block: .45rem; }
+.demo-model { white-space: pre-wrap; }

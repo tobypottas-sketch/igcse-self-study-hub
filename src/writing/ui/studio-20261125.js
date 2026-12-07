@@ -12,10 +12,10 @@ function studioIcon(parent,name){const doc=parent.ownerDocument;const svg=doc.cr
 function iconLabel(button,name,label){button.replaceChildren();add(button,'span','',label);studioIcon(button,name);}
 const support={Bronze:'Fully guided',Silver:'Some guidance',Gold:'Independent'};
 export function renderStudio(root,options){return renderWorkspace(root,{...options,config:reviewStudioConfig,reference:parent=>renderExamReference(parent,{includeToolkit:false}),artwork:reviewArtwork.studio});}
-export function renderWorkspace(root,{accountId,onBack,initialTask,initialMode,config,reference,artwork,feedbackClient,feedbackRole}){
+export function renderWorkspace(root,{accountId,onBack,initialTask,initialMode,config,reference,artwork,feedbackClient,feedbackRole,storage:providedStorage,previewLabel='Staff preview'}){
  const {tasks,fields,min,max,answerLabel,answerPlaceholder}=config;let task=tasks.find(t=>t.id===initialTask)||tasks[0];let store,draft,status,saved=null,focusMode=false;const checkedByTask=new Map();let phraseCategory=0;let coach=null;let coachObserver=null;
  const view=root.ownerDocument.defaultView;
- let storage;try{storage=root.ownerDocument.defaultView.localStorage;}catch{storage=null;}
+ let storage=providedStorage;if(storage===undefined)try{storage=root.ownerDocument.defaultView.localStorage;}catch{storage=null;}
  function load(){store=createDraftStore(storage,accountId,task);draft=store.load();saved=null;}
  load();if(initialMode)draft.mode=initialMode;
  function showSaveStatus(){
@@ -29,7 +29,7 @@ export function renderWorkspace(root,{accountId,onBack,initialTask,initialMode,c
  coachObserver?.disconnect();coachObserver=null;coach?.dispose();coach=null;
  const companionOpen=root.querySelector('.wa-companion')?.open??view.matchMedia('(min-width: 700px)').matches;
  root.replaceChildren();const shell=add(root,'div','wa-shell wa-studio wa-workspace');shell.dataset.focus=String(focusMode&&draft.stage==='Write');shell.dataset.stage=draft.stage.toLowerCase();
- const nav=add(shell,'nav','wa-nav');btn(nav,'← Academy',()=>{coachObserver?.disconnect();coach?.dispose();save();onBack();});add(nav,'span','wa-preview','Staff preview');
+ const nav=add(shell,'nav','wa-nav');btn(nav,'← Academy',()=>{coachObserver?.disconnect();coach?.dispose();save();onBack();});add(nav,'span','wa-preview',previewLabel);
  const hero=add(shell,'header','wa-studio-hero');const copy=add(hero,'div','');add(copy,'p','wa-kicker',config.genre.toUpperCase());add(copy,'h1','','The Writing Studio');add(copy,'p','wa-studio-tagline','Find your voice. Make every word count.');if(artwork?.hero)renderArtwork(hero,artwork.hero,'studio-hero');
  const top=add(shell,'div','wa-workspace-toolbar');const tabs=add(top,'nav','wa-workspace-tabs');tabs.setAttribute('aria-label','Writing stages');
  for(const [i,stage] of ['Plan','Write','Review'].entries()){const b=btn(tabs,'',()=>go(stage),'wa-workspace-tab');add(b,'span','wa-studio-step',String(i+1).padStart(2,'0'));add(b,'span','',stage);b.setAttribute('aria-pressed',String(draft.stage===stage));}

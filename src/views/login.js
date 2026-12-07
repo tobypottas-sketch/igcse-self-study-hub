@@ -34,6 +34,7 @@ export function renderLogin(root, message = '') {
             Sign in with Microsoft
           </a>
           <p id="adventure-login-pilot">Approved pilot accounts only</p>
+          <a class="button" href="./demo.html">Explore the Hub — Interactive Demo</a>
           ${message ? `<div class="notice" role="alert">${escapeHtml(message)}</div>` : ''}
           <details class="adventure-login__password"${message ? ' open' : ''}>
             <summary>Use your Hub password</summary>

@@ -14,12 +14,13 @@ const entryPoints = ['index.html', 'vocabulary.html', 'vocabulary-battles.html']
 const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
-const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1';
+const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2-click-v1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v3'],
   ['src/app.js', hubVersion],
+  ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
   ['src/views/admin.js', 'numbered-merits-v2'],
   ['src/vocabulary/merit-awards.js', adaptiveVersion + '-numbered-merits-v2'],
@@ -73,6 +74,11 @@ const lazyStudentNotifications = 'src/homework/student-notifications.js';
 const lazyEquippedIdentity = 'src/vocabulary/rewards-equipped-home.js';
 const lazyRewardsSandbox = 'src/vocabulary/rewards-sandbox-view.js';
 const homeworkReference = 'src/reporting/homework-progress.js';
+// Separate HTML entries own these modules. A source diff alone does not make them startup dependencies.
+const separateEntryModules = path => path.startsWith('src/demo/') || [
+  'src/writing/ui/review-home-20261125.js',
+  'src/writing/ui/studio-20261125.js'
+].includes(path);
 // These reporting and ingestion helpers have no import from the shared startup graph.
 const activeLearningOffStartup = [
   'src/reporting/active-learning-v2-coverage.js',
@@ -213,8 +219,9 @@ for (const [label, previousRelease, priorHubVersion] of [
       },hubVersion);
       assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + operatorOnly), 'Merit migration code stays off browser startup');
+      assert.ok(!hits.some(url => separateEntryModules(url.split('?')[0].slice(1))), 'Public demo and Review Academy stay off shared startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
-      for (const path of [...modules].filter(path => path.startsWith('src/') && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyEquippedIdentity, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
+      for (const path of [...modules].filter(path => path.startsWith('src/') && !separateEntryModules(path) && ![edgeOnly, operatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyEquippedIdentity, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/engagement-model.js'

@@ -133,17 +133,17 @@ function classroomSummary(model) {
   const count=model.pendingMerits;
   return `<div class="home-classroom-summary"><p class="home-classroom-summary__eyebrow">MY CLASSROOM</p><div class="home-classroom-summary__metrics"><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 6a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></svg></span><div><strong>${model.assignedClassCount??'—'}</strong><small>My classes</small></div></div><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon home-classroom-summary__icon--merit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></span><div><strong>${loaded?escapeHtml(count):'—'}</strong><small>Pending merits</small></div></div></div><button type="button" class="button button--primary home-classroom-summary__action" data-action="activity" data-review-mode="${loaded&&count===0?'classes':'merits'}">${loaded&&count===0?'View my classes':'Review merits'} <span aria-hidden="true">→</span></button></div>`;
 }
-export function renderHome(root, profile, apps, activityDashboard = null, { registry = DEFAULT_REGISTRY, autoOpenMerits = true } = {}) {
+export function renderHome(root, profile, apps, activityDashboard = null, { registry = DEFAULT_REGISTRY, autoOpenMerits = true, demo = false } = {}) {
   const model = buildHomeModel(profile, apps, activityDashboard);
   const skills = skillSummaries(model.apps, registry);
   // A remembered skill that no longer has visible apps (or never existed) falls back to All apps rather than an empty page.
   if (selectedSkill !== 'all' && !skills.some(skill => skill.id === selectedSkill)) selectedSkill = 'all';
-  const canChangePassword = ['student','teacher','admin'].includes(profile.role) && profile.active !== false;
+  const canChangePassword = !demo && ['student','teacher','admin'].includes(profile.role) && profile.active !== false;
   const cards = orderApps(model.apps, registry).map(app => {
     const skill = skillOf(app.app_key, registry);
     const shown = selectedSkill === 'all' || skill === selectedSkill;
     return `
-    <a class="app-card" href="${safeHttpsUrl(app.launch_url)}" data-app="${escapeHtml(app.app_key)}"${skill ? ` data-skill="${escapeHtml(skill)}" style="${escapeHtml(skillStyle(registry.skills.find(candidate => candidate.id === skill)))}"` : ''}${shown ? '' : ' hidden'}>
+    <a class="app-card" href="${demo && /^#[a-z-]+$/.test(app.launch_url) ? app.launch_url : safeHttpsUrl(app.launch_url)}" data-app="${escapeHtml(app.app_key)}"${skill ? ` data-skill="${escapeHtml(skill)}" style="${escapeHtml(skillStyle(registry.skills.find(candidate => candidate.id === skill)))}"` : ''}${shown ? '' : ' hidden'}>
       ${appArt(app.app_key, registry)}
       <span class="app-card__topline">
         <span class="app-card__icon" aria-hidden="true">${appVisual(app.app_key, registry)}</span>
@@ -191,7 +191,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
           <div class="home-account-controls">
             ${meritBellMarkup(model, profile)}
             ${profile.role === 'student' ? '<button type="button" class="sn-bell" data-student-notifications aria-label="Notifications"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-11 12a2 2 0 0 0 4 0"/></svg><span data-sn-count hidden></span></button>' : ''}
-            ${staffWorkspace?'<details class="home-account-menu"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>My account <span aria-hidden="true">⌄</span></summary><div class="home-account-menu__panel"><button type="button" class="button button--ghost home-password" data-action="change-password">Change password</button>'+ (model.showAdminControls?'<a class="button button--ghost" href="admin-sandbox.html" data-action="admin-student-sandbox">Student Sandbox</a>':'') +'<button type="button" class="button button--ghost home-logout" data-action="logout">Log out</button></div></details>':'<button class="button button--ghost home-logout" data-action="logout">Log out</button>'}
+            ${demo ? '' : staffWorkspace?'<details class="home-account-menu"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>My account <span aria-hidden="true">⌄</span></summary><div class="home-account-menu__panel"><button type="button" class="button button--ghost home-password" data-action="change-password">Change password</button>'+ (model.showAdminControls?'<a class="button button--ghost" href="admin-sandbox.html" data-action="admin-student-sandbox">Student Sandbox</a>':'') +'<button type="button" class="button button--ghost home-logout" data-action="logout">Log out</button></div></details>':'<button class="button button--ghost home-logout" data-action="logout">Log out</button>'}
           </div>
         </div>
         <div class="home-hero__content">
@@ -207,7 +207,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
           </div>
           <h1>Welcome, ${escapeHtml(model.displayName)}</h1>
           <p class="home-hero__lead">${staffWorkspace?'Monitor progress. Recognise achievement.':'Choose a skill and continue your independent practice.'}</p>
-          ${!staffWorkspace?'<div class="home-hero__note"><span class="home-hero__status" aria-hidden="true"></span>Your activity is linked securely to your account.</div>':''}
+          ${!staffWorkspace?'<div class="home-hero__note"><span class="home-hero__status" aria-hidden="true"></span>'+(demo ? 'Sample progress and demo XP are saved on this browser.' : 'Your activity is linked securely to your account.')+'</div>':''}
           </div>
           ${staffWorkspace?`<div data-home-classroom>${classroomSummary(model)}</div>`:''}
         </div>

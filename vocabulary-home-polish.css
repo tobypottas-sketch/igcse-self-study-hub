@@ -28,6 +28,11 @@
   text-wrap:balance;
 }
 
+/* Reserve enough line height for Education in browsers using the fallback font. */
+.vocab-unit-card[data-unit="10"] > .vocab-unit-card__title{
+  line-height:1.24;
+}
+
 .vocab-unit-card>.vocab-unit-card__progress-copy{
   display:block;
   margin:0;
