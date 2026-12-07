@@ -558,6 +558,82 @@ try {
 <link rel="stylesheet" href="email-writing-hub-polish.css?v=14">
 <link rel="stylesheet" href="assessment-progress.css">
 <link rel="stylesheet" href="student-feedback.css?v=3">
+<style id="email-trainer-modal-polish">
+/* Trainer-only layout polish: a compact, responsive practice workspace. */
+@media screen {
+#devOverlay{padding:16px;background:rgba(15,32,47,.62)}
+#devOverlay .dev-dialog{width:min(880px,100%);max-height:calc(100dvh - 32px);border:1px solid #c5d9e3;border-radius:20px;background:#fff;box-shadow:0 24px 80px #102b4660;scrollbar-width:thin;scroll-padding-top:90px}
+#devOverlay .dev-top{padding:14px 22px;background:linear-gradient(110deg,#17394f,#17686c);border-bottom:0;gap:12px;align-items:center}
+#devOverlay .dev-top h2{font-size:1.35rem;line-height:1.25;color:#fff;font-weight:800}
+#devOverlay .dev-top p{font-size:.85rem;line-height:1.35;color:#e4f1f4;margin-top:4px}
+#devOverlay .dev-close{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;padding:0;background:#ffffff18;border:1px solid #ffffff65;color:#fff;border-radius:12px;font-size:1.5rem;line-height:1}
+#devOverlay .dev-close:hover{background:#ffffff32}
+#devOverlay .dev-close:focus-visible{outline-color:#fff}
+#devOverlay .dev-content{padding:16px 22px 20px}
+#devOverlay .dev-modebar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#eaf0f4;border:1px solid #d2dfe7;border-radius:12px;margin:0 0 15px}
+#devOverlay .dev-mode{border:1px solid transparent;border-radius:9px;background:transparent;color:#36566b;font-size:.95rem;line-height:1.2;padding:8px;min-height:44px}
+#devOverlay .dev-mode[aria-pressed="true"]{background:#226187;color:#fff;box-shadow:0 2px 5px #17394f22}
+#devOverlay .dev-mode[data-dev-mode="language"][aria-pressed="true"]{background:#146c60}
+#devOverlay .dev-mode[data-dev-mode="error"][aria-pressed="true"]{background:#87591c}
+#devOverlay .dev-tabs{gap:6px;margin:0 0 10px}
+#devOverlay .dev-tab{min-height:44px;padding:6px 16px;border-radius:9px;background:#edf4fa;color:#226187;border-color:#c5d9e8}
+#devOverlay .dev-tab[aria-selected="true"]{background:#226187;color:#fff;border-color:#226187}
+#devOverlay .dev-prompt{background:#edf4fa;border-left:4px solid #226187;border-radius:0 9px 9px 0;padding:10px 13px;margin:0 0 12px;font-size:1.05rem;line-height:1.4}
+#devOverlay .dev-language-section .dev-prompt{background:#e9f6f0;border-left-color:#146c60}
+#devOverlay .dev-examples{gap:10px;margin-bottom:12px}
+#devOverlay .dev-example{background:#f0f5fa;border-color:#c5d9e8;border-top:3px solid #226187;border-radius:11px;padding:13px}
+#devOverlay .dev-example.good{background:#e9f6f0;border-color:#bcded0;border-top-color:#146c60}
+#devOverlay .dev-example strong{color:#345b76;font-size:.8rem;margin-bottom:6px}
+#devOverlay .dev-example.good strong{color:#146c60}
+#devOverlay .dev-example p{font-size:1rem;line-height:1.5}
+#devOverlay .dev-question{font-size:1.05rem;color:#18364c;margin:13px 0 7px;line-height:1.4}
+#devOverlay .dev-options{gap:6px}
+#devOverlay .dev-option{margin:0;min-height:44px;padding:9px 12px;font-size:.96rem;border-color:#ccdce6;border-radius:10px}
+#devOverlay .dev-option:hover{background:#f0f5fa;border-color:#88b0ca}
+#devOverlay .dev-option:has(input:checked){background:#eaf3fa;border-color:#226187}
+#devOverlay .dev-strategies{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0 8px}
+#devOverlay .dev-strategy{min-height:44px;border-radius:9px;font-size:.9rem;line-height:1.25;padding:7px 5px}
+#devOverlay .dev-strategy[aria-pressed="true"]{background:#146c60;color:#fff;border-color:#146c60}
+#devOverlay .dev-strategy-help{font-size:.95rem;margin-bottom:9px;padding:8px 11px;background:#edf7f2;border-left-color:#146c60}
+#devOverlay .dev-try{font-size:1rem;margin:10px 0 6px}
+#devOverlay .dev-trybox{min-height:80px;font-size:1rem;line-height:1.5;border-radius:10px}
+#devOverlay .dev-coach{font-size:.9rem;line-height:1.45}
+#devOverlay .dev-choice,#devOverlay .error-answer{min-height:48px;border-radius:11px;padding:12px 15px;margin:7px 0;font-size:1rem;line-height:1.5;border-color:#c8d9e2;background:#fff;color:#203c50}
+#devOverlay .dev-choice:hover{background:#edf7f2;border-color:#79b5a5}
+#devOverlay .dev-choice[aria-pressed="true"]{background:#e9f6f0;border-color:#146c60;box-shadow:inset 4px 0 #146c60}
+#devOverlay .error-answer:hover{background:#fbf3e4;border-color:#c7a66a}
+#devOverlay .error-answer[aria-pressed="true"]{background:#fbf3e4;border-color:#87591c;box-shadow:inset 4px 0 #87591c}
+#devOverlay .dev-skill-note{font-size:.95rem;color:#40586a;margin:0 0 11px}
+#devOverlay .error-clinic{max-width:none}
+#devOverlay .error-select-row{padding:9px 12px;border:1px solid #d7e2e8;border-radius:10px;background:#f4f7fa;margin-bottom:9px}
+#devOverlay .error-select-row label{font-size:.95rem}
+#devOverlay .error-select-row select{min-width:0;min-height:44px;font-size:1rem;padding:8px 12px}
+#devOverlay .error-progress{font-size:.9rem;color:#536879;margin:0 0 9px;font-weight:700}
+#devOverlay .error-sentence{border-left:4px solid #87591c;padding:13px;margin-bottom:10px;font-size:1.08rem}
+#devOverlay .dev-feedback,#devOverlay .dev-language-result,#devOverlay .error-explanation{font-size:.95rem;line-height:1.5;border-radius:9px}
+#devOverlay .dev-actions{justify-content:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #dce6eb}
+#devOverlay .dev-actions button{min-height:44px;border-radius:10px;font-size:.92rem;padding:9px 13px}
+#devOverlay .dev-actions button.primary{background:#096e72;border-color:#096e72}
+#devOverlay .error-small{font-size:.85rem;line-height:1.4;margin-top:9px;color:#465d6e}
+@media(max-width:620px){
+ #devOverlay{padding:6px;align-items:center}
+ #devOverlay .dev-dialog{max-height:calc(100dvh - 12px);border-radius:14px;scroll-padding-top:110px}
+ #devOverlay .dev-top{padding:12px 14px}
+ #devOverlay .dev-top h2{font-size:1.15rem}
+ #devOverlay .dev-content{padding:12px 14px max(14px,env(safe-area-inset-bottom,0px))}
+ #devOverlay .dev-mode{font-size:.82rem;padding:7px 3px;overflow-wrap:anywhere}
+ #devOverlay .dev-strategies{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #devOverlay .dev-actions button{flex:1 1 auto}
+ #devOverlay .dev-example{padding:10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ #devOverlay{padding:5px}
+ #devOverlay .dev-dialog{max-height:calc(100dvh - 10px)}
+ #devOverlay .dev-top{padding:8px 14px}
+ #devOverlay .dev-content{padding:10px 14px}
+}
+}
+</style>
 </head>
 <body>
 
@@ -1208,7 +1284,7 @@ try {
 
 <div class="dev-overlay" id="devOverlay" hidden>
   <section class="dev-dialog" role="dialog" aria-modal="true" aria-labelledby="devTitle">
-    <header class="dev-top"><div><h2 id="devTitle">Sentence Development Trainer</h2><p>One bullet point at a time • Task-specific practice • Not an automatic mark</p></div><button type="button" id="devClose" class="dev-close" aria-label="Close trainer">×</button></header>
+    <header class="dev-top"><div><h2 id="devTitle">Sentence Development Trainer</h2><p>Exercise 5 · Practice and reinforcement · Not an automatic mark</p></div><button type="button" id="devClose" class="dev-close" aria-label="Close trainer">×</button></header>
     <div class="dev-content">
       <div class="dev-modebar" role="group" aria-label="Practice activity">
         <button type="button" class="dev-mode" data-dev-mode="develop" aria-pressed="true">Develop ideas</button>
@@ -1243,14 +1319,14 @@ try {
       <div class="dev-actions"><button type="button" id="devSelfCheck">Check my development</button><button type="button" id="devNext">Next bullet →</button><button type="button" class="primary" id="devGoDraft">Write my own email ↗</button></div>
       </div>
       <div class="dev-language-section" id="devLanguageSection" hidden>
-        <p class="dev-skill-note">Choose the option that communicates more clearly and naturally to a friend. More difficult language is not always better.</p>
+        <p class="dev-skill-note">Choose the clearer, more natural response. Difficult language is not always better.</p>
         <p class="dev-prompt" id="devLanguagePrompt"></p>
         <div role="group" aria-label="Choose the more effective sentence" id="devLanguageChoices"></div>
         <p class="dev-language-result" id="devLanguageResult" aria-live="polite" hidden></p>
         <div class="dev-actions"><button type="button" class="primary" id="devLanguageDraft">Return to my draft ↗</button></div>
       </div>
       <div class="error-clinic" id="devErrorSection" hidden>
-        <p class="dev-skill-note">Original practice sentences based on error types highlighted in Cambridge's 2024 informal-email guidance and specimen examiner commentary. These are <strong>not</strong> copied student responses or Cambridge marks.</p>
+        <p class="dev-skill-note">Original practice based on Cambridge’s 2024 informal-email guidance and examiner commentary. Not official student responses or marks.</p>
         <div class="error-select-row"><label for="errorCategory">Practise:</label><select id="errorCategory"><option value="all">All skills (15 questions)</option><option value="tense">Tenses &amp; verb forms</option><option value="articles">Articles &amp; prepositions</option><option value="register">Informal tone &amp; vocabulary</option><option value="variety">Sentence variety &amp; cohesion</option><option value="accuracy">Clarity &amp; accuracy</option></select></div>
         <p class="error-progress" id="errorProgress" aria-live="polite"></p>
         <p class="dev-question" id="errorQuestion"></p><div class="error-sentence" id="errorSentence"></div>
@@ -1263,7 +1339,7 @@ try {
           <textarea id="errorOwnRevision" placeholder="Write one improvement you could make to your own email..."></textarea>
         </div>
         <div class="dev-actions"><button type="button" id="errorNext">Next example →</button><button type="button" class="primary" id="errorReturnDraft">Return to my email ↗</button></div>
-        <p class="error-small">The activity checks your choice in these examples. It does not automatically diagnose or correct your own writing.</p>
+        <p class="error-small">Checks these examples only — not your own email.</p>
       </div>
     </div>
   </section>
