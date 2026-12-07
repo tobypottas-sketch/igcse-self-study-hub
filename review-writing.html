@@ -122,53 +122,63 @@ try {
 </script>
 <style>#academyStaffPreview[hidden]{display:none!important}</style>
 <style id="writing-studio-shared-banner">
-/* Writing Studio shared banner contract v1 — identical across repositories. */
+/* Writing Studio banner v2: isolated component, fixed common geometry. */
 @media screen {
-.studio-banner{box-sizing:border-box;display:grid;grid-template-columns:174px minmax(0,1fr) minmax(0,auto);gap:20px;align-items:center;padding:20px 24px;min-height:142px;background:linear-gradient(110deg,#fff 5%,#f4fbfa 65%,#e8f7f4);border:1px solid #bfdedc;border-radius:20px;box-shadow:0 8px 24px #193a500b;color:#18364c;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.studio-banner .studio-logo{width:174px;height:80px;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #c9dfe2;border-radius:13px;padding:10px;box-sizing:border-box}
-.studio-banner .studio-logo img{display:block;width:100%;max-height:100%;object-fit:contain}
-.studio-banner .studio-title{min-width:0}
-.studio-banner .studio-eyebrow{display:block;color:#096e72;font-weight:800;font-size:.74rem;line-height:1.4;letter-spacing:.07em;margin:0 0 5px}
-.studio-banner .studio-title h1{font-size:clamp(1.65rem,2.5vw,2.25rem);font-weight:850;letter-spacing:-.035em;line-height:1.15;margin:0;color:#18364c}
-.studio-banner .studio-subtitle{font-size:.95rem;color:#40586a;line-height:1.45;margin:7px 0 0}
-.studio-banner .studio-actions{min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.studio-banner .studio-action-row{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;min-width:0}
-.studio-banner .studio-chip,.studio-banner .studio-back,.studio-banner .studio-control{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;box-sizing:border-box;padding:8px 12px;border:1px solid #bdd8dc;border-radius:10px;background:#fff;color:#096e72;font-family:inherit;font-weight:750;font-size:.85rem;line-height:1.25;text-decoration:none;white-space:normal;text-align:center}
-.studio-banner .studio-chip{background:#eaf6f4;color:#245f63}
-.studio-banner .studio-back:hover,.studio-banner .studio-control:hover{background:#edf7f6}
-.studio-banner .studio-control.active,.studio-banner .studio-primary{background:#183f57;color:#fff;border-color:#183f57}
-.studio-banner .studio-control.active:hover,.studio-banner .studio-primary:hover{background:#226187;color:#fff}
-.studio-banner .studio-status{font-size:.82rem;color:#506b79;line-height:1.3}
-.studio-banner [hidden]{display:none!important}
-.studio-banner :is(button,a):focus-visible{outline:3px solid #226187;outline-offset:2px}
+#writingStudioBanner{box-sizing:border-box;position:relative;display:grid;grid-template-columns:174px minmax(0,1fr) 340px;align-items:center;gap:20px;width:100%;max-width:1420px;min-height:142px;margin:0 auto;padding:20px 24px;border:1px solid #bfdedc;border-radius:20px;background:linear-gradient(110deg,#fff 5%,#f4fbfa 65%,#e8f7f4);box-shadow:0 8px 24px #193a500b;color:#18364c;font:16px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-align:left;overflow:visible}
+#writingStudioBanner *,#writingStudioBanner *::before,#writingStudioBanner *::after{box-sizing:border-box}
+#writingStudioBanner::before,#writingStudioBanner::after,#writingStudioBanner *::before,#writingStudioBanner *::after{content:none}
+#writingStudioBanner .studio-logo{width:174px;height:80px;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #c9dfe2;border-radius:13px;padding:10px;margin:0}
+#writingStudioBanner .studio-logo img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;margin:0}
+#writingStudioBanner .studio-title{min-width:0;margin:0;padding:0}
+#writingStudioBanner .studio-eyebrow{display:block;color:#096e72;font-weight:800;font-size:12px;line-height:17px;letter-spacing:.07em;margin:0 0 5px}
+#writingStudioBanner .studio-title h1{font-size:32px;font-weight:850;letter-spacing:-.035em;line-height:1.15;margin:0;color:#18364c;text-transform:none}
+#writingStudioBanner .studio-subtitle{font-size:15px;color:#40586a;line-height:22px;margin:7px 0 0;max-width:none}
+#writingStudioBanner .studio-actions{display:grid;grid-template-rows:38px minmax(38px,auto);gap:8px;min-width:0;width:100%;margin:0;padding:0;align-content:center}
+#writingStudioBanner .studio-action-row{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px;min-width:0;margin:0;padding:0}
+#writingStudioBanner .studio-chip,#writingStudioBanner .studio-back,#writingStudioBanner .studio-control,#writingStudioBanner .btn-mode{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;margin:0;padding:8px 12px;border:1px solid #bdd8dc;border-radius:10px;background:#fff;color:#096e72;font:750 13px/1.25 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:normal;text-transform:none;text-decoration:none;text-align:center;white-space:nowrap;box-shadow:none;transform:none}
+#writingStudioBanner .studio-back{width:130px}
+#writingStudioBanner .studio-chip{width:132px;background:#eaf6f4;color:#245f63}
+#writingStudioBanner .studio-control.active,#writingStudioBanner .btn-mode.active,#writingStudioBanner .studio-primary{background:#183f57;color:#fff;border-color:#183f57}
+#writingStudioBanner .studio-status,#writingStudioBanner .autosave-indicator{display:inline-flex;align-items:center;gap:5px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:#506b79;font:500 12px/1.3 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;white-space:nowrap}
+#writingStudioBanner #autosaveLabel{font-size:12px!important;opacity:1!important}
+#writingStudioBanner .study-mode-toggle{display:inline-flex;gap:3px;padding:3px;margin:0;border:1px solid #bdd8dc;border-radius:10px;background:#fff;box-shadow:none}
+#writingStudioBanner .study-mode-toggle .btn-mode{min-height:30px;padding:5px 8px;border:0;border-radius:7px}
+#writingStudioBanner [hidden]{display:none!important}
+#writingStudioBanner :is(button,a):focus-visible{outline:3px solid #226187;outline-offset:2px}
+#writingStudioBanner :is(button,a):hover{filter:brightness(.96)}
 @media(max-width:1100px){
- .studio-banner{grid-template-columns:150px minmax(0,1fr);gap:13px 18px;padding:17px 20px}
- .studio-banner .studio-logo{width:150px;height:72px}
- .studio-banner .studio-actions{grid-column:2;align-items:flex-start}
- .studio-banner .studio-action-row{justify-content:flex-start}
+ #writingStudioBanner{grid-template-columns:150px minmax(0,1fr);gap:12px 18px;padding:17px 20px}
+ #writingStudioBanner .studio-logo{width:150px;height:72px}
+ #writingStudioBanner .studio-actions{grid-column:2;grid-template-rows:auto auto}
+ #writingStudioBanner .studio-action-row{justify-content:flex-start}
+ #writingStudioBanner .studio-title h1{font-size:28px}
 }
 @media(max-width:620px){
- .studio-banner{grid-template-columns:104px minmax(0,1fr);padding:13px;gap:10px;border-radius:15px}
- .studio-banner .studio-logo{width:104px;height:62px;padding:6px}
- .studio-banner .studio-eyebrow{font-size:.66rem}
- .studio-banner .studio-title h1{font-size:1.32rem}
- .studio-banner .studio-subtitle{font-size:.85rem;margin-top:5px}
- .studio-banner .studio-actions{grid-column:1/-1}
- .studio-banner .studio-action-row{gap:6px;width:100%}
- .studio-banner .studio-chip,.studio-banner .studio-back,.studio-banner .studio-control{font-size:.79rem;min-height:40px;padding:7px 9px}
+ #writingStudioBanner{grid-template-columns:104px minmax(0,1fr);padding:13px;gap:10px;border-radius:15px}
+ #writingStudioBanner .studio-logo{width:104px;height:62px;padding:6px}
+ #writingStudioBanner .studio-eyebrow{font-size:10px;line-height:14px}
+ #writingStudioBanner .studio-title h1{font-size:21px}
+ #writingStudioBanner .studio-subtitle{font-size:13px;line-height:18px;margin-top:5px}
+ #writingStudioBanner .studio-actions{grid-column:1/-1}
+ #writingStudioBanner .studio-action-row{gap:6px}
+ #writingStudioBanner .studio-chip,#writingStudioBanner .studio-back,#writingStudioBanner .studio-control{min-height:40px}
 }
+.studio-banner-frame{box-sizing:border-box;width:calc(100% - 48px);max-width:1420px;margin:18px auto 14px;padding:0;background:none;border:0;box-shadow:none}
+@media(max-width:620px){.studio-banner-frame{width:calc(100% - 20px);margin:10px auto 12px}}
 }
+@media print{.studio-banner-frame,#writingStudioBanner{display:none!important}}
 
-@media screen{.hero.studio-banner .hero-links{display:flex;flex-direction:column;gap:8px;align-items:flex-end}.hero.studio-banner .studio-primary{background:#183f57;color:#fff}.hero.studio-banner .studio-title p{max-width:none}@media(max-width:1100px){.hero.studio-banner .hero-links{align-items:flex-start}}}</style>
+@media screen{.shell{max-width:1468px;padding:18px 24px 54px}.shell>#writingStudioBanner{margin:0 auto 14px}@media(max-width:620px){.shell{padding:10px 10px 38px}}}
+</style>
 </head>
 <body>
 <div class="shell">
-<header class="hero studio-banner">
+<header id="writingStudioBanner" class="studio-banner">
  <div class="studio-logo"><img src="assets/cambridge-assessment-english.webp" alt="Cambridge English"></div>
  <div class="studio-title"><span class="studio-eyebrow">CAMBRIDGE IGCSE ESL 0511 · EXERCISE 6</span><h1>Review Writing Studio</h1><p class="studio-subtitle">Plan, write and improve a clear, convincing review.</p></div>
- <div class="hero-links studio-actions">
-   <div class="studio-action-row"><a class="pill studio-back" href="./" target="_top">← Back to Hub</a><span class="pill studio-chip">120–160 words</span></div>
-   <div class="studio-action-row"><a class="pill studio-control studio-primary" id="academyStaffPreview" href="./review-academy-preview.html" hidden>Preview Writing Academy →</a><span class="status studio-status" id="saveStatus" aria-live="polite">Saved in this tab</span></div>
+ <div class="studio-actions">
+   <div class="studio-action-row"><a class="studio-back" href="./" target="_top">← Back to Hub</a><span class="studio-chip">120–160 words</span></div>
+   <div class="studio-action-row"><a class="studio-control studio-primary" id="academyStaffPreview" href="./review-academy-preview.html" hidden>Preview Writing Academy →</a><span class="status studio-status" id="saveStatus" aria-live="polite">Saved in this tab</span></div>
  </div>
 </header>
 <nav class="tabs" aria-label="Writing steps" id="tabBar">
