@@ -86,3 +86,16 @@ test('public entry blocks script-initiated backend traffic and does not bootstra
   assert.match(html, /connect-src 'none'/);
   assert.deepEqual([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(match => match[1]), ['src/demo/app.js']);
 });
+
+import { rewardArtworkPath } from '../src/vocabulary/rewards-art.js';
+
+test('demo shop only exposes rewards with shipped artwork, excluding unreleased Dreamwave', () => {
+  for (const item of catalogue) {
+    const path = rewardArtworkPath(item.reward_id);
+    assert.ok(path, item.reward_id);
+    assert.ok(readFileSync(new URL('../' + path, import.meta.url)).length > 0, path);
+  }
+  for (const id of ['dreamwave', 'iridescent-frame', 'chrome-star-badge', 'dream-icon', 'prismatic-glow']) {
+    assert.ok(!catalogue.some(item => item.reward_id === id), id);
+  }
+});

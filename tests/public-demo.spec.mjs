@@ -62,11 +62,23 @@ for (const [width, height] of sizes) {
       await page.reload();
       await expect(page.getByText('4,200 demo XP')).toBeVisible();
       await page.locator('a[data-app="vocabulary_paraphrase"]').click();
+      // Scroll every card into view so lazy artwork is actually decoded and revealed.
+      for (let unit = 1; unit <= 12; unit += 1) {
+        const art = page.locator('[data-unit-art="' + unit + '"]');
+        await art.scrollIntoViewIfNeeded();
+        await expect(art).toHaveClass(/is-png-ready/);
+        await expect(art.locator('img[data-art-png]')).toBeVisible();
+      }
       const unitStart = performance.now();
       await page.locator('[data-action="open-unit"][data-unit="12"]').click();
       await expect(page.getByRole('heading', { name: 'Organisations and Volunteers' })).toBeVisible();
       await expect(page.locator('.vocab-pathways')).toBeVisible();
       timings['#unit-12'] = Math.round(performance.now() - unitStart);
+      await expect(page.locator('[data-unit-hero-art="12"]')).toHaveClass(/is-png-ready/);
+      for (const art of await page.locator('[data-pathway-art][data-art-slot]').all()) {
+        await art.scrollIntoViewIfNeeded();
+        await expect(art).toHaveClass(/is-png-ready/);
+      }
       await capture('unit-overview');
       await page.locator('[data-pathway="meaning"]').click();
       await page.locator('[data-action="demo-start"]').first().click();
@@ -82,6 +94,18 @@ for (const [width, height] of sizes) {
       expect(Object.keys(mission)).toHaveLength(1);
 
       await open('#shop', 'XP REWARDS SHOP');
+      await expect(page.locator('[data-reward-id="dreamwave"]')).toHaveCount(0);
+      for (const category of ['themes', 'frames', 'badges', 'titles', 'effects', 'avatars']) {
+        await page.locator('button.vocab-reward-tab[data-category="' + category + '"]').click();
+        const cards = page.locator('article.vocab-shop-card');
+        expect(await cards.count()).toBeGreaterThan(0);
+        for (const card of await cards.all()) {
+          const image = card.locator('.vocab-reward-picture > img');
+          await image.scrollIntoViewIfNeeded();
+          await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+        }
+      }
+      await page.locator('button.vocab-reward-tab[data-category="themes"]').click();
       await capture('shop');
       await page.getByRole('button', { name: /^Avatars \(/ }).click();
       const avatar = page.locator('article[data-reward-id="avatar-pixel-bot"]');

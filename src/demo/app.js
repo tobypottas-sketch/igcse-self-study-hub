@@ -1,3 +1,4 @@
+import { installGraphicsHandlers } from '../vocabulary/graphics-runtime.js';
 import { renderHome } from '../views/home.js';
 import { APP_CATALOGUE } from '../views/app-registry.js';
 import { escapeHtml as h } from '../views/html.js';
@@ -19,6 +20,7 @@ import { loadUnit, mark, missionKey, questionsFor, setStage } from './vocabulary
 import { diagnostic, leaderboard, leaderboardRows, panel, quiz, writing } from './showcase.js';
 
 const root = document.getElementById('vocabularyApp');
+installGraphicsHandlers(root);
 const store = createDemoStore(catalogue);
 const localHomework = createDemoHomework(store);
 const name = 'Demo Student';
