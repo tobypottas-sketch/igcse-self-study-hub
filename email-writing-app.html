@@ -702,6 +702,7 @@ try {
 }
 @media print{.studio-toolbar{display:none!important}}
 </style>
+<style>#emailStaffToolbar[hidden]{display:none!important}</style>
 </head>
 <body>
 
@@ -715,7 +716,7 @@ try {
  </div>
 </header></div>
 
-<div class="studio-toolbar" role="group" aria-label="Writing controls"><button class="studio-control active" id="btnStudentMode" onclick="setMode('student')">Student Mode</button><button class="studio-control" id="btnTeacherMode" onclick="requestTeacherMode()">Teacher Tools (local)</button></div>
+<div class="studio-toolbar" id="emailStaffToolbar" hidden role="group" aria-label="Writing controls"><button class="studio-control active" id="btnStudentMode" onclick="setMode('student')">Student Mode</button><button class="studio-control" id="btnTeacherMode" onclick="requestTeacherMode()">Teacher Tools (local)</button></div>
 <!-- ========== MAIN CONTAINER ========== -->
 <div class="app-container">
 <div class="exam-mode-switch" id="examModeSwitch">
@@ -2346,7 +2347,9 @@ const FRIEND_PHRASES = [
 
 // ===== INITIALIZATION =====
 document.addEventListener('DOMContentLoaded', function() {
-  if (!['teacher','admin'].includes(window.__emailWriterRole)) { const teacherButton=document.getElementById('btnTeacherMode'); if(teacherButton) teacherButton.hidden=true; }
+  const staffAccess = ['teacher','admin'].includes(window.__emailWriterRole);
+  document.getElementById('emailStaffToolbar').hidden = !staffAccess;
+  document.getElementById('btnTeacherMode').hidden = !staffAccess;
   loadTeacherConfig();
   loadCurrentDraft();
   loadDraftList();
