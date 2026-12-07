@@ -84,11 +84,18 @@ for (const [width, height] of sizes) {
       }
       await expect(page.getByRole('heading', { name: 'Practice complete' })).toBeVisible();
 
-      await open('#review', 'Review Writing Studio');
+      await open('#email', 'Informal Email Writing Studio');
       await page.locator('#demo-draft').fill('A draft that stays on this browser.');
       await page.reload();
       await expect(page.locator('#demo-draft')).toHaveValue('A draft that stays on this browser.');
+      await open('#review', 'Write with confidence.');
+      await page.getByRole('button', { name: 'Open Writing Studio →' }).click();
+      await page.getByRole('button', { name: 'Continue to Write →' }).click();
+      await page.locator('#wa-answer-editor').fill('The review draft stays in this demo.');
       await capture('writing');
+      await page.reload();
+      await page.getByRole('button', { name: 'Open Writing Studio →' }).click();
+      await expect(page.locator('#wa-answer-editor')).toHaveValue('The review draft stays in this demo.');
 
       await open('#homework', 'My Homework');
       await expect(page.getByText('Unit 4 — Transport practice', { exact: true })).toBeVisible();

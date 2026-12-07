@@ -235,7 +235,23 @@ async function open() {
       panel(root, 'Class Battles', '<p>Try a 60-second vocabulary round against a simulated opponent.</p>' + button('start-battle', 'Challenge Leni Vale'), 'Simulated Class Battle');
       return;
     }
-    if (['email', 'essay', 'review'].includes(route)) { await writing(root, route, store, () => id === routeId); return; }
+    if (route === 'review') {
+      const [{ renderReviewHome }, { createCatalogue }, { reviewConfig }] = await Promise.all([
+        import('../writing/ui/review-home-20261125.js'), import('../writing/engine/catalogue.js'),
+        import('../writing/content/review-v1.js')
+      ]);
+      if (routeId === id) {
+        const sheet = document.getElementById('demo-academy-style');
+        sheet.media = 'all';
+        root.innerHTML = '<main id="writingAcademy" class="wa-staff-preview"></main>';
+        dispose = () => { sheet.media = 'not all'; };
+        renderReviewHome(root.firstElementChild, createCatalogue(reviewConfig), 'public-demo', {
+          storage: store.academyStorage, hubHref: '#home', previewLabel: 'Demo Mode', publicDemo: true
+        });
+      }
+      return;
+    }
+    if (['email', 'essay'].includes(route)) { await writing(root, route, store, () => id === routeId); return; }
     if (route === 'paraphrasing') {
       panel(root, 'Paraphrasing', '<p>Practise paraphrasing with the published Vocabulary Builder units.</p><a class="button" href="#unit-2">Open Digital Life</a>', 'Language Skills');
       return;

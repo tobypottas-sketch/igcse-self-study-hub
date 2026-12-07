@@ -7,17 +7,14 @@ export function panel(root, title, body, label = 'Demo Mode') {
 
 const prompts = {
   email: ['Informal Email Writing Studio', 'You spent a day volunteering with a friend. Write an email to another friend. Describe what you did, explain what surprised you and invite your friend to join next time.', 'Use an informal greeting', 'Cover all three bullet points', 'Close naturally'],
-  essay: ['Essay Writing Studio', 'Your class has discussed whether students should volunteer in their local community. Write an essay explaining your view and supporting it with examples.', 'Introduce the issue', 'Support each point with an example', 'Reach a clear conclusion'],
-  review: ['Review Writing Studio', '', 'Introduce the place and your overall impression', 'Evaluate it with specific evidence', 'Recommend it to a suitable audience']
+  essay: ['Essay Writing Studio', 'Your class has discussed whether students should volunteer in their local community. Write an essay explaining your view and supporting it with examples.', 'Introduce the issue', 'Support each point with an example', 'Reach a clear conclusion']
 };
 
 export async function writing(root, kind, store, isCurrent) {
   const [title, task, ...checks] = prompts[kind];
-  const sample = kind === 'review' ? (await import('../writing/content/review-exam.js')).examMocks[0] : null;
   if (!isCurrent()) return;
   panel(root, title, `<img class="demo-writing-art" src="assets/writing/academy-hero-768.webp" alt="" width="768">
-    <h2>Practice task</h2><p>${h(sample?.prompt ?? task + ' Write 120–160 words.')}</p>
-    ${sample ? `<details><summary>Read a model review</summary><p class="demo-model">${h(sample.example)}</p></details>` : ''}
+    <h2>Practice task</h2><p>${h(task + ' Write 120–160 words.')}</p>
     <label for="demo-plan">Plan your response</label><textarea id="demo-plan" rows="3" maxlength="5000"></textarea>
     <label for="demo-draft">Your draft</label><textarea id="demo-draft" rows="8" maxlength="9000"></textarea>
     <p role="status" data-words></p><fieldset><legend>Review checklist</legend>

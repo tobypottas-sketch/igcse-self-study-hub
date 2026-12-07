@@ -11,6 +11,7 @@ const fresh = () => ({
   owned: [...STARTER_REWARDS],
   equipped: { avatars: STARTER_REWARDS[0], titles: STARTER_REWARDS[1] },
   drafts: {},
+  academy: {},
   results: {},
   read: []
 });
@@ -35,7 +36,9 @@ export function createDemoStore(catalogue, storage) {
       .map(key => [key, raw.drafts[key].slice(0, 15000)]));
     const results = Object.fromEntries(Object.entries(record(raw.results))
       .filter(([key, value]) => /^(diagnostic|battle|check-\d{1,2})$/.test(key) && Number.isInteger(value) && value >= 0 && value <= 100));
-    return { version: 1, owned, equipped, missions, drafts, results, mastery: record(raw.mastery),
+    const academy = Object.fromEntries(Object.entries(record(raw.academy)).filter(([key, value]) =>
+      /^writing-academy(?:-preview|:preview:v1):/.test(key) && key.length < 320 && typeof value === 'string' && value.length < 100000).slice(0, 24));
+    return { version: 1, academy, owned, equipped, missions, drafts, results, mastery: record(raw.mastery),
       read: Array.isArray(raw.read) ? raw.read.filter(key => typeof key === 'string').slice(0, 100) : [] };
   }
 
@@ -84,6 +87,19 @@ export function createDemoStore(catalogue, storage) {
 
   return {
     read, reward,
+    academyStorage: Object.freeze({
+      getItem(key) { return read().academy[key] ?? null; },
+      setItem(key, value) {
+        const state = read();
+        state.academy[key] = value;
+        write(state);
+      },
+      removeItem(key) {
+        const state = read();
+        delete state.academy[key];
+        write(state);
+      }
+    }),
     update(change) { const state = read(); change(state); write(state); },
     shop() {
       const state = read();
