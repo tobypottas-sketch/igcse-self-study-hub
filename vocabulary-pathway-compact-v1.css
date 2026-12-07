@@ -1,0 +1,154 @@
+/* Compact student pathway cards and practice chooser. Presentation only: retain existing
+   DOM, accessible coverage counts, eligibility, stages, actions and exam guidance. */
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card,
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card.has-study-art{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) clamp(76px,8vw,108px)!important;
+  grid-template-areas:"identity identity identity art" "status status coverage coverage" "evidence evidence evidence evidence" "ladder ladder ladder ladder" "exam exam cta cta"!important;
+  grid-template-rows:minmax(58px,auto) auto auto auto minmax(38px,1fr)!important;
+  gap:10px 10px!important;padding:16px 18px!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__identity{
+  min-height:58px!important;align-self:center!important;gap:10px!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__head strong{
+  font-size:clamp(1.05rem,1.4vw,1.25rem)!important;letter-spacing:-.02em!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__head small{
+  font-size:.79rem!important;line-height:1.3!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__art,
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__art.has-png{
+  height:64px!important;max-width:108px!important;align-self:center!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__status{
+  align-self:center!important;margin:0!important;padding:0 0 0 8px!important;gap:2px!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__status-label{
+  font-size:.62rem!important;letter-spacing:.06em!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__status-value{
+  font-size:.94rem!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__chips{
+  align-self:center!important;margin:0!important;gap:3px!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage:not(.vocab-pathway-card__held){
+  justify-items:end!important;gap:0!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage-label{
+  display:none!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage-count{
+  gap:2px 5px!important;justify-content:flex-end!important;text-align:right!important;
+  line-height:1.25!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage-count strong{
+  font-size:.94rem!important;letter-spacing:0!important;white-space:nowrap!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage-count span{
+  font-size:.72rem!important;font-weight:550!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__held{
+  justify-self:end!important;font-size:.7rem!important;line-height:1.3!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__evidence{
+  margin:0!important;padding:9px 11px!important;gap:4px!important;
+  min-height:0!important;height:auto!important;max-height:none!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__evidence [data-set-copy]{
+  display:none!important; /* current stage is already immediately above */
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__evidence [data-overall-pathway-progress]{
+  font-size:.82rem!important;line-height:1.3!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__to-clear{
+  font-size:.75rem!important;font-weight:600!important;white-space:normal!important;
+  overflow:visible!important;text-overflow:clip!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-ladder{
+  margin:0!important;padding:0!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-stage{
+  min-height:43px!important;padding:5px 1px!important;gap:3px!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-stage i{
+  width:17px!important;height:17px!important;font-size:.62rem!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-stage small{
+  font-size:.7rem!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card > .vocab-exam-card-skill{
+  align-self:end!important;justify-self:start!important;max-width:100%!important;
+  padding:4px 7px!important;font-size:.66rem!important;line-height:1.25!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__cta{
+  align-self:end!important;justify-self:end!important;min-height:36px!important;
+  margin:0!important;padding:7px 11px!important;font-size:.8rem!important;
+}
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card[data-pathway-status="unavailable"] .vocab-pathway-card__cta{
+  display:none!important;
+}
+@media(max-width:480px){
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card,
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card.has-study-art{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr) 76px!important;
+    grid-template-areas:"identity identity art" "status status status" "coverage coverage coverage" "evidence evidence evidence" "ladder ladder ladder" "exam exam exam" "cta cta cta"!important;
+    grid-template-rows:minmax(54px,auto) auto auto auto auto auto auto!important;
+    gap:7px 8px!important;padding:13px 14px!important;
+  }
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__art,
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__art.has-png{height:54px!important;max-width:76px!important;}
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage:not(.vocab-pathway-card__held){justify-items:start!important;}
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__coverage-count{justify-content:flex-start!important;text-align:left!important;}
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__held{justify-self:start!important;}
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-card__cta{justify-self:stretch!important;min-height:42px!important;}
+  #vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-pathway-stage small{font-size:.65rem!important;}
+}
+
+/* The chooser is an action-first dialog, not a second lesson overview. Only change
+   the pre-practice exam card; question and result exam signposts remain unchanged. */
+.vocab-sheet .vocab-exam-connection--before{
+  display:block;box-sizing:border-box;min-width:0;margin:0 0 10px;padding:8px 10px;
+  border:0;border-left:3px solid var(--exam-accent,var(--study-accent,#087e80));
+  border-radius:8px;background:#f5f8fb;box-shadow:none;color:#173648;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-icon,
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-kicker{display:none;}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-content{display:grid;gap:3px;min-width:0;}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-pills{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-course{
+  display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:#173648;
+  padding:0;font-size:.7rem;line-height:1.25;letter-spacing:0;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-emblem{width:30px;height:30px;flex:none;object-fit:contain;}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-skill{
+  background:transparent;border:0;padding:0;color:#40586c;font-size:.71rem;font-weight:650;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-headline{
+  font-size:.94rem;line-height:1.3;letter-spacing:0;color:#173648;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-purpose{
+  font-size:.75rem;line-height:1.3;color:#40586c;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-transfer{
+  display:flex;align-items:flex-start;gap:5px;padding:0;background:none;
+  font-size:.72rem;line-height:1.35;font-weight:650;color:#173648;
+}
+.vocab-sheet .vocab-exam-connection--before .vocab-exam-transfer svg{width:13px;height:13px;flex:none;}
+.vocab-sheet .vocab-sheet__list:not(.vocab-sheet__list--locked)>li:only-child{grid-column:1/-1;}
+.vocab-sheet .vocab-sheet__or{letter-spacing:.055em;margin-top:10px;}
+.vocab-sheet .vocab-sheet-option.is-locked{border-color:transparent;background:var(--c-surface-soft);border-radius:8px;}
+.vocab-sheet .vocab-sheet__close{align-self:center;}
+@media(min-width:520px){.vocab-sheet{width:min(100%,610px);}}
+@media(max-height:700px){
+  .vocab-sheet .vocab-exam-connection--before{padding:6px 8px;margin-bottom:7px;}
+  .vocab-sheet .vocab-sheet__or{margin-top:7px;}
+}
+@media(max-height:600px){
+  .vocab-sheet .vocab-exam-connection--before .vocab-exam-purpose{display:none;}
+}
+@media(max-height:420px){
+  .vocab-sheet .vocab-exam-connection--before .vocab-exam-headline{display:none;}
+  .vocab-sheet .vocab-exam-connection--before .vocab-exam-emblem{width:22px;height:22px;}
+  .vocab-sheet .vocab-exam-connection--before{padding:4px 7px;margin-bottom:5px;}
+}
