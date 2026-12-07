@@ -35,7 +35,10 @@ for (const [width, height] of sizes) {
           const rect = image.getBoundingClientRect();
           return rect.top < innerHeight && rect.bottom > 0;
         });
-        await Promise.allSettled(visible.map(image => image.decode()));
+        const question = document.querySelector('[data-study-question]');
+        const transitions = (question?.getAnimations({ subtree: true }) ?? [])
+          .filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime));
+        await Promise.allSettled([...visible.map(image => image.decode()), ...transitions.map(animation => animation.finished)]);
       });
       await page.screenshot({ path: directory + '/' + label + '.png', animations: 'disabled' });
     }
