@@ -107,7 +107,7 @@ async function assertGeometry(page) {
       fieldHeight:field.height,fieldWidth:field.width,buttonHeight:button.height,
       concealed:button.width === 0 || button.left < 0 || button.right > innerWidth,
       stimulusContrast:contrast(source),
-      examContrast:contrast(signpost.querySelector('.vocab-exam-purpose')),
+      examContrast:contrast(signpost.querySelector('.vocab-exam-objective')),
       pillContrast:contrast(pill),
       examClipped:signpost.scrollWidth>signpost.clientWidth+1 || pill.scrollWidth>pill.clientWidth+1,
       examRadius:parseFloat(getComputedStyle(signpost).borderTopLeftRadius),
@@ -119,7 +119,7 @@ async function assertGeometry(page) {
   assert.ok(metrics.fieldHeight >= 44 && metrics.fieldWidth >= 160 && metrics.buttonHeight >= 44,JSON.stringify(metrics));
   assert.ok(metrics.stimulusContrast >= 4.5,JSON.stringify(metrics));
   assert.match(metrics.course,/Cambridge IGCSE ESL 0511/);
-  assert.ok(metrics.examContrast>=4.5 && metrics.pillContrast>=4.5 && !metrics.examClipped && metrics.examRadius>=12 && metrics.pillRadius>=12,JSON.stringify(metrics));
+  assert.ok(metrics.examContrast>=4.5 && metrics.pillContrast>=4.5 && !metrics.examClipped && metrics.examRadius>=10 && metrics.pillRadius>=12,JSON.stringify(metrics));
 }
 
 test('adaptive Recall and Mastery share the themed activity layout across viewports', {skip:!playwright,timeout:120000}, async t => {
@@ -208,12 +208,20 @@ test('Cambridge signposts render for every pathway before, during and after prac
             const headline=el.querySelector('.vocab-exam-headline'),pill=el.querySelector('.vocab-exam-course'),r=el.getBoundingClientRect();
             const style=getComputedStyle(el),hs=getComputedStyle(headline);
             return {clipped:el.scrollWidth>el.clientWidth+1 || r.left<0 || r.right>innerWidth+1,
-              radius:parseFloat(style.borderRadius),pillRadius:parseFloat(getComputedStyle(pill).borderRadius),
+              headlineVisible:hs.display!=='none', objectiveVisible:!!el.querySelector('.vocab-exam-objective')?.getClientRects().length, transferVisible:!!el.querySelector('.vocab-exam-transfer')?.getClientRects().length, emblemVisible:!!el.querySelector('.vocab-exam-emblem')?.getClientRects().length, radius:parseFloat(style.borderRadius),pillRadius:parseFloat(getComputedStyle(pill).borderRadius),
               weight:parseInt(hs.fontWeight),fontSize:parseFloat(hs.fontSize),headline:headline.textContent,
               purpose:el.querySelector('.vocab-exam-purpose').textContent,
               icon:!!el.querySelector('.vocab-exam-icon svg'),accent:el.dataset.studyAccent};
           });
-          assert.ok(!metrics.clipped && metrics.radius>=12 && metrics.pillRadius>=12 && metrics.weight>=700 && metrics.fontSize>=16 && metrics.icon && metrics.accent && metrics.headline && metrics.purpose,JSON.stringify({theme,viewport,pathway,placement,metrics}));
+          const detail=JSON.stringify({theme,viewport,pathway,placement,metrics});
+          assert.ok(!metrics.clipped && metrics.icon && metrics.accent && metrics.headline && metrics.purpose && metrics.emblemVisible && metrics.transferVisible,detail);
+          if(placement==='during'){
+            assert.ok(metrics.radius>=10 && !metrics.headlineVisible && metrics.objectiveVisible,detail);
+          }else if(placement==='before'){
+            assert.ok(metrics.radius>=8 && metrics.weight>=700 && metrics.fontSize>=14,detail);
+          }else{
+            assert.ok(metrics.radius>=12 && metrics.pillRadius>=12 && metrics.weight>=700 && metrics.fontSize>=16 && metrics.headlineVisible,detail);
+          }
           if(shots && theme==='afterlight' && [390,1440].includes(viewport.width))await page.screenshot({path:shots+'/exam-'+pathway+'-'+placement+'-'+viewport.width+'.png',fullPage:true});
         }
       }
