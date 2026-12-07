@@ -689,3 +689,111 @@ summary:focus-visible{outline:3px solid #14aaa3;outline-offset:3px}
 #panel-dashboard .review-optional>summary span{font-weight:400;font-size:.88rem;color:var(--text-light,#5a5a5a)}
 #panel-dashboard .review-optional>summary:focus-visible{outline:3px solid #173852;outline-offset:2px}
 #panel-dashboard .review-optional[open]>summary{margin-bottom:12px}
+
+/* Academic identity — shared palette with Essay Writing. Screen-only presentation. */
+@media screen {
+body{background:#edf3f5;color:#18364c}
+.app-header{background:linear-gradient(115deg,#e1f1f0,#f8fbfc 60%,#e8eff6);border-color:#b6d4d9;border-radius:22px}
+.app-header::before{display:none}
+.header-inner{min-height:0;padding:50px 24px 16px;gap:8px 20px}
+.header-logo{height:76px;max-width:200px;padding:8px 12px;border:1px solid #c4d9df;border-radius:12px;background:#fff}
+.header-titles::before{display:none}
+.header-titles h1{font-size:clamp(1.55rem,2.5vw,2.25rem);color:#18364c;margin:0 0 7px;line-height:1.2}
+.header-titles .subtitle{font-size:.98rem;color:#3c596b}
+.header-actions button{font-size:.85rem;min-height:36px}
+.tab-bar{background:#e0e9ee;border-color:#c2d3df;border-radius:14px;padding:6px;gap:6px;margin-bottom:16px}
+.tab-btn{font-size:.95rem;color:#304e63;border-radius:10px;min-height:42px;padding:10px 16px}
+.tab-btn.active{background:#183f57;color:#fff;box-shadow:0 2px 5px #183f5726}
+.card{border-radius:17px;border-color:#cbdbe2;padding:22px;margin-bottom:16px}
+.card-header{color:#18364c;font-size:1.25rem;line-height:1.35;border-bottom-color:#d3e1e8;padding-bottom:12px;margin-bottom:15px}
+.btn-primary{background:#096e72}.btn-primary:hover{background:#07585b}
+.btn{font-size:.94rem}
+.exam-mode-switch{background:#e5eff5;border-color:#c1d6e2;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+.exam-mode-switch p{font-size:.94rem;color:#40586a}
+.email-practice-home{padding:20px}
+.email-practice-hero{background:linear-gradient(110deg,#17394f,#17686c);border-radius:12px;padding:16px 20px;color:#fff}
+.email-practice-hero>span{color:#c5e9ec;font-size:.78rem;font-weight:750;letter-spacing:.06em}
+.email-practice-hero h2{font-size:clamp(1.5rem,2.8vw,2.1rem);line-height:1.2;margin:5px 0;color:#fff}
+.email-practice-hero p{font-size:1rem;color:#effafa}
+.email-practice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.email-skill-card{--skill:#226187;--tint:#eaf3fa;--line:#c0d8e7;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:7px;min-width:0;min-height:120px;padding:15px;border:1px solid var(--line);border-top:5px solid var(--skill);border-radius:12px;background:var(--tint);color:var(--skill);font:inherit;cursor:pointer}
+.email-skill-card:nth-child(2){--skill:#146c60;--tint:#e9f6f0;--line:#bcded0}
+.email-skill-card:nth-child(3){--skill:#87591c;--tint:#fbf3e4;--line:#e9d5af}
+.email-skill-card strong{font-size:1.15rem;line-height:1.25}
+.email-skill-card span{font-size:.95rem;color:#344e60;line-height:1.4}
+.email-skill-card small{margin-top:auto;font-size:.85rem;font-weight:750}
+.email-skill-card:hover{border-color:var(--skill);box-shadow:0 3px 10px #17394f20}
+.email-practice-link{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 16px;margin-top:10px;border:1px solid #c6dce1;border-radius:12px;background:#edf7f7}
+.email-practice-link strong{font-size:1.13rem;color:#154d57}
+.email-practice-link p{font-size:.95rem;color:#40586a}
+.email-model-link{background:#f1edf8;border-color:#d9cfea}
+.email-model-link strong{color:#594180}
+.email-model-link button{background:#fff;color:#594180;border-color:#c6b8e0}
+#panel-task #emailPracticeTaskNotice{font-size:1rem!important;color:#87591c;font-weight:700;padding:8px 0}
+#panel-task #examTaskChooseRow label{font-size:1.02rem}
+#panel-task #examTaskChooseRow p{font-size:.93rem!important;color:#465d6e!important}
+#panel-task #taskDisplay{background:#eff6f9!important;border:1px solid #c2d8e4!important;border-left:4px solid #226187!important;border-radius:12px!important}
+#panel-task #taskQuestion{font-size:1.12rem!important}
+#panel-task #taskBullets{font-size:1rem}
+#panel-task .task-tips-summary{font-size:1.02rem}
+#panel-task .task-tips-hint{font-size:.9rem}
+#panel-examples .examples-intro,#panel-plan .plan-intro{font-size:1rem;color:#40586a}
+#panel-examples .example-nav button{font-size:.95rem;background:#f1edf8;border-color:#d9cfea;color:#594180}
+#panel-examples .example-nav button.active{background:#594180;color:#fff;border-color:#594180}
+#panel-examples .example-analysis-tools{background:#f1edf8;border-color:#d9cfea}
+#panel-examples .example-analysis-tools>summary{font-size:.96rem;color:#594180}
+#panel-examples .example-analysis-count,#panel-examples .example-analysis-help,#panel-examples .example-note{font-size:.85rem;color:#46566a}
+#panel-examples .feature-chip{width:100%;text-align:left;font-family:inherit;font-size:.91rem;color:#344e60}
+#panel-examples .feature-chip.locked{background:#e8e0f5;border-color:#8065ad}
+#panel-examples .example-task-box{background:#f1edf8!important;border-color:#d9cfea!important}
+#panel-examples .example-task-box h3{font-size:1.2rem;color:#594180}
+#panel-examples .example-annotated{background:#fff;font-size:1.05rem;line-height:1.7;border-color:#cbdbe2}
+#panel-plan .plan-task-reference{background:#eaf3fa;border-color:#c0d8e7;border-left:4px solid #226187}
+#panel-plan .plan-task-heading span,#panel-plan .plan-task-heading button,#panel-plan .plan-task-target{font-size:.9rem}
+#panel-plan #planTaskQuestion{font-size:1.05rem}
+#panel-plan .plan-point{--stage:#226187;--tint:#eaf3fa;--line:#c0d8e7;background:var(--tint);border-color:var(--line);border-top:4px solid var(--stage);padding:15px;gap:10px}
+#panel-plan .plan-point:nth-child(2){--stage:#146c60;--tint:#e9f6f0;--line:#bcded0}
+#panel-plan .plan-point:nth-child(3){--stage:#665099;--tint:#f1edf9;--line:#d9cdec}
+#panel-plan .plan-number{background:var(--stage);font-size:1rem;border-radius:9px;width:32px;height:32px}
+#panel-plan .plan-point-head strong{font-size:1.12rem;color:var(--stage)}
+#panel-plan .plan-point-head p{font-size:.95rem;color:#40586a}
+#panel-plan .form-row label,#panel-plan .form-row textarea,#panel-plan .form-row input{font-size:1rem}
+#panel-plan .plan-finishing>summary,#panel-plan .plan-finishing>summary span,#panel-plan .plan-next span{font-size:.95rem}
+#panel-draft .draft-task-rail{background:#eaf3fa;border-color:#c0d8e7;border-top:4px solid #226187}
+#panel-draft .draft-rail-question{font-size:1.05rem}
+#panel-draft .draft-rail-bullets p,#panel-draft .draft-rail-note,#panel-draft .draft-change-task{font-size:.95rem}
+#panel-draft .draft-main{border-top:4px solid #146c60}
+#panel-draft .draft-section label{font-size:1.08rem;color:#18364c}
+#panel-draft .draft-section textarea{font-size:1.05rem;line-height:1.6}
+#panel-draft .draft-section .section-wc{font-size:.85rem}
+#panel-draft .draft-intro-row>p,#panel-draft .draft-practice-tools>summary span,#panel-draft .draft-practice-inner p{font-size:.95rem}
+#panel-draft .draft-practice-tools>summary{font-size:1rem}
+#panel-draft .draft-live-count{background:#e9f6f0;border-color:#bcded0;color:#146c60}
+#panel-dashboard .review-intro{border-top:4px solid #226187}
+#panel-dashboard .review-lead,#panel-dashboard .review-guidance,#panel-dashboard .review-hint,#panel-dashboard .review-check,#panel-dashboard .review-bullet-prompt,#panel-dashboard .review-count,#panel-dashboard .review-note{font-size:1rem!important;color:#40586a}
+#panel-dashboard .review-section{border-top:4px solid #226187}
+#panel-dashboard .review-language{border-top-color:#146c60;background:#f4faf7}
+#panel-dashboard .review-improve{border-top-color:#665099;background:#f8f6fb}
+#panel-dashboard .review-content{background:#f4f8fb}
+#panel-dashboard .review-step-subtitle{font-size:.95rem}
+#panel-dashboard .review-number{background:#226187;color:white}
+#panel-dashboard .review-language .review-number{background:#146c60}
+#panel-dashboard .review-improve .review-number{background:#665099}
+#panel-dashboard .review-optional>summary{font-size:1.05rem;background:#eaf3fa;border-color:#c0d8e7}
+#panel-dashboard .review-optional>summary span{font-size:.95rem}
+#panel-preview .email-preview{background:#fff;border-color:#bdcedb;font-family:inherit;font-size:1.05rem;line-height:1.75;box-shadow:0 5px 20px #18364c13}
+.dev-top{background:#183f57;color:#fff}
+.dev-top h2,.dev-top p{color:#fff}
+.dev-top p{font-size:.94rem}
+.dev-prompt,.dev-question,.dev-example p,.dev-option,.dev-choice,.dev-skill-note,.error-answer,.error-explanation,.dev-coach{font-size:1rem;line-height:1.5}
+.dev-mode,.dev-tab,.dev-strategy{font-size:.95rem}
+.dev-example{background:#eaf3fa;border-color:#c0d8e7}
+.dev-example.good{background:#e9f6f0;border-color:#bcded0}
+.error-sentence{background:#fbf3e4;border-color:#e9d5af}
+@media(max-width:720px){
+ .header-inner{padding:12px 16px 16px;gap:8px}.header-logo{height:60px;max-width:180px}.header-titles h1{font-size:1.6rem}
+ .email-practice-home{padding:12px}.email-practice-hero{padding:13px}.email-practice-grid{grid-template-columns:1fr;gap:8px}.email-skill-card{min-height:0;padding:12px;gap:4px}.email-practice-link{padding:12px}.email-practice-link .btn{width:100%}
+ .tab-btn{padding:9px 12px}
+ #panel-examples .example-annotated{font-size:1rem}
+}
+}
