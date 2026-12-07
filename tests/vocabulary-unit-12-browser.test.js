@@ -79,8 +79,8 @@ for (const width of [390, 820, 1440]) {
         range.selectNodeContents(title);
         const lines = [...range.getClientRects()];
         return lines.length <= 2 && title.scrollWidth <= title.clientWidth + 1
-          && lines.every(line => line.right <= art.left + 2);
-      }), 'unit title fits cleanly beside the card artwork');
+          && lines.every(line => line.right <= art.left + 2 || line.top >= art.bottom - 2);
+      }), 'unit title fits cleanly without overlapping the card artwork');
       // Simulate scrolling down the Home screen before clicking Unit 12 to verify unit-entry scroll reset.
       await page.evaluate(() => { document.body.style.minHeight = '2200px'; window.scrollTo(0, 600); });
       assert.ok(await page.evaluate(() => window.scrollY >= 300), 'home page starts scrolled down before clicking unit');

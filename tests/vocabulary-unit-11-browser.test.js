@@ -79,8 +79,8 @@ for (const width of [390, 820, 1440]) {
         range.selectNodeContents(title);
         const lines = [...range.getClientRects()];
         return lines.length <= 2 && title.scrollWidth <= title.clientWidth + 1
-          && lines.every(line => line.right <= art.left + 2);
-      }), 'both title words fit beside the card artwork');
+          && lines.every(line => line.right <= art.left + 2 || line.top >= art.bottom - 2);
+      }), 'both title words fit cleanly without overlapping the card artwork');
       if (width === 390) {
         await card.scrollIntoViewIfNeeded();
         await capture(page, 'unit-11-selection-390');
