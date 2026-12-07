@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { renderUnitCheckCard } from '../src/vocabulary/unit-check-view.js';
 import { findChromium, loadPlaywright } from './helpers/pathway-geometry-harness.mjs';
@@ -65,8 +64,11 @@ browserTest('the panel has no horizontal overflow or clipped chips at 1440 / 102
   } finally { await browser.close(); }
 });
 
-test('scope: only the card view, its CSS and tests changed (no logic, Supabase, SQL, Edge, Games or content)', t => {
-  let files; try { files = execFileSync('git', ['diff', '--name-only', 'origin/main...HEAD'], { cwd: repo, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { t.skip('no git history'); return; }
-  if (!files.length) { t.skip('no committed diff yet'); return; }
-  for (const f of files) assert.match(f, /^(src\/vocabulary\/unit-check-view\.js|vocabulary-unit-check\.css|tests\/vocabulary-unit-check-start-panel\.test\.js|content\/vocabulary\/checks\/[a-z0-9-]+\.js|tests\/vocabulary-unit-[a-z0-9-]*check[a-z0-9-]*\.test\.js)$/, f);
+// The old branch-wide diff guard applied to the original card polish PR.
+// Keep the presentation boundary enforceable on future, unrelated branches.
+test('Unit Check rendering depends only on the HTML escaping helper', () => {
+  const view = fs.readFileSync(path.join(repo, 'src/vocabulary/unit-check-view.js'), 'utf8');
+  const imports = [...view.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map(match => match[1]);
+  assert.deepEqual(imports, ['../views/html.js']);
+  assert.doesNotMatch(view, /\b(?:fetch|import)\s*\(|\blocalStorage\b|\bsessionStorage\b/);
 });
