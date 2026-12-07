@@ -96,7 +96,7 @@ for (const [width, height] of sizes) {
       await open('#shop', 'XP REWARDS SHOP');
       await expect(page.locator('[data-reward-id="dreamwave"]')).toHaveCount(0);
       for (const category of ['themes', 'frames', 'badges', 'titles', 'effects', 'avatars']) {
-        await page.locator('button[data-category="' + category + '"]').click();
+        await page.locator('button.vocab-reward-tab[data-category="' + category + '"]').click();
         const cards = page.locator('article.vocab-shop-card');
         expect(await cards.count()).toBeGreaterThan(0);
         for (const card of await cards.all()) {
@@ -105,7 +105,7 @@ for (const [width, height] of sizes) {
           await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
         }
       }
-      await page.locator('button[data-category="themes"]').click();
+      await page.locator('button.vocab-reward-tab[data-category="themes"]').click();
       await capture('shop');
       await page.getByRole('button', { name: /^Avatars \(/ }).click();
       const avatar = page.locator('article[data-reward-id="avatar-pixel-bot"]');
