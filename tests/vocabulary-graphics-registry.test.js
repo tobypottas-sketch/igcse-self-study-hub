@@ -49,9 +49,8 @@ test('nothing is requested for an asset that has not been shipped (the SVG artwo
   withShippedGraphics([], () => {
     assert.equal(shippedGraphic('unit', 1), null);
     for (const id of PATHWAY_IDS) assert.equal(shippedGraphic('pathway', id), null);
-    const home = html(target => renderVocabularyHome(target, { displayName:'A', units:[{ unitNumber:1, unitTitle:'Sports and Free Time', mastered:0, total:50 }] }));
-    assert.doesNotMatch(home.replace(/<aside class="vocab-coursebook"[\s\S]*?<\/aside>/, ''), /<img|\.png/); // the coursebook cover is the only image allowed
-    assert.match(home, /<svg /);
+    const home = html(target => renderVocabularyHome(target, { displayName:'A', units:[{ unitNumber:20, unitTitle:'Unshipped Future Unit', mastered:0, total:50 }] }));
+    assert.doesNotMatch(home.replace(/<aside class="vocab-coursebook"[\s\S]*?<\/aside>/, ''), /<img|\.png|\.webp/); // the coursebook cover is the only image allowed for an unshipped unit
   });
 });
 
@@ -70,13 +69,13 @@ test('manifest ⇄ files: every listed PNG exists and is a real PNG, and every P
   for (const name of onDisk) assert.ok(listed.has(name), `${name} exists but is not listed in graphics-manifest.js`);
 });
 
-test('shipped graphics render as a PNG layer over the existing SVG, keeping the slot, the SVG and the evidence markup', () => {
+test('shipped unit photographs and pathway graphics render cleanly over their fallback slots', () => {
   withShippedGraphics(allGraphicNames(), () => {
     const home = html(target => renderVocabularyHome(target, { displayName:'A', units:[{ unitNumber:1, unitTitle:'Sports and Free Time', mastered:0, total:50 }] }));
-    assert.match(home, /class="vocab-unit-card__art has-png" data-unit-art="1" data-art-slot aria-hidden="true"><svg [^>]*>.*<\/svg><picture data-art-delivery><source [^>]*><img class="study-art__png" data-art-png src="assets\/vocabulary\/units\/unit-01\.png" width="1672" height="411" alt="" /s);
+    assert.match(home, /class="vocab-unit-card__art has-png has-photo" data-unit-art="1" data-art-slot aria-hidden="true"><svg [^>]*>.*<\/svg><img class="study-art__png vocab-unit-photo__img" data-art-png data-unit-photo="1" src="assets\/vocabulary\/unit-photos\/unit-01-640\.webp" /s);
     const hero = unitPage();
-    assert.match(hero, /<figure class="vocab-unit-hero__art has-png" data-unit-hero-art="1" data-art-slot aria-hidden="true"><svg /);
-    assert.match(hero, /src="assets\/vocabulary\/units\/unit-01\.png" width="1672" height="411" alt="" decoding="async" loading="eager"/);
+    assert.match(hero, /<figure class="vocab-unit-hero__art has-png has-photo" data-unit-hero-art="1" data-art-slot aria-hidden="true"><svg /);
+    assert.match(hero, /src="assets\/vocabulary\/unit-photos\/unit-01-1600\.webp" srcset="assets\/vocabulary\/unit-photos\/unit-01-640\.webp 640w, assets\/vocabulary\/unit-photos\/unit-01-1600\.webp 1600w" sizes="[^"]+" width="1600" height="900" alt="" decoding="async" loading="eager" fetchpriority="high"/);
   });
 });
 
@@ -86,9 +85,9 @@ test('every pathway card gets its own PNG, the disabled card renders too, and no
   for (const id of PATHWAY_IDS) assert.ok(withPng.includes(`src="${graphicPath('pathway', id)}"`), `${id} uses its own PNG`);
   const disabled = withPng.match(/<button[^>]*data-pathway="precision_use"[^>]*>.*?<\/button>/s)?.[0] ?? '';
   assert.ok(disabled.includes('disabled') && disabled.includes('precision-use.png'), 'the withheld pathway still shows its illustration, disabled');
-  // removing the PNG layers from the "with" markup gives back exactly the "without" markup: stage ladder, evidence, CTA, badges, chips are untouched
-  const stripped = withPng.replace(/<picture data-art-delivery>[\s\S]*?<\/picture>/g, '').replace(/<img class="study-art__png"[^>]*>/g, '').replace(/ has-png-art/g, '').replace(/ has-png(?![-\w])/g, '').replace(/ data-art-slot/g, '');
-  assert.equal(stripped, without);
+  // removing the pathway PNG layers from the "with" markup gives back exactly the "without" markup
+  const stripPathways = markup => markup.replace(/<picture data-art-delivery>[\s\S]*?<\/picture>/g, '').replace(/(<span class="vocab-pathway-card__art) has-png("[^>]*?) data-art-slot/g, '$1$2');
+  assert.equal(stripPathways(withPng), stripPathways(without));
 });
 
 test('the SVG fallback artwork is still present for every unit and pathway (the placeholder and the fallback)', () => {
