@@ -30,6 +30,13 @@ for (const [width, height] of sizes) {
     async function capture(label) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), label).toBe(true);
+      await page.evaluate(async () => {
+        const visible = [...document.images].filter(image => {
+          const rect = image.getBoundingClientRect();
+          return rect.top < innerHeight && rect.bottom > 0;
+        });
+        await Promise.allSettled(visible.map(image => image.decode()));
+      });
       await page.screenshot({ path: directory + '/' + label + '.png', animations: 'disabled' });
     }
 
@@ -43,15 +50,20 @@ for (const [width, height] of sizes) {
     try {
       await open('', 'Welcome, Demo Student');
       await capture('home');
-      await page.evaluate(key => {
-        localStorage.setItem('sb-test-auth-token', JSON.stringify({ role: 'teacher', access_token: 'sentinel' }));
-        localStorage.setItem(key, '{broken');
-      }, storageKey);
+      const role = width === 1440 ? 'student' : width === 768 ? 'teacher' : 'admin';
+      const authSentinel = JSON.stringify({ role, access_token: 'sentinel' });
+      await page.evaluate(({ storageKey, authSentinel }) => {
+        localStorage.setItem('sb-test-auth-token', authSentinel);
+        localStorage.setItem(storageKey, '{broken');
+      }, { storageKey, authSentinel });
       await page.reload();
       await expect(page.getByText('4,200 demo XP')).toBeVisible();
       await page.locator('a[data-app="vocabulary_paraphrase"]').click();
+      const unitStart = performance.now();
       await page.locator('[data-action="open-unit"][data-unit="12"]').click();
       await expect(page.getByRole('heading', { name: 'Organisations and Volunteers' })).toBeVisible();
+      await expect(page.locator('.vocab-pathways')).toBeVisible();
+      timings['#unit-12'] = Math.round(performance.now() - unitStart);
       await capture('unit-overview');
       await page.locator('[data-pathway="meaning"]').click();
       await page.locator('[data-action="demo-start"]').first().click();
@@ -117,7 +129,7 @@ for (const [width, height] of sizes) {
       await page.getByRole('button', { name: 'Reset Demo' }).click();
       await expect(page.getByRole('heading', { name: 'Welcome, Demo Student' })).toBeVisible();
       expect(await page.evaluate(key => [localStorage.getItem(key), localStorage.getItem('sb-test-auth-token')], storageKey))
-        .toEqual([null, '{"role":"teacher","access_token":"sentinel"}']);
+        .toEqual([null, authSentinel]);
       expect(blocked).toEqual([]);
       expect(errors).toEqual([]);
     } finally {
