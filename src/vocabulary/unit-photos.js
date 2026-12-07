@@ -75,3 +75,46 @@ export function unitPhotoDelivery(unitNumber, { hero = false } = {}) {
   const focalPoint = hero ? photo.heroFocalPoint : photo.focalPoint;
   return { src, srcset, sizes, width, height, focalPoint, unitNumber: photo.unitNumber };
 }
+
+const supportEntry = (id, title, pexelsId, alt) => Object.freeze({
+  id,
+  title,
+  pexelsId,
+  alt,
+  sourceUrl: `https://www.pexels.com/photo/${pexelsId}/`,
+  licence: 'https://www.pexels.com/license/',
+  cardSrc: `${UNIT_PHOTO_ROOT}/support-${id}-640.webp`,
+  masterSrc: `${UNIT_PHOTO_ROOT}/support-${id}-1600.webp`,
+  cardWidth: UNIT_PHOTO_SIZES.card.width,
+  cardHeight: UNIT_PHOTO_SIZES.card.height,
+  width: UNIT_PHOTO_SIZES.master.width,
+  height: UNIT_PHOTO_SIZES.master.height
+});
+
+export const SUPPORT_PHOTOS = Object.freeze({
+  'mixed-practice': supportEntry(
+    'mixed-practice',
+    'Mixed Practice',
+    5306450,
+    'Two students reviewing vocabulary notes together with a laptop at a study desk'
+  ),
+  'vocabulary-bank': supportEntry(
+    'vocabulary-bank',
+    'Vocabulary Bank',
+    9158766,
+    'A student writing vocabulary notes in a notebook beside an open reference book'
+  )
+});
+
+export function supportPhotoDelivery(id) {
+  const photo = SUPPORT_PHOTOS[id] ?? null;
+  if (!photo) return null;
+  return {
+    src: photo.cardSrc,
+    srcset: `${photo.cardSrc} ${photo.cardWidth}w, ${photo.masterSrc} ${photo.width}w`,
+    sizes: '(max-width: 860px) 92vw, 520px',
+    width: photo.cardWidth,
+    height: photo.cardHeight,
+    alt: photo.alt
+  };
+}

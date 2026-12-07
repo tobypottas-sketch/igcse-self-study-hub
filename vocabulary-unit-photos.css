@@ -295,6 +295,75 @@
 .vocab-unit-photo__img[data-unit-photo="11"]{object-position:50% 35%}
 .vocab-unit-photo__img[data-unit-photo="12"]{object-position:50% 26%}
 
+/* --- Extra Practice & Reference Photographic Banners (Mixed Practice & Vocabulary Bank) --- */
+.vocab-shell .vocab-support__grid{
+  align-items:stretch;
+}
+
+.vocab-shell .vocab-support-card{
+  display:flex;
+  flex-direction:column;
+}
+
+.vocab-shell .vocab-support-card__copy{
+  min-height:3.1em;
+}
+
+.vocab-shell .vocab-support-card .vocab-support-photo,
+#vocabularyApp:is(#vocabularyApp) .vocab-shell[data-unit-overview] .vocab-support-card :is(.vocab-bank-media,.vocab-mixed-media).vocab-support-photo{
+  position:relative;
+  width:100%!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  aspect-ratio:16 / 9!important;
+  margin:4px 0 6px!important;
+  padding:0!important;
+  overflow:hidden!important;
+  border-radius:12px!important;
+  border:1px solid rgba(15,39,64,.1)!important;
+  background:linear-gradient(135deg,#e8f1f4 0%,#dbe7ec 100%);
+  box-shadow:0 8px 20px rgba(15,39,64,.1);
+}
+
+.vocab-shell .vocab-support-card--mixed .vocab-support-photo{
+  border-color:rgba(109,69,181,.22)!important;
+}
+
+.vocab-shell .vocab-support-card--bank .vocab-support-photo{
+  border-color:rgba(14,124,123,.22)!important;
+}
+
+.vocab-shell .vocab-support-card .vocab-support-photo > img{
+  display:block;
+  width:100%!important;
+  height:100%!important;
+  max-height:none!important;
+  object-fit:cover!important;
+  object-position:50% 42%;
+  border-radius:0!important;
+  transition:transform 280ms cubic-bezier(.22,1,.36,1);
+}
+
+.vocab-shell .vocab-support-card:hover .vocab-support-photo > img{
+  transform:scale(1.02);
+}
+
+@media (max-width:860px){
+  .vocab-shell .vocab-support-card__copy{
+    min-height:0;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .vocab-shell .vocab-support-card .vocab-support-photo > img{
+    transition:none!important;
+  }
+  .vocab-shell .vocab-support-card:hover .vocab-support-photo > img{
+    transform:none!important;
+  }
+}
+
 /* --- Responsive breakpoints --- */
 @media (max-width:960px){
   .vocab-unit-grid{

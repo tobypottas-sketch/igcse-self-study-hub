@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { UNIT_PHOTOS, allUnitPhotoNumbers, unitPhoto, unitPhotoDelivery } from '../src/vocabulary/unit-photos.js';
+import { UNIT_PHOTOS, SUPPORT_PHOTOS, allUnitPhotoNumbers, unitPhoto, unitPhotoDelivery, supportPhotoDelivery } from '../src/vocabulary/unit-photos.js';
 import { renderVocabularyHome, renderVocabularyUnit } from '../src/vocabulary/views.js';
 
 const root = path => new URL(`../${path}`, import.meta.url);
@@ -64,4 +64,34 @@ test('vocabulary.html, admin-sandbox.html, and demo.html share vocabulary-unit-p
     const html = readFileSync(root(page), 'utf8');
     assert.match(html, /vocabulary-unit-photos\.css\?v=unit-photos-v1/, `${page} loads shared photographic stylesheet`);
   }
+});
+
+test('Mixed Practice and Vocabulary Bank support banners use local 16:9 WebP photography with credits', () => {
+  const credits = readFileSync(root('assets/vocabulary/unit-photos/CREDITS.md'), 'utf8');
+  for (const id of ['mixed-practice', 'vocabulary-bank']) {
+    const photo = SUPPORT_PHOTOS[id];
+    assert.ok(photo, `${id} registered`);
+    assert.ok(credits.includes(String(photo.pexelsId)), `CREDITS.md documents Pexels ID ${photo.pexelsId}`);
+    for (const src of [photo.cardSrc, photo.masterSrc]) {
+      assert.ok(!/^https?:\/\//i.test(src), `${src} must be local`);
+      const file = root(src);
+      assert.ok(existsSync(file), `${src} exists on disk`);
+      const bytes = readFileSync(file);
+      assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    }
+    const delivery = supportPhotoDelivery(id);
+    assert.equal(delivery.width, 640);
+    assert.equal(delivery.height, 360);
+    assert.ok(delivery.srcset.includes('640w') && delivery.srcset.includes('1600w'));
+  }
+  const unitRoot = { innerHTML: '' };
+  renderVocabularyUnit(unitRoot, { unitNumber: 1, unitTitle: 'Sports and Free Time', progress: { mastered: 0, total: 50, needsAnotherLook: 0, reviewDue: 0, stages: {} }, pathwayStates: {} });
+  assert.match(unitRoot.innerHTML, /support-mixed-practice-640\.webp/);
+  assert.match(unitRoot.innerHTML, /support-vocabulary-bank-640\.webp/);
+  assert.doesNotMatch(unitRoot.innerHTML, /assets\/support\/(?:mixed-practice|vocabulary-bank)\.png/);
+  assert.doesNotMatch(unitRoot.innerHTML, /pexels\.com/i);
+  assert.match(unitRoot.innerHTML, /data-action="start-mixed-review"/);
+  assert.match(unitRoot.innerHTML, /data-minutes="5"/);
+  assert.match(unitRoot.innerHTML, /data-action="view-all-words"/);
 });
