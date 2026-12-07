@@ -9,30 +9,29 @@ test('explicit lightart=1 keeps the old SVG-first classroom fallback available',
  try{
   globalThis.window={location:{search:'?lightart=1'}};
   const h=home(),u=unit();
-  assert.doesNotMatch(h,/class="study-art__png"/);
+  assert.doesNotMatch(h,/class="study-art__png/);
   assert.doesNotMatch(u,/assets\/vocabulary\/pathways\/.*?\.png/);
   assert.match(h,/<svg/);
   assert.match(u,/data-action="open-pathway"/);
-  assert.match(u,/units\/unit-01\.png/); // only one selected-unit hero image is requested
+  assert.match(u,/unit-photos\/unit-01-1600\.webp/); // only one selected-unit hero image is requested
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
 });
 test('original full-artwork experience remains accessible with explicit fullart=1',()=>{
  const old=globalThis.window;
  try{
   globalThis.window={location:{search:'?fullart=1'}};
-  assert.match(home(),/unit-01\.png/);
+  assert.match(home(),/unit-photos\/unit-01-640\.webp/);
   assert.match(unit(),/assets\/vocabulary\/pathways\/meaning\.png/);
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old}
 });
 
-test('normal student view loads optimized PNGs for home cards and all six pathways',()=>{
+test('normal student view loads optimized unit photographs and pathway PNGs',()=>{
  const old=globalThis.window;
  try{
   globalThis.window={location:{search:''}};
   const h=home(),u=unit();
-  assert.match(h,/class="study-art__png" data-art-png/);
-  assert.match(h,/data-art-delivery/);
-  assert.ok(h.includes('assets/vocabulary/delivery/units/unit-01.'));
+  assert.match(h,/class="study-art__png vocab-unit-photo__img" data-art-png/);
+  assert.ok(h.includes('assets/vocabulary/unit-photos/unit-01-640.webp'));
   for(const pathway of ['meaning','context','word-families','paraphrasing','precision-use','spelling-recall']){
    assert.ok(u.includes('assets/vocabulary/delivery/pathways/'+pathway+'.'),pathway);
   }

@@ -1,4 +1,5 @@
 import { reportGraphicFailure } from './graphics-registry.js';
+import { reportUnitPhotoFailure } from './unit-photos.js';
 
 // Progressive enhancement for PNG illustrations. The inline SVG is painted first; a PNG is layered over it and only
 // replaces it once it has loaded. A PNG that fails to load is removed, so there is never a broken-image icon and the
@@ -64,10 +65,12 @@ function watchRebuilds(root) {
   }).observe(root, { childList:true, subtree:true });
 }
 function removeBroken(image) {
-  loaded.delete(image.getAttribute?.('src'));
-  reportGraphicFailure(image.getAttribute?.('src'));
+  const src = image.getAttribute?.('src');
+  loaded.delete(src);
+  reportGraphicFailure(src);
+  if (image.hasAttribute?.('data-unit-photo')) reportUnitPhotoFailure(src);
   const slot = image.closest?.('[data-art-slot]');
-  slot?.classList.remove('is-png-ready', 'has-png');
+  slot?.classList.remove('is-png-ready', 'has-png', 'has-photo');
   slot?.classList.add('png-failed');
   image.remove();
 }

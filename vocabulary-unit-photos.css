@@ -1,0 +1,358 @@
+/* ===== Photographic Unit Cards & Split Unit Overview Banners =====
+   Single shared presentation layer for Student Vocabulary Builder,
+   Teacher/Admin Student Sandbox, and Public Interactive Demo.
+   Preserves all existing gamification, pathway, shop, and theme artwork. */
+
+/* --- All Units grid --- */
+.vocab-unit-grid{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:20px;
+  align-items:stretch;
+}
+
+/* --- Photographic unit card --- */
+.vocab-unit-card.vocab-unit-card--photo{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  min-height:0;
+  padding:0!important;
+  gap:0;
+  overflow:hidden;
+  border:1px solid var(--c-teal-line,#c7e0df);
+  border-radius:16px;
+  background:var(--c-surface,#ffffff);
+  box-shadow:0 4px 14px rgba(15,39,64,.06);
+  text-align:left;
+  container-type:normal!important;
+  transition:transform 180ms ease,box-shadow 180ms ease,border-color 180ms ease;
+}
+
+.vocab-unit-card.vocab-unit-card--photo:hover{
+  transform:translateY(-2px);
+  border-color:var(--c-teal,#0e7c7b);
+  box-shadow:0 12px 28px rgba(15,39,64,.12);
+}
+
+.vocab-unit-card.vocab-unit-card--photo:active{
+  transform:translateY(0);
+}
+
+.vocab-unit-card.vocab-unit-card--photo:focus-visible{
+  outline:3px solid var(--c-teal,#0e7c7b);
+  outline-offset:2px;
+}
+
+/* Full-bleed 16:9 photographic cover */
+.vocab-unit-card--photo > .vocab-unit-card__art.has-photo{
+  position:relative!important;
+  inset:auto!important;
+  top:auto!important;
+  right:auto!important;
+  bottom:auto!important;
+  left:auto!important;
+  width:100%!important;
+  height:auto!important;
+  margin:0!important;
+  aspect-ratio:16 / 9;
+  display:block;
+  flex:none;
+  overflow:hidden;
+  border-radius:0!important;
+  border-bottom:1px solid rgba(15,39,64,.08);
+  background:linear-gradient(135deg,#e8f1f4 0%,#dbe7ec 100%);
+}
+
+.vocab-unit-card--photo > .vocab-unit-card__art.has-photo .study-art__svg{
+  visibility:hidden;
+}
+
+.vocab-unit-card--photo > .vocab-unit-card__art.has-photo .vocab-unit-photo__img{
+  position:absolute!important;
+  inset:0!important;
+  width:100%!important;
+  height:100%!important;
+  display:block;
+  object-fit:cover;
+  opacity:0;
+  transition:opacity 220ms ease,transform 320ms cubic-bezier(.22,1,.36,1);
+}
+
+.vocab-unit-card--photo > .vocab-unit-card__art.has-photo.is-png-ready .vocab-unit-photo__img{
+  opacity:1;
+}
+
+.vocab-unit-card.vocab-unit-card--photo:hover > .vocab-unit-card__art.has-photo.is-png-ready .vocab-unit-photo__img{
+  transform:scale(1.03);
+}
+
+/* Card body */
+.vocab-unit-card--photo > .vocab-unit-card__body{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  gap:8px;
+  width:100%;
+  padding:16px 18px 18px;
+  box-sizing:border-box;
+}
+
+.vocab-unit-card--photo .vocab-unit-card__number{
+  display:block;
+  margin:0;
+  color:var(--c-teal-dark,#0d696b);
+  font-size:.72rem;
+  font-weight:850;
+  letter-spacing:.12em;
+  line-height:1.2;
+  text-transform:uppercase;
+}
+
+.vocab-unit-card--photo .vocab-unit-card__title{
+  display:block;
+  width:100%;
+  max-width:none!important;
+  margin:0 0 2px;
+  color:var(--c-ink,#102a43);
+  font-size:clamp(1.1rem,1.4vw,1.26rem)!important;
+  font-weight:850;
+  line-height:1.24!important;
+  letter-spacing:-.02em;
+  white-space:normal!important;
+  overflow-wrap:break-word!important;
+  word-break:normal!important;
+  text-wrap:balance!important;
+}
+
+.vocab-unit-card--photo .vocab-unit-card__progress-copy{
+  display:block;
+  margin:4px 0 0;
+  color:var(--c-muted,#486581);
+  font-size:.84rem;
+  font-weight:700;
+  line-height:1.25;
+  white-space:nowrap;
+}
+
+.vocab-unit-card--photo [data-study-unit-progress]{
+  display:block;
+  width:100%!important;
+  margin:0 0 8px;
+}
+
+.vocab-unit-card--photo .vocab-unit-card__cta{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  width:100%;
+  margin-top:auto;
+  padding:10px 14px;
+  border:1px solid var(--c-teal-line,#bfe0df);
+  border-radius:10px;
+  background:var(--c-teal-soft,#eaf6f6);
+  color:var(--c-teal-dark,#0d696b)!important;
+  font-size:.84rem;
+  font-weight:850;
+  line-height:1;
+  box-sizing:border-box;
+  transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;
+}
+
+.vocab-unit-card.vocab-unit-card--photo:hover .vocab-unit-card__cta{
+  background:var(--c-teal,#0e7c7b);
+  border-color:var(--c-teal,#0e7c7b);
+  color:#ffffff!important;
+}
+
+.vocab-unit-card.vocab-unit-card--photo:hover .vocab-unit-card__arrow{
+  transform:translateX(2px);
+}
+
+.vocab-unit-card--photo .vocab-unit-card__arrow{
+  width:1rem;
+  height:1rem;
+  transition:transform 140ms ease;
+}
+
+/* --- Individual Unit Overview & All-Words Split Hero Banner --- */
+.vocab-shell[data-unit-overview] .vocab-unit-hero.has-photo-art,
+.vocab-shell .vocab-unit-hero.has-photo-art{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.08fr) minmax(360px,.92fr);
+  align-items:center;
+  gap:28px;
+  padding:26px 28px!important;
+  padding-right:28px!important;
+  padding-bottom:26px!important;
+  overflow:hidden;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__body{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art .vocab-unit-hero__body > .vocab-kicker{
+  display:block;
+  width:max-content;
+  margin:0 0 8px;
+  padding:5px 12px 5px 11px;
+  border-radius:5px 5px 5px 0;
+  background:var(--c-ink);
+  color:#f3c33c;
+  font-size:var(--fs-xs);
+  font-weight:900;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  box-shadow:inset 3px 0 0 #f3c33c;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art .vocab-unit-hero__body > h1{
+  position:relative;
+  margin:0 0 10px;
+  padding-bottom:12px;
+  color:var(--c-ink);
+  font-size:clamp(1.65rem,2.5vw,2.25rem);
+  line-height:1.12;
+  letter-spacing:-.02em;
+  overflow-wrap:break-word;
+  text-wrap:balance;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art .vocab-unit-hero__body > h1::after{
+  content:"";
+  position:absolute;
+  left:2px;
+  bottom:0;
+  width:56px;
+  height:4px;
+  border-radius:2px;
+  background:linear-gradient(90deg,var(--c-teal),#f3c33c);
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo{
+  position:relative!important;
+  inset:auto!important;
+  top:auto!important;
+  right:auto!important;
+  bottom:auto!important;
+  left:auto!important;
+  transform:none!important;
+  width:100%!important;
+  height:auto!important;
+  max-height:none!important;
+  margin:0!important;
+  aspect-ratio:16 / 9;
+  overflow:hidden;
+  border-radius:14px;
+  border:1px solid rgba(15,39,64,.1);
+  background:linear-gradient(135deg,#e8f1f4 0%,#dbe7ec 100%);
+  box-shadow:0 12px 28px rgba(15,39,64,.14);
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo .study-art__svg{
+  visibility:hidden;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo .vocab-unit-photo__img{
+  position:absolute!important;
+  inset:0!important;
+  top:0!important;
+  width:100%!important;
+  height:100%!important;
+  max-height:none!important;
+  aspect-ratio:auto!important;
+  transform:none!important;
+  display:block;
+  object-fit:cover!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  opacity:0;
+  transition:opacity 220ms ease;
+}
+
+.vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo.is-png-ready .vocab-unit-photo__img{
+  opacity:1;
+}
+
+/* Per-unit focal points (kept in CSS rather than inline style attributes for strict CSP compatibility) */
+.vocab-unit-photo__img[data-unit-photo="1"]{object-position:50% 50%}
+.vocab-unit-photo__img[data-unit-photo="2"]{object-position:50% 45%}
+.vocab-unit-photo__img[data-unit-photo="3"]{object-position:50% 50%}
+.vocab-unit-photo__img[data-unit-photo="4"]{object-position:50% 55%}
+.vocab-unit-photo__img[data-unit-photo="5"]{object-position:55% 50%}
+.vocab-unit-photo__img[data-unit-photo="6"]{object-position:45% 50%}
+.vocab-unit-photo__img[data-unit-photo="7"]{object-position:50% 25%}
+.vocab-unit-photo__img[data-unit-photo="8"]{object-position:50% 24%}
+.vocab-unit-photo__img[data-unit-photo="9"]{object-position:50% 28%}
+.vocab-unit-photo__img[data-unit-photo="10"]{object-position:50% 24%}
+.vocab-unit-photo__img[data-unit-photo="11"]{object-position:50% 35%}
+.vocab-unit-photo__img[data-unit-photo="12"]{object-position:50% 26%}
+
+/* --- Responsive breakpoints --- */
+@media (max-width:960px){
+  .vocab-unit-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:16px;
+  }
+}
+
+@media (max-width:860px){
+  .vocab-shell[data-unit-overview] .vocab-unit-hero.has-photo-art,
+  .vocab-shell .vocab-unit-hero.has-photo-art{
+    grid-template-columns:1fr!important;
+    gap:18px;
+    padding:20px 18px!important;
+    padding-right:18px!important;
+    padding-bottom:20px!important;
+  }
+  .vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo{
+    width:100%!important;
+    max-width:none!important;
+    border-radius:12px;
+  }
+}
+
+@media (max-width:620px){
+  .vocab-unit-grid{
+    grid-template-columns:1fr;
+    gap:16px;
+  }
+  .vocab-unit-card--photo > .vocab-unit-card__body{
+    padding:14px 16px 16px;
+  }
+  .vocab-unit-card--photo .vocab-unit-card__title{
+    font-size:1.18rem!important;
+  }
+}
+
+@media (max-width:380px){
+  .vocab-shell .vocab-unit-hero.has-photo-art{
+    padding:16px 14px!important;
+    gap:14px;
+  }
+  .vocab-unit-card--photo > .vocab-unit-card__body{
+    padding:12px 14px 14px;
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .vocab-unit-card.vocab-unit-card--photo,
+  .vocab-unit-card--photo > .vocab-unit-card__art.has-photo .vocab-unit-photo__img,
+  .vocab-unit-card--photo .vocab-unit-card__cta,
+  .vocab-unit-card--photo .vocab-unit-card__arrow,
+  .vocab-shell .vocab-unit-hero.has-photo-art > .vocab-unit-hero__art.has-photo .vocab-unit-photo__img{
+    transition:none!important;
+  }
+  .vocab-unit-card.vocab-unit-card--photo:hover,
+  .vocab-unit-card.vocab-unit-card--photo:hover > .vocab-unit-card__art.has-photo.is-png-ready .vocab-unit-photo__img,
+  .vocab-unit-card.vocab-unit-card--photo:hover .vocab-unit-card__arrow{
+    transform:none!important;
+  }
+}

@@ -29,8 +29,8 @@ test('only first visible home cards are eager; hero is high priority; later card
  const {renderVocabularyHome,renderVocabularyUnit}=await import('../src/vocabulary/views.js');
  const root={innerHTML:''};renderVocabularyHome(root,{units:Array.from({length:8},(_,i)=>({unitNumber:i+1,unitTitle:'Synthetic unit '+(i+1)}))});
  const images=root.innerHTML.match(/<img[^>]*data-art-png[^>]*>/g);
- assert.equal(images.filter(x=>x.includes('loading="eager"')).length,2);
- assert.equal(images.filter(x=>x.includes('loading="lazy"')).length,6);
+ assert.equal(images.filter(x=>x.includes('loading="eager"')).length,3);
+ assert.equal(images.filter(x=>x.includes('loading="lazy"')).length,5);
  renderVocabularyUnit(root,{unitNumber:1,unitTitle:'Synthetic unit'});
  assert.match(root.innerHTML,/<img[^>]*data-art-png[^>]*fetchpriority="high"/);
 });

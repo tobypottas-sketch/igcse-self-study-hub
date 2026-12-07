@@ -39,6 +39,6 @@ test('unit hero layout rules are scoped, responsive and stylesheet cache is refr
 test('word list detail hero and its progress explanation are unchanged', () => {
   const root = { innerHTML: '' };
   renderVocabularyWords(root, { unitNumber: 3, unitTitle: 'Food', words: [] });
-  assert.match(root.innerHTML, /vocab-unit-hero--detail"><p class="vocab-kicker">Unit 3<\/p><h1>All 50 words/);
+  assert.match(root.innerHTML, /vocab-unit-hero--detail"><div class="vocab-unit-hero__body"><p class="vocab-kicker">Unit 3<\/p><h1>All 50 words/);
   assert.match(root.innerHTML, /How progress works/);
 });

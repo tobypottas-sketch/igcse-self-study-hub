@@ -16,10 +16,9 @@ test('pathway cards render their artwork slot and evidence shell in the first HT
   for (const pathway of STUDY_ART_KEYS.pathways) assert.match(target.innerHTML, new RegExp(`data-pathway-art="${pathway}"`));
   assert.equal((target.innerHTML.match(/data-action="open-pathway"/g) ?? []).length, 6, 'cards remain the single control');
   assert.equal((target.innerHTML.match(/vocab-pathway-card__evidence"/g) ?? []).length, 6);
-  // The only images are the decorative PNG layers of the graphics system (src from graphics-manifest.js); nothing else.
-  // The two support-section feature images (Vocabulary Bank + Mixed Practice, each in a <figure class="vocab-bank-media ...">) are the only other images.
+  // The only images are the decorative artwork layers (unit photographs + pathway PNGs) and the two support-section feature images.
   assert.equal((target.innerHTML.match(/<figure class="vocab-bank-media[^"]*"><img [^>]*alt="[^"]+"[^>]*><\/figure>/g) ?? []).length, 2);
-  assert.doesNotMatch(target.innerHTML.replace(/<img class="study-art__png" data-art-png [^>]*alt=""[^>]*>/g, '').replace(/<figure class="vocab-bank-media[^"]*">[\s\S]*?<\/figure>/g, ''), /<img/);
+  assert.doesNotMatch(target.innerHTML.replace(/<img class="study-art__png(?: vocab-unit-photo__img)?" data-art-png [^>]*alt=""[^>]*>/g, '').replace(/<figure class="vocab-bank-media[^"]*">[\s\S]*?<\/figure>/g, ''), /<img/);
 });
 
 test('final artwork CSS gives pathway illustrations a real composition layer', () => {
