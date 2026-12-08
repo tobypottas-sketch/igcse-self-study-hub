@@ -33,6 +33,12 @@ for (const [width, height] of viewports) {
     }, storageKey);
     await page.clock.install();
     await page.goto(origin + '/demo.html' + (width === 768 ? '#vocabulary' : ''));
+    const intro = page.getByRole('dialog', { name: 'How to earn school merits' });
+    if (width === 768) {
+      await expect(intro).toBeVisible();
+      await intro.getByRole('button', { name: 'Got it!' }).click();
+      await expect(intro).toHaveCount(0);
+    }
     await page.getByRole('link', { name: /class battles|enter arena/i }).first().click();
     const arena = page.locator('#battlesApp');
     const button = name => arena.getByRole('button', { name });
@@ -107,6 +113,12 @@ for (const [width, height] of viewports) {
     await button('Rematch').click();
     await expect(arena.locator('.battle-wait--invited')).toBeVisible();
     await arena.getByRole('link', { name: 'Vocabulary Builder' }).click();
+    await expect(page.getByRole('button', { name: 'How to Earn Merits' })).toBeVisible();
+    if (width !== 768) {
+      await expect(intro).toBeVisible();
+      await intro.getByRole('button', { name: 'Got it!' }).click();
+    }
+    await expect(intro).toHaveCount(0);
     await page.clock.fastForward(70_000);
     expect(await stats()).toMatchObject({ played: 1 });
     await page.getByRole('link', { name: /class battles|enter arena/i }).first().click();
