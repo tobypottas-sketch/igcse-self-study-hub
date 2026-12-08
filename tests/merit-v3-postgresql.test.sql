@@ -32,6 +32,14 @@ create table public.vocabulary_adaptive_completions(
  challenge_id uuid,student_id uuid,unit_number integer,pathway_id text,
  set_number integer,route_version integer,classification text,
  verified_at timestamptz not null default clock_timestamp());
+create table public.vocabulary_adaptive_assignments(
+ question_id uuid primary key,challenge_id uuid,stage text);
+create table public.vocabulary_adaptive_attempts(
+ question_id uuid,challenge_id uuid,student_id uuid,correct boolean,typed boolean,assisted boolean);
+create table public.vocabulary_unit_occurrences(
+ occurrence_id text,unit_number int,active boolean,status text);
+create table public.vocabulary_set_members(
+ occurrence_id text,unit_number int,pathway_id text,set_number int,position int);
 create function private.vocabulary_adaptive_membership_is_current(p_challenge uuid)
 returns boolean language sql stable set search_path='' as $
  select coalesce((
@@ -43,14 +51,7 @@ returns boolean language sql stable set search_path='' as $
       and m.set_number=c.set_number and o.active and o.status='live')
   from public.vocabulary_adaptive_challenges c where c.challenge_id=p_challenge),false)
 $;
-create table public.vocabulary_adaptive_assignments(
- question_id uuid primary key,challenge_id uuid,stage text);
-create table public.vocabulary_adaptive_attempts(
- question_id uuid,challenge_id uuid,student_id uuid,correct boolean,typed boolean,assisted boolean);
-create table public.vocabulary_unit_occurrences(
- occurrence_id text,unit_number int,active boolean,status text);
-create table public.vocabulary_set_members(
- occurrence_id text,unit_number int,pathway_id text,set_number int,position int);
+
 create function public.read_conditional_merit_inputs(boolean,text)
  returns jsonb language sql as $$ select null::jsonb $$;
 create function public.read_fast_merit_inputs(boolean)
