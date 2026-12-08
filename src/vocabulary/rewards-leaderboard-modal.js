@@ -13,7 +13,7 @@ export function leaderboardModal(board,view={}){
  return `<div class="vocab-leaderboard-overlay" data-leaderboard-overlay>
   <section class="vocab-leaderboard-dialog" role="dialog" aria-modal="true" aria-labelledby="vocabFullLeaderboardTitle" data-leaderboard-dialog tabindex="-1">
    <header class="vocab-leaderboard-dialog__head">
-    <div><p class="vocab-leaderboard-dialog__eyebrow">⚡ VERIFIED PRACTICE XP</p>
+    <div><p class="vocab-leaderboard-dialog__eyebrow">${board?.demo ? '⚡ DEMO PRACTICE XP' : '⚡ VERIFIED PRACTICE XP'}</p>
       <h2 id="vocabFullLeaderboardTitle">🏆 Leaderboard</h2>
       <p>Climb the rankings by practising vocabulary.</p></div>
     <button type="button" class="vocab-leaderboard-dialog__close" data-action="sandbox-leaderboard-expand" aria-label="Close leaderboard">✕ <span>Close</span></button>
@@ -35,7 +35,7 @@ export function leaderboardModal(board,view={}){
    </div>
    <footer class="vocab-leaderboard-dialog__footer">
       <div data-leaderboard-my-rank></div>
-      <small>Verified practice XP only — shop credits do not count.</small>
+      <small>${board?.demo ? 'Fictional classmates and practice XP saved in this browser.' : 'Verified practice XP only — shop credits do not count.'}</small>
    </footer>
   </section>
  </div>`;

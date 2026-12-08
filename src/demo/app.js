@@ -4,10 +4,14 @@ import { APP_CATALOGUE } from '../views/app-registry.js';
 import { escapeHtml as h } from '../views/html.js';
 import { openHomework } from '../homework/centre.js';
 import { startStudentNotifications } from '../homework/student-notifications.js';
-import { renderVocabularyHome, renderVocabularyUnit, renderVocabularyQuestion, renderVocabularyWords, renderSessionSummary, supportiveFeedback, buildUnitProgress } from '../vocabulary/views.js';
-import { VOCABULARY_PATHWAYS, PATHWAY_STAGES } from '../vocabulary/pathway-model.js';
+import { renderAchievementsSheet, renderPracticeSheet, renderVocabularyHome, renderVocabularyUnit, renderVocabularyQuestion, renderVocabularyWords, renderSessionSummary, supportiveFeedback, buildUnitProgress } from '../vocabulary/views.js';
+import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 import { buildMatchSet, checkMatchSet, newMatchState, tapMatchItem } from '../vocabulary/match-set.js';
 import { applyEvidence, encodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
+import { achievements } from '../vocabulary/engagement-model.js';
+import { activityFamilies } from '../vocabulary/activity-families.js';
+import { pathwayPracticeOptions } from '../vocabulary/pathway-choice.js';
+import { updateLeaderboardModal } from '../vocabulary/rewards-leaderboard-modal.js';
 import { renderSandboxShop, toggleShopEffectPreview } from '../vocabulary/rewards-sandbox-view.js';
 import { applyRewardTheme, studentIdentityView, renderIdentityAvatar, decorateStudentIdentity } from '../vocabulary/rewards-equipped-home.js';
 import { mountGames } from '../vocabulary/games/games-controller.js';
@@ -17,7 +21,7 @@ import { catalogue } from './catalogue.js';
 import { createDemoHomework } from './homework.js';
 import { units } from './units.js';
 import { loadUnit, mark, missionKey, questionsFor, setStage } from './vocabulary.js';
-import { diagnostic, leaderboard, leaderboardRows, panel, quiz, writing } from './showcase.js';
+import { diagnostic, leaderboardRows, panel, quiz, writing } from './showcase.js';
 
 const root = document.getElementById('vocabularyApp');
 installGraphicsHandlers(root);
@@ -37,12 +41,10 @@ let session;
 let category = 'themes';
 let ownership = 'all';
 let boardView = { scope: 'class', period: 'weekly' };
-const achievementRows = () => [
-  ['Vocabulary Explorer', 'Sample achievement', true],
-  ['Ready to Learn', 'Sample achievement', true],
-  ['First Steps', 'Finish your first demo mission', Object.keys(store.read().missions).length > 0],
-  ['Perfect Ten', 'Score 10/10 in a demo mission', Object.values(store.read().missions).includes(10)]
-];
+const achievementRows = () => achievements({ missions: Object.entries(store.read().missions).map(([key, score]) => {
+  const [unitNumber, pathwayId, , stage] = key.split(':');
+  return { unitNumber, pathwayId, stage, score, bestStreak: score === 10 ? 10 : 0 };
+}) });
 
 const go = path => { if (location.hash === '#' + path) void open(); else location.hash = path; };
 const unitRoute = () => 'unit-' + currentUnit.unitNumber;
@@ -65,10 +67,10 @@ function unitOverview() {
   const state = store.read();
   const pathwayStates = Object.fromEntries(VOCABULARY_PATHWAYS.map(({ id }) => {
     const sets = unit.pathways[id] ?? [];
-    const active = sets.findIndex((_, index) => setStage(state, unit.unitNumber, id, index + 1).completedStages.length < PATHWAY_STAGES.length);
-    const number = active < 0 ? Math.max(1, sets.length) : active + 1;
-    return [id, { ...setStage(state, unit.unitNumber, id, number), available: sets.length > 0, coverageCount: sets.flat().length,
-      totalCount: unit.total, mastered: sets.length > 0 && active < 0, set: { number, count: sets.length } }];
+    const number = activeSet(unit, state, id);
+    const placement = setStage(state, unit.unitNumber, id, number);
+    return [id, { ...placement, available: sets.length > 0, coverageCount: sets.flat().length,
+      totalCount: unit.total, mastered: sets.length > 0 && placement.mastered, set: { number, count: sets.length } }];
   }));
   renderVocabularyUnit(root, { ...unit, pathwayStates, progress: buildUnitProgress({
     occurrences: unit.content.occurrences, globalMastery: { ...sampleMastery, ...state.mastery }
@@ -78,27 +80,56 @@ function unitOverview() {
   decorateStudentIdentity(root, store.shop(), name);
 }
 
-function chooseSet(pathway) {
-  const unit = currentUnit;
-  const state = store.read();
-  const label = VOCABULARY_PATHWAYS.find(item => item.id === pathway)?.label;
-  if (!label || !unit.pathways[pathway]) return;
-  panel(root, label, `<p>Unit ${unit.unitNumber} · ${h(unit.unitTitle)}</p>
-    <div class="demo-unit-tools">${unit.pathways[pathway].map((_, index) => {
-      const set = index + 1;
-      const stage = setStage(state, unit.unitNumber, pathway, set);
-      return `<button class="button" data-action="demo-start" data-pathway="${pathway}" data-set="${set}">Set ${set} · ${PATHWAY_STAGES.find(row => row.id === stage.currentStage).label}</button>`;
-    }).join('')}</div>${button('back-unit', 'Back to unit')}`, 'Vocabulary Builder');
+function activeSet(unit, state, pathway) {
+  const sets = unit.pathways[pathway] ?? [];
+  const index = sets.findIndex((_, index) => !setStage(state, unit.unitNumber, pathway, index + 1).mastered);
+  return index < 0 ? Math.max(1, sets.length) : index + 1;
 }
 
-function start(pathway, set, review = false) {
+function openSheet(html, trigger) {
+  root.insertAdjacentHTML('beforeend', html);
+  const backdrop = root.lastElementChild;
+  const underlying = [...root.children].filter(node => node !== backdrop);
+  underlying.forEach(node => { node.inert = true; });
+  const close = () => {
+    backdrop.remove();
+    underlying.forEach(node => { node.inert = false; });
+    trigger?.focus({ preventScroll: true });
+  };
+  backdrop.addEventListener('click', event => {
+    if (event.target === backdrop || event.target.closest('[data-action^="close-"]')) close();
+  });
+  backdrop.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); close(); }
+  });
+  backdrop.querySelector('[data-autofocus]')?.focus({ preventScroll: true });
+}
+
+function choosePractice(pathway, trigger) {
+  const unit = currentUnit;
+  const state = store.read();
+  const set = activeSet(unit, state, pathway);
+  const ids = new Set(unit.pathways[pathway]?.[set - 1]);
+  const placement = setStage(state, unit.unitNumber, pathway, set);
+  const options = pathwayPracticeOptions({ pathwayId: pathway, content: unit.content, globalMastery: state.mastery,
+    wordStateFor: target => ids.has(target.occurrenceId) ? placement : { locked: true }
+  }).map(option => {
+    const ready = !placement.mastered && option.family.stageIds.includes(placement.currentStage) &&
+      option.targets.length === ids.size && option.targets.every(row => row.stageId === placement.currentStage);
+    return { ...option, status: ready ? 'ready' : 'locked',
+      hint: ready ? null : option.hint ?? 'Available in a different stage' };
+  });
+  openSheet(renderPracticeSheet({ pathwayId: pathway, options }), trigger);
+}
+
+function start(pathway, set, review = false, family = null) {
   const unit = currentUnit;
   const ids = unit.pathways[pathway]?.[set - 1];
   if (!ids) return;
   const placement = setStage(store.read(), unit.unitNumber, pathway, set);
-  const stage = review ? 'recognise' : placement.currentStage;
+  const stage = review || placement.mastered ? 'recognise' : placement.currentStage;
   const phase = placement.phase;
-  const questions = questionsFor(unit.content, pathway, ids, stage, String(Date.now()), phase === 'recovery');
+  const questions = questionsFor(unit.content, pathway, ids, stage, String(Date.now()), !family && phase === 'recovery', family?.types);
   session = { pathway, set, stage, phase, questions, review: review || placement.mastered, index: 0, score: 0, evidence: {}, feedback: null };
   nextQuestion();
 }
@@ -122,10 +153,11 @@ function nextQuestion() {
   session.match = buildMatchSet(questions[index].question);
   session.matchState = session.match ? newMatchState() : null;
   drawQuestion();
-  window.scrollTo(0, 0);
+  root.querySelector('[data-study-question]').scrollIntoView({ block: 'start', behavior: 'instant' });
 }
 
 function drawQuestion() {
+  const before = window.scrollY;
   const { pathway, stage, questions, index, score, feedback, match, matchState } = session;
   const { question, item } = questions[index];
   renderVocabularyQuestion(root, { unitNumber: currentUnit.unitNumber, unitTitle: currentUnit.unitTitle, question,
@@ -133,6 +165,7 @@ function drawQuestion() {
     sessionLabel: session.phase === 'recovery' ? 'Demo · Recovery' : session.phase === 'consolidate' ? 'Demo · Consolidate' : 'Demo practice', sessionScore: score, feedback, matchSet: feedback ? null : match, matchState,
     support: feedback && !feedback.correct ? { action: 'move_on' } : null });
   decorateStudentIdentity(root, store.shop(), name);
+  window.scrollTo({ top: before, behavior: 'instant' });
 }
 
 function answer(value) {
@@ -146,14 +179,19 @@ function answer(value) {
   session.score += Number(correct);
   session.feedback = { correct, message: supportiveFeedback({ correct, term: item.term, meaning: item.coreMeaning, questionType: question.type }) };
   drawQuestion();
+  root.querySelector('[data-action="next-question"]')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
 }
 
-function shop(message = '') {
+function board() {
   const rows = leaderboardRows(earned(), boardView.scope === 'school' ? 'wider' : 'class', boardView.period === 'all' ? 'overall' : 'weekly');
+  return { ok: true, demo: true, className: 'Fictional classmates', rows, me: rows.find(row => row.isYou) };
+}
+
+function shop(message = '', expanded = false) {
   const achievements = achievementRows();
   renderSandboxShop(root, store.shop(), { category, ownership, studentName: name, showEquippedIdentity: true, message,
-    progress: { achievementsUnlocked: achievements.filter(row => row[2]).length, achievementsTotal: achievements.length },
-    leaderboardView: boardView, leaderboard: { ok: true, className: 'Fictional classmates', rows, empty: 'Rankings use demo practice XP.' } });
+    progress: { achievementsUnlocked: achievements.filter(row => row.unlocked).length, achievementsTotal: achievements.length },
+    leaderboardView: { ...boardView, expanded }, leaderboard: board() });
   root.querySelector('[data-action="back-sandbox-home"]').textContent = '← Demo Hub';
   root.querySelector('.vocab-shop-test-note').textContent = 'DEMO XP · Purchases stay in this browser';
 }
@@ -225,11 +263,11 @@ async function open() {
       return;
     }
     if (route === 'achievements') {
-      panel(root, 'Achievements', '<ul>' + achievementRows().map(([title, rule, unlocked]) =>
-        `<li><strong>${title}</strong> · ${rule}${unlocked ? ' ✓' : ''}</li>`).join('') + '</ul>');
+      home();
+      openSheet(renderAchievementsSheet(achievementRows()), root.querySelector('[href="#achievements"]'));
       return;
     }
-    if (route === 'leaderboard') { leaderboard(root, earned()); return; }
+    if (route === 'leaderboard') { shop('', true); return; }
     if (route === 'diagnostic') {
       panel(root, 'Vocabulary Diagnostic', '<p>Try six sample questions. Your result is illustrative.</p>' + button('start-diagnostic', 'Start sample diagnostic'), 'Demo assessment');
       return;
@@ -306,8 +344,12 @@ function practiceAction(action, node) {
   if (action === 'open-unit') go('unit-' + Number(node.dataset.unit));
   if (action === 'back-units') go('vocabulary');
   if (['back-unit', 'leave-session'].includes(action)) go(unitRoute());
-  if (action === 'open-pathway') chooseSet(node.dataset.pathway);
-  if (action === 'demo-start') start(node.dataset.pathway, Number(node.dataset.set));
+  if (action === 'open-pathway') choosePractice(node.dataset.pathway, node);
+  if (action === 'start-recommended' || action === 'start-practice-choice') {
+    const pathway = node.dataset.pathway;
+    const family = activityFamilies(pathway).find(item => item.id === node.dataset.family);
+    start(pathway, activeSet(currentUnit, store.read(), pathway), false, family);
+  }
   if (action === 'continue-practice') start(session.pathway, session.set, session.review);
   if (action === 'start-mixed-review') start('meaning', 1, true);
   if (action === 'next-question' && session?.feedback) { session.index += 1; nextQuestion(); }
@@ -361,10 +403,13 @@ root.addEventListener('click', event => {
     if (action === 'homework-centre') go('homework');
     if (action === 'open-my-progress') go('leaderboard');
     if (action === 'back-sandbox-home') go('home');
-    if (action === 'sandbox-leaderboard-expand') go('leaderboard');
+    if (action === 'sandbox-leaderboard-expand') {
+      if (location.hash === '#leaderboard') go('shop');
+      else go('leaderboard');
+    }
     if (action === 'sandbox-leaderboard') {
       boardView = { scope: node.dataset.scope ?? boardView.scope, period: node.dataset.period ?? boardView.period };
-      shop();
+      if (!updateLeaderboardModal(root, board(), boardView)) shop();
     }
     if (action === 'sandbox-preview-effect') toggleShopEffectPreview(node);
     if (action === 'sandbox-filter') {

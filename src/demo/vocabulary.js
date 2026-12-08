@@ -39,10 +39,10 @@ export function setStage(state, unit, pathway, set) {
     completedStages: PATHWAY_STAGES.slice(0, progress.maintain ? PATHWAY_STAGES.length : next).map(({ id }) => id) };
 }
 
-export function questionsFor(content, pathway, ids, stage, nonce, recovery = false) {
+export function questionsFor(content, pathway, ids, stage, nonce, recovery = false, allowedTypes = null) {
   return ids.map((id, slot) => {
     const target = content.occurrences.find(row => row.occurrenceId === id);
-    const built = planPathwayQuestion({ content, pathwayId: pathway, stageId: stage, target, slot, supportState: { struggling: recovery }, seed: nonce, optionNonce: nonce + ':' + slot });
+    const built = planPathwayQuestion({ content, pathwayId: pathway, stageId: stage, target, slot, allowedTypes, supportState: { struggling: recovery }, seed: nonce, optionNonce: nonce + ':' + slot });
     return { ...built, target };
   });
 }

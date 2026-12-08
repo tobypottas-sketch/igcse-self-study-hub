@@ -35,7 +35,19 @@
 
 #battlesApp { font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 #battlesApp .battle-avatar--equipped { overflow: visible; pointer-events: none; }
-#vocabularyApp #battlesApp .battle-avatar--equipped .vocab-student-identity__avatar { width: 100%; height: 100%; }
+#vocabularyApp #battlesApp .battle-avatar--equipped .vocab-student-identity__avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#vocabularyApp #battlesApp .battle-table-wrap .vocab-student-identity__avatar.has-badge > .vocab-student-identity__badge {
+  bottom: 0;
+  right: 0;
+  border-width: 1px;
+  border-radius: 4px;
+}
+#vocabularyApp [data-study-question] { scroll-margin-top: 12px; }
 #battlesApp .battle-challenge-player .battle-identity-title { margin-top: 3px; }
 #battlesApp .battle-request .battle-avatar--equipped,
 #battlesApp .battle-challenge-player .battle-avatar--equipped,
