@@ -167,3 +167,16 @@ Examples pair the previous published definition item with a public-demo candidat
 The tracked Edge Function now has an empty current-bank slot. It can resolve historical IDs and scores but declines new rounds unless the private deployment bundle supplies a valid bank. The public demo continues to use its own bank. A deployment candidate cannot be staged until the exact private input and public demo both pass the seeded audit. Run `node scripts/stage-private-battle-function.mjs /absolute/path/to/reviewed-bank.json` to prepare a temporary Supabase function tree after review. The command does not deploy. Keep all historical versioned question entries in the deployment input when advancing the bank version so existing sessions remain resolvable.
 
 Sixteen revised Unit 10 questions use four matched families of education, assessment, spoken language, and employment concepts. Each concept has two distinct definitions, one for each candidate bank. The revision reduced Unit 10 meaning longest-character guessing from 68.25% to 47.93% in the authenticated sample. Across all units the same strategy scored 38.77% for the replacement authenticated candidate and 41.06% for the demo. The gate still fails. Live keys must be authored and reviewed privately, since the candidate material and historical keys have already been visible in repository history.
+
+## Concept-set revision
+
+The current candidates use reviewed groups of four related, same-part-of-speech concepts. Each of the four can be correct in a given group. This supports both choosing a matching term and choosing a definition, the original production format. The generator rejects a group if an option appears verbatim in any of its clues, if the options are incompatible in length, or if it cannot find two distinct usable presentations. The unbalanced gap-fill and definition fallback variants from the first draft are no longer used.
+
+Each candidate covers 516 of the 648 published targets, with 36–44 questions per unit. The remaining 132 targets lack a validated set with two distinct presentations. That exclusion is reported as a list of occurrence IDs by the build. The existing 10-question round format is covered for every unit. Broader semantic review of the automated definition choices remains separate from the statistical check.
+
+| Length strategy | Existing authenticated bank | Revised authenticated candidate | Revised demo candidate |
+|---|---:|---:|---:|
+| Longest by characters | 97.66% | 24.66% | 24.84% |
+| Furthest from the other options by character count | 96.10% | 25.36% | 25.07% |
+
+The seeded audit passed overall and at the existing unit-by-format checks on 10,400 sampled questions per bank. The authenticated candidate is reproducible from the repository for testing. A deployable authenticated bank must use private wording and pass the same checks with the exact private input. The checked-in demo bank is public by design. This branch does not deploy to production.
