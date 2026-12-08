@@ -196,6 +196,13 @@ export function loadStaffNumberedMerits(client,all) {
 }
 
 export function numberedStudentMeritCopy(balance) {
+  if (balance?.policyVersion===3) {
+    const units=Number(balance.creditUnits);
+    if (!Number.isInteger(units)||units<0||units>=120) return {copy:'School merit progress is temporarily unavailable.'};
+    const progress=units%15===0?`${units/15}/8 new stages`:`${Math.round(units/120*100)}% progress`;
+    const pending=balance.pendingNumbers.length;
+    return {copy:`School merits: ${progress} towards your next merit · ${pending} awaiting teacher confirmation · ${balance.awarded} confirmed.${balance.mode==='frozen'?' Earning is temporarily paused.':''}`};
+  }
   const pending = balance.pendingNumbers.length;
   const counts = `${balance.awarded} awarded · ${pending} awaiting teacher approval.`;
   if (balance.mode === 'frozen') return {copy:`${counts} School merit earning is paused.`};
