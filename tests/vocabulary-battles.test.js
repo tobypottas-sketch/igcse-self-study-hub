@@ -6,6 +6,7 @@ import {renderVocabularyHome} from '../src/vocabulary/views.js';
 
 const src=readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8');
 const ui=readFileSync(new URL('../src/vocabulary/battles-app.js',import.meta.url),'utf8');
+const production=readFileSync(new URL('../src/vocabulary/battles-production.js',import.meta.url),'utf8');
 const sql=readFileSync(new URL('../supabase/migrations/20261123160000_vocabulary_class_battles.sql',import.meta.url),'utf8');
 const html=readFileSync(new URL('../vocabulary-battles.html',import.meta.url),'utf8');
 const UUIDS={
@@ -29,7 +30,7 @@ test('Battle Arena is reachable from genuine student home but not staff preview'
  assert.match(make(false),/vocabulary-battles\.html/);
  assert.doesNotMatch(make(true),/vocabulary-battles\.html/);
  assert.match(html,/id="battlesApp"/);
- assert.match(ui,/!\['student','admin'\]\.includes\(profile\.role\)/);
+ assert.match(production,/!\['student','admin'\]\.includes\(profile\.role\)/);
  assert.match(src,/!await sandboxEnabled\(uid\)/);
 });
 test('Battle server alone owns answers and validates every active class membership',()=>{
@@ -51,7 +52,7 @@ test('Battle UI supports invite accept/decline, private answer submission and we
  assert.match(ui,/classId:state\.classId/);
  assert.match(ui,/index:state\.battle\.answered/);
  assert.match(ui,/No XP at stake/);
- assert.match(ui,/getSupabaseClient/);
+ assert.match(production,/getSupabaseClient/);
  assert.doesNotMatch(ui,/\.from\('vocabulary_battles'\)/);
 });
 test('All twelve published units have approved unique four-option questions',()=>{

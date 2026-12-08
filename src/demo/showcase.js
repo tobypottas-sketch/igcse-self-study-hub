@@ -43,16 +43,14 @@ export const diagnostic = [
   ['The club depends on volunteers. What does depends on mean?', ['Disagrees with', 'Competes with', 'Needs the support of'], 2]
 ].map(([prompt, options, answer]) => ({ prompt, options, answer }));
 
-export function quiz(root, { title, label, questions, onFinish, opponent = null, onExit = '#home' }) {
+export function quiz(root, { title, label, questions, onFinish, onExit = '#home' }) {
   let index = 0;
   let score = 0;
-  const started = performance.now();
   function finish() {
     onFinish(score, questions.length);
-    const rival = opponent ? Math.floor(questions.length * .65) : null;
-    panel(root, title, `<h2>${opponent ? (score > rival ? 'You won!' : score === rival ? 'It’s a draw' : 'Good effort') : 'Practice complete'}</h2>
+    panel(root, title, `<h2>Practice complete</h2>
       <p>You scored <strong>${score} / ${questions.length}</strong>.</p>
-      ${opponent ? `<p>${h(opponent)} (simulated) scored ${rival} / ${questions.length}.</p>` : '<p>Results are saved only in this demo.</p>'}
+      <p>Results are saved only in this demo.</p>
       <a class="button" href="${h(onExit)}">Continue</a>`, label);
   }
   function draw() {
@@ -60,7 +58,6 @@ export function quiz(root, { title, label, questions, onFinish, opponent = null,
     const question = questions[index];
     panel(root, title, `<p>Question ${index + 1} / ${questions.length}</p>
       <progress aria-label="Quiz progress" max="${questions.length}" value="${index}"></progress>
-      ${opponent ? `<p>Playing ${h(opponent)} · Simulated opponent <span data-battle-time></span></p>` : ''}
       <h2>${h(question.prompt)}</h2>
       <div class="vocab-choice-grid">${question.options.map((option, position) =>
         `<button class="vocab-choice vocab-choice-card" type="button" data-demo-option="${position}">${h(option)}</button>`).join('')}</div>
@@ -77,17 +74,7 @@ export function quiz(root, { title, label, questions, onFinish, opponent = null,
       next.focus();
     };
     next.onclick = () => { index += 1; draw(); };
-    const timer = root.querySelector('[data-battle-time]');
-    if (timer) {
-      const tick = () => {
-        if (!timer.isConnected) return;
-        const remaining = Math.max(0, 60 - Math.floor((performance.now() - started) / 1000));
-        timer.textContent = ' · ' + remaining + 's';
-        if (remaining) setTimeout(tick, 250);
-        else finish();
-      };
-      tick();
-    }
+
   }
   draw();
 }

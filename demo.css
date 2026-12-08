@@ -32,3 +32,12 @@
 .demo-panel #demo-plan { min-height: 5rem; }
 .demo-check { display: block; margin-block: .45rem; }
 .demo-model { white-space: pre-wrap; }
+
+#battlesApp { font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+#battlesApp .battle-avatar--equipped { overflow: visible; pointer-events: none; }
+#vocabularyApp #battlesApp .battle-avatar--equipped .vocab-student-identity__avatar { width: 100%; height: 100%; }
+#battlesApp .battle-challenge-player .battle-identity-title { margin-top: 3px; }
+#battlesApp .battle-request .battle-avatar--equipped,
+#battlesApp .battle-challenge-player .battle-avatar--equipped,
+#battlesApp .battle-fighter .battle-avatar--equipped { margin-inline: 3px; }
+#battlesApp .battle-question > h2 { white-space: pre-line; }
