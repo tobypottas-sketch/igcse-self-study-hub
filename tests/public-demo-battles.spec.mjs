@@ -49,6 +49,14 @@ for (const [width, height] of viewports) {
     await expect(heading('Vocabulary Battles')).toBeVisible();
     await expect(arena.locator('.battle-challenge-versus .has-frame')).toBeVisible();
     await expect(arena.locator('.battle-challenge-versus [data-cosmetic-effect="sparkle"]')).toBeVisible();
+    const portraits = arena.locator('.battle-table-wrap .battle-avatar--equipped');
+    await expect(portraits).toHaveCount(10);
+    expect(await portraits.evaluateAll(items => items.every(item => {
+      const frame = item.getBoundingClientRect();
+      const portrait = item.firstElementChild.getBoundingClientRect();
+      const badge = item.querySelector('.vocab-student-identity__badge').getBoundingClientRect();
+      return portrait.top >= frame.top && portrait.bottom <= frame.bottom && badge.bottom <= frame.bottom;
+    }))).toBe(true);
     await capture('01-landing');
     const picker = arena.locator('.battle-picker__trigger').filter({ hasText: 'Select your opponent' });
     await picker.click();

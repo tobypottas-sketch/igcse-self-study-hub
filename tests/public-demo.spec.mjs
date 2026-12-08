@@ -81,12 +81,20 @@ for (const [width, height] of sizes) {
       }
       await capture('unit-overview');
       await page.locator('[data-pathway="meaning"]').click();
-      await page.locator('[data-action="demo-start"]').first().click();
+      await expect(page.getByRole('dialog', { name: 'How do you want to practise?' })).toBeVisible();
+      await page.getByRole('button', { name: /Recommended/ }).click();
       await expect(page.locator('[data-choice-answer]').first()).toBeVisible();
       await capture('vocabulary-activity');
       for (let i = 0; i < 10; i += 1) {
         await page.locator('[data-choice-answer]').first().click();
         await page.locator('[data-action="next-question"]').click();
+        if (i < 9) {
+          const inView = await page.locator('[data-study-question]').evaluate(card => {
+            const { top, bottom } = card.getBoundingClientRect();
+            return top <= 20 || bottom <= innerHeight;
+          });
+          expect(inView).toBe(true);
+        }
       }
       await expect(page.locator('[data-study-completion]')).toBeVisible();
       await capture('mission-completion');
@@ -139,8 +147,12 @@ for (const [width, height] of sizes) {
       await open('#homework', 'My Homework');
       await expect(page.getByText('Unit 4 — Transport practice', { exact: true })).toBeVisible();
       await capture('homework');
-      await open('#leaderboard', 'Vocabulary Leaderboard');
-      await page.getByRole('button', { name: 'Wider demo' }).click();
+      await open('#achievements', 'Achievements');
+      await expect(page.getByRole('dialog', { name: 'Achievements' })).toBeVisible();
+      await expect(page.getByText('First Steps', { exact: true })).toBeVisible();
+      await open('#leaderboard', '🏆 Leaderboard');
+      await page.getByRole('dialog', { name: '🏆 Leaderboard' }).getByRole('button', { name: 'All Classes' }).click();
+      await expect(page.getByRole('dialog', { name: '🏆 Leaderboard' })).toBeVisible();
       await capture('leaderboard');
       await open('#battle', 'Vocabulary Battles');
       await expect(page.getByRole('heading', { name: 'Weekly Champions' })).toBeVisible();

@@ -93,15 +93,3 @@ export function leaderboardRows(earned, scope = 'class', period = 'weekly') {
     .sort((a, b) => b[period] - a[period])
     .map((row, index) => ({ ...row, rank: index + 1, isYou: Boolean(row.current), xp: row[period] }));
 }
-
-export function leaderboard(root, earned, scope = 'class', period = 'weekly') {
-  const rows = leaderboardRows(earned, scope, period);
-  panel(root, 'Vocabulary Leaderboard', `<div class="demo-hub-actions">
-    ${['class', 'wider'].map(id => `<button class="button" data-board-scope="${id}" aria-pressed="${id === scope}">${id === 'class' ? 'Class' : 'Wider demo'}</button>`).join('')}
-    ${['weekly', 'overall'].map(id => `<button class="button" data-board-period="${id}" aria-pressed="${id === period}">${id === 'weekly' ? 'Weekly' : 'Overall'}</button>`).join('')}</div>
-    <table class="demo-table"><thead><tr><th scope="col">Rank</th><th scope="col">Student</th><th scope="col">XP</th></tr></thead><tbody>
-    ${rows.map((row, i) => `<tr${row.current ? ' aria-current="true"' : ''}><td>${i + 1}</td><td>${row.name}</td><td>${row[period]}</td></tr>`).join('')}</tbody></table>`, 'Fictional classmates');
-  for (const button of root.querySelectorAll('[data-board-scope], [data-board-period]')) {
-    button.onclick = () => leaderboard(root, earned, button.dataset.boardScope ?? scope, button.dataset.boardPeriod ?? period);
-  }
-}
