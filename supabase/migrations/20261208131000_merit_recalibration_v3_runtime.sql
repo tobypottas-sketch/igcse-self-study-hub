@@ -15,7 +15,7 @@ declare
   v_cutoff timestamptz;
 begin
   -- Once V3 is active, V2 ledger remains immutable and readable.
-  if (select mode from private.merit_v3_policy where singleton)='active' then return new; end if;
+  if (select mode from private.merit_v3_policy where singleton) in ('active','frozen') then return new; end if;
   select cutoff into v_cutoff from private.merit_v2_policy where singleton and mode='active';
   if v_cutoff is null then return new; end if;
   if tg_table_name='vocabulary_adaptive_completions' then
