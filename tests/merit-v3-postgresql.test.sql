@@ -41,7 +41,7 @@ create table public.vocabulary_unit_occurrences(
 create table public.vocabulary_set_members(
  occurrence_id text,unit_number int,pathway_id text,set_number int,position int);
 create function private.vocabulary_adaptive_membership_is_current(p_challenge uuid)
-returns boolean language sql stable set search_path='' as $
+returns boolean language sql stable set search_path='' as $merit_test$
  select coalesce((
   select c.membership_snapshot=(select array_agg(m.occurrence_id order by m.position)
     from public.vocabulary_set_members m
@@ -50,7 +50,7 @@ returns boolean language sql stable set search_path='' as $
     where m.unit_number=c.unit_number and m.pathway_id=c.pathway_id
       and m.set_number=c.set_number and o.active and o.status='live')
   from public.vocabulary_adaptive_challenges c where c.challenge_id=p_challenge),false)
-$;
+$merit_test$;
 
 create function public.read_conditional_merit_inputs(boolean,text)
  returns jsonb language sql as $$ select null::jsonb $$;
