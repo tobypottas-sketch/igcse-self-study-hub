@@ -150,10 +150,15 @@ function habitDetailRows(habit) {
 function meritPanel(merits) {
   if (!merits) return '';
   if (merits.available === false) return '<aside class="vocab-merit-panel vocab-merit-panel--quiet" data-merit-panel><strong>Merits</strong> <span>Merit evidence unavailable. Refresh to retry.</span></aside>';
-  const pending = (merits.rows ?? []).filter(row => row.pendingNumbers.length);
-  if (!pending.length) return `<aside class="vocab-merit-panel vocab-merit-panel--quiet" data-merit-panel><strong>Merits</strong> <span>None waiting.</span></aside>`;
-  const list = pending.map(row => `<li class="vocab-merit-row" data-merit-student="${escapeHtml(row.studentId)}"><span><strong>${escapeHtml(row.displayName)}</strong><small>${merits.numbered ? `${escapeHtml(row.awarded)} awarded · ` : `${escapeHtml(row.passedMissions ?? 0)} qualifying missions passed${row.equivalentAchievementCredits ? ` + ${escapeHtml(row.equivalentAchievementCredits)} equivalent achievement credits` : ''} · `}${escapeHtml(row.pendingNumbers.length)} merit${row.pendingNumbers.length === 1 ? '' : 's'} to award</small></span><button class="vocab-button vocab-button--secondary" data-action="teacher-award-merit" data-student-id="${escapeHtml(row.studentId)}">Mark awarded</button></li>`).join('');
-  return `<article class="vocab-teacher-panel vocab-merit-panel" data-merit-panel><h2 title="${merits.numbered ? 'Includes protected and newly earned merits. Tap Mark awarded after you have given them.' : 'First merit after three qualifying achievement credits, then one per five additional credits, plus one per mastered pathway. Verified accelerated achievements count only once alongside standard missions. Tap Mark awarded after you have given it.'}">Merits to award (${pending.length})</h2><ul class="vocab-merit-list">${list}</ul></article>`;
+  const rows=merits.rows??[];
+  const pending=rows.filter(row=>row.pendingNumbers.length);
+  const exceptional=rows.filter(row=>row.policyVersion===3 && row.exceptionalActivity===true);
+  if(!pending.length&&!exceptional.length)return '<aside class="vocab-merit-panel vocab-merit-panel--quiet" data-merit-panel><strong>Merits</strong> <span>None waiting.</span></aside>';
+  const flagged=exceptional.length?`<div class="mv3-staff-flags"><h3>Exceptional learning activity — review recommended</h3>
+    <p>Five or more school merits earned today (China time). This is informational only and never blocks confirmation.</p>
+    <ul>${exceptional.map(row=>`<li><strong>${escapeHtml(row.displayName)}</strong> · ${escapeHtml(row.earnedToday)} merits today · ${escapeHtml(row.newStagesToday)} new stages today</li>`).join('')}</ul></div>`:'';
+  const list=pending.map(row => `<li class="vocab-merit-row" data-merit-student="${escapeHtml(row.studentId)}"><span><strong>${escapeHtml(row.displayName)}</strong><small>${merits.numbered ? `${escapeHtml(row.awarded)} awarded · ` : `${escapeHtml(row.passedMissions ?? 0)} qualifying missions passed · `}${escapeHtml(row.pendingNumbers.length)} merit${row.pendingNumbers.length === 1 ? '' : 's'} to award</small>${row.policyVersion===3&&row.exceptionalActivity===true?'<small class="mv3-flag-mini">Exceptional learning activity — review recommended</small>':''}</span><button class="vocab-button vocab-button--secondary" data-action="teacher-award-merit" data-student-id="${escapeHtml(row.studentId)}">Mark awarded</button></li>`).join('');
+  return `<article class="vocab-teacher-panel vocab-merit-panel" data-merit-panel><h2>Merits to award (${pending.length})</h2>${flagged}${pending.length?`<ul class="vocab-merit-list">${list}</ul>`:'<p>No merits waiting for confirmation.</p>'}</article>`;
 }
 function stat(labelText, value, detail, extra = '') { return `<article class="vocab-insight-card"><p>${escapeHtml(labelText)}</p><strong>${escapeHtml(value)}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${extra}</article>`; }
 
