@@ -9,7 +9,7 @@ const productionBank = privatePath ? JSON.parse(await readFile(privatePath, 'utf
 if (!Array.isArray(productionBank) || productionBank.some(row =>
   !row || typeof row.id !== 'string' || !/^integrity-v[1-9]\d*-[a-z0-9_-]+$/i.test(row.id) ||
   !Number.isInteger(row.unit) || !previous.some(question => question.unit === row.unit) ||
-  typeof row.prompt !== 'string' || !row.prompt.trim() || !['meaning', 'gap'].includes(row.kind) ||
+  typeof row.prompt !== 'string' || !row.prompt.trim() || !['meaning', 'gap', 'term'].includes(row.kind) ||
   !validateBattleQuestion(row)
 ) || new Set(productionBank.map(row => row.id)).size !== productionBank.length) {
   throw new Error('Authenticated question bank is invalid.');
