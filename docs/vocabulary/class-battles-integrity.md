@@ -161,3 +161,9 @@ Examples pair the previous published definition item with a public-demo candidat
 28. **Unit 13 · What does “resembles” mean?**
    - Before · looks completely unlike / **looks like or is similar to someone or something else** / hides completely from / replaces entirely
    - Candidate · From the ridge above, the winding canyon ____ a silver ribbon cut into rock. — **resembles** / possessed / fuelled / maintain
+
+## Follow-up checkpoint
+
+The tracked Edge Function now has an empty current-bank slot. It can resolve historical IDs and scores but declines new rounds unless the private deployment bundle supplies a valid bank. The public demo continues to use its own bank. A deployment candidate cannot be staged until the exact private input and public demo both pass the seeded audit. Run `node scripts/stage-private-battle-function.mjs /absolute/path/to/reviewed-bank.json` to prepare a temporary Supabase function tree after review. The command does not deploy. Keep all historical versioned question entries in the deployment input when advancing the bank version so existing sessions remain resolvable.
+
+Sixteen revised Unit 10 questions use four matched families of education, assessment, spoken language, and employment concepts. Each concept has two distinct definitions, one for each candidate bank. The revision reduced Unit 10 meaning longest-character guessing from 68.25% to 47.93% in the authenticated sample. Across all units the same strategy scored 38.77% for the replacement authenticated candidate and 41.06% for the demo. The gate still fails. Live keys must be authored and reviewed privately, since the candidate material and historical keys have already been visible in repository history.
