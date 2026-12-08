@@ -1,9 +1,22 @@
 import { readFile } from 'node:fs/promises';
-import { buildBanks, words } from './build-battle-banks.mjs';
+import { buildBanks, validateBattleQuestion, words } from './build-battle-banks.mjs';
 
 const server = new URL('../supabase/functions/vocabulary-battles/index.ts', import.meta.url);
 const previous = JSON.parse('[' + (await readFile(server, 'utf8')).split('const BANK:Question[]=[')[1].split('];')[0].trim() + ']');
 const { privateBank, publicBank, rejected } = await buildBanks();
+const privatePath = process.argv.find(arg => arg.startsWith('--private-bank='))?.slice('--private-bank='.length);
+const productionBank = privatePath ? JSON.parse(await readFile(privatePath, 'utf8')) : privateBank;
+if (!Array.isArray(productionBank) || productionBank.some(row =>
+  !row || typeof row.id !== 'string' || !/^integrity-v[1-9]\d*-[a-z0-9_-]+$/i.test(row.id) ||
+  !Number.isInteger(row.unit) || !previous.some(question => question.unit === row.unit) ||
+  typeof row.prompt !== 'string' || !row.prompt.trim() || !['meaning', 'gap'].includes(row.kind) ||
+  !validateBattleQuestion(row)
+) || new Set(productionBank.map(row => row.id)).size !== productionBank.length) {
+  throw new Error('Authenticated question bank is invalid.');
+}
+if ([...new Set(previous.map(row => row.unit))].some(unit => productionBank.filter(row => row.unit === unit).length < 10)) {
+  throw new Error('Authenticated question bank is missing a full round for a published unit.');
+}
 const seed = 1987;
 let state = seed;
 const random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 2 ** 32);
@@ -65,7 +78,7 @@ const report = {
   rejected: rejected.length,
   banks: {
     before: { unique: previous.length, ...measure(previous, false) },
-    productionCandidate: { unique: privateBank.length, ...measure(privateBank, true) },
+    productionCandidate: { unique: productionBank.length, ...measure(productionBank, true) },
     demoCandidate: { unique: publicBank.length, ...measure(publicBank, true) }
   }
 };
