@@ -1,6 +1,6 @@
 import { studentIdentityView } from '../vocabulary/rewards-equipped-home.js';
 import { catalogue } from './catalogue.js';
-import { loadUnit, mark, questionsFor } from './vocabulary.js';
+import { demoBattleBank } from './battle-bank.js';
 
 const ROUND_SIZE = 10;
 const ROUND_MS = 60_000;
@@ -38,19 +38,12 @@ function shuffle(rows, random) {
 }
 
 export async function buildDemoRound(unit, random = Math.random) {
-  const content = await loadUnit(unit);
-  const nonce = String(random());
-  const questions = [];
-  for (const target of shuffle(content.occurrences, random)) {
-    const [built] = questionsFor(content, 'meaning', [target.occurrenceId], 'recognise', nonce + ':' + questions.length);
-    const { prompt, options, responseMode } = built.question;
-    if (responseMode !== 'choice' || new Set(options).size !== 4) continue;
-    const correct = options.map(option => mark(built, option));
-    if (correct.filter(Boolean).length !== 1) continue;
-    questions.push({ id: target.occurrenceId, prompt, options, answer: correct.indexOf(true) });
-    if (questions.length === ROUND_SIZE) return questions;
-  }
-  throw new Error('This unit does not have enough battle questions.');
+  const candidates = demoBattleBank.filter(question => question.unit === unit);
+  if (candidates.length < ROUND_SIZE) throw new Error('This unit does not have enough battle questions.');
+  return shuffle(candidates, random).slice(0, ROUND_SIZE).map(({ id, prompt, options, correct }) => {
+    const order = shuffle([0, 1, 2, 3], random);
+    return { id, prompt, options: order.map(index => options[index]), answer: order.indexOf(correct) };
+  });
 }
 
 export function createDemoBattles(store, name, { random = Math.random, incoming = true } = {}) {
