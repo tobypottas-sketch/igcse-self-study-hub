@@ -1,0 +1,49 @@
+name: Merit V3 PostgreSQL and frontend
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/merit-v3-integration.yml'
+      - 'src/vocabulary/merit-v3-*.js'
+      - 'src/vocabulary/merits.js'
+      - 'src/vocabulary/teacher-views.js'
+      - 'src/vocabulary/app.js'
+      - 'src/demo/app.js'
+      - 'vocabulary-merit-v3.css'
+      - 'vocabulary.html'
+      - 'demo.html'
+      - 'supabase/migrations/*merit_recalibration_v3*.sql'
+      - 'scripts/reconcile-merit-v3.mjs'
+      - 'tests/merit-v3-*'
+  workflow_dispatch:
+jobs:
+  v3-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Accounting and UI unit tests
+        run: node --test tests/merit-v3-accounting.test.mjs tests/merit-v3-ui.test.mjs
+      - name: PostgreSQL V2-to-V3 migration rehearsal
+        run: |
+          createdb merit_v3_fixture
+          psql -v ON_ERROR_STOP=1 -d merit_v3_fixture -f tests/merit-v3-postgresql.test.sql
+      - name: Existing merit accounting regressions
+        run: node --test tests/merit-recalibration.test.mjs tests/mission-merit-policy.test.mjs
