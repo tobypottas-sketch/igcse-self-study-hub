@@ -52,7 +52,7 @@ begin
     select residual_units into v_credit from private.merit_v3_wallets
       where student_id=p_student;
     select count(*) into v_today from private.merit_v3_earnings
-      where student_id=p_student
+      where student_id=p_student and source='prospective'
         and school_day=(statement_timestamp() at time zone 'Asia/Shanghai')::date;
     select count(*) into v_stages from private.merit_v3_stage_credits
       where student_id=p_student and source<>'reconciliation'
