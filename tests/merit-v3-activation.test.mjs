@@ -61,6 +61,46 @@ test('transactional V3 report, bounded lock failure, replay and emergency freeze
   assert.equal((await client.query(`
     select count(*)::int n from private.merit_v3_earnings`)).rows[0].n,1);
 
+  // Two concurrent legitimate stage-settlement attempts may see the same
+  // canonical identity; exactly one can add 15 accounting units.
+  const pair=[new pg.Client({connectionString:url}),new pg.Client({connectionString:url})];
+  await Promise.all(pair.map(c=>c.connect()));
+  try{
+    const student='00000000-0000-4000-8000-000000000001';
+    const evidence='00000000-0000-4000-8000-000000000009';
+    const results=await Promise.all(pair.map(c=>c.query(
+      'select private.merit_v3_record_stage($1,$2,$3,$4,$5,$6,$7)',
+      [student,4,'meaning',3,'recognise','standard',evidence])));
+    assert.equal(results.length,2);
+    const [afterStage]=(await client.query(`
+      select count(*)::int n from private.merit_v3_stage_credits
+      where student_id=$1`,[student])).rows;
+    assert.equal(afterStage.n,9);
+    const [wallet]=(await client.query(`
+      select residual_units from private.merit_v3_wallets where student_id=$1`,[student])).rows;
+    assert.equal(wallet.residual_units,15);
+    // Atomic teacher confirmation is permitted through the existing
+    // authorised numbered-entitlement boundary; retries preserve attribution.
+    await Promise.all(pair.map(c=>c.query(
+      "select set_config('request.jwt.claim.role','service_role',false)")));
+    const selection=JSON.stringify([{studentId:student,number:1}]);
+    const confirmed=await Promise.all(pair.map(c=>c.query(
+      'select public.confirm_numbered_merits($1,$2::jsonb) result',
+      [owner,selection])));
+    assert.equal(confirmed.length,2);
+    const [award]=(await client.query(`
+      select count(*)::int n,min(awarded_by) awarding_teacher
+      from public.vocabulary_merit_awards where student_id=$1 and merit_number=1`,
+      [student])).rows;
+    assert.equal(award.n,1);
+    assert.equal(award.awarding_teacher,owner);
+  }finally{await Promise.all(pair.map(c=>c.end()));}
+  const [permissions]=(await client.query(`
+    select has_function_privilege('authenticated',
+      'private.merit_v3_record_stage(uuid,integer,text,integer,text,text,uuid)',
+      'EXECUTE') can_earn`)).rows;
+  assert.equal(permissions.can_earn,false);
+
   const frozen=run('--freeze','freeze');
   assert.equal(frozen.status,0,frozen.stderr);
   assert.equal(JSON.parse(frozen.stdout).frozen,true);
