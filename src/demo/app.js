@@ -30,6 +30,7 @@ const apps = APP_CATALOGUE.map(({ id, keys }) => ({ app_key: keys[0], display_na
 const links = { shop: 'Rewards Shop', homework: 'My Homework', leaderboard: 'Leaderboard', battle: 'Class Battles', diagnostic: 'Vocabulary Diagnostic', achievements: 'Achievements' };
 const button = (action, title) => `<button type="button" class="button" data-action="${action}">${title}</button>`;
 let routeId = 0;
+let incomingShown = false;
 let dispose = () => {};
 let currentUnit;
 let session;
@@ -234,7 +235,22 @@ async function open() {
       return;
     }
     if (route === 'battle') {
-      panel(root, 'Class Battles', '<p>Try a 60-second vocabulary round against a simulated opponent.</p>' + button('start-battle', 'Challenge Leni Vale'), 'Simulated Class Battle');
+      const [{ mountBattleArena }, { createDemoBattles }] = await Promise.all([
+        import('../vocabulary/battles-app.js?v=shared-arena-v1'), import('./battles.js')
+      ]);
+      if (id !== routeId) return;
+      root.innerHTML = '<div id="battlesApp"></div>';
+      const arena = root.firstElementChild;
+      const sheets = document.querySelectorAll('[data-demo-battles-sheet]');
+      sheets.forEach(sheet => { sheet.media = 'all'; });
+      const service = createDemoBattles(store, name, { incoming: !incomingShown });
+      incomingShown = true;
+      const unmount = mountBattleArena(arena, { service, backHref: '#vocabulary' });
+      dispose = () => {
+        unmount();
+        arena.remove();
+        sheets.forEach(sheet => { sheet.media = 'not all'; });
+      };
       return;
     }
     if (route === 'review') {
@@ -364,20 +380,6 @@ root.addEventListener('click', event => {
       if (operation !== 'buy' || (reward && confirm(`Buy ${reward.name} for ${reward.xp_price} demo XP?`))) shop(store.reward(operation, id));
     }
     if (action === 'start-diagnostic') quiz(root, { title: 'Vocabulary Diagnostic', label: 'Sample assessment', questions: diagnostic, onFinish: saveResult('diagnostic') });
-    if (action === 'start-battle') {
-      const id = routeId;
-      void loadUnit(1).then(content => {
-        if (id !== routeId) return;
-        const items = content.items.slice(0, 6);
-        const questions = items.map((item, i) => {
-          const answer = i % 3;
-          const options = [items[(i + 1) % 6].coreMeaning, items[(i + 2) % 6].coreMeaning];
-          options.splice(answer, 0, item.coreMeaning);
-          return { prompt: 'Choose the meaning of ' + item.term, options, answer };
-        });
-        quiz(root, { title: 'Class Battles', label: 'Word Blitz · Simulated', questions, opponent: 'Leni Vale', onFinish: saveResult('battle') });
-      }).catch(() => panel(root, 'Class Battles', '<p>The practice questions could not load.</p>'));
-    }
     practiceAction(action, node);
   } catch (error) { panel(root, 'Unable to open this activity', `<p>${h(error.message)}</p>`); }
 });
@@ -405,8 +407,21 @@ root.addEventListener('submit', event => {
 
 document.querySelector('[data-demo-reset]').onclick = () => {
   if (!confirm('Reset all demo progress, purchases and writing drafts on this browser?')) return;
+  dispose();
+  dispose = () => {};
+  incomingShown = false;
   store.reset();
   go('home');
 };
+window.addEventListener('pagehide', () => {
+  if (location.hash === '#battle') {
+    routeId++;
+    dispose();
+    dispose = () => {};
+  }
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted && location.hash === '#battle') void open();
+});
 window.addEventListener('hashchange', () => void open());
 void open();

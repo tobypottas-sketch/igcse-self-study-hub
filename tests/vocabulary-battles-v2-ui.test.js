@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const ui=read('src/vocabulary/battles-app.js');
+const production=read('src/vocabulary/battles-production.js');
 const css=read('vocabulary-battles-v2.css');
 const html=read('vocabulary-battles.html');
 const backend=read('supabase/functions/vocabulary-battles/index.ts');
@@ -12,7 +13,7 @@ test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
  assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3-lobby-v2-click-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-app\.js\?v=arena-sandbox-v1-picker-v1-answer-v1-clock-v1-status-v1-hud-v1-art-v3-lobby-v2-click-v1/);
+ assert.match(html,/battles-production\.js\?v=shared-arena-v1/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 
@@ -65,8 +66,8 @@ test('background polling does not replace an unchanged active question',()=>{
 });
 
 test('visual refresh remains isolated from server-scored learning and permissions',()=>{
- assert.match(ui,/getSupabaseClient/);
- assert.match(ui,/client\.functions\.invoke\('vocabulary-battles'/);
+ assert.match(production,/getSupabaseClient/);
+ assert.match(production,/client\.functions\.invoke\('vocabulary-battles'/);
  assert.doesNotMatch(ui,/\.from\('vocabulary_battles'\)/);
  assert.doesNotMatch(ui,/reward_wallet|computeXp|settleMission|client\.from\('vocabulary_(?:attempts|mastery|reward_wallets)'\)/);
  assert.match(backend,/student_class_memberships/);

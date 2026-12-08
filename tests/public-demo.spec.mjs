@@ -142,15 +142,9 @@ for (const [width, height] of sizes) {
       await open('#leaderboard', 'Vocabulary Leaderboard');
       await page.getByRole('button', { name: 'Wider demo' }).click();
       await capture('leaderboard');
-      await open('#battle', 'Class Battles');
-      await page.getByRole('button', { name: 'Challenge Leni Vale' }).click();
-      await expect(page.locator('[data-demo-option]').first()).toBeVisible();
+      await open('#battle', 'Vocabulary Battles');
+      await expect(page.getByRole('heading', { name: 'Weekly Champions' })).toBeVisible();
       await capture('battle');
-      for (let i = 0; i < 6; i += 1) {
-        await page.locator('[data-demo-option]').first().click();
-        await page.locator('[data-quiz-next]').click();
-      }
-      await expect(page.getByText(/Leni Vale \(simulated\) scored/)).toBeVisible();
 
       await open('?mode=staff&user=pretend#admin', 'Page unavailable');
       await page.getByRole('button', { name: 'Reset Demo' }).click();

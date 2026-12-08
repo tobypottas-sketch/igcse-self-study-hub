@@ -13,6 +13,7 @@ const fresh = () => ({
   drafts: {},
   academy: {},
   results: {},
+  battles: { played: 0, wins: 0, score: 0 },
   read: []
 });
 
@@ -38,7 +39,11 @@ export function createDemoStore(catalogue, storage) {
       .filter(([key, value]) => /^(diagnostic|battle|check-\d{1,2})$/.test(key) && Number.isInteger(value) && value >= 0 && value <= 100));
     const academy = Object.fromEntries(Object.entries(record(raw.academy)).filter(([key, value]) =>
       /^writing-academy(?:-preview|:preview:v1):/.test(key) && key.length < 320 && typeof value === 'string' && value.length < 100000).slice(0, 24));
-    return { version: 1, academy, owned, equipped, missions, drafts, results, mastery: record(raw.mastery),
+    const stat = (key, max) => Number.isSafeInteger(raw.battles?.[key])
+      ? Math.max(0, Math.min(max, raw.battles[key])) : 0;
+    const played = stat('played', 1_000_000);
+    const battles = { played, wins: stat('wins', played), score: stat('score', played * 1000) };
+    return { version: 1, battles, academy, owned, equipped, missions, drafts, results, mastery: record(raw.mastery),
       read: Array.isArray(raw.read) ? raw.read.filter(key => typeof key === 'string').slice(0, 100) : [] };
   }
 
