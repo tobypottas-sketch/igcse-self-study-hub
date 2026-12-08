@@ -34,7 +34,7 @@ const HISTORICAL_STAGES_SQL=`
 with standard as (
   select distinct on (m.student_id,m.unit_number,m.pathway_id,m.set_number,m.pathway_stage)
     m.student_id,m.unit_number,m.pathway_id,m.set_number,m.pathway_stage as stage,
-    m.recorded_at as first_at,m.mission_id as evidence_id,'standard'::text as route
+    m.recorded_at as first_at,m.mission_id as evidence_id,'standard'::text as route,true as membership_current
   from public.vocabulary_missions m
   join public.vocabulary_pathway_sets s
     on s.student_id=m.student_id and s.unit_number=m.unit_number
@@ -49,7 +49,7 @@ with standard as (
     m.recorded_at,m.mission_id
 ), adaptive as (
   select a.student_id,a.unit_number,a.pathway_id,a.set_number,st.stage,
-    a.verified_at as first_at,a.challenge_id as evidence_id,'adaptive'::text as route
+    a.verified_at as first_at,a.challenge_id as evidence_id,'adaptive'::text as route,private.vocabulary_adaptive_membership_is_current(a.challenge_id) as membership_current
   from public.vocabulary_adaptive_completions a
   join public.vocabulary_adaptive_challenges c
     on c.challenge_id=a.challenge_id and c.student_id=a.student_id
@@ -68,7 +68,7 @@ with standard as (
       where q.challenge_id=a.challenge_id and q.stage=st.stage)=10
 ), first_proof as (
   select distinct on (student_id,unit_number,pathway_id,set_number,stage)
-    student_id,unit_number,pathway_id,set_number,stage,first_at,evidence_id,route
+    student_id,unit_number,pathway_id,set_number,stage,first_at,evidence_id,route,membership_current
   from (select * from standard union all select * from adaptive) evidence
   order by student_id,unit_number,pathway_id,set_number,stage,first_at,evidence_id
 ), published as (
@@ -82,7 +82,7 @@ with standard as (
 select f.student_id,f.unit_number,f.pathway_id,f.set_number,f.stage,
   f.first_at::text,f.evidence_id,f.route,
   (f.first_at >= (select cutoff from private.merit_v2_policy where singleton)
-    and p.unit_number is not null) as eligible_since_v2
+    and p.unit_number is not null and f.membership_current) as eligible_since_v2
 from first_proof f left join published p using(unit_number,pathway_id,set_number)
 order by f.student_id,f.unit_number,f.pathway_id,f.set_number,f.stage
 `;
@@ -261,7 +261,6 @@ async function activate(snapshot){
   return {activatedAt,verifiedPending:pending.n};
 }
 async function freeze(){
-  await obtainBoundary();
   const state=await db.query(`update private.merit_v3_policy
     set mode='frozen',frozen_at=clock_timestamp()
     where singleton and mode='active' returning frozen_at::text`);
