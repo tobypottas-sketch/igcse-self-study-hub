@@ -106,9 +106,7 @@ begin
      'missionId',v_mission,'stage',v_stage,'outcome','pass','score',10))
    where student_id=s and set_number=v_set;
   if i=40 then
-   select earnedToday::int into v_counting from
-    jsonb_to_record(private.merit_v2_balance(s,'active')) as
-      b("earnedToday" integer);
+   v_counting:=(private.merit_v2_balance(s,'active')->>'earnedToday')::integer;
    if v_counting<>5 then raise exception 'Five merits should be review-only'; end if;
   end if;
  end loop;
@@ -180,7 +178,7 @@ begin
  then raise exception 'Teacher class-scoped merit read'; end if;
  if (select count(*) from public.vocabulary_merit_awards where student_id=s)<>2
  then raise exception 'Pending V3 merits were accidentally confirmed'; end if;
- if (select * from private.merit_v3_reconcile_units(9,9,0,0)
-    limit 1) is null then raise exception 'Invalid SQL exact-reconciliation function'; end if;
+ if (select residual_units from private.merit_v3_reconcile_units(9,9,0,0))<>72
+ then raise exception 'Invalid SQL exact-reconciliation function'; end if;
 end $$;
 rollback;
