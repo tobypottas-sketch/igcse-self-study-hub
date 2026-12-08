@@ -8,7 +8,7 @@ const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'au
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers:{...cors,'Cache-Control':'no-store'}});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT=10,DURATION=60000;
-type Question={id:string;unit:number;prompt:string;options:[string,string,string,string];correct:number};
+type Question={id:string;unit:number;prompt:string;options:[string,string,string,string];correct:number;kind?:string};
 const LEGACY_BANK:Question[]=[
  {id:'u1-opponent',unit:1,prompt:'An opponent is…',options:['someone you compete against','a referee in a game','a person who cheers you on','the winner of a tournament'],correct:0},
  {id:'u1-tournament',unit:1,prompt:'A tournament is…',options:['a training session','a series of matches to find a winner','a private sports lesson','a single practice drill'],correct:1},
@@ -35,7 +35,7 @@ const LEGACY_BANK:Question[]=[
  {id:'u9-evaluate',unit:9,prompt:'To evaluate something means to…',options:['hide it from view','describe its colour only','judge its quality or effectiveness','repeat it without thinking'],correct:2},
  {id:'u9-virtual',unit:9,prompt:'A virtual meeting takes place…',options:['only outdoors','without any technology','on a sports pitch','online rather than face to face'],correct:3}
 ];
-// Approved vocabulary meanings and reviewed distractors from units 1–12; legacy IDs remain resolvable for old matches.
+// Frozen questions used by existing matches and historical scores.
 const BANK:Question[]=[
 {"id":"approved-u1-leisure-time","unit":1,"prompt":"What does “leisure time” mean?","options":["time when you are not working or studying and can relax or enjoy activities","working hours","homework time","training time"],"correct":0},
 {"id":"approved-u1-preference","unit":1,"prompt":"What does “preference” mean?","options":["requirement","a greater liking for one option than another","permission","result"],"correct":1},
@@ -686,14 +686,27 @@ const BANK:Question[]=[
 {"id":"approved-u13-valleys","unit":13,"prompt":"What does “valleys” mean?","options":["low areas of land lying between hills or mountains, often with a river running through them","exposed summit peaks","open ocean waters","high cloud layers"],"correct":0},
 {"id":"approved-u13-determination","unit":13,"prompt":"What does “determination” mean?","options":["weak hesitation","firm resolve to keep trying and achieve a goal despite setbacks","quick surrender","total indifference"],"correct":1}
 ];
-const map=new Map([...LEGACY_BANK,...BANK].map(q=>[q.id,q]));
-const noAnswer=(q:Question)=>({id:q.id,prompt:q.prompt,options:q.options});
+// Replaced in the private deployment bundle after review. Never commit the live bank.
+const CURRENT_BANK:Question[]=[];
+const map=new Map([...LEGACY_BANK,...BANK,...CURRENT_BANK].map(q=>[q.id,q]));
+function questionFor(id:string|undefined):Question|undefined {
+ if(!id)return undefined;
+ const [base,order]=id.split(':');
+ const question=map.get(base);
+ if(!order||!question)return question;
+ if(!/^[0-3]{4}$/.test(order)||new Set(order).size!==4)return undefined;
+ const positions=Array.from(order,Number);
+ const options=positions.map(index=>question.options[index]) as Question['options'];
+ return {...question,id,options,correct:positions.indexOf(question.correct)};
+}
+
+const noAnswer=(q:Question,slot:number)=>({id:String(slot),prompt:q.prompt,options:q.options});
 const safeId=(x:unknown)=>typeof x==='string'&&UUID.test(x)?x:null;
 const keys=(raw:string|undefined)=>{const o=JSON.parse(raw??'{}');return o.default??Object.values(o)[0];};
 const date=(x:string)=>new Date(x).getTime();
 const now=()=>Date.now();
 const shuffle=<T>(rows:T[])=>{const out=rows.slice();for(let i=out.length-1;i>0;i--){const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);const j=bytes[0]%(i+1);[out[i],out[j]]=[out[j],out[i]];}return out;};
-const result=(answers:{i:number;choice:number}[],ids:string[])=>answers.reduce((total,a)=>total+(map.get(ids[a.i])?.correct===a.choice?100:0),0);
+const result=(answers:{i:number;choice:number}[],ids:string[])=>answers.reduce((total,a)=>total+(questionFor(ids[a.i])?.correct===a.choice?100:0),0);
 
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
@@ -795,7 +808,9 @@ Deno.serve(async req=>{
     const opponent=safeId(input?.opponentId);
     const unit=Number(input?.unitNumber??1);
     if(!opponent||opponent===uid)return respond({error:'Choose another student.'},400);
-    if(!Number.isInteger(unit)||BANK.filter(q=>q.unit===unit).length<LIMIT)return respond({error:'Choose an available vocabulary unit.'},400);
+    if(!Number.isInteger(unit)||!BANK.some(q=>q.unit===unit))return respond({error:'Choose an available vocabulary unit.'},400);
+    const availableQuestions=CURRENT_BANK.filter(q=>q.unit===unit);
+    if(availableQuestions.length<LIMIT)return respond({error:'The battle question bank is unavailable for this unit.'},503);
     const target=await participant(opponent,classId!);
     if(!target||(sandbox&&target.role==='admin'))return respond({error:'Challenge only active classmates or an authorised sandbox teacher.'},403);
     const sandboxMatch=sandbox||target.role==='admin';
@@ -805,7 +820,7 @@ Deno.serve(async req=>{
       return respond({error:'You already have three open challenges. Wait for a response.'},429);
     if((previous??[]).some(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now())))
       return respond({error:'Finish your current battle first.'},409);
-    const questions=shuffle(BANK.filter(q=>q.unit===unit)).slice(0,LIMIT).map(q=>q.id);
+    const questions=shuffle(availableQuestions).slice(0,LIMIT).map(q=>q.id+':'+shuffle([0,1,2,3]).join(''));
     const {data:created,error:newError}=await db.from('vocabulary_battles').insert({class_id:classId,challenger_id:uid,opponent_id:opponent,unit_number:unit,question_ids:questions,sandbox_match:sandboxMatch}).select('id').single();
     if(newError||!created)return respond({error:'Could not create the challenge.'},503);
     return respond({ok:true,id:created.id});
@@ -908,15 +923,15 @@ Deno.serve(async req=>{
     const committedOwn=(updated[field]??[]) as {i:number;choice:number}[];
     const committedOther=(updated[opponentSide?'challenger_answers':'opponent_answers']??[]) as {i:number;choice:number}[];
     const serverNow=now();
-    const next=map.get(ids[committedOwn.length]);
+    const next=questionFor(ids[committedOwn.length]);
     const expired=date(updated.ends_at)<=serverNow;
     const finished=expired||(committedOwn.length>=ids.length&&committedOther.length>=ids.length);
     const score=result(committedOwn,ids),otherScore=result(committedOther,ids);
-    const correct=map.get(ids[i])?.correct===choice;
+    const correct=questionFor(ids[i])?.correct===choice;
     return respond({ok:true,correct,points:correct?100:0,progress:{
       id:updated.id,answered:committedOwn.length,opponentAnswered:committedOther.length,
       score,opponentScore:finished?otherScore:null,serverNow,
-      question:!finished&&next?noAnswer(next):null,finished,
+      question:!finished&&next?noAnswer(next,committedOwn.length):null,finished,
       outcome:finished?(score>otherScore?'won':score<otherScore?'lost':'draw'):null
     }});
   }
@@ -927,7 +942,7 @@ Deno.serve(async req=>{
   const includeAvatars=input?.includeAvatars!==false;
   const avatars=includeAvatars?await equippedAvatars(db,[uid,other]):null;
   const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
-  const current=ids[own.length]?map.get(ids[own.length]):null;
+  const current=ids[own.length]?questionFor(ids[own.length]):null;
   return respond({ok:true,id:b.id,status:b.status,unitNumber:b.unit_number,
    classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,sandboxMatch:Boolean(b.sandbox_match),
    ...(avatars?{avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null}:{}),
@@ -937,7 +952,7 @@ Deno.serve(async req=>{
    opponentReady:Boolean(b[opponentSide?'challenger_ready_at':'opponent_ready_at']),
    answered:own.length,opponentAnswered:otherAnswers.length,total:ids.length,
    score:result(own,ids),opponentScore:settled?result(otherAnswers,ids):null,
-   question:b.status==='accepted'&&started&&!timedOut&&now()>=date(b.starts_at)&&!completed&&current?noAnswer(current):null,
+   question:b.status==='accepted'&&started&&!timedOut&&now()>=date(b.starts_at)&&!completed&&current?noAnswer(current,own.length):null,
    finished:settled,
    outcome:settled?(result(own,ids)>result(otherAnswers,ids)?'won':result(own,ids)<result(otherAnswers,ids)?'lost':'draw'):null});
  }catch(error){console.error('Vocabulary Battles request error',error);return respond({error:'Battle request could not be completed.'},503);}

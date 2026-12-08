@@ -18,12 +18,18 @@ cp supabase/sql/premium-collections-five-slot-foundation.sql supabase/migrations
 # Some function definitions contain nested SQL whose full migration must stay intact.
 scratch=$(mktemp -d)
 pids=()
+battle_bundle=
 cleanup() {
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   if [ -d "$scratch/migrations" ]; then
     rmdir supabase/migrations
     mv "$scratch/migrations" supabase/migrations
   fi
+  if [ -n "$battle_bundle" ]; then
+    rm -f "$battle_bundle/supabase/functions/vocabulary-battles/index.ts" "$battle_bundle/supabase/functions/_shared/vocabulary-avatar.ts"
+    rmdir "$battle_bundle/supabase/functions/vocabulary-battles" "$battle_bundle/supabase/functions/_shared" "$battle_bundle/supabase/functions" "$battle_bundle/supabase" "$battle_bundle"
+  fi
+  rm -f "$scratch/battle-fixture-bank.json"
   rmdir "$scratch"
 }
 trap cleanup EXIT
@@ -53,9 +59,20 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/hotfix-teacher-class-row-acces
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 deno cache --node-modules-dir=none \
   supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund,reward-production,battles}/index.ts
+# The production source intentionally has no private bank. Stage a public-data
+# fixture outside the checkout for this loopback-only test stack.
+node --input-type=module -e '
+  import {writeFile} from "node:fs/promises";
+  import {buildBanks} from "./scripts/build-battle-banks.mjs";
+  const {privateBank} = await buildBanks();
+  await writeFile(process.argv[1], JSON.stringify(privateBank), {mode:0o600});
+' "$scratch/battle-fixture-bank.json"
+battle_bundle=$(node scripts/stage-private-battle-function.mjs "$scratch/battle-fixture-bank.json")
 export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544,"vocabulary-reward-cohort-audit":4545,"vocabulary-reward-cohort-fund":4546,"vocabulary-reward-production":4547,"vocabulary-battles":4548}'
 for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544 vocabulary-reward-cohort-audit:4545 vocabulary-reward-cohort-fund:4546 vocabulary-reward-production:4547 vocabulary-battles:4548; do
-  PORT="${route#*:}" deno run --node-modules-dir=none --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "supabase/functions/${route%:*}/index.ts" >"/tmp/${route%:*}.log" 2>&1 &
+  entry="supabase/functions/${route%:*}/index.ts"
+  if [ "${route%:*}" = vocabulary-battles ]; then entry="$battle_bundle/$entry"; fi
+  PORT="${route#*:}" deno run --node-modules-dir=none --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "$entry" >"/tmp/${route%:*}.log" 2>&1 &
   pids+=("$!")
 done
 for port in 4541 4542 4543 4544 4545 4546 4547 4548; do
