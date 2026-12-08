@@ -170,9 +170,13 @@ begin
  if (public.read_student_numbered_merits()->>'policyVersion')::int<>3
  then raise exception 'Authenticated V3 student read'; end if;
  perform set_config('request.jwt.claim.role','authenticated',true);
- if not public.acknowledge_vocabulary_merit_v3() or
-  not (public.read_student_numbered_merits()->>'meritIntroAcknowledged')::boolean
- then raise exception 'Versioned student acknowledgment'; end if;
+ if not public.acknowledge_vocabulary_merit_v3() then
+   raise exception 'Versioned acknowledgement write'; end if;
+ if not exists(select 1 from public.vocabulary_merit_v3_acknowledgements
+   where student_id=s and version='school-merit-v3-2026-12') then
+   raise exception 'Versioned acknowledgement persistence'; end if;
+ if not (public.read_student_numbered_merits()->>'meritIntroAcknowledged')::boolean
+ then raise exception 'Versioned student acknowledgement read'; end if;
  perform set_config('request.jwt.claim.sub',t::text,true);
  if public.read_staff_numbered_merits(false)->'students'->0->>'studentId' is null
  then raise exception 'Teacher class-scoped merit read'; end if;
