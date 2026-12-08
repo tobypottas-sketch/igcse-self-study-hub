@@ -27,9 +27,28 @@ test('both candidate banks use validated, distinct source questions and sustain 
     for (const word of ['elite', 'atmosphere']) {
       const row = bank.find(row => row.id.includes(`_${word}_`));
       assert.ok(row, word);
-      assert.equal(row.kind, 'meaning');
-      assert.match(row.prompt, new RegExp(`“${word}”`));
-      assert.match(row.options[row.correct], word === 'elite' ? /exceptional|highest/ : /mood|feeling/);
+      const definition = word === 'elite' ? /highest|very best/ : /mood|feeling/;
+      if (row.kind === 'term') {
+        assert.equal(row.options[row.correct], word);
+        assert.match(row.prompt, definition);
+      } else {
+        assert.match(row.prompt, new RegExp(`“${word}”`));
+        assert.match(row.options[row.correct], definition);
+      }
     }
+  }
+});
+
+test('each concept set has four related options and exercises every answer', async () => {
+  const { privateBank, publicBank } = await buildBanks();
+  for (const bank of [privateBank, publicBank]) {
+    const groups = new Map();
+    for (const row of bank) {
+      const key = JSON.stringify([row.unit, row.kind, row.options]);
+      const answers = groups.get(key) ?? [];
+      answers.push(row.correct);
+      groups.set(key, answers);
+    }
+    for (const answers of groups.values()) assert.deepEqual(answers.sort(), [0, 1, 2, 3]);
   }
 });
