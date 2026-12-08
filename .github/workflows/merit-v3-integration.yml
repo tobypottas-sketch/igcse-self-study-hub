@@ -50,7 +50,9 @@ jobs:
           MERIT_V3_SCREENSHOTS: ${{ runner.temp }}/merit-v3-shots
         run: |
           python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/merit-v3-http.log 2>&1 &
-          node --test tests/merit-v3-browser.test.mjs
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/tests/merit-v3-fixture.html >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8765/tests/merit-v3-fixture.html >/dev/null
+          node --test tests/merit-v3-browser.integration.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -67,6 +69,6 @@ jobs:
         run: |
           createdb merit_v3_activation_fixture
           psql -v ON_ERROR_STOP=1 -d merit_v3_activation_fixture -f tests/merit-v3-activation-setup.sql
-          node --test tests/merit-v3-activation.test.mjs
+          node --test tests/merit-v3-activation.integration.mjs
       - name: Existing merit accounting regressions
         run: node --test tests/merit-recalibration.test.mjs tests/mission-merit-policy.test.mjs
