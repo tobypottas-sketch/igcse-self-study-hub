@@ -1,18 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".36">
-  <defs>
-    <path id="cup" d="M-9-13H9v10a9 9 0 0 1-18 0zm0 3h-8v3a8 8 0 0 0 9 8m17-11h8v3a8 8 0 0 1-9 8M0 6v8m-9 0H9"/>
-    <path id="medal" d="M-10-15l6 12m14-12L4-3m-4-2a9 9 0 1 1 0 18 9 9 0 0 1 0-18z"/>
-    <path id="summit" d="M-19 12 0-15l19 27zM-7-5l7 5 7-5M0-15v-7h8l-2 3 2 3H0"/>
-    <path id="star" d="m0-14 4 9 10 1-8 7 2 10-8-5-8 5 2-10-8-7 10-1z"/>
-  </defs>
-  <g stroke="#9184b3">
-    <use href="#cup" transform="translate(55 46) rotate(-12)"/><use href="#summit" transform="translate(251 77) rotate(10)"/>
-    <use href="#star" transform="translate(344 195) rotate(-18)"/><use href="#medal" transform="translate(120 230) rotate(11)"/>
-    <use href="#summit" transform="translate(63 348) rotate(-9)"/><use href="#cup" transform="translate(234 342) rotate(8)"/>
-  </g>
-  <g stroke="#b38c5f">
-    <use href="#star" transform="translate(153 106) scale(.75)"/><use href="#medal" transform="translate(366 53) rotate(18)"/>
-    <use href="#summit" transform="translate(248 222) rotate(-6)"/><use href="#cup" transform="translate(42 172) rotate(12)"/>
-    <use href="#star" transform="translate(362 324) scale(.82)"/><use href="#medal" transform="translate(148 383) rotate(-18)"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.38">
+<defs>
+<g id="fame-cup"><path d="M-12-15H12V-2a12 12 0 0 1-24 0zm0 3h-8v3a9 9 0 0 0 9 8m23-11h8v3a9 9 0 0 1-9 8M0 10v8m-10 0h20"/></g>
+<g id="fame-medal"><path d="M-10-18l6 12m14-12L4-6m-4-2a12 12 0 1 1 0 24 12 12 0 0 1 0-24zm-4 11 3 3 6-6"/></g>
+<g id="fame-summit"><path d="M-21 16 0-16l21 32zM-7-5l7 5 7-5M0-16v-7h8l-2 3 2 3H0"/></g>
+<g id="fame-star"><path d="m0-19 5 12 13 1-10 9 3 13-11-7-11 7 3-13-10-9 13-1z"/></g>
+<g id="fame-camera"><path d="M-20-10h10l4-5H6l4 5h10v25h-40zm20 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM13-5h3"/></g>
+<g id="fame-microphone"><path d="M-6-13a6 6 0 0 1 12 0v13a6 6 0 0 1-12 0zm-6 9v4a12 12 0 0 0 24 0v-4M0 12v7m-7 0H7"/></g>
+<g id="fame-laurel"><path d="M-16-11q-4 22 27 30m5-30q4 22-27 30M-17 1l-5-9m7 14-10-2m14 7-11 1M17 1l5-9m-7 14 10-2m-14 7 11 1"/></g>
+<g id="fame-podium"><path d="M-22 17V0h14v-10H8V5h14v12zM-8 0v17M8 5v12M-3-4l3-2v10"/></g>
+<g id="fame-spotlight"><path d="M-15-15h15l8 10-15 8-8-10zM8-5l12 11M-7 3l6 16m4-13 9 10M-15-6l-6 4"/></g>
+<g id="fame-ribbon"><path d="M0-17a11 11 0 1 1 0 22 11 11 0 0 1 0-22zM-7 3l-4 15 8-4 4 5L5 5m2-2 5 15"/></g>
+<g id="fame-ticket"><path d="M-19-11h38v8q-8 3 0 6v8h-38V3q8-3 0-6zm25 0v22M-11-4h10m-10 7h7"/></g>
+<g id="fame-clapper"><path d="M-18-4h36v20h-36zm0 0-2-7 34-8 2 7zM-11-13l6 5m7-8 6 5M-11 6h22"/></g>
+<g id="fame-certificate"><path d="M-18-16h36v27H-18zM-11-8H9m-20 6H2m8 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM7 11v8l3-3 3 3v-8"/></g>
+</defs>
+<use href="#fame-cup" transform="translate(42 42) rotate(26)" stroke="#2f9a9c"/>
+<use href="#fame-camera" transform="translate(126 42) rotate(-6)" stroke="#6f8fa8"/>
+<use href="#fame-medal" transform="translate(210 42) rotate(8)" stroke="#2f9a9c"/>
+<use href="#fame-spotlight" transform="translate(294 42) rotate(16)" stroke="#6f8fa8"/>
+<use href="#fame-star" transform="translate(378 42) rotate(8)" stroke="#2f9a9c"/>
+<use href="#fame-laurel" transform="translate(42 126) rotate(8)" stroke="#6f8fa8"/>
+<use href="#fame-summit" transform="translate(126 126) rotate(8)" stroke="#2f9a9c"/>
+<use href="#fame-microphone" transform="translate(210 126) rotate(26)" stroke="#6f8fa8"/>
+<use href="#fame-podium" transform="translate(294 126) rotate(-14)" stroke="#2f9a9c"/>
+<use href="#fame-ribbon" transform="translate(378 126) rotate(0)" stroke="#6f8fa8"/>
+<use href="#fame-ticket" transform="translate(42 210) rotate(26)" stroke="#2f9a9c"/>
+<use href="#fame-clapper" transform="translate(126 210) rotate(26)" stroke="#6f8fa8"/>
+<use href="#fame-certificate" transform="translate(210 210) rotate(16)" stroke="#2f9a9c"/>
+<use href="#fame-cup" transform="translate(294 210) rotate(-14)" stroke="#6f8fa8"/>
+<use href="#fame-camera" transform="translate(378 210) rotate(-24)" stroke="#2f9a9c"/>
+<use href="#fame-star" transform="translate(42 294) rotate(0)" stroke="#6f8fa8"/>
+<use href="#fame-medal" transform="translate(126 294) rotate(16)" stroke="#2f9a9c"/>
+<use href="#fame-ribbon" transform="translate(210 294) rotate(0)" stroke="#6f8fa8"/>
+<use href="#fame-laurel" transform="translate(294 294) rotate(-14)" stroke="#2f9a9c"/>
+<use href="#fame-summit" transform="translate(378 294) rotate(0)" stroke="#6f8fa8"/>
+<use href="#fame-podium" transform="translate(42 378) rotate(0)" stroke="#2f9a9c"/>
+<use href="#fame-spotlight" transform="translate(126 378) rotate(-14)" stroke="#6f8fa8"/>
+<use href="#fame-certificate" transform="translate(210 378) rotate(16)" stroke="#2f9a9c"/>
+<use href="#fame-microphone" transform="translate(294 378) rotate(-24)" stroke="#6f8fa8"/>
+<use href="#fame-clapper" transform="translate(378 378) rotate(0)" stroke="#2f9a9c"/>
+<circle cx="84" cy="84" r="1" stroke="#2f9a9c" fill="#2f9a9c"/>
+<path d="M165 84H171M168 81V87" stroke="#6f8fa8"/>
+<circle cx="252" cy="84" r="2" stroke="#2f9a9c"/>
+<circle cx="336" cy="84" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M81 168H87M84 165V171" stroke="#6f8fa8"/>
+<circle cx="168" cy="168" r="2" stroke="#2f9a9c"/>
+<circle cx="252" cy="168" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M333 168H339M336 165V171" stroke="#2f9a9c"/>
+<circle cx="84" cy="252" r="2" stroke="#2f9a9c"/>
+<circle cx="168" cy="252" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M249 252H255M252 249V255" stroke="#2f9a9c"/>
+<circle cx="336" cy="252" r="2" stroke="#6f8fa8"/>
+<circle cx="84" cy="336" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M165 336H171M168 333V339" stroke="#2f9a9c"/>
+<circle cx="252" cy="336" r="2" stroke="#6f8fa8"/>
+<circle cx="336" cy="336" r="1" stroke="#2f9a9c" fill="#2f9a9c"/>
 </svg>
