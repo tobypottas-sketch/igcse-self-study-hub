@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Merit V3 UI integration fixture</title>
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="../vocabulary.css">
+<link rel="stylesheet" href="../vocabulary-merit-v3.css">
+<style>body{margin:0;background:#eaf2f6}#vocabularyApp{width:min(100%,1000px);margin:24px auto}#vocabularyApp .vocab-shell--home{display:grid;gap:12px;padding:20px;background:white;border-radius:15px}#vocabularyApp .vocab-progress-entry{height:120px;background:#dceaf0}</style>
+</head><body><div id="vocabularyApp"><main class="vocab-shell vocab-shell--home"><h1>Vocabulary Builder test home</h1><section class="vocab-progress-entry"></section></main></div>
+<script type="module">
+import {renderMeritV3Home,simulatedMeritV3Balance} from '../src/vocabulary/merit-v3-ui.js';
+const root=document.getElementById('vocabularyApp');
+window.v3TestRender=(creditUnits=75,acknowledged=false)=>{
+ root.innerHTML='<main class="vocab-shell vocab-shell--home"><h1>Vocabulary Builder test home</h1><section class="vocab-progress-entry"></section></main>';
+ renderMeritV3Home({root,studentId:'fixture-student',balance:{...simulatedMeritV3Balance,
+  creditUnits,meritIntroAcknowledged:acknowledged},preview:true,autoOpen:true});
+};
+window.v3TestRender();
+</script></body></html>

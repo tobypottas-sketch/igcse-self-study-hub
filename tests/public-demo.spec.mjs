@@ -62,6 +62,10 @@ for (const [width, height] of sizes) {
       await page.reload();
       await expect(page.getByText('4,200 demo XP')).toBeVisible();
       await page.locator('a[data-app="vocabulary_paraphrase"]').click();
+      const intro = page.getByRole('dialog', { name: 'How to earn school merits' });
+      await expect(intro).toBeVisible();
+      await intro.getByRole('button', { name: 'Got it!' }).click();
+      await expect(intro).toHaveCount(0);
       // Scroll every card into view so lazy artwork is actually decoded and revealed.
       for (let unit = 1; unit <= 13; unit += 1) {
         const art = page.locator('[data-unit-art="' + unit + '"]');

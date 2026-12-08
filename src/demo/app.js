@@ -17,6 +17,7 @@ import { applyRewardTheme, studentIdentityView, renderIdentityAvatar, decorateSt
 import { mountGames } from '../vocabulary/games/games-controller.js';
 import '../vocabulary/foundational-interactions.js';
 import { createDemoStore, missionXp } from './store.js';
+import {renderMeritV3Home,simulatedMeritV3Balance} from '../vocabulary/merit-v3-ui.js?v=merit-v3-intro-v1';
 import { catalogue } from './catalogue.js';
 import { createDemoHomework } from './homework.js';
 import { units } from './units.js';
@@ -322,6 +323,10 @@ async function open() {
       root.querySelector('.vocab-battles-entry__cta').href = '#battle';
       root.querySelector('[data-action="toggle-sound"]')?.remove();
       decorateStudentIdentity(root, store.shop(), name);
+      // Public demonstration is strictly local, fictional, and never contacts
+      // production student-merit services (demo CSP prohibits connections).
+      renderMeritV3Home({root,balance:simulatedMeritV3Balance,
+        studentId:'public-demo',preview:true,autoOpen:true});
       return;
     }
     const match = /^unit-(\d{1,2})$/.exec(route);

@@ -1,6 +1,7 @@
 import { startGatedVocabularyTiming, VOCABULARY_ACTIVE_TIME_V2_ENABLED } from './active-learning-browser.js?v=active-learning-v2-r3';
 import { createAdaptiveJourney, readAdaptiveJourneyRoute } from './adaptive-journey.js?v=adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1';
 import { missionMeritProgress, loadStudentNumberedMerits, numberedStudentMeritCopy } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
+import {renderMeritV3Home,simulatedMeritV3Balance} from './merit-v3-ui.js?v=merit-v3-intro-v1';
 import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leaderboard-modal.js?v=player-avatars-v1';
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
@@ -639,6 +640,12 @@ async function showHome() {
   state.dashboard = dashboard; state.missions = missions; state.meritAwarded = meritBalance.legacyAwardCount ?? null; state.units = buildUnits(state.dashboard);
   await evaluateUnitsThatLookMastered(dashboard);
   renderVocabularyHome(root, { displayName:state.profile.display_name, units:state.units, engagement:homeEngagement(), soundOn:soundEnabled(), preview:state.preview }); decoratePreview();
+  const meritV3=state.preview ? simulatedMeritV3Balance : state.numberedMerits;
+  if(meritV3?.policyVersion===3){
+    renderMeritV3Home({root,balance:meritV3,studentId:state.userKey,
+      preview:state.preview,autoOpen:true,
+      acknowledge:async()=>{const {error}=await state.client.rpc('acknowledge_vocabulary_merit_v3');if(error)throw error;}});
+  }
   ensureVisibleRewardsEntry(root.querySelector('.vocab-shell--home'));
   void runRewardsXpParityDiagnostic();
   void revealSandboxEntry();
