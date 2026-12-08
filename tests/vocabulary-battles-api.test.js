@@ -1,3 +1,4 @@
+import {buildBanks} from '../scripts/build-battle-banks.mjs';
 import {equippedAvatars} from '../supabase/functions/_shared/vocabulary-avatar.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,9 +13,12 @@ const OTHER='55555555-5555-4555-8555-555555555555';
 const ADMIN='77777777-7777-4777-8777-777777777777';
 const TEST='88888888-8888-4888-8888-888888888888';
 const MATCH='66666666-6666-4666-8666-666666666666';
-const code=stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
+const {privateBank}=await buildBanks();
+const source=readFileSync(new URL('../supabase/functions/vocabulary-battles/index.ts',import.meta.url),'utf8');
+const code=stripTypeScriptTypes(source).replace(/^import .*;\n/gm,'');
 
-function createHarness({sandbox=false}={}){
+
+function createHarness({sandbox=false,bank=privateBank}={}){
  let handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
@@ -94,7 +98,7 @@ function createHarness({sandbox=false}={}){
  }
  const env={SUPABASE_URL:'https://example.test',SUPABASE_PUBLISHABLE_KEYS:'{"default":"public"}',SUPABASE_SECRET_KEYS:'{"default":"secret"}'};
  const Deno={env:{get:k=>env[k]},serve:fn=>{handler=fn;}};
- new Function('createClient','Deno','equippedAvatars',code)(client,Deno,equippedAvatars);
+ new Function('createClient','Deno','equippedAvatars',code.replace(/const CURRENT_BANK\s*=\s*\[\];/,()=> 'const CURRENT_BANK='+JSON.stringify(bank)+';'))(client,Deno,equippedAvatars);
  async function call(user,body){
   const response=await handler(new Request('https://example.test',{method:'POST',
    headers:{Authorization:'Bearer '+user, 'Content-Type':'application/json'},body:JSON.stringify(body)}));
@@ -119,6 +123,13 @@ test('cross-class challenge cannot create match or change any data',async()=>{
  assert.equal(h.matches.length,0);
  const foreign=await h.call(USER,{action:'lobby',classId:OTHER});
  assert.equal(foreign.status,403);
+});
+
+test('an unstaged server creates no new rounds', async()=>{
+ const h=createHarness({bank:[]});
+ const attempt=await h.call(USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:1});
+ assert.equal(attempt.status,503);
+ assert.equal(h.matches.length,0);
 });
 
 test('two classmates share one server-owned set and cannot double-answer a question',async()=>{
