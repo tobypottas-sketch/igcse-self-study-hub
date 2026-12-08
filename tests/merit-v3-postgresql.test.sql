@@ -30,7 +30,19 @@ create table public.vocabulary_adaptive_challenges(
  status text default 'open',assistance_used boolean default false);
 create table public.vocabulary_adaptive_completions(
  challenge_id uuid,student_id uuid,unit_number integer,pathway_id text,
- set_number integer,route_version integer,classification text);
+ set_number integer,route_version integer,classification text,
+ verified_at timestamptz not null default clock_timestamp());
+create function private.vocabulary_adaptive_membership_is_current(p_challenge uuid)
+returns boolean language sql stable set search_path='' as $
+ select coalesce((
+  select c.membership_snapshot=(select array_agg(m.occurrence_id order by m.position)
+    from public.vocabulary_set_members m
+    join public.vocabulary_unit_occurrences o
+      on o.occurrence_id=m.occurrence_id and o.unit_number=m.unit_number
+    where m.unit_number=c.unit_number and m.pathway_id=c.pathway_id
+      and m.set_number=c.set_number and o.active and o.status='live')
+  from public.vocabulary_adaptive_challenges c where c.challenge_id=p_challenge),false)
+$;
 create table public.vocabulary_adaptive_assignments(
  question_id uuid primary key,challenge_id uuid,stage text);
 create table public.vocabulary_adaptive_attempts(
@@ -133,8 +145,9 @@ begin
   (challenge_id,student_id,unit_number,pathway_id,set_number,route_version,membership_snapshot)
   values(v_challenge,s,4,'meaning',1,1,
    array(select 'term'||n from generate_series(1,10) n));
- insert into public.vocabulary_adaptive_completions values(
-  v_challenge,s,4,'meaning',1,1,'verified_accelerated');
+ insert into public.vocabulary_adaptive_completions
+  (challenge_id,student_id,unit_number,pathway_id,set_number,route_version,classification)
+ values(v_challenge,s,4,'meaning',1,1,'verified_accelerated');
  insert into public.vocabulary_adaptive_assignments(question_id,challenge_id,stage)
  select gen_random_uuid(),v_challenge,st.stage
  from (values('recall'),('mastery')) st(stage) cross join generate_series(1,10);
