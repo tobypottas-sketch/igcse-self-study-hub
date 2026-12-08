@@ -18,6 +18,7 @@ Each photograph was downloaded from its approved Pexels photo ID, EXIF-normalise
 | 10 | Education | 8617741 | https://www.pexels.com/photo/8617741/ | Pexels contributor (Photo #8617741) | Pexels License | 16:9 top-biased crop (y=0.25) for headroom, 640×360 & 1600×900 WebP |
 | 11 | Human Achievements | 13169503 | https://www.pexels.com/photo/13169503/ | Pexels contributor (Photo #13169503) | Pexels License | 16:9 centre crop, 640×360 & 1600×900 WebP |
 | 12 | Organisations and Volunteers | 6590928 | https://www.pexels.com/photo/6590928/ | Pexels contributor (Photo #6590928) | Pexels License | 16:9 top-biased crop (y=0.28) for headroom, 640×360 & 1600×900 WebP |
+| 13 | Success and Fame | 6250963 | https://www.pexels.com/photo/6250963/ | Pexels contributor (Photo #6250963) | Pexels License | 16:9 focal crop, 640×360 & 1600×900 WebP |
 
 ## Extra Practice & Reference Banners
 

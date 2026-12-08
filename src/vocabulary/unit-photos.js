@@ -40,7 +40,8 @@ export const UNIT_PHOTOS = Object.freeze({
   9: entry(9, 'Communication', 6829486, '50% 28%'),
   10: entry(10, 'Education', 8617741, '50% 24%'),
   11: entry(11, 'Human Achievements', 13169503, '50% 35%'),
-  12: entry(12, 'Organisations and Volunteers', 6590928, '50% 26%')
+  12: entry(12, 'Organisations and Volunteers', 6590928, '50% 26%'),
+  13: entry(13, 'Success and Fame', 6250963)
 });
 
 const failedPhotos = new Set();

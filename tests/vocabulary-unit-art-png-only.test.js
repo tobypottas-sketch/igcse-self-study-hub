@@ -25,7 +25,7 @@ test('the Unit 6 hero gets the photographic art classes', () => {
 
 test('an unshipped future unit with no photograph or SVG renders no artwork at all', () => {
   withShippedGraphics(['units/unit-06.png'], () => {
-    for (const n of [13, 20]) {
+    for (const n of [14, 20]) {
       assert.doesNotMatch(home(n), /data-unit-art|<img class="study-art__png"[^>]*unit/, `Unit ${n} home card`);
       const page = unit(n);
       assert.doesNotMatch(page, /data-unit-hero-art|has-png-art|has-photo-art|<img class="study-art__png"[^>]*unit/, `Unit ${n} hero`);

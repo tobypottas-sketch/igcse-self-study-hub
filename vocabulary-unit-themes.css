@@ -15,6 +15,7 @@ body:has(.vocab-shell[data-unit-theme="communication"]){--unit-wallpaper:url("as
 body:has(.vocab-shell[data-unit-theme="education"]){--unit-wallpaper:url("assets/vocabulary/themes/education-wallpaper.svg")}
 body:has(.vocab-shell[data-unit-theme="human-achievements"]){--unit-wallpaper:url("assets/vocabulary/themes/human-achievements-wallpaper.svg")}
 body:has(.vocab-shell[data-unit-theme="organisations-and-volunteers"]){--unit-wallpaper:url("assets/vocabulary/themes/organisations-and-volunteers-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="success-and-fame"]){--unit-wallpaper:url("assets/vocabulary/themes/success-and-fame-wallpaper.svg")}
 body:has(.vocab-shell[data-unit-theme]){
   background-color:var(--c-bg);
   background-image:

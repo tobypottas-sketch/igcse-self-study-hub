@@ -69,8 +69,9 @@ test('homework follows local missions and unrecognised RPCs fail closed', async 
 
 test('released pathways generate playable questions and use shared marking', async () => {
   assert.deepEqual(units.map(unit => unit.unitNumber), releaseNumbers());
-  const unit = await loadUnit(12);
-  for (const [pathway, sets] of Object.entries(units.at(-1).pathways)) {
+  const latestUnit = units.at(-1);
+  const unit = await loadUnit(latestUnit.unitNumber);
+  for (const [pathway, sets] of Object.entries(latestUnit.pathways)) {
     const questions = questionsFor(unit, pathway, sets[0], 'recognise', 'demo-qa');
     assert.equal(questions.length, 10, pathway);
     for (const question of questions) {
@@ -78,8 +79,8 @@ test('released pathways generate playable questions and use shared marking', asy
       assert.ok(!mark(question, 'an unrelated response'), pathway);
     }
   }
-  assert.equal(Object.keys(units.at(-1).pathways).length, 6);
-  assert.equal(setStage({ missions: { '12:meaning:1:recognise': 9 } }, 12, 'meaning', 1).currentStage, 'match');
+  assert.equal(Object.keys(latestUnit.pathways).length, 6);
+  assert.equal(setStage({ missions: { [`${latestUnit.unitNumber}:meaning:1:recognise`]: 9 } }, latestUnit.unitNumber, 'meaning', 1).currentStage, 'match');
 });
 
 test('public entry blocks script-initiated backend traffic and does not bootstrap the production app', () => {

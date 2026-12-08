@@ -38,7 +38,7 @@ test('Units 1 to 12 have an overview illustration; every other overview stays pl
     else assert.doesNotMatch(main, /data-unit-overview/);
   }
   // The activity wallpapers keep their own attribute and mapping.
-  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers' });
+  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers', 13: 'success-and-fame' });
 });
 
 test('the page backgrounds extend the one theme stylesheet, are light, decorative-only and hidden for print / forced colours', () => {

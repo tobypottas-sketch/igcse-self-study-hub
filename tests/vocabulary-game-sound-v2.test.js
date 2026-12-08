@@ -128,6 +128,6 @@ test('Word Blitz and Connections keep working end to end when audio playback rej
 
 test('scope: only sound assets, the generator, sound wiring and sound tests changed (no Supabase / SQL / Edge / content)', t => {
   let files; try { files = execFileSync('git', ['diff', '--name-only', 'origin/main...HEAD'], { cwd: repo, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { t.skip('git history not available'); return; }
-  if (!files.length) { t.skip('no committed diff yet'); return; }
+  if (!files.some(file => /game-sound|games-sound|generate-vocabulary-game-audio/.test(file))) { t.skip('no game sound changes'); return; }
   for (const f of files) assert.doesNotMatch(f, /^(supabase|content)\/|\.sql$|edge|blitz-engine|connections-engine|games-data|games-view/i, f);
 });

@@ -55,10 +55,10 @@ test('Battle UI supports invite accept/decline, private answer submission and we
  assert.match(production,/getSupabaseClient/);
  assert.doesNotMatch(ui,/\.from\('vocabulary_battles'\)/);
 });
-test('All twelve published units have approved unique four-option questions',()=>{
+test('All thirteen published units have approved unique four-option questions',()=>{
  const bank=JSON.parse('['+src.split('const BANK:Question[]=[')[1].split('];')[0].trim()+']');
- assert.equal(bank.length,598);
- assert.equal(new Set(bank.map(q=>q.id)).size,598);
- for(let unit=1;unit<=12;unit++)assert.equal(bank.filter(q=>q.unit===unit).length,unit===10?48:50);
+ assert.equal(bank.length,648);
+ assert.equal(new Set(bank.map(q=>q.id)).size,648);
+ for(let unit=1;unit<=13;unit++)assert.equal(bank.filter(q=>q.unit===unit).length,unit===10?48:50);
  for(const q of bank){assert.equal(new Set(q.options.map(x=>x.toLowerCase().trim())).size,4);assert.ok(q.correct>=0&&q.correct<4);}
 });

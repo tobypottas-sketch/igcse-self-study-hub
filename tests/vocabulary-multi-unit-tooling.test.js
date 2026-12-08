@@ -23,10 +23,10 @@ function tempReleases(extra = {}) {
 }
 const synthetic = n => `export default ${relabel(JSON.stringify(unit1), n)};\n`;
 
-test('the real repo discovers Units 1 to 12, and each unit’s generated output equals its committed lock and chunk files', async () => {
-  assert.deepEqual(releaseNumbers(REAL), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+test('the real repo discovers Units 1 to 13, and each unit’s generated output equals its committed lock and chunk files', async () => {
+  assert.deepEqual(releaseNumbers(REAL), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   const releases = await loadReleases(REAL);
-  assert.equal(releases.length, 12);
+  assert.equal(releases.length, 13);
   assert.equal(releases[0].release, unit1);
   const lock = readLock(1);
   assert.deepEqual(releaseFingerprint(unit1), { version: lock.version, contentChecksum: lock.contentChecksum, membershipChecksum: lock.membershipChecksum, words: lock.words, memberRows: lock.memberRows });
@@ -85,6 +85,13 @@ test('the real repo discovers Units 1 to 12, and each unit’s generated output 
   assert.equal(lock9.words, 50);
   assert.equal(lock9.memberRows, 250);
   for (const { number, text } of generatedChunks(9)) assert.equal(text, fs.readFileSync(outFile(number, 9), 'utf8'), `Unit 9 chunk ${number} must match the committed file`);
+  const unit13 = releases[12].release;
+  const lock13 = readLock(13);
+  assert.deepEqual(releaseFingerprint(unit13), { version: lock13.version, contentChecksum: lock13.contentChecksum, membershipChecksum: lock13.membershipChecksum, words: lock13.words, memberRows: lock13.memberRows });
+  assert.equal(lock13.version, 'unit-13/v1');
+  assert.equal(lock13.words, 50);
+  assert.equal(lock13.memberRows, 250);
+  for (const { number, text } of generatedChunks(13)) assert.equal(text, fs.readFileSync(outFile(number, 13), 'utf8'), `Unit 13 chunk ${number} must match the committed file`);
 });
 
 test('each unit gets its own lock file, version and chunk names (Unit 1 keeps its legacy names)', () => {
