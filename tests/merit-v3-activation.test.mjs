@@ -88,12 +88,11 @@ test('transactional V3 report, bounded lock failure, replay and emergency freeze
       'select public.confirm_numbered_merits($1,$2::jsonb) result',
       [owner,selection])));
     assert.equal(confirmed.length,2);
-    const [award]=(await client.query(`
-      select count(*)::int n,min(awarded_by) awarding_teacher
-      from public.vocabulary_merit_awards where student_id=$1 and merit_number=1`,
-      [student])).rows;
-    assert.equal(award.n,1);
-    assert.equal(award.awarding_teacher,owner);
+    const awards=(await client.query(`
+      select awarded_by from public.vocabulary_merit_awards
+      where student_id=$1 and merit_number=1`,[student])).rows;
+    assert.equal(awards.length,1);
+    assert.equal(awards[0].awarded_by,owner);
   }finally{await Promise.all(pair.map(c=>c.end()));}
   const [permissions]=(await client.query(`
     select has_function_privilege('authenticated',
