@@ -9,15 +9,15 @@ const POINTS = 100;
 const CLASS = { id: 'demo-class', name: 'Demo ESL Class' };
 const roster = [
   ['Leni Vale', 'neon-runner', 'cyber-pulse-frame', 'neon-hacker-badge', 'cyber-legend', .72, 3300],
-  ['Milo Fenwick', 'forest-ranger', 'gold-frame', 'forest-guardian-badge', 'the-pathfinder', .58, 4400],
+  ['Milo Fenwick', 'forest-ranger', 'gold-frame', 'last-explorer-badge', 'the-pathfinder', .58, 4400],
   ['Nia Ashcombe', 'lunar-mage', 'astral-halo-frame', 'starseer-emblem', 'word-wizard', .86, 3050],
   ['Rafi Calder', 'voxel-architect', 'voxel-master-frame', 'diamond-block-badge', 'master-builder', .78, 3350],
-  ['Iona Wren', 'ocean-navigator', 'aurora-frame', 'ocean-explorer-badge', 'language-ace', .66, 4200],
+  ['Iona Wren', 'ocean-navigator', 'aurora-frame', 'starseer-emblem', 'language-ace', .66, 4200],
   ['Arlo Bellmere', 'wasteland-survivor', 'survivor-frame', 'last-explorer-badge', 'the-pathfinder', .70, 3800],
-  ['Mina Alder', 'sakura-kitsune', 'scholar-frame', 'sakura-spirit-badge', 'word-explorer', .54, 4750],
-  ['Tavi Moss', 'night-scholar', 'gold-frame', 'midnight-scholar-badge', 'language-ace', .93, 2950],
+  ['Mina Alder', 'sakura-kitsune', 'scholar-frame', 'pixel-badge', 'word-explorer', .54, 4750],
+  ['Tavi Moss', 'night-scholar', 'gold-frame', 'starseer-emblem', 'language-ace', .93, 2950],
   ['Esme Lowen', 'pocket-dragon', 'aurora-frame', 'pixel-badge', 'word-wizard', .65, 4050, 'Away'],
-  ['Joss Emberly', 'shadow-fox', 'scholar-frame', 'forest-guardian-badge', 'word-explorer', .76, 3700, 'Offline']
+  ['Joss Emberly', 'shadow-fox', 'scholar-frame', 'neon-hacker-badge', 'word-explorer', .76, 3700, 'Offline']
 ].map(([display_name, avatar, frame, badge, title, accuracy, pace, availability = 'Online'], index) => {
   const avatarId = 'avatar-' + avatar;
   const owned = [avatarId, frame, badge, title].map(id => catalogue.find(item => item.reward_id === id))

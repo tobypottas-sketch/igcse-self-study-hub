@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createDemoStore, STARTING_XP, STORAGE_KEY } from '../src/demo/store.js';
 import { catalogue } from '../src/demo/catalogue.js';
+import { buildDemoRound, createDemoBattles } from '../src/demo/battles.js';
 import { createDemoHomework } from '../src/demo/homework.js';
 import { loadUnit, mark, questionsFor, setStage } from '../src/demo/vocabulary.js';
 import { units } from '../src/demo/units.js';
@@ -97,5 +98,20 @@ test('demo shop only exposes rewards with shipped artwork, excluding unreleased 
   }
   for (const id of ['dreamwave', 'iridescent-frame', 'chrome-star-badge', 'dream-icon', 'prismatic-glow']) {
     assert.ok(!catalogue.some(item => item.reward_id === id), id);
+  }
+});
+
+test('all demo battle classmates have catalogue cosmetics and all units can supply a full round', async () => {
+  const service = createDemoBattles(createDemoStore(catalogue, storage()), 'Demo Student', { incoming: false });
+  const { data: lobby } = await service.invoke({ action: 'lobby' });
+  assert.equal(lobby.students.length, 10);
+  for (const peer of lobby.students) {
+    const identity = peer.identity;
+    assert.ok(identity.active.avatars && identity.frame && identity.badge && identity.title, peer.display_name);
+  }
+  for (const { unitNumber } of units) {
+    const questions = await buildDemoRound(unitNumber, () => 0.5);
+    assert.equal(new Set(questions.map(q => q.id)).size, 10);
+    assert.ok(questions.every(q => q.options.length === 4 && q.options[q.answer]), 'Unit ' + unitNumber);
   }
 });

@@ -253,3 +253,44 @@ test('production arena renders and uses its authenticated adapter with fictional
   }
   expect(calls).toContain('auth');
 });
+
+test('shop equipment appears in the arena and leaving or resetting a live duel cancels settlement', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0.5; });
+  page.on('dialog', dialog => dialog.accept());
+  await page.clock.install();
+  await page.goto(origin + '/demo.html#shop');
+  await page.getByRole('button', { name: /^Avatars \(/ }).click();
+  const avatar = page.locator('article[data-reward-id="avatar-pixel-bot"]');
+  await avatar.getByRole('button', { name: 'Claim' }).click();
+  await avatar.getByRole('button', { name: 'Equip' }).click();
+  const hub = page.getByRole('link', { name: 'Demo Hub' });
+  const arena = page.getByRole('link', { name: 'Class Battles', exact: true });
+  await hub.click();
+  await arena.click();
+  await expect(page.locator('.battle-challenge-player').first().locator('img[src*="avatar-pixel-bot"]')).toBeVisible();
+
+  async function startDuel() {
+    await page.locator('.battle-picker__trigger').filter({ hasText: 'Select your opponent' }).click();
+    await page.getByRole('button', { name: 'Leni Vale · Online' }).click();
+    await page.getByRole('button', { name: /send challenge/i }).click();
+    await expect(page.getByRole('heading', { name: 'Waiting for Leni Vale' })).toBeVisible();
+    await page.clock.fastForward(3000);
+    await page.getByRole('button', { name: /i’m ready/i }).click();
+    await page.clock.fastForward(3000);
+    await expect(page.locator('[data-countdown]')).toBeVisible();
+    await page.clock.fastForward(5100);
+    await expect(page.locator('[data-choice]')).toHaveCount(4);
+  }
+
+  await startDuel();
+  await hub.click();
+  await expect(page.getByRole('heading', { name: 'Welcome, Demo Student' })).toBeVisible();
+  await page.clock.fastForward(70_000);
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).battles.played, storageKey)).toBe(0);
+  await arena.click();
+  await startDuel();
+  await page.getByRole('button', { name: 'Reset Demo' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome, Demo Student' })).toBeVisible();
+  await page.clock.fastForward(70_000);
+  expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
+});
