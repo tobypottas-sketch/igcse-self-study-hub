@@ -22,7 +22,7 @@ test('Units 1 to 12 have a theme; every other unit keeps the plain background', 
     assert.equal(unitThemeId(Number(unit)), id);
     assert.equal(unitThemeAttr(Number(unit)), ` data-unit-theme="${id}"`);
   }
-  for (const unit of [13, 14, 0, null, undefined, 'x']) assert.equal(unitThemeAttr(unit), '', `unit ${unit}`);
+  for (const unit of [14, 15, 0, null, undefined, 'x']) assert.equal(unitThemeAttr(unit), '', `unit ${unit}`);
 });
 
 test('themes are wired through one attribute on the activity shell and one shared stylesheet, with no other behaviour', () => {
@@ -103,6 +103,6 @@ browserTest('Unit 1 keeps its wallpaper on every pathway and viewport without to
   assert.deepEqual(await checkThemedUnit({ unit: 1, themeId: 'sports-free-time', wallpaperFile: 'sports-free-time-wallpaper.svg' }), []);
 });
 
-browserTest('Unpublished Units 13 and 14 use the plain page background', async () => {
-  assert.deepEqual(await checkPlainUnits([13, 14]), []);
+browserTest('Unpublished Units 14 and 15 use the plain page background', async () => {
+  assert.deepEqual(await checkPlainUnits([14, 15]), []);
 });

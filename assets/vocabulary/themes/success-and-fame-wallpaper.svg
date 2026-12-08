@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420" viewBox="0 0 420 420" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".36">
+  <defs>
+    <path id="cup" d="M-9-13H9v10a9 9 0 0 1-18 0zm0 3h-8v3a8 8 0 0 0 9 8m17-11h8v3a8 8 0 0 1-9 8M0 6v8m-9 0H9"/>
+    <path id="medal" d="M-10-15l6 12m14-12L4-3m-4-2a9 9 0 1 1 0 18 9 9 0 0 1 0-18z"/>
+    <path id="summit" d="M-19 12 0-15l19 27zM-7-5l7 5 7-5M0-15v-7h8l-2 3 2 3H0"/>
+    <path id="star" d="m0-14 4 9 10 1-8 7 2 10-8-5-8 5 2-10-8-7 10-1z"/>
+  </defs>
+  <g stroke="#9184b3">
+    <use href="#cup" transform="translate(55 46) rotate(-12)"/><use href="#summit" transform="translate(251 77) rotate(10)"/>
+    <use href="#star" transform="translate(344 195) rotate(-18)"/><use href="#medal" transform="translate(120 230) rotate(11)"/>
+    <use href="#summit" transform="translate(63 348) rotate(-9)"/><use href="#cup" transform="translate(234 342) rotate(8)"/>
+  </g>
+  <g stroke="#b38c5f">
+    <use href="#star" transform="translate(153 106) scale(.75)"/><use href="#medal" transform="translate(366 53) rotate(18)"/>
+    <use href="#summit" transform="translate(248 222) rotate(-6)"/><use href="#cup" transform="translate(42 172) rotate(12)"/>
+    <use href="#star" transform="translate(362 324) scale(.82)"/><use href="#medal" transform="translate(148 383) rotate(-18)"/>
+  </g>
+</svg>

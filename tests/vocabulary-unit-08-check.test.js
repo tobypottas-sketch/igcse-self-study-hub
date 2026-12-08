@@ -104,15 +104,15 @@ test('4. completing and retrying Unit 8 persists unit_number 8 through forms A, 
   assert.match(controller, /unitNumber:active\.unitNumber/);
 });
 
-test('5. existing Unit 1 and Unit 4 checks stay registered; Units 1 to 12 are registered and Unit 13 has no check', () => {
+test('5. existing Unit 1 and Unit 4 checks stay registered; Units 1 to 13 are registered and Unit 14 has no check', () => {
   assert.equal(unitCheckFor(1), unit1Check);
   assert.equal(unitCheckFor(4), unit4Check);
   assert.ok(unitCheckFor(2), 'Unit 2 now has its authored check');
   assert.ok(unitCheckFor(3), 'Unit 3 now has its authored check');
   assert.ok(unitCheckFor(5));
-  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1','2','3','4','5','6','7','8','9','10','11','12']);
+  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1','2','3','4','5','6','7','8','9','10','11','12','13']);
   assert.ok(unitCheckFor(9), 'Unit 9 has its authored check');
-  assert.equal(unitCheckFor(13), null);
+  assert.equal(unitCheckFor(14), null);
   assert.ok(unitCheckFor(6), 'Unit 6 keeps its check');
 });
 

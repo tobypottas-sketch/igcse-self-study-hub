@@ -6,8 +6,8 @@ import { renderVocabularyHome, renderVocabularyUnit } from '../src/vocabulary/vi
 
 const root = path => new URL(`../${path}`, import.meta.url);
 
-test('all 12 unit photographs exist locally as WebP 640w and 1600w assets with credits manifest', () => {
-  assert.deepEqual(allUnitPhotoNumbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+test('all 13 unit photographs exist locally as WebP 640w and 1600w assets with credits manifest', () => {
+  assert.deepEqual(allUnitPhotoNumbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
   const credits = readFileSync(root('assets/vocabulary/unit-photos/CREDITS.md'), 'utf8');
   for (const n of allUnitPhotoNumbers()) {
     const photo = unitPhoto(n);
@@ -33,16 +33,16 @@ test('all 12 unit photographs exist locally as WebP 640w and 1600w assets with c
     assert.ok(card.srcset.includes('640w') && card.srcset.includes('1600w'));
   }
   assert.equal(unitPhoto(0), null);
-  assert.equal(unitPhoto(13), null);
+  assert.equal(unitPhoto(14), null);
   assert.ok(!existsSync(root('.github/workflows/prepare-unit-photography.yml')), 'temporary workflow removed');
 });
 
-test('home cards and unit overview heroes render photographic layout uniformly for Units 1–12', () => {
+test('home cards and unit overview heroes render photographic layout uniformly for Units 1–13', () => {
   const units = allUnitPhotoNumbers().map(n => ({ unitNumber: n, unitTitle: UNIT_PHOTOS[n].title, mastered: n, total: 50 }));
   const homeRoot = { innerHTML: '' };
   renderVocabularyHome(homeRoot, { displayName: 'Student', units });
-  assert.equal((homeRoot.innerHTML.match(/vocab-unit-card--photo/g) ?? []).length, 12);
-  assert.equal((homeRoot.innerHTML.match(/data-unit-photo="/g) ?? []).length, 12);
+  assert.equal((homeRoot.innerHTML.match(/vocab-unit-card--photo/g) ?? []).length, 13);
+  assert.equal((homeRoot.innerHTML.match(/data-unit-photo="/g) ?? []).length, 13);
   assert.doesNotMatch(homeRoot.innerHTML, /pexels\.com/i, 'zero external Pexels requests in rendered markup');
 
   for (const n of allUnitPhotoNumbers()) {

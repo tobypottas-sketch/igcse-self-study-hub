@@ -10,11 +10,11 @@ import { openEntryPage } from './helpers/activity-entry-harness.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const browserTest = loadPlaywright() && await findChromium() ? test : test.skip;
 
-test('registry: Units 1 to 12 have their checks; units without an authored check have none', () => {
+test('registry: Units 1 to 13 have their checks; units without an authored check have none', () => {
   assert.equal(unitCheckFor(1), unit1Check);
   assert.deepEqual(Object.keys(unit1Check.forms), ['A', 'B', 'C']);
-  for (const unit of [13, 20, 0, 21, NaN, null, undefined, '13']) assert.equal(unitCheckFor(unit), null, `unit ${unit}`);
-  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+  for (const unit of [14, 20, 0, 21, NaN, null, undefined, '14']) assert.equal(unitCheckFor(unit), null, `unit ${unit}`);
+  assert.deepEqual(Object.keys(UNIT_CHECKS), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13']);
 });
 
 test('registry: a registered check with no forms is treated as no check', () => {

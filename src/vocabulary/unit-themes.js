@@ -15,7 +15,8 @@ export const UNIT_THEMES = Object.freeze({
   9: 'communication',
   10: 'education',
   11: 'human-achievements',
-  12: 'organisations-and-volunteers'
+  12: 'organisations-and-volunteers',
+  13: 'success-and-fame'
 });
 
 export function unitThemeId(unitNumber) {
