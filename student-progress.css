@@ -595,3 +595,70 @@
 .sp-intel-homework .sp-table-wrap{max-width:100%}
 .sp-intel-comparison{font-size:12px;color:#376875;margin:10px 0 0}
 .sp-intel-homework td .sp-button{border:0;padding:0;color:#087f83;text-decoration:underline;text-align:left}
+
+/* Individual student workspace — design polish, scoped to the individual profile. */
+.sp-individual-dashboard{--profile-ink:#153b48;--profile-muted:#607985;--profile-teal:#087f83;--profile-line:#dce7e9;display:grid;gap:18px;min-width:0}
+.sp-individual-toolbar{display:flex;flex-direction:column;gap:13px;margin:4px 0 0}
+.sp-individual-toolbar>span{font-size:12px;letter-spacing:.02em;color:var(--profile-muted)}
+.sp-individual-toolbar>span strong{color:var(--profile-ink);margin-left:8px}
+.sp-individual-tabs{display:flex;gap:6px;align-items:center;padding:5px;background:#e1ecee;border:1px solid #d8e5e7;border-radius:13px;overflow-x:auto;scrollbar-width:thin}
+.sp-shell .sp-individual-tabs .sp-button{display:flex;align-items:center;justify-content:center;gap:9px;flex:1 0 auto;min-height:43px;border:1px solid transparent;background:transparent;color:#47636f;font-size:13px;font-weight:650;border-radius:9px;white-space:nowrap;padding:9px 15px;transition:background .15s,box-shadow .15s,transform .15s}
+.sp-individual-tabs .sp-button span{font-size:19px;line-height:1}
+.sp-shell .sp-individual-tabs .sp-button[aria-pressed=true]{background:#fff;color:#086c70;border-color:#dce7e9;box-shadow:0 2px 5px #143c4914}
+.sp-shell .sp-individual-tabs .sp-button:hover{background:#f4faf9}
+.sp-individual-dashboard .sp-card,.sp-individual-dashboard .sp-intel-stat{border:1px solid var(--profile-line);border-radius:15px;box-shadow:0 3px 12px #183c4906;background:#fff}
+.sp-individual-dashboard .sp-intel{gap:18px;margin:0}
+.sp-individual-dashboard .sp-intel-stat{position:relative;min-height:108px;padding:18px;align-content:center;gap:6px;overflow:hidden}
+.sp-individual-dashboard .sp-intel-stat:nth-child(2){background:#0b787d;border-color:#0b787d;color:white}
+.sp-individual-dashboard .sp-intel-stat:nth-child(2)>*{color:white}
+.sp-individual-dashboard .sp-intel-stat strong{font-size:clamp(25px,3vw,38px);letter-spacing:-.04em;line-height:1.05}
+.sp-individual-dashboard .sp-intel-stat small{font-size:13px;font-weight:650}
+.sp-individual-dashboard .sp-intel-stat span{font-size:12px}
+.sp-individual-dashboard .sp-intel .sp-card{padding:22px}
+.sp-individual-dashboard .sp-intel h3{font-size:19px;letter-spacing:-.02em}
+.sp-individual-dashboard .sp-person-head{align-items:center;gap:16px}
+.sp-individual-dashboard .sp-person-head>label,.sp-individual-dashboard .sp-intel-toggle label{display:flex;align-items:center;gap:8px;flex-direction:row;color:var(--profile-muted);font-size:12px;font-weight:600}
+.sp-individual-dashboard select{appearance:auto;min-height:40px;max-width:100%;padding:8px 12px;border:1px solid #cddfe2;border-radius:9px;background:#f9fcfc;color:var(--profile-ink);font:inherit;font-size:13px}
+.sp-individual-dashboard .sp-intel-toggle{gap:4px;padding:4px;background:#f0f5f5;border-radius:10px}
+.sp-individual-dashboard .sp-intel-toggle .sp-button{min-height:35px;border-color:transparent;background:transparent;font-size:12px;font-weight:650;border-radius:7px}
+.sp-individual-dashboard .sp-intel-toggle .sp-button[aria-pressed=true]{background:white;border-color:#dce7e9;box-shadow:0 1px 4px #143c4910;color:#087f83}
+.sp-individual-dashboard .sp-evidence-card{padding:14px 20px!important}
+.sp-individual-dashboard .sp-evidence-card p{font-size:12px;line-height:1.65;margin:8px 0 0}
+.sp-individual-dashboard .sp-intel-segments{height:8px;background:#e9a8a8}
+.sp-trend-frame{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;margin-top:20px;min-width:0}
+.sp-trend-axis{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:11px;color:#718994;font-variant-numeric:tabular-nums;height:180px;padding-top:16px;box-sizing:border-box}
+.sp-individual-dashboard .sp-intel-chart{height:205px;display:flex;align-items:stretch;padding:14px 0 0;gap:8px;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#e5edef 25%);background-size:100% 160px;background-repeat:no-repeat;background-position:0 14px;overflow-x:auto;overflow-y:hidden}
+.sp-individual-dashboard .sp-intel-chartday{flex:1 0 38px;display:grid;grid-template-rows:160px 20px;gap:8px;height:auto;min-width:0;align-items:stretch;justify-content:stretch;outline-offset:-2px}
+.sp-trend-column{display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #d4e1e3;min-width:0}
+.sp-individual-dashboard .sp-intel-chartday i{position:relative;width:64%;max-width:44px;background:linear-gradient(180deg,#209fa2,#087f83);border-radius:6px 6px 0 0;min-height:0;box-sizing:border-box}
+.sp-trend-column i span{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-style:normal;font-size:11px;font-weight:700;color:#335663;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sp-individual-dashboard .sp-intel-chartday small{text-align:center;font-size:11px}
+.sp-individual-dashboard .sp-intel-chartday:hover i,.sp-individual-dashboard .sp-intel-chartday:focus-visible i{filter:brightness(1.12)}
+.sp-individual-dashboard .sp-intel .sp-table{border-collapse:separate;border-spacing:0;width:100%}
+.sp-individual-dashboard .sp-intel .sp-table th,.sp-individual-dashboard .sp-intel .sp-table td{font-size:13px;padding:14px 12px;text-align:left;vertical-align:middle}
+.sp-individual-dashboard .sp-intel .sp-table thead th{background:#f1f6f7;color:#54717e;font-size:11px;text-transform:uppercase;letter-spacing:.045em}
+.sp-individual-dashboard .sp-intel .sp-table tbody th{background:transparent;color:var(--profile-ink);font-weight:650}
+.sp-individual-dashboard .sp-intel .sp-table tbody tr:nth-child(even){background:#f9fbfc}
+.sp-individual-dashboard .sp-intel .sp-table tbody tr:hover{background:#f0f7f7}
+.sp-accuracy-meter{display:grid;gap:6px;min-width:80px;max-width:140px}
+.sp-accuracy-meter>strong{font-size:15px;font-variant-numeric:tabular-nums}
+.sp-accuracy-meter>span{height:6px;background:#e6edef;border-radius:99px;overflow:hidden}
+.sp-accuracy-meter i{height:100%;display:block;border-radius:99px;background:#7796a2}
+.sp-accuracy-meter i[data-status=Strong]{background:#168477}
+.sp-accuracy-meter i[data-status=Developing]{background:#d6a044}
+.sp-accuracy-meter i[data-status="Needs attention"]{background:#cf5959}
+.sp-individual-dashboard .sp-intel-status,.sp-homework-status{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:99px;font-size:11px;font-weight:650;white-space:nowrap;background:#edf2f4;color:#506a76}
+.sp-homework-status[data-status=completed]{background:#e3f4ec;color:#17684e}
+.sp-homework-status[data-status=completed_late],.sp-homework-status[data-status=in_progress]{background:#fcf0d9;color:#83550b}
+.sp-homework-status[data-status=overdue]{background:#fce9e7;color:#9a3030}
+.sp-individual-dashboard .sp-intel-focus{margin:12px 0;padding:15px 17px;border-radius:8px;background:#eaf5f4;border-left:3px solid #087f83;font-size:14px;line-height:1.55}
+.sp-individual-dashboard .sp-intel-homework-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.sp-individual-dashboard .sp-intel-homework-stats span{display:grid;gap:6px;white-space:normal;padding:14px;background:#f5f9fa;border-radius:11px}
+.sp-individual-dashboard .sp-intel-homework-stats strong{font-size:24px}
+.sp-area-line{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #e2ebed;padding:12px 0;flex-wrap:wrap;font-size:13px}
+.sp-area-line span{color:var(--profile-muted)}
+.sp-individual-dashboard button:active{transform:translateY(1px);filter:brightness(.96)}
+.sp-individual-dashboard button:focus-visible,.sp-individual-dashboard select:focus-visible{outline:3px solid #087f83;outline-offset:2px}
+@media(max-width:850px){.sp-individual-dashboard .sp-intel-homework-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.sp-individual-dashboard .sp-intel .sp-table-wrap{overflow-x:auto;max-width:100%}}
+@media(max-width:560px){.sp-individual-dashboard{gap:12px}.sp-individual-dashboard .sp-intel .sp-card{padding:14px}.sp-individual-dashboard .sp-intel-stat{padding:13px;min-height:92px}.sp-individual-dashboard .sp-person-head{align-items:flex-start;flex-direction:column}.sp-individual-dashboard .sp-intel-homework-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-individual-dashboard .sp-intel .sp-table th,.sp-individual-dashboard .sp-intel .sp-table td{padding:10px;white-space:nowrap}.sp-trend-frame{grid-template-columns:35px minmax(0,1fr);gap:5px}.sp-shell .sp-individual-tabs .sp-button{padding:8px 12px}.sp-individual-dashboard .sp-intel-toggle label{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.sp-individual-dashboard *{transition:none!important}}
