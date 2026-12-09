@@ -86,8 +86,8 @@ begin
            -- 'light' describes the presented scaffold, not proven assistance use.
            -- Never infer assisted=true without an explicit assistance event.
            else null end as assisted,
-      case when e.metadata->>'attempt_number' ~ '^[0-9]{1,6}             then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
-      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}             then (e.metadata->>'unit_number')::integer else null end as unit_number,
+      case when e.metadata->>'attempt_number' ~ '^[0-9]{1,6}$' then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
+      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}$' then (e.metadata->>'unit_number')::integer else null end as unit_number,
       e.metadata->>'pathway_id' as pathway_id,
       e.metadata->>'occurrence_id' as occurrence_id,
       e.metadata->>'mission_id' as session_id,
@@ -713,8 +713,7 @@ revoke all on function public.student_learning_intelligence(uuid,timestamptz,tim
 grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) to authenticated;
 
              then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
-      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}
-             then (e.metadata->>'unit_number')::integer else null end as unit_number,
+      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}$' then (e.metadata->>'unit_number')::integer else null end as unit_number,
       e.metadata->>'pathway_id' as pathway_id,
       e.metadata->>'occurrence_id' as occurrence_id,
       e.metadata->>'mission_id' as session_id,
@@ -1965,8 +1964,7 @@ revoke all on function public.student_learning_intelligence(uuid,timestamptz,tim
 grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) to authenticated;
 
              then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
-      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}
-             then (e.metadata->>'unit_number')::integer else null end as unit_number,
+      case when e.metadata->>'unit_number' ~ '^[0-9]{1,3}$' then (e.metadata->>'unit_number')::integer else null end as unit_number,
       e.metadata->>'pathway_id' as pathway_id,
       e.metadata->>'occurrence_id' as occurrence_id,
       e.metadata->>'mission_id' as session_id,
