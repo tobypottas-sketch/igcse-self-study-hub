@@ -749,7 +749,7 @@ export async function bootApp(clientOverride = null) {
       mount.textContent = 'Loading homework…';
       root.replaceChildren(mount);
       try {
-        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1');
+        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1');
         if (mount.isConnected) await openHomework({ mount, client, staff, onBack: renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');

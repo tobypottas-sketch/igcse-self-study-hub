@@ -148,7 +148,9 @@ for (const selected of [false, true]) {
     await page.locator('input[name="class"][value="c1"]').check();
     if (selected) {
       await page.getByRole('radio', { name: 'Selected students' }).check();
+      await page.getByRole('button',{name:'Choose students'}).click();
       await page.getByRole('checkbox', { name: 'Example Student' }).check();
+      await page.getByRole('button',{name:'Done',exact:true}).click();
     } else {
       await expect(page.getByRole('radio', { name: 'Entire class' })).toBeChecked();
     }
@@ -351,4 +353,30 @@ test('compact notification panel centers close glyph and uses full-size completi
  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
-test('publish to multiple classes independently',async({page})=>{await open(page);await page.getByRole('button',{name:'Create homework'}).click();await page.getByLabel('Title').fill('Shared homework');await page.getByRole('button',{name:'Select all',exact:true}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(2);await page.getByRole('button',{name:'Clear selection'}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(0);await page.getByRole('button',{name:'Select all',exact:true}).click();await page.getByRole('radio',{name:'Selected students'}).check();await page.locator('[data-hw-class-roster="c1"] input[value="s1"]').check();await page.locator('[data-hw-class-roster="c2"] input[value="s2"]').check();await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,10)+'T18:00');await page.getByRole('button',{name:'Preview',exact:true}).click();await page.getByRole('button',{name:'Publish to 2 classes'}).click();await expect(page.getByText('Homework published to 2 classes.')).toBeVisible();const calls=await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args));expect(calls.map(c=>c.p_class)).toEqual(['c1','c2']);expect(calls.map(c=>c.p_students)).toEqual([['s1'],['s2']]);expect(new Set(calls.map(c=>c.p_request)).size).toBe(2);});
+test('publish to multiple classes independently',async({page})=>{await open(page);await page.getByRole('button',{name:'Create homework'}).click();await page.getByLabel('Title').fill('Shared homework');await page.getByRole('button',{name:'Select all',exact:true}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(2);await page.getByRole('button',{name:'Clear selection'}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(0);await page.getByRole('button',{name:'Select all',exact:true}).click();await page.getByRole('radio',{name:'Selected students'}).check();await page.getByRole('button',{name:'Choose students'}).click();await page.locator('[data-hw-class-roster="c1"] input[value="s1"]').check();await page.locator('[data-hw-class-roster="c2"] summary').click();await page.locator('[data-hw-class-roster="c2"] input[value="s2"]').check();await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,10)+'T18:00');await page.getByRole('button',{name:'Preview',exact:true}).click();await page.getByRole('button',{name:'Publish to 2 classes'}).click();await expect(page.getByText('Homework published to 2 classes.')).toBeVisible();const calls=await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args));expect(calls.map(c=>c.p_class)).toEqual(['c1','c2']);expect(calls.map(c=>c.p_students)).toEqual([['s1'],['s2']]);expect(new Set(calls.map(c=>c.p_request)).size).toBe(2);});
+
+test('student picker stays compact, searches and preserves selections',async({page},info)=>{
+  await open(page);await page.getByRole('button',{name:'Create homework'}).click();
+  await page.locator('input[name="class"][value="c1"]').check();
+  await page.getByRole('radio',{name:'Selected students'}).check();
+  await page.getByRole('button',{name:'Choose students'}).click();
+  const dialog=page.getByRole('dialog',{name:'Choose students'});
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('searchbox',{name:'Search students'}).fill('Example');
+  await expect(dialog.getByRole('checkbox',{name:'Other Student'})).toBeHidden();
+  await dialog.getByRole('checkbox',{name:'Example Student'}).check();
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('[data-hw-student-count]')).toHaveText('1 student selected');
+  await page.getByRole('button',{name:'Edit selection'}).click();
+  await expect(dialog.getByRole('checkbox',{name:'Example Student'})).toBeChecked();
+  await dialog.getByRole('button',{name:'Select all in this class'}).click();
+  await expect(dialog.locator('[data-hw-picker-count]')).toHaveText('2 students selected');
+  await dialog.getByRole('button',{name:'Clear this class'}).click();
+  await expect(dialog.locator('[data-hw-picker-count]')).toHaveText('0 students selected');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('[data-hw-student-count]')).toHaveText('0 students selected');
+  await verifyLayout(page);
+  await page.screenshot({path:info.outputPath('compact-recipient-composer.png'),fullPage:true});
+});
