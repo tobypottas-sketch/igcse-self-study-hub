@@ -251,9 +251,15 @@ begin
   history_total as (select count(*) total from filtered),
   history as (
     select coalesce(jsonb_agg(to_jsonb(t) order by t.recorded_at desc),'[]'::jsonb) data
-    from (select recorded_at,unit_number,pathway_id,occurrence_id,
-      question_family,correct,assisted,attempt_number,source,session_id
-      from filtered where p_include_history order by recorded_at desc,attempt_id desc nulls last
+    from (select f.recorded_at,f.unit_number,f.pathway_id,f.occurrence_id,
+      v.term as vocabulary_target,f.question_family,f.correct,f.assisted,
+      f.attempt_number,f.source,f.session_id
+      from filtered f
+      left join public.vocabulary_unit_occurrences o
+        on o.occurrence_id=f.occurrence_id and o.unit_number=f.unit_number
+      left join public.vocabulary_items v on v.vocabulary_id=o.vocabulary_id
+      where p_include_history
+      order by f.recorded_at desc,f.attempt_id desc nulls last
       limit p_limit offset p_offset) t
   )
   select jsonb_build_object(
