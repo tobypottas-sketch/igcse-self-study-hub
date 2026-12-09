@@ -4,6 +4,9 @@ on:
     paths:
       - .github/workflows/vocabulary-builder-ci.yml
       - "src/reporting/**"
+      - "supabase/migrations/*_student_learning_intelligence.sql"
+      - "scripts/test-student-intelligence-db.mjs"
+      - "tests/student-intelligence.test.js"
       - "scripts/test-student-progress-db.mjs"
       - "scripts/test-vocabulary-reporting-summary.mjs"
       - "supabase/migrations/*_vocabulary_usage_summary.sql"
@@ -67,7 +70,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run class/admin authorization regressions
-        run: node --test tests/teacher-class-access-hotfix.test.js tests/admin-class-assignment-roles.test.js tests/admin-class-rename-backend.test.js tests/admin-view.test.js tests/teacher-student-password-reset.test.js tests/admin-import.test.js tests/admin-import-view.test.js tests/admin-class-roster-ux.test.mjs tests/teacher-class-login-cards.test.js tests/admin-provision-validation.test.js tests/app-state.test.js tests/admin-activity-data.test.js tests/home-merit-alert.test.js tests/teacher-activity-security.test.mjs tests/merit-pathways-per-class.test.js tests/student-progress-reporting.test.js tests/admin-activity-model.test.js tests/admin-activity-list-navigation.test.mjs tests/vocabulary-teacher-data.test.js tests/student-progress-overview.test.mjs tests/student-progress-cache.test.mjs
+        run: node --test tests/teacher-class-access-hotfix.test.js tests/admin-class-assignment-roles.test.js tests/admin-class-rename-backend.test.js tests/admin-view.test.js tests/teacher-student-password-reset.test.js tests/admin-import.test.js tests/admin-import-view.test.js tests/admin-class-roster-ux.test.mjs tests/teacher-class-login-cards.test.js tests/admin-provision-validation.test.js tests/app-state.test.js tests/admin-activity-data.test.js tests/home-merit-alert.test.js tests/teacher-activity-security.test.mjs tests/merit-pathways-per-class.test.js tests/student-progress-reporting.test.js tests/admin-activity-model.test.js tests/admin-activity-list-navigation.test.mjs tests/vocabulary-teacher-data.test.js tests/student-progress-overview.test.mjs tests/student-progress-cache.test.mjs tests/student-intelligence.test.js
   activity-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 7
@@ -108,3 +111,6 @@ jobs:
         run: node scripts/test-student-progress-db.mjs
       - name: Verify vocabulary summary authorisation, accuracy and payload bounds
         run: node scripts/test-vocabulary-reporting-summary.mjs
+
+      - name: Verify individual analytics RPC permissions and evidence
+        run: node scripts/test-student-intelligence-db.mjs

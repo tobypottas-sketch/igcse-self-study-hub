@@ -58,7 +58,7 @@ function progressBar(count, target) {
   return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="Missions completed"></progress><span>${count}/${target} missions</span></div>`;
 }
 
-export async function openHomework({ mount, client, staff, onBack, practiceHref = (unit, pathway) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}` }) {
+export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, practiceHref = (unit, pathway) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
   mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
@@ -585,6 +585,7 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
       homeworkRpc(client, 'homework_catalogue'),
       staff ? homeworkRpc(client, 'homework_classes') : Promise.resolve([])
     ]);
-    await overview();
+    if (staff && focusAssignmentId) await detail(focusAssignmentId);
+    else await overview();
   });
 }
