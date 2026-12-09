@@ -6,7 +6,7 @@ const viewports = [1920, 1440, 1024, 768, 390];
 
 test.use({ actionTimeout: 5000 });
 
-async function open(page, { populated = false, staff = true, url = hub } = {}) {
+async function open(page, { populated = false, staff = true, url = hub, realisticClasses = false } = {}) {
   await page.route(url + 'homework-test', route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14,10 +14,12 @@ async function open(page, { populated = false, staff = true, url = hub } = {}) {
       <body><div id="mount"></div></body></html>`
   }));
   await page.goto(url + 'homework-test');
-  await page.evaluate(async ({ populated, staff }) => {
+  await page.evaluate(async ({ populated, staff, realisticClasses }) => {
     const { openHomework } = await import(new URL('src/homework/centre.js', location.href).href);
     const student = { id: 's1', name: 'Example Student' };
-    const classes = [{ id: 'c1', name: 'Example Class' }, { id: 'c2', name: 'Other Class' }];
+    const classes = realisticClasses
+      ? ['G9 ESL 1','G9 ESL 2','G9 ESL 3','G9 ESL 4','G9 ESL 5','G9 ESL+EFL','G10 ESL 1','G10 ESL 2','G10 ESL 4','G10 ESL 5','G10 ESL 6','G10 ESL 7','G11 ESL 1','G11 ESL 2','G11 ESL 3','TEST CLASS'].map((name,i)=>({name,id:'c'+(i+1)}))
+      : [{ id: 'c1', name: 'Example Class' }, { id: 'c2', name: 'Other Class' }];
     const due = new Date(Date.now() + 86400000 * 7).toISOString();
     const assignment = {
       id: 'a1', title: 'Vocabulary review', instructions: '', class_name: classes[0].name, class_id: 'c1',
@@ -58,7 +60,7 @@ async function open(page, { populated = false, staff = true, url = hub } = {}) {
         }
       }
     } });
-  }, { populated, staff });
+  }, { populated, staff, realisticClasses });
 }
 
 async function verifyLayout(page) {
@@ -407,5 +409,43 @@ for(const width of [390,768,1440]){
   await page.screenshot({path:info.outputPath('student-picker-polish-'+width+'.png')});
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
   await expect(page.locator('[data-hw-student-count]')).toHaveText('1 student selected');
+ });
+}
+
+for(const width of [390,768,1024,1440,1920]){
+ test('full-width audience removes wasted column with 16 real-shaped classes '+width,async({page},info)=>{
+  await page.setViewportSize({width,height:1000});
+  await open(page,{realisticClasses:true});
+  await page.getByRole('button',{name:'Create homework'}).click();
+  const form=page.locator('.hw-composer');
+  const details=form.locator('[aria-labelledby="hw-assignment-details"]');
+  const practice=form.locator('[aria-labelledby="hw-practice"]');
+  const audience=form.locator('[aria-labelledby="hw-audience"]');
+  const d=await details.boundingBox(),p=await practice.boundingBox(),a=await audience.boundingBox(),f=await form.boundingBox();
+  expect(Math.abs(a.width-f.width)).toBeLessThan(3);
+  expect(a.y).toBeGreaterThanOrEqual(Math.max(d.y+d.height,p.y+p.height)-1);
+  expect(a.y-Math.max(d.y+d.height,p.y+p.height)).toBeLessThan(24);
+  if(width>800){expect(Math.abs(d.y-p.y)).toBeLessThan(2);expect(Math.abs(d.height-p.height)).toBeLessThan(2);}
+  else{expect(p.y).toBeGreaterThanOrEqual(d.y+d.height-1);}
+  await expect(form.locator('input[name="class"]')).toHaveCount(16);
+  const g9=await form.getByRole('region',{name:'Grade 9',exact:true}).boundingBox();
+  const g10=await form.getByRole('region',{name:'Grade 10',exact:true}).boundingBox();
+  const g11=await form.getByRole('region',{name:'Grade 11',exact:true}).boundingBox();
+  if(width>800){expect(Math.abs(g9.y-g10.y)).toBeLessThan(2);expect(Math.abs(g9.y-g11.y)).toBeLessThan(2);expect(g9.x<g10.x&&g10.x<g11.x).toBe(true);}
+  await expect(form.locator('.hw-class-groups')).toHaveCSS('overflow-y','visible');
+  await form.getByRole('checkbox',{name:'Grade 9',exact:true}).check();
+  await expect(form.locator('input[name="class"]:checked')).toHaveCount(6);
+  await form.getByRole('button',{name:'Clear selection',exact:true}).click();
+  await form.getByRole('checkbox',{name:'G11 ESL 3',exact:true}).check();
+  await form.getByRole('radio',{name:'Selected students'}).check();
+  await expect(form.getByRole('button',{name:'Choose students'})).toBeEnabled();
+  await verifyLayout(page);
+  await page.screenshot({path:info.outputPath('full-width-composer-'+width+'.png'),fullPage:true});
+  await form.getByRole('button',{name:'Choose students'}).click();
+  const dialog=page.getByRole('dialog',{name:'Choose students'});
+  await dialog.getByRole('checkbox',{name:'Example Student'}).check();
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(form.locator('[data-hw-student-count]')).toHaveText('1 student selected');
+  await expect(form.getByRole('checkbox',{name:'TEST CLASS',exact:true})).not.toBeChecked();
  });
 }

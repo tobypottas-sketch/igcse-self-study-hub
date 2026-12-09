@@ -684,15 +684,27 @@
 .hw-centre .hw-class-picker{min-width:0;padding:0;border:0;margin:0 0 1rem}.hw-class-picker legend{font-weight:700;margin-bottom:.5rem}.hw-class-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.6rem}.hw-class-toolbar strong{color:#087578;font-size:.85rem}.hw-centre .hw-class-toolbar .button{font-size:.8rem;padding:.45rem .7rem;min-height:36px}.hw-class-groups{display:grid;gap:.55rem;max-height:19rem;overflow:auto;padding:2px;overscroll-behavior:contain}.hw-class-group{background:#f5f9f9;border:1px solid #dbe7e8;border-radius:10px;padding:.55rem;min-width:0}.hw-centre .hw-class-group-title{font-weight:750;background:transparent;border:0}.hw-class-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}.hw-centre .hw-class-grid .hw-check{margin:0;min-height:40px;padding:.45rem;background:#fff;overflow-wrap:anywhere}.hw-centre .hw-class-grid .hw-check:has(input:checked){background:#e6f5f1;border-color:#68a49f}[data-hw-class-summary]{font-size:.8rem;color:#49636e;overflow-wrap:anywhere}[data-hw-class-roster] h4{color:#087578}@media(max-width:480px){.hw-class-grid{grid-template-columns:1fr}.hw-class-groups{max-height:16rem}}
 
 /* Compact homework composer: independent panel heights, modal recipient selection. */
-.hw-centre .hw-composer{grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);grid-template-areas:"details audience" "practice audience" "footer footer";align-items:start;grid-template-rows:auto 1fr auto;gap:12px}
+.hw-centre .hw-composer{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"details practice" "audience audience" "footer footer";align-items:stretch;grid-template-rows:auto auto auto;gap:12px}
 .hw-centre .hw-composer>[aria-labelledby="hw-assignment-details"]{grid-area:details}
 .hw-centre .hw-composer>[aria-labelledby="hw-audience"]{grid-area:audience}
 .hw-centre .hw-composer>.hw-practice{grid-area:practice}
 .hw-centre .hw-composer>.hw-form-footer{grid-area:footer;justify-content:space-between;align-items:center;background:white;border:1px solid #dbe7e8;border-radius:12px;padding:10px 14px;gap:12px;flex-wrap:wrap}
 .hw-centre .hw-composer .hw-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-.hw-centre .hw-class-groups{max-height:none;overflow:visible;gap:6px;padding:0}
+.hw-centre .hw-class-groups{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;max-height:none;overflow:visible;gap:10px;padding:0}
+.hw-centre .hw-class-groups[data-columns="1"]{grid-template-columns:minmax(0,1fr)}
+.hw-centre .hw-class-groups[data-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hw-centre .hw-grade-column{display:grid;gap:8px;min-width:0;align-content:start}
+.hw-centre .hw-composer>.hw-practice .hw-fields{grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+.hw-centre .hw-composer>.hw-practice .hw-fields>label:nth-child(-n+2){grid-column:1/-1}
+.hw-centre .hw-composer>[aria-labelledby="hw-assignment-details"]{grid-template-rows:auto auto 1fr}
+.hw-centre .hw-composer>[aria-labelledby="hw-assignment-details"]>label:last-child{display:flex;flex-direction:column;min-height:0}
+.hw-centre .hw-composer>[aria-labelledby="hw-assignment-details"] textarea{flex:1;min-height:96px;resize:vertical}
+.hw-centre .hw-composer [data-hw-class-summary]{margin:.4rem 0 0}
+.hw-centre .hw-composer .hw-recipients{margin:0;padding-top:8px}
+
 .hw-centre .hw-class-group{padding:6px}
-.hw-centre .hw-class-grid{gap:4px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.hw-centre .hw-class-grid{gap:4px;grid-template-columns:minmax(0,1fr)}
+.hw-centre .hw-class-groups[data-columns="1"] .hw-class-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .hw-centre .hw-class-grid .hw-check,.hw-centre .hw-class-group-title{min-height:32px;padding:5px 7px;font-size:.85rem;line-height:1.3;gap:6px}
 .hw-centre .hw-class-group-title{margin:0 0 4px}
 .hw-centre .hw-class-picker{margin-bottom:.4rem}
@@ -722,7 +734,9 @@
 .hw-student-grid .hw-check[hidden],.hw-student-dialog [data-hw-no-match][hidden]{display:none}
 .hw-student-dialog-footer{border-bottom:0;border-top:1px solid #dbe7e8;font-size:.8rem;color:#49636e;flex-wrap:wrap}
 .hw-centre .hw-student-dialog .button:active,.hw-centre .hw-recipient-summary .button:active{transform:translateY(1px)}
-@media(max-width:800px){.hw-centre .hw-composer{grid-template-columns:minmax(0,1fr);grid-template-areas:"details" "audience" "practice" "footer";grid-template-rows:auto}}
+@media(max-width:800px){.hw-centre .hw-composer{grid-template-columns:minmax(0,1fr);grid-template-areas:"details" "practice" "audience" "footer";grid-template-rows:auto;align-items:start}.hw-centre .hw-class-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.hw-centre .hw-grade-column:last-child:nth-child(3){grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.hw-centre .hw-class-groups,.hw-centre .hw-class-groups[data-columns="2"],.hw-centre .hw-grade-column:last-child:nth-child(3){grid-template-columns:minmax(0,1fr)}.hw-centre .hw-class-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.hw-centre .hw-class-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.hw-centre .hw-class-grid .hw-check,.hw-centre .hw-class-group-title,.hw-centre .hw-student-grid .hw-check{min-height:44px}.hw-centre .hw-composer .hw-fields,.hw-student-grid{grid-template-columns:1fr}.hw-student-dialog-header,.hw-student-dialog-tools,.hw-student-dialog-footer,.hw-student-dialog-body{padding:10px}.hw-centre .hw-student-dialog{max-height:92dvh}}
 
 /* Student recipient picker: match the Hub's compact teal/navy dialog language. */
@@ -808,3 +822,8 @@
  .hw-centre .hw-student-dialog-footer{padding:8px 10px}
 }
 @media(prefers-reduced-motion:reduce){.hw-picker-chevron,.hw-centre .hw-student-grid .hw-check{transition:none}}
+
+/* Keep date inputs and long unit names within their half-width practice card. */
+.hw-centre .hw-composer .hw-fields>label{min-width:0}
+.hw-centre .hw-composer .hw-fields :is(input,select){min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:480px){.hw-centre .hw-composer>.hw-practice .hw-fields{grid-template-columns:minmax(0,1fr)}}
