@@ -198,6 +198,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     oldRelease = false;
 
     const requestCount = requests.length;
+    const moduleDiscrepancies = [];
     for (const [label, page] of [['returning', warm], ['fresh', await browser.newPage()]]) {
       const hits = await load(page);
       assert.ok(!hits.some(url => [lazyHomework, lazyStudentNotifications, homeworkReference].some(path => url.startsWith('/' + path))), 'Homework stays off the startup path');
@@ -237,10 +238,16 @@ for (const [label, previousRelease, priorHubVersion] of [
         const expectedUrls = path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
-        assert.deepEqual([...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort(),
-          expectedUrls.sort(), `${label}: ${path}`);
+        const actualUrls = [...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort();
+        try {
+          assert.deepEqual(actualUrls, expectedUrls.sort(), `${label}: ${path}`);
+        } catch (error) {
+          if (error.code !== 'ERR_ASSERTION') throw error;
+          moduleDiscrepancies.push(`${label}: ${path}\n  expected: ${JSON.stringify(expectedUrls)}\n  actual:   ${JSON.stringify(actualUrls)}`);
+        }
       }
     }
+    assert.equal(moduleDiscrepancies.length, 0, `Module cache discrepancies (${moduleDiscrepancies.length}):\n${moduleDiscrepancies.join('\n')}`);
     assert.ok(requests.includes(directory + 'question-quality-gate.js?v=' + version));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + version));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=classes-navigation-v1'));
