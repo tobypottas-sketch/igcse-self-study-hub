@@ -133,6 +133,26 @@ function classroomSummary(model) {
   const count=model.pendingMerits;
   return `<div class="home-classroom-summary"><p class="home-classroom-summary__eyebrow">MY CLASSROOM</p><div class="home-classroom-summary__metrics"><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 6a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></svg></span><div><strong>${model.assignedClassCount??'—'}</strong><small>My classes</small></div></div><div class="home-classroom-summary__metric"><span class="home-classroom-summary__icon home-classroom-summary__icon--merit" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></span><div><strong>${loaded?escapeHtml(count):'—'}</strong><small>Pending merits</small></div></div></div><button type="button" class="button button--primary home-classroom-summary__action" data-action="activity" data-review-mode="${loaded&&count===0?'classes':'merits'}">${loaded&&count===0?'View my classes':'Review merits'} <span aria-hidden="true">→</span></button></div>`;
 }
+function studentHomeworkCard() {
+  return `<button type="button" class="home-homework-card" data-action="homework-centre" data-homework-state="unknown">
+    <span class="home-homework-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 11 1.5 1.5L12 10m2 2h2m-8 4 1.5 1.5L12 15m2 2h2"/></svg></span>
+    <span class="home-homework-card__copy"><span class="home-homework-card__eyebrow" data-homework-eyebrow>YOUR ASSIGNMENTS</span><strong>My Homework</strong><span class="home-homework-card__description" data-homework-description>View your assigned practice and deadlines.</span></span>
+    <span class="home-homework-card__right"><span class="home-homework-card__count" data-homework-count aria-live="polite" hidden></span><span class="home-homework-card__cta" data-homework-cta>View homework <span aria-hidden="true">→</span></span></span>
+  </button>`;
+}
+
+export function updateHomeHomeworkCount(root, count) {
+  const card=root.querySelector('[data-homework-state]');
+  if(!card||!Number.isInteger(count)||count<0)return;
+  card.dataset.homeworkState=count>0?'outstanding':'clear';
+  card.querySelector('[data-homework-eyebrow]').textContent=count>0?'HOMEWORK ASSIGNED':'YOUR ASSIGNMENTS';
+  const badge=card.querySelector('[data-homework-count]');
+  badge.hidden=false;
+  badge.textContent=count>0?count+' outstanding':'All caught up';
+  card.querySelector('[data-homework-description]').textContent=count>0?'Complete your assigned practice before the deadline.':'No outstanding homework. View your assignment history.';
+  card.querySelector('[data-homework-cta]').innerHTML=(count>0?'Start homework':'View homework')+' <span aria-hidden="true">→</span>';
+}
+
 export function renderHome(root, profile, apps, activityDashboard = null, { registry = DEFAULT_REGISTRY, autoOpenMerits = true, demo = false } = {}) {
   const model = buildHomeModel(profile, apps, activityDashboard);
   const skills = skillSummaries(model.apps, registry);
@@ -214,7 +234,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
       </header>
 
       ${!staffWorkspace?`<div data-merit-banner>${renderMeritAlert(model)}</div>`:''}
-      ${profile.role === 'student' ? '<button type="button" class="button" data-action="homework-centre">My Homework <span data-homework-count></span></button>' : ''}
+      ${profile.role === 'student' ? (demo ? '<button type="button" class="button" data-action="homework-centre">My Homework <span data-homework-count></span></button>' : studentHomeworkCard()) : ''}
       ${staffTools}
       ${meritPopupMarkup(model, profile, activityDashboard !== null)}
 

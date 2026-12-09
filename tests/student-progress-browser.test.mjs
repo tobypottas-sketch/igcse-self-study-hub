@@ -357,7 +357,11 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await page.locator('[data-action="student-progress"]').count(),0);
         assert.equal(await page.evaluate(()=>window.progressFixture.queries),0);
         if(role==='student' && active && !reset){
-          await page.getByRole('button',{name:'My Homework · 1 outstanding'}).waitFor();
+          const homework=page.locator('button[data-action="homework-centre"][data-homework-state="outstanding"]');
+          await homework.waitFor({state:'visible'});
+          assert.match(await homework.innerText(),/My Homework/);
+          assert.equal(await homework.locator('[data-homework-count]').innerText(),'1 outstanding');
+          assert.match(await homework.locator('[data-homework-cta]').innerText(),/Start homework/);
           assert.equal(await page.evaluate(()=>window.progressFixture.homeworkQueries),1);
           await page.waitForFunction(()=>window.progressFixture.notificationQueries===1);
           assert.equal(await page.evaluate(()=>window.progressFixture.queries),0);

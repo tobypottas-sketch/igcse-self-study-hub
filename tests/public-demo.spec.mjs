@@ -29,7 +29,12 @@ for (const [width, height] of sizes) {
 
     async function capture(label) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), label).toBe(true);
+      // Route changes enable previously inactive stylesheets. Measure after styles,
+      // fonts, artwork and finite question transitions have settled, not during the switch.
+      if(label==='battle') {
+        await expect.poll(()=>page.evaluate(()=>[...document.querySelectorAll('[data-demo-battles-sheet]')].every(sheet=>sheet.media==='all'&&!!sheet.sheet)),{message:'Battle stylesheets active',timeout:5000}).toBe(true);
+      }
+      await page.evaluate(()=>document.fonts.ready.then(()=>undefined));
       await page.evaluate(async () => {
         const visible = [...document.images].filter(image => {
           const rect = image.getBoundingClientRect();
@@ -40,6 +45,11 @@ for (const [width, height] of sizes) {
           .filter(animation => Number.isFinite(animation.effect.getComputedTiming().endTime));
         await Promise.allSettled([...visible.map(image => image.decode()), ...transitions.map(animation => animation.finished)]);
       });
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      // Preserve the strict viewport assertion; report actual overflowing elements if it fails.
+      const geometry=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,
+        overflow:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+1;}).slice(0,12).map(el=>({tag:el.tagName,className:String(el.className),right:Math.round(el.getBoundingClientRect().right)}))}));
+      expect(geometry.scrollWidth, label+' '+JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.width+1);
       await page.screenshot({ path: directory + '/' + label + '.png', animations: 'disabled' });
     }
 

@@ -449,3 +449,44 @@ for(const width of [390,768,1024,1440,1920]){
   await expect(form.getByRole('checkbox',{name:'TEST CLASS',exact:true})).not.toBeChecked();
  });
 }
+
+for(const width of [390,768,1440]){
+ test('student home homework card is prominent and count-aware '+width,async({page},info)=>{
+  await page.setViewportSize({width,height:900});
+  await page.route(hub+'home-card-test',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css"><main id="mount"></main>'}));
+  await page.goto(hub+'home-card-test');
+  await page.evaluate(async()=>{
+   const {renderHome,updateHomeHomeworkCount}=await import('./src/views/home.js');
+   const root=document.querySelector('#mount');
+   const profile={display_name:'Example Student',role:'student',active:true,must_change_password:false};
+   renderHome(root,profile,[],null,{autoOpenMerits:false});
+   window.setHomeworkCount=count=>updateHomeHomeworkCount(root,count);
+   root.addEventListener('click',e=>{if(e.target.closest('[data-action="homework-centre"]'))root.dataset.homeworkOpened='yes';});
+   window.renderTeacher=()=>renderHome(root,{...profile,role:'teacher'},[],null,{autoOpenMerits:false});
+  });
+  const card=page.locator('.home-homework-card');
+  await expect(card).toBeVisible();
+  await expect(card.locator('[data-homework-count]')).toBeHidden();
+  await page.evaluate(()=>window.setHomeworkCount(1));
+  await expect(card).toHaveAttribute('data-homework-state','outstanding');
+  await expect(card).toContainText('HOMEWORK ASSIGNED');
+  await expect(card).toContainText('1 outstanding');
+  await expect(card).toContainText('Start homework');
+  const b=await card.boundingBox(),tools=await page.locator('.study-tools').boundingBox();
+  expect(b.width).toBeGreaterThanOrEqual(width*.65);
+  expect(b.height).toBeGreaterThan(70);
+  expect(b.y+b.height).toBeLessThanOrEqual(tools.y+1);
+  await verifyLayout(page);
+  await page.screenshot({path:info.outputPath('homework-home-card-'+width+'.png'),fullPage:true});
+  await card.click();
+  await expect(page.locator('#mount')).toHaveAttribute('data-homework-opened','yes');
+  await page.evaluate(()=>window.setHomeworkCount(0));
+  await expect(card).toHaveAttribute('data-homework-state','clear');
+  await expect(card).toContainText('All caught up');
+  await page.evaluate(()=>window.setHomeworkCount(-1));
+  await expect(card).toHaveAttribute('data-homework-state','clear');
+  await page.evaluate(()=>window.renderTeacher());
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Homework Centre',exact:true})).toBeVisible();
+ });
+}
