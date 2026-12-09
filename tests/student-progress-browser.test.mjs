@@ -234,7 +234,7 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
           assert.equal(await page.locator('.sp-sidebar-collapsed').count(),0);
           assert.equal(await page.locator('.sp-table tbody tr').count(),2);
         }
-        assert.equal(await page.locator('.sp-list-table thead th').count(),7);
+        assert.equal(await page.locator('.sp-list-table thead th').count(),8);
         assert.equal(await page.locator('.sp-list-avatar').count(),2);
         assert.equal(await page.locator('.sp-list-summary > div').count(),3);
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
