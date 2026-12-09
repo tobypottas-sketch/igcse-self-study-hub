@@ -65,7 +65,8 @@ export function renderStudentIntelligence(data,state={}) {
  const completedHomework=activeHomework.filter(a=>['completed','completed_late'].includes(a.status));
  const onTime=activeHomework.filter(a=>a.status==='completed');
  const overdue=activeHomework.filter(a=>a.status==='overdue');
- const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row"><button class="sp-button" data-action="homework-centre" data-homework-id="'+esc(a.id)+'">'+esc(a.title)+'</button></th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+'</td><td>'+esc(a.status.replaceAll('_',' '))+'</td><td>'+esc(date(a.due_at))+'</td></tr>').join('');
+ const outstanding=activeHomework.filter(a=>!['completed','completed_late'].includes(a.status));
+ const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row"><button class="sp-button" data-action="homework-centre" data-homework-id="'+esc(a.id)+'">'+esc(a.title)+'</button></th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+'</td><td>'+esc(a.status.replaceAll('_',' '))+'</td><td>'+esc(date(a.assigned_at))+'</td><td>'+esc(date(a.due_at))+'</td><td>'+esc(date(a.completed_at))+'</td></tr>').join('');
 
  return '<section class="sp-intel" aria-label="Learning intelligence">'
   +'<div class="sp-section-head"><div><p class="sp-kicker">Practice evidence · selected period</p><h2>Question performance</h2></div></div>'
@@ -77,8 +78,8 @@ export function renderStudentIntelligence(data,state={}) {
   +(spotRows?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Target</th><th>Unit</th><th>Pathway</th><th>Errors</th><th>Status</th><th>Last error</th></tr></thead><tbody>'+spotRows+'</tbody></table></div>':'<p class="sp-muted">No unresolved repeated errors with sufficient evidence.</p>')
   +(filtered.length>5?'<button class="sp-button" data-action="sp-intel-more">'+(state.intelShowAll?'Show top five':'Show all '+filtered.length+' trouble spots')+'</button>':'')+focus+'</section>'
   +'<section class="sp-card sp-intel-homework"><div class="sp-person-head"><div><h3>Individual homework history</h3><p class="sp-muted">Lifetime visible assignments · established Homework Centre rules.</p></div></div>'
-  +'<div class="sp-intel-homework-stats"><span><strong>'+activeHomework.length+'</strong> assigned</span><span><strong>'+completedHomework.length+'</strong> completed</span><span><strong>'+overdue.length+'</strong> overdue</span><span><strong>'+format(onTime.length,completedHomework.length)+'</strong> on-time among completed</span></div>'
-  +(homeworkRows?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Assignment</th><th>Target</th><th>Progress</th><th>Status</th><th>Deadline</th></tr></thead><tbody>'+homeworkRows+'</tbody></table></div>':'<p class="sp-muted">No visible homework records.</p>')
+  +'<div class="sp-intel-homework-stats"><span><strong>'+activeHomework.length+'</strong> assigned</span><span><strong>'+completedHomework.length+'</strong> completed</span><span><strong>'+outstanding.length+'</strong> outstanding</span><span><strong>'+overdue.length+'</strong> overdue</span><span><strong>'+format(onTime.length,completedHomework.length)+'</strong> on-time among completed</span></div>'
+  +(homeworkRows?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Assignment</th><th>Target</th><th>Progress</th><th>Status</th><th>Assigned</th><th>Deadline</th><th>Completed</th></tr></thead><tbody>'+homeworkRows+'</tbody></table></div>':'<p class="sp-muted">No visible homework records.</p>')
   +(homework.length>8?'<button class="sp-button" data-action="sp-intel-homework-more">'+(state.intelHomeworkAll?'Show recent homework':'Show all '+homework.length+' assignments')+'</button>':'')
   +'</section>'
   +'<details class="sp-card sp-intel-history" '+(state.intelHistoryOpen?'open':'')+'><summary>Detailed attempt history <small>On-demand · '+num(data.historyTotal)+' recorded attempts</small></summary>'
