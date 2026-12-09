@@ -1,0 +1,60 @@
+// Teacher-only diagnostic rendering. Inputs are a single authorised student-scoped RPC response.
+// Practice indicators are not Cambridge grade boundaries.
+export const MIN_PATHWAY_EVIDENCE=10;
+const PATHWAYS={
+  meaning:'Meaning',context:'Context',word_families:'Word Families',
+  paraphrasing:'Paraphrasing',precision_use:'Precision & Use',
+  spelling_recall:'Spelling & Recall'
+};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const format=(a,b)=>num(b)?Math.round(100*num(a)/num(b))+'%':'—';
+const isNum=v=>typeof v==='number'&&Number.isFinite(v);
+const date=v=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Shanghai',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+export function pathwayStatus(row) {
+  if (!row || num(row.attempts)===0) return 'Not attempted';
+  if (num(row.known)<MIN_PATHWAY_EVIDENCE) return 'Insufficient evidence';
+  if (num(row.known)<num(row.attempts)*0.8) return 'Evidence unavailable';
+  const rate=num(row.correct)/num(row.known);
+  return rate>=.8?'Strong':rate>=.6?'Developing':'Needs attention';
+}
+function card(label,value,small){return '<div class="sp-intel-stat"><small>'+esc(label)+'</small><strong>'+esc(value)+'</strong><span>'+esc(small)+'</span></div>';}
+export function renderStudentIntelligence(data,state={}) {
+ if(!data)return '<section class="sp-card sp-intel" aria-label="Question performance"><h2>Learning intelligence</h2><p role="status">Loading evidence-based diagnostics…</p></section>';
+ if(data.error)return '<section class="sp-card sp-intel"><h2>Learning intelligence</h2><p role="alert">Diagnostic evidence unavailable. The existing progress record is unchanged.</p></section>';
+ const summary=data.summary??{},pathways=data.pathways??[],daily=data.daily??[],trouble=data.troubleSpots??[];
+ const attempts=num(summary.attempts),known=num(summary.known),correct=num(summary.correct),wrong=num(summary.incorrect);
+ const rows=Object.entries(PATHWAYS).map(([id,label])=>{
+  const r=pathways.find(p=>p.pathway_id===id);
+  const status=pathwayStatus(r);
+  return '<tr><th scope="row">'+esc(label)+'</th><td>'+num(r?.attempts)+'</td><td>'+format(r?.correct,r?.known)+'</td><td>'+format(r?.independent_correct,r?.independent_known)+'</td><td><span class="sp-intel-status" data-status="'+esc(status)+'">'+esc(status)+'</span></td></tr>';
+ }).join('');
+ const unit=state.intelUnit??'all',path=state.intelPathway??'all';
+ const filtered=trouble.filter(x=>(unit==='all'||String(x.unit_number)===String(unit))&&(path==='all'||x.pathway_id===path));
+ const shown=state.intelShowAll?filtered:filtered.slice(0,5);
+ const first=filtered[0],focus=first&&num(first.incorrect)>=2?'<p class="sp-intel-focus"><strong>Recommended next focus:</strong> Unit '+esc(first.unit_number)+' · '+esc(PATHWAYS[first.pathway_id]??first.pathway_id)+'. Revise '+esc(filtered.filter(x=>x.unit_number===first.unit_number&&x.pathway_id===first.pathway_id).slice(0,3).map(x=>x.term).join(', '))+'.</p>':'<p class="sp-muted">No recurring unresolved word difficulties meet the evidence threshold.</p>';
+ const trends=state.intelTrend??'attempts';
+ const dailyRows=daily.map(d=>{
+  const v=trends==='accuracy'?(num(d.known)?100*num(d.correct)/num(d.known):null):num(d.attempts);
+  return {day:d.day,value:v,attempts:num(d.attempts),known:num(d.known)};
+ });
+ const max=Math.max(1,...dailyRows.map(d=>d.value??0));
+ const chart=dailyRows.length?'<div class="sp-intel-chart" role="group" aria-label="'+esc(dailyRows.map(d=>d.day+': '+(d.value==null?'accuracy unavailable':trends==='accuracy'?Math.round(d.value)+'%':d.attempts+' attempts')).join('; '))+'">'+dailyRows.slice(-32).map(d=>'<div class="sp-intel-chartday" title="'+esc(d.day)+'"><i style="height:'+Math.max(2,Math.round(100*(d.value??0)/max))+'%;'+(d.value==null?'background:transparent;border:1px dashed #9baeb1;':'')+'"></i><small>'+esc(String(d.day).slice(5))+'</small></div>').join('')+'</div>':'<p class="sp-muted">No dated question attempts in this period.</p>';
+ const spotRows=shown.map(x=>{
+  const recovered=x.last_independent_correct&&(!x.last_incorrect||new Date(x.last_independent_correct)>new Date(x.last_incorrect));
+  return '<tr><th scope="row">'+esc(x.term)+'</th><td>Unit '+esc(x.unit_number)+'</td><td>'+esc(PATHWAYS[x.pathway_id]??x.pathway_id)+'</td><td>'+num(x.incorrect)+' / '+num(x.known)+'</td><td>'+esc(recovered?'Recovering':'Needs revision')+'</td></tr>';
+ }).join('');
+ const history=data.history??[],historyLoaded=Boolean(state.intelHistoryLoaded);
+ return '<section class="sp-intel" aria-label="Learning intelligence">'
+  +'<div class="sp-section-head"><div><p class="sp-kicker">Practice evidence · selected period</p><h2>Question performance</h2></div></div>'
+  +'<div class="sp-intel-stats">'+card('Recorded attempts',attempts,'Includes retries')+card('Correct',correct,format(correct,known)+' known accuracy')+card('Incorrect',wrong,'Known evidence')+card('Independent correct',num(summary.independent_correct),'Assistance recorded for '+num(summary.assistance_known))+'</div>'
+  +'<div class="sp-card"><div class="sp-intel-segments" role="img" aria-label="'+esc(correct+' correct and '+wrong+' incorrect out of '+known+' attempts with known correctness')+'"><i style="width:'+format(correct,known)+'"></i></div><p class="sp-muted">'+known+' of '+attempts+' attempts have usable correctness evidence. '+num(summary.assisted)+' recorded assisted attempts; assistance may be unavailable for others. First-attempt accuracy: '+format(summary.first_correct,summary.first_known)+' ('+num(summary.first_known)+' identifiable first attempts). Practice accuracy is not an examination prediction.</p></div>'
+  +'<section class="sp-card"><div class="sp-person-head"><h3>Daily performance</h3><div class="sp-intel-toggle"><button class="sp-button" data-action="sp-intel-trend" data-trend="attempts" aria-pressed="'+(trends==='attempts')+'">Attempts</button><button class="sp-button" data-action="sp-intel-trend" data-trend="accuracy" aria-pressed="'+(trends==='accuracy')+'">Accuracy</button></div></div>'+chart+'</section>'
+  +'<section class="sp-card"><h3>Vocabulary pathway performance</h3><p class="sp-muted">Diagnostic statuses require at least '+MIN_PATHWAY_EVIDENCE+' attempts with known correctness and at least 80% coverage. These are not formal IGCSE grades.</p><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Pathway</th><th>Attempts</th><th>Accuracy</th><th>Independent</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'
+  +'<section class="sp-card"><div class="sp-person-head"><div><h3>Vocabulary trouble spots</h3><p class="sp-muted">Repeated unresolved errors; at least three scored attempts and two errors.</p></div><div class="sp-intel-toggle"><label>Unit <select data-sp-intel-unit><option value="all">All units</option>'+[...new Set(trouble.map(x=>x.unit_number))].sort((a,b)=>a-b).map(n=>'<option value="'+n+'"'+(String(unit)===String(n)?' selected':'')+'>Unit '+n+'</option>').join('')+'</select></label><label>Pathway <select data-sp-intel-pathway><option value="all">All pathways</option>'+Object.entries(PATHWAYS).map(([id,name])=>'<option value="'+id+'"'+(path===id?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label></div></div>'
+  +(spotRows?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Target</th><th>Unit</th><th>Pathway</th><th>Errors</th><th>Status</th></tr></thead><tbody>'+spotRows+'</tbody></table></div>':'<p class="sp-muted">No unresolved repeated errors with sufficient evidence.</p>')
+  +(filtered.length>5?'<button class="sp-button" data-action="sp-intel-more">'+(state.intelShowAll?'Show top five':'Show all '+filtered.length+' trouble spots')+'</button>':'')+focus+'</section>'
+  +'<details class="sp-card sp-intel-history" '+(state.intelHistoryOpen?'open':'')+'><summary>Detailed question history <small>On-demand · '+num(data.historyTotal)+' recorded attempts</small></summary>'
+  +(historyLoaded?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Time (China)</th><th>Unit</th><th>Pathway</th><th>Result</th><th>Assistance</th></tr></thead><tbody>'+history.map(x=>'<tr><td>'+esc(date(x.recorded_at))+'</td><td>'+esc(x.unit_number??'—')+'</td><td>'+esc(PATHWAYS[x.pathway_id]??x.pathway_id??'—')+'</td><td>'+esc(x.correct===true?'Correct':x.correct===false?'Incorrect':'Unknown')+'</td><td>'+esc(x.assisted===true?'Assisted':x.assisted===false?'Independent':'Unavailable')+'</td></tr>').join('')+'</tbody></table></div><div class="sp-intel-toggle"><button class="sp-button" data-action="sp-intel-page" data-direction="-1" '+(!state.intelOffset?'disabled':'')+'>Previous</button><span>'+(num(state.intelOffset)+1)+'–'+Math.min(num(state.intelOffset)+20,num(data.historyTotal))+' of '+num(data.historyTotal)+'</span><button class="sp-button" data-action="sp-intel-page" data-direction="1" '+(num(state.intelOffset)+20>=num(data.historyTotal)?'disabled':'')+'>Next</button></div>':'<button class="sp-button" data-action="sp-intel-history">Load question history</button>')+'</details>'
+  +'</section>';
+}
