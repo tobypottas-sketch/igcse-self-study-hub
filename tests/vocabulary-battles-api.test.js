@@ -294,3 +294,36 @@ for(const students of [10,20,40]){
   t.diagnostic(JSON.stringify({students,duels:pairs.length,requests:durations.length,answers:students*10,p50HandlerMs:Math.round(durations[Math.floor(durations.length*.5)]*100)/100,p95HandlerMs:Math.round(durations[Math.floor(durations.length*.95)]*100)/100,scope:'in-memory handler only; not hosted/network latency'}));
  });
 }
+
+
+test('acceptance returns a private ready-room snapshot and is safely retryable',async()=>{
+ const h=createHarness();
+ await h.call(USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:1});
+ const accepted=await h.call(OPP,{action:'accept',battleId:MATCH});
+ assert.equal(accepted.status,200);
+ assert.equal(accepted.payload.match.id,MATCH);
+ assert.equal(accepted.payload.match.status,'accepted');
+ assert.equal(accepted.payload.match.question,null);
+ assert.equal(accepted.payload.match.ready,false);
+ assert.equal(accepted.payload.match.total,10);
+ assert.equal('question_ids' in accepted.payload.match,false);
+ assert.equal('challenger_answers' in accepted.payload.match,false);
+ const expiry=h.matches[0].expires_at;
+ const retry=await h.call(OPP,{action:'accept',battleId:MATCH});
+ assert.equal(retry.status,200);
+ assert.equal(h.matches[0].expires_at,expiry);
+ assert.equal((await h.call(USER,{action:'accept',battleId:MATCH})).status,403);
+ assert.equal((await h.call(OUT,{action:'accept',battleId:MATCH})).status,403);
+});
+test('lightweight lobby status exposes only the caller own matches and enforces class access',async()=>{
+ const h=createHarness();
+ await h.call(USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:1});
+ const pending=await h.call(OPP,{action:'lobby_status',classId:CLASS});
+ assert.equal(pending.payload.pending.length,1);
+ assert.equal('students' in pending.payload,false);
+ await h.call(OPP,{action:'accept',battleId:MATCH});
+ const active=await h.call(USER,{action:'lobby_status',classId:CLASS});
+ assert.equal(active.payload.active[0].id,MATCH);
+ assert.equal(active.payload.pending.length,0);
+ assert.equal((await h.call(OUT,{action:'lobby_status',classId:CLASS})).status,403);
+});
