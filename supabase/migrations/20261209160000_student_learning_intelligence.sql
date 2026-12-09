@@ -1,0 +1,193 @@
+-- Phase 2 student analytics. Deploy only after review; never run against live data for testing.
+-- SECURITY DEFINER is deliberately narrowed to one authorised student and bounded dates.
+create or replace function public.student_learning_intelligence(
+  p_student uuid,
+  p_start timestamptz,
+  p_end timestamptz,
+  p_unit integer default null,
+  p_pathway text default null,
+  p_limit integer default 12,
+  p_offset integer default 0
+) returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_result jsonb;
+begin
+  if p_student is null or p_start is null or p_end is null
+    or not isfinite(p_start) or not isfinite(p_end)
+    or p_end <= p_start or p_end - p_start > interval '366 days'
+    or p_end > statement_timestamp() + interval '1 day'
+    or p_limit not between 1 and 50 or p_offset not between 0 and 5000
+    or (p_unit is not null and p_unit not between 1 and 100)
+    or (p_pathway is not null and p_pathway not in
+      ('meaning','context','word_families','paraphrasing','precision_use','spelling_recall'))
+  then
+    raise exception 'Invalid analytics parameters' using errcode='22023';
+  end if;
+  if not exists (
+    select 1 from public.profiles actor
+    join public.profiles student on student.id=p_student
+    where actor.id=v_actor and actor.active and not actor.must_change_password
+      and actor.role in ('admin','teacher') and student.role='student' and student.active
+      and exists (
+        select 1 from public.student_class_memberships m
+        join public.classes c on c.id=m.class_id and c.active
+        where m.student_id=p_student and m.ended_at is null
+          and (actor.role='admin' or exists (
+            select 1 from public.teacher_classes tc
+            where tc.teacher_id=v_actor and tc.class_id=m.class_id
+          ))
+      )
+  ) then
+    raise exception 'Student analytics unavailable' using errcode='42501';
+  end if;
+
+  with memberships as materialized (
+    select m.class_id,m.started_at
+    from public.student_class_memberships m
+    join public.classes c on c.id=m.class_id and c.active
+    join public.profiles actor on actor.id=v_actor
+    where m.student_id=p_student and m.ended_at is null
+      and (actor.role='admin' or exists (
+        select 1 from public.teacher_classes tc
+        where tc.teacher_id=v_actor and tc.class_id=m.class_id))
+  ),
+  standard_source as materialized (
+    select e.id,e.attempt_id,e.occurred_at,e.metadata,e.score,e.max_score,
+      e.class_id
+    from public.activity_events e
+    where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
+      and e.event_type='question_attempt'
+      and e.occurred_at>=p_start and e.occurred_at<p_end
+      and e.occurred_at<=statement_timestamp()
+      and coalesce(e.metadata->>'preview','false')<>'true'
+      and coalesce(e.metadata->>'synthetic','false')<>'true'
+      and exists (select 1 from memberships m where
+        (e.class_id is null or e.class_id=m.class_id)
+        and e.occurred_at>=m.started_at)
+  ),
+  standard_dedup as (
+    select distinct on (coalesce(attempt_id,id))
+      id,attempt_id,occurred_at,metadata,score,max_score
+    from standard_source
+    order by coalesce(attempt_id,id),occurred_at desc,id desc
+  ),
+  attempts as materialized (
+    select e.attempt_id,e.occurred_at as recorded_at,
+      case when e.score=1 and e.max_score=1 and e.metadata->>'outcome'='correct' then true
+           when e.score=0 and e.max_score=1 and e.metadata->>'outcome'='try_again' then false
+           else null end as correct,
+      case when e.metadata->>'support_level'='none' then false
+           when e.metadata->>'support_level' in ('light','full','hint') then true
+           else null end as assisted,
+      case when e.metadata->>'attempt_number' ~ '^[0-9]+$'
+             then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
+      case when e.metadata->>'unit_number' ~ '^[0-9]+$'
+             then (e.metadata->>'unit_number')::integer else null end as unit_number,
+      e.metadata->>'pathway_id' as pathway_id,
+      e.metadata->>'occurrence_id' as occurrence_id,
+      e.metadata->>'mission_id' as session_id,
+      e.metadata->>'question_type' as question_family,
+      'standard'::text as source
+    from standard_dedup e
+    union all
+    select a.attempt_id,a.recorded_at,a.correct,a.assisted,
+      case when a.sequence=1 then 1 else null end,
+      c.unit_number,c.pathway_id,q.occurrence_id,
+      a.challenge_id::text,q.question_family,'adaptive'::text
+    from public.vocabulary_adaptive_attempts a
+    join public.vocabulary_adaptive_challenges c
+      on c.challenge_id=a.challenge_id and c.student_id=a.student_id
+    join public.vocabulary_adaptive_assignments q
+      on q.challenge_id=a.challenge_id and q.question_id=a.question_id
+    where a.student_id=p_student
+      and a.recorded_at>=p_start and a.recorded_at<p_end
+      and a.recorded_at<=statement_timestamp()
+      and exists (select 1 from memberships m where a.recorded_at>=m.started_at)
+      and not exists (select 1 from standard_source e where e.attempt_id=a.attempt_id)
+  ),
+  filtered as materialized (
+    select * from attempts
+    where (p_unit is null or unit_number=p_unit)
+      and (p_pathway is null or pathway_id=p_pathway)
+  ),
+  summary as (
+    select count(*) attempts,count(*) filter(where correct=true) correct,
+      count(*) filter(where correct=false) incorrect,
+      count(*) filter(where correct is not null) known,
+      count(*) filter(where correct=true and assisted=false) independent_correct,
+      count(*) filter(where assisted=true) assisted,
+      count(*) filter(where assisted is not null) assistance_known,
+      count(*) filter(where attempt_number=1 and correct is not null) first_known,
+      count(*) filter(where attempt_number=1 and correct=true) first_correct,
+      count(distinct (recorded_at at time zone 'Asia/Shanghai')::date) active_days
+    from filtered
+  ),
+  pathways as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.pathway_id),'[]'::jsonb) data
+    from (select pathway_id,count(*) attempts,
+      count(*) filter(where correct=true) correct,
+      count(*) filter(where correct=false) incorrect,
+      count(*) filter(where correct is not null) known,
+      count(*) filter(where correct=true and assisted=false) independent_correct,
+      count(*) filter(where correct is not null and assisted=false) independent_known
+      from filtered where pathway_id is not null group by pathway_id) t
+  ),
+  daily as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.day),'[]'::jsonb) data
+    from (select (recorded_at at time zone 'Asia/Shanghai')::date day,
+      count(*) attempts,count(*) filter(where correct=true) correct,
+      count(*) filter(where correct=false) incorrect,
+      count(*) filter(where correct is not null) known
+      from filtered group by 1) t
+  ),
+  words as (
+    select f.unit_number,f.pathway_id,f.occurrence_id,v.term,
+      count(*) attempts,
+      count(*) filter(where f.correct=false) incorrect,
+      count(*) filter(where f.correct=true) correct,
+      count(*) filter(where f.correct is not null) known,
+      max(f.recorded_at) filter(where f.correct=false) last_incorrect,
+      max(f.recorded_at) filter(where f.correct=true and f.assisted=false) last_independent_correct,
+      count(*) filter(where f.correct=true and f.assisted=false) independent_correct
+    from filtered f
+    join public.vocabulary_unit_occurrences o
+      on o.occurrence_id=f.occurrence_id and o.unit_number=f.unit_number
+    join public.vocabulary_items v on v.vocabulary_id=o.vocabulary_id
+    where f.pathway_id is not null and f.occurrence_id is not null
+    group by f.unit_number,f.pathway_id,f.occurrence_id,v.term
+  ),
+  trouble as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.incorrect desc,t.last_incorrect desc),'[]'::jsonb) data
+    from (select * from words
+      where known>=3 and incorrect>=2
+        and (last_independent_correct is null or last_incorrect>last_independent_correct)
+      order by incorrect desc,last_incorrect desc
+      limit 50) t
+  ),
+  history_total as (select count(*) total from filtered),
+  history as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.recorded_at desc),'[]'::jsonb) data
+    from (select recorded_at,unit_number,pathway_id,occurrence_id,
+      question_family,correct,assisted,attempt_number,source,session_id
+      from filtered order by recorded_at desc,attempt_id desc nulls last
+      limit p_limit offset p_offset) t
+  )
+  select jsonb_build_object(
+    'summary',(select to_jsonb(s) from summary s),
+    'pathways',(select data from pathways),
+    'daily',(select data from daily),
+    'troubleSpots',(select data from trouble),
+    'history',(select data from history),
+    'historyTotal',(select total from history_total),
+    'coverage','Recorded Vocabulary Builder and adaptive attempts only; first-attempt and assistance evidence may be partial.'
+  ) into v_result;
+  return v_result;
+end;
+$$;
+
+revoke all on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer) from public,anon;
+grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer) to authenticated;
