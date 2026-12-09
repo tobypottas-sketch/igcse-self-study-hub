@@ -401,7 +401,7 @@ for(const width of [390,768,1440]){
   expect(Math.abs((box.y+box.height/2)-(glyph.y+glyph.height/2))).toBeLessThan(2);
   const student=dialog.getByRole('checkbox',{name:'Example Student'});
   await student.check();
-  await expect(dialog.locator('.hw-check').filter({has:student})).toHaveCSS('background-color','rgb(226, 243, 237)');
+  await expect(dialog.locator('.hw-check').filter({has:page.getByRole('checkbox',{name:'Example Student',exact:true})})).toHaveCSS('background-color','rgb(226, 243, 237)');
   const bounds=await dialog.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);
