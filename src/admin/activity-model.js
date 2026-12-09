@@ -1,6 +1,6 @@
 import { buildMeritStatus } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
-import { summarizeEngagement } from '../reporting/engagement.js';
-import { reportingPeriod, timestampOf } from '../reporting/periods.js';
+import { summarizeEngagement, classifyEvidence } from '../reporting/engagement.js';
+import { reportingPeriod, timestampOf, schoolDay } from '../reporting/periods.js';
 import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 function indexByStudent(rows, studentId = row => row.studentId) {
@@ -53,6 +53,29 @@ export function buildActivityDashboard({
       ? summarizeEngagement(selectedPeriod ? evidence.filter(row => { const t=timestampOf(row.occurredAt); return t>=period.start && t<period.end; }) : evidence, period, { classId:student.classId, startedAt:student.startedAt })
       : null;
     const merit = merits.get(student.id);
+    // Individual analytics reuse scoped, deduplicated reporting evidence.
+    let individualUsage;
+    function usage(){
+      if(!engagement?.sufficient)return null;
+      if(individualUsage)return individualUsage;
+      const daily=new Map(),areas=new Map();
+      let attempts=0;
+      for(const row of engagement.visible){
+        const at=timestampOf(row.occurredAt);
+        if(at<period.start||at>=period.end||at>period.asOf)continue;
+        const kind=classifyEvidence(row);
+        if(!['answer-attempt','assessment-answer','activity-completion','assessment-completion','writing-submission','time'].includes(kind))continue;
+        const day=schoolDay(at);
+        if(!daily.has(day))daily.set(day,{day,attempts:0,completed:0,seconds:null});
+        const d=daily.get(day);
+        if(kind==='time'){d.seconds=(d.seconds??0)+Number(row.activeSeconds);continue;}
+        if(!areas.has(row.appKey))areas.set(row.appKey,{appKey:row.appKey,attempts:0,completed:0});
+        const area=areas.get(row.appKey);
+        if(kind==='answer-attempt'||kind==='assessment-answer'){attempts++;d.attempts++;area.attempts++;}
+        else{d.completed++;area.completed++;}
+      }
+      return individualUsage={attempts,daily:[...daily.values()].sort((a,b)=>a.day.localeCompare(b.day)),areas:[...areas.values()].sort((a,b)=>b.attempts-a.attempts||b.completed-a.completed)};
+    }
     let unitPathways;
     return {
       studentId:student.id, displayName:student.displayName, classId:student.classId,
@@ -68,6 +91,7 @@ export function buildActivityDashboard({
       learningAreas:engagement?.learningAreas ?? [],
       activeDateKeys:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
       recentModule:engagement?.lastPractice?.appKey ?? null,
+      get individualUsage(){return usage();},
       get unitPathways(){
         if(detailsPending)return null;
         return unitPathways??=reportUnitPathways(
