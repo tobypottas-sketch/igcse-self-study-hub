@@ -19,4 +19,5 @@ const service = {
   }
 };
 
-mountBattleArena(document.getElementById('battlesApp'), { service });
+const root = document.getElementById('battlesApp');
+if (root) mountBattleArena(root, { service });
