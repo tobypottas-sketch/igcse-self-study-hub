@@ -138,7 +138,7 @@ begin
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -154,7 +154,7 @@ begin
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -162,7 +162,7 @@ begin
   ),
   daily as (
     select coalesce(jsonb_agg(to_jsonb(t) order by t.day),'[]'::jsonb) data
-    from (select coalesce(a.day,t.day) day,coalesce(a.attempts,0) attempts,
+    from (select coalesce(a.day,t.day) as day,coalesce(a.attempts,0) attempts,
       coalesce(a.correct,0) correct,coalesce(a.incorrect,0) incorrect,
       coalesce(a.known,0) known,t.estimated_seconds
       from daily_attempts a full outer join time_daily t on t.day=a.day) t
@@ -302,7 +302,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -317,7 +317,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -455,7 +455,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -470,7 +470,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -610,7 +610,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -625,7 +625,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -764,7 +764,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -780,7 +780,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -928,7 +928,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -943,7 +943,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1081,7 +1081,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1096,7 +1096,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1236,7 +1236,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1251,7 +1251,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1389,7 +1389,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1405,7 +1405,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1553,7 +1553,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1568,7 +1568,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1706,7 +1706,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1721,7 +1721,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -1861,7 +1861,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -1876,7 +1876,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -2015,7 +2015,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -2031,7 +2031,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -2179,7 +2179,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -2194,7 +2194,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -2332,7 +2332,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -2347,7 +2347,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
@@ -2487,7 +2487,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
       from filtered where pathway_id is not null group by pathway_id) t
   ),
   time_daily as (
-    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
       sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
     from public.activity_events e
     where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
@@ -2502,7 +2502,7 @@ grant execute on function public.student_learning_intelligence(uuid,timestamptz,
     group by 1
   ),
   daily_attempts as (
-    select (recorded_at at time zone 'Asia/Shanghai')::date day,
+    select (recorded_at at time zone 'Asia/Shanghai')::date as day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
