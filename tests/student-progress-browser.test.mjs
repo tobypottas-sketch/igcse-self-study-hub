@@ -559,8 +559,11 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     await panel.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
     await panel.getByRole('button',{name:'Accuracy',exact:true}).click();
     assert.equal(await panel.getByRole('button',{name:'Accuracy',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.locator('[data-intel-tab="performance"]').click();
     await panel.locator('[data-sp-intel-unit]').selectOption('1');
+    await page.locator('[data-intel-tab="trouble"]').click();
     await panel.locator('[data-sp-intel-pathway]').selectOption('meaning');
+    await page.locator('[data-intel-tab="performance"]').click();
     await panel.locator('summary').click();
     await panel.getByRole('button',{name:'Load question history'}).click();
     await panel.getByText('Fixture target',{exact:true}).waitFor();
