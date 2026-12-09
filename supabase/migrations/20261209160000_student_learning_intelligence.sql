@@ -23,6 +23,7 @@ begin
     or p_start > statement_timestamp() + interval '32 days'
     or p_end > statement_timestamp() + interval '32 days'
     or p_include_history is null
+    or p_limit is null or p_offset is null
     or p_limit not between 1 and 50 or p_offset not between 0 and 5000
     or (p_unit is not null and p_unit not between 1 and 100)
     or (p_pathway is not null and p_pathway not in
@@ -72,11 +73,17 @@ begin
         (e.class_id is null or e.class_id=m.class_id)
         and e.occurred_at>=m.started_at)
   ),
+  adaptive_ranked as materialized (
+    select a.*, row_number() over (partition by a.challenge_id,a.question_id order by a.sequence,a.recorded_at,a.attempt_id) as question_attempt_number
+    from public.vocabulary_adaptive_attempts a
+    where a.student_id=p_student and a.recorded_at<p_end
+  ),
   standard_dedup as (
     select distinct on (coalesce(attempt_id,id))
       id,attempt_id,occurred_at,metadata,score,max_score
-    from standard_source
-    order by coalesce(attempt_id,id),occurred_at desc,id desc
+    from standard_source e
+    where not exists (select 1 from adaptive_ranked a where a.attempt_id=e.attempt_id)
+    order by coalesce(attempt_id,id),occurred_at asc,id asc
   ),
   attempts as materialized (
     select e.attempt_id,e.occurred_at as recorded_at,
@@ -97,10 +104,10 @@ begin
     from standard_dedup e
     union all
     select a.attempt_id,a.recorded_at,a.correct,a.assisted,
-      case when row_number() over (partition by a.challenge_id,a.question_id order by a.sequence,a.recorded_at)=1 then 1 else null end,
+      case when a.question_attempt_number=1 then 1 else null end,
       c.unit_number,c.pathway_id,q.occurrence_id,
       a.challenge_id::text,q.question_family,'adaptive'::text
-    from public.vocabulary_adaptive_attempts a
+    from adaptive_ranked a
     join public.vocabulary_adaptive_challenges c
       on c.challenge_id=a.challenge_id and c.student_id=a.student_id
     join public.vocabulary_adaptive_assignments q
@@ -109,7 +116,7 @@ begin
       and a.recorded_at>=p_start and a.recorded_at<p_end
       and a.recorded_at<=statement_timestamp()
       and exists (select 1 from memberships m where a.recorded_at>=m.started_at)
-      and not exists (select 1 from standard_source e where e.attempt_id=a.attempt_id)
+      and not exists (select 1 from public.activity_events e where e.user_id=p_student and e.attempt_id=a.attempt_id and (coalesce(e.metadata->>'preview','false')='true' or coalesce(e.metadata->>'synthetic','false')='true'))
   ),
   filtered as materialized (
     select * from attempts
@@ -147,9 +154,10 @@ begin
       and exists (select 1 from memberships m where
         (e.class_id is null or e.class_id=m.class_id)
         and e.occurred_at>=m.started_at)
+      and not exists (select 1 from public.vocabulary_adaptive_attempts a where a.student_id=p_student and a.attempt_id=e.attempt_id)
       and (p_unit is null or e.metadata->>'unit_number'=p_unit::text)
       and (p_pathway is null or e.metadata->>'pathway_id'=p_pathway)
-    order by coalesce(e.attempt_id,e.id),e.occurred_at desc,e.id desc
+    order by coalesce(e.attempt_id,e.id),e.occurred_at asc,e.id asc
   ),
   previous_comparable as (
     select count(*) attempts,
