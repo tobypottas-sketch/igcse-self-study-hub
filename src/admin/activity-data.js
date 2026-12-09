@@ -1,9 +1,10 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2-last-practice-v1';
 import { buildMeritStatus, loadStaffNumberedMerits, numberedMeritAlerts } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
+import { loadLifetimePractice } from '../reporting/lifetime-practice.js?v=last-practice-v1';
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
 import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
@@ -172,6 +173,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   };
   const adaptiveRequest=progressive?null:loadAdaptive().then(value=>({value}),error=>({error}));
   const missionsRequest=progressive?null:loadMissions();
+  const lifetimeRequest = progressive && useEvidenceRpc ? measure('lifetime-practice', () => loadLifetimePractice(client,students,assignedActorId!==null)) : Promise.resolve(new Map());
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : measure('student-numbers', () => loadScopedStudentNumbers(client, students));
   const evidenceRequest = meritOnly ? Promise.resolve(null) : measure('class-evidence', () => loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}),{assignedOnly:progressive&&useEvidenceRpc?assignedActorId!==null:null})).then(value=>({value}),error=>({error}));
   if(rosterFirst){
@@ -239,7 +241,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const classList=scopedClasses.map(c=>({classId:c.id,className:c.class_name,teacherNames:teacherNames.get(c.id)??[]}));
   // Non-progressive callers overlap coverage computation with the evidence and number requests.
   const coverageRequest=progressive?null:loadReportingCoverage(client, normalizedOccurrences).then(value=>({value}),error=>({error}));
-  const [numbers,evidenceResult]=await Promise.all([numbersRequest,evidenceRequest]);
+  const [numbers,evidenceResult,lifetimePractice]=await Promise.all([numbersRequest,evidenceRequest,lifetimeRequest]);
   for (const student of students) student.studentNumber = numbers.get(student.id) ?? null;
   let activity = [];
   let engagementAvailable = true;
@@ -256,7 +258,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(error?.code==='42501')throw error;
     engagementAvailable = false;
   }
-  const common={students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
+  const common={lifetimePractice,students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
   if(progressive){
     const usage=await measure('provisional-model', () => buildActivityDashboard({...common,detailsPending:true}));
     // A false return means the requesting view/account is no longer current.

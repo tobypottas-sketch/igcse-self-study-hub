@@ -14,7 +14,7 @@ function indexByStudent(rows, studentId = row => row.studentId) {
 }
 
 export function buildActivityDashboard({
-  students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
+  lifetimePractice = new Map(), students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
   unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false, numberedMerits = null, measure = (_,work) => work()
 } = {}) {
   const period = selectedPeriod ?? reportingPeriod('thisWeek', { now });
@@ -57,6 +57,7 @@ export function buildActivityDashboard({
     return {
       studentId:student.id, displayName:student.displayName, classId:student.classId,
       className:student.className, studentNumber:student.studentNumber,
+      lifetimeLastPractice:lifetimePractice.has(student.id)?lifetimePractice.get(student.id):undefined,
       lastPractice:engagement?.lastPractice?.occurredAt ?? null,
       lastInteraction:engagement?.lastInteraction?.occurredAt ?? null,
       activeDays:engagement?.sufficient ? engagement.activeDays : null,
