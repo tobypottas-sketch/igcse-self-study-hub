@@ -662,3 +662,12 @@
 @media(max-width:850px){.sp-individual-dashboard .sp-intel-homework-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.sp-individual-dashboard .sp-intel .sp-table-wrap{overflow-x:auto;max-width:100%}}
 @media(max-width:560px){.sp-individual-dashboard{gap:12px}.sp-individual-dashboard .sp-intel .sp-card{padding:14px}.sp-individual-dashboard .sp-intel-stat{padding:13px;min-height:92px}.sp-individual-dashboard .sp-person-head{align-items:flex-start;flex-direction:column}.sp-individual-dashboard .sp-intel-homework-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-individual-dashboard .sp-intel .sp-table th,.sp-individual-dashboard .sp-intel .sp-table td{padding:10px;white-space:nowrap}.sp-trend-frame{grid-template-columns:35px minmax(0,1fr);gap:5px}.sp-shell .sp-individual-tabs .sp-button{padding:8px 12px}.sp-individual-dashboard .sp-intel-toggle label{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.sp-individual-dashboard *{transition:none!important}}
+
+/* Constrain intrinsic table and horizontal-tab widths within the profile grid. */
+.sp-individual-dashboard,.sp-individual-dashboard>*{min-width:0;max-width:100%;box-sizing:border-box}
+.sp-individual-dashboard .sp-intel,.sp-individual-dashboard .sp-intel>*{min-width:0;max-width:100%;box-sizing:border-box}
+.sp-individual-dashboard .sp-intel .sp-table-wrap{width:100%;min-width:0;max-width:100%;overflow:auto}
+.sp-individual-dashboard .sp-intel .sp-table{min-width:560px}
+.sp-individual-dashboard .sp-individual-tabs{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.sp-workspace:has(.sp-individual-dashboard),[data-sp-results]:has(.sp-individual-dashboard){min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:560px){.sp-individual-dashboard .sp-intel-toggle{max-width:100%;flex-wrap:wrap}.sp-individual-dashboard .sp-intel-history summary{overflow-wrap:anywhere}.sp-individual-dashboard .sp-intel-stat strong{font-size:25px}}
