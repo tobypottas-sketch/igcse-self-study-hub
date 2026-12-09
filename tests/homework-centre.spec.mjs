@@ -198,7 +198,7 @@ test('student can see progress and reach vocabulary practice', async ({ page }, 
   await open(page, { populated: true, staff: false });
   await expect(page.getByRole('heading', { name: 'My Homework' })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('max', '3');
-  await expect(page.getByRole('link', { name: 'Start' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning');
+  await expect(page.getByRole('link', { name: 'Start homework' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning');
   await verifyLayout(page);
   await page.screenshot({ path: info.outputPath('after-student-390.png'), fullPage: true });
 });
@@ -314,8 +314,24 @@ for(const width of [390,768,1440]){
   await expect(page.locator('.hw-learner-card')).toHaveCount(1);
   await expect(page.locator('.hw-learner-unit-art')).toBeVisible();
   await expect.poll(()=>page.locator('.hw-learner-hero-art,.hw-learner-unit-art,.hw-learner-history-art').evaluateAll(imgs=>imgs.length>=3&&imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
-  await expect(page.getByRole('link',{name:'Start',exact:true})).toBeVisible();
-  await expect(page.locator('.hw-learner-progress')).toContainText('0%');
+  await expect(page.getByRole('link',{name:'Start homework',exact:true})).toBeVisible();
+  const task=page.getByRole('region',{name:'Your task'});
+  await expect(task).toBeVisible();
+  await expect(task.locator('.hw-learner-task-unit')).toHaveText('Unit 1 — Identity');
+  await expect(task.locator('.hw-learner-task-pathway')).toHaveText('Meaning');
+  await expect(task.locator('.hw-learner-task-target')).toContainText('Complete 3 missions');
+  await expect(page.locator('.hw-learner-progress')).toContainText('0/3 missions');
+  await expect(page.locator('.hw-learner-deadline')).toContainText('China time');
+  const card=page.locator('.hw-learner-card');
+  const geometry=await card.evaluate(el=>{
+    const t=el.querySelector('.hw-learner-task'),a=el.querySelector('.hw-learner-footer a'),title=el.querySelector('h3'),unit=t.querySelector('.hw-learner-task-unit');
+    return {taskWidth:t.clientWidth,ctaWidth:a.clientWidth,cardWidth:el.clientWidth,ctaHeight:a.clientHeight,unitSize:parseFloat(getComputedStyle(unit).fontSize),titleSize:parseFloat(getComputedStyle(title).fontSize),taskBottom:t.getBoundingClientRect().bottom,deadlineTop:el.querySelector('.hw-learner-deadline').getBoundingClientRect().top};
+  });
+  expect(geometry.taskWidth).toBeGreaterThan(geometry.cardWidth*.8);
+  expect(geometry.ctaWidth).toBeGreaterThan(geometry.cardWidth*.8);
+  expect(geometry.ctaHeight).toBeGreaterThanOrEqual(44);
+  expect(geometry.unitSize).toBeGreaterThan(geometry.titleSize);
+  expect(geometry.taskBottom).toBeLessThanOrEqual(geometry.deadlineTop+1);
   await verifyLayout(page);
   await page.screenshot({path:info.outputPath('learner-polish-'+width+'.png'),fullPage:true});
  });
