@@ -13,7 +13,7 @@ test('Battle Arena V2 stylesheet and student script are fresh and ordered',()=>{
  assert.match(html,/vocabulary-battles\.css\?v=battles-mvp-v1/);
  assert.match(html,/vocabulary-battles-v2\.css\?v=champions-responsive-v1-picker-v1-art-v3-lobby-v2-click-v1/);
  assert.ok(html.indexOf('vocabulary-battles-v2.css')>html.indexOf('vocabulary-battles.css'));
- assert.match(html,/battles-production\.js\?v=shared-arena-v1/);
+ assert.match(html,/battles-production\.js\?v=shared-arena-v2/);
  assert.doesNotMatch(html,/id="battlesApp" aria-live="polite"/);
 });
 

@@ -67,6 +67,7 @@ const releaseModules = new Map([
   ['src/vocabulary/games/games-data.js', null],
   ['src/vocabulary/games/games-data-unit-11.js', null],
   ['src/vocabulary/games/games-data-unit-12.js', null],
+  ['src/vocabulary/games/games-data-unit-13.js', null],
   ['src/vocabulary/unit-themes.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
