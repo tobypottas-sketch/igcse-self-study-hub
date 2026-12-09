@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { pathwayStatus,renderStudentIntelligence,MIN_PATHWAY_EVIDENCE } from '../src/reporting/student-intelligence.js';
+
+const base=()=>({
+ summary:{attempts:12,correct:8,incorrect:2,known:10,independent_correct:6,
+   assistance_known:8,assisted:1,first_known:8,first_correct:7},
+ pathways:[],daily:[],troubleSpots:[],homework:[],history:[],historyTotal:12
+});
+test('diagnostic minimum evidence threshold is enforced',()=>{
+ assert.equal(MIN_PATHWAY_EVIDENCE,10);
+ assert.equal(pathwayStatus({attempts:2,known:2,correct:2}),'Insufficient evidence');
+ assert.equal(pathwayStatus({attempts:10,known:10,correct:9}),'Strong');
+ assert.equal(pathwayStatus({attempts:10,known:10,correct:7}),'Developing');
+ assert.equal(pathwayStatus({attempts:10,known:10,correct:5}),'Needs attention');
+});
+test('no attempts, missing correctness and missing coverage are not marked weak',()=>{
+ assert.equal(pathwayStatus(null),'Not attempted');
+ assert.equal(pathwayStatus({attempts:0,known:0}),'Not attempted');
+ assert.equal(pathwayStatus({attempts:20,known:10,correct:10}),'Evidence unavailable');
+});
+test('question denominator excludes attempts with missing correctness',()=>{
+ const html=renderStudentIntelligence(base());
+ assert.match(html,/10 of 12 attempts have usable correctness evidence/);
+ assert.match(html,/80% known accuracy/);
+ assert.match(html,/Includes retries/);
+ assert.doesNotMatch(html,/predicted Cambridge/);
+});
+test('first-attempt accuracy uses only identifiable first attempts',()=>{
+ const html=renderStudentIntelligence(base());
+ assert.match(html,/First-attempt accuracy: 88% \(8 identifiable first attempts\)/);
+});
+test('unknown assistance is not described as independent',()=>{
+ const data=base();data.summary.assistance_known=0;data.summary.independent_correct=0;
+ const html=renderStudentIntelligence(data);
+ assert.match(html,/Assistance recorded for 0/);
+ assert.doesNotMatch(html,/12 independent/);
+});
+test('empty daily evidence and missing time remain distinct from zero',()=>{
+ const data=base();data.daily=[{day:'2026-12-09',attempts:1,known:0,correct:0,estimated_seconds:null}];
+ assert.match(renderStudentIntelligence(data,{intelTrend:'accuracy'}),/accuracy unavailable|evidence unavailable/);
+ assert.match(renderStudentIntelligence(data,{intelTrend:'time'}),/evidence unavailable/);
+});
+test('untrusted vocabulary and homework titles are HTML escaped',()=>{
+ const data=base();
+ data.troubleSpots=[{term:'<img src=x onerror=alert(1)>',unit_number:2,pathway_id:'meaning',incorrect:3,known:3}];
+ data.homework=[{title:'<script>alert(1)</script>',unit_number:2,pathway_id:'meaning',
+   progress:0,mission_target:3,status:'not_started',due_at:'2026-12-09T04:00:00Z'}];
+ const html=renderStudentIntelligence(data);
+ assert.doesNotMatch(html,/<script>|<img src=x/);
+ assert.match(html,/&lt;script&gt;/);
+ assert.match(html,/&lt;img/);
+});
+test('trouble spot filters preserve unit and pathway distinctions',()=>{
+ const data=base();data.troubleSpots=[
+  {term:'one',unit_number:1,pathway_id:'meaning',incorrect:3,known:5},
+  {term:'two',unit_number:2,pathway_id:'context',incorrect:3,known:5},
+  {term:'three',unit_number:2,pathway_id:'meaning',incorrect:3,known:5}
+ ];
+ const html=renderStudentIntelligence(data,{intelUnit:'2',intelPathway:'meaning'});
+ assert.match(html,/three/);
+ assert.doesNotMatch(html,/>one</);
+ assert.doesNotMatch(html,/>two</);
+});
+test('homework completion counts follow existing statuses, not raw mission counts',()=>{
+ const data=base();data.homework=[
+   {title:'A',status:'completed',progress:3,mission_target:3},
+   {title:'B',status:'completed_late',progress:3,mission_target:3},
+   {title:'C',status:'overdue',progress:1,mission_target:3},
+   {title:'D',status:'cancelled',progress:0,mission_target:3}
+ ];
+ const html=renderStudentIntelligence(data);
+ assert.match(html,/>3<\/strong> assigned/);
+ assert.match(html,/>2<\/strong> completed/);
+ assert.match(html,/>1<\/strong> overdue/);
+ assert.match(html,/50%<\/strong> on-time/);
+});
+test('history is not displayed before requested and supports pagination',()=>{
+ const data=base();data.history=[{recorded_at:'2026-12-09T10:00:00Z',unit_number:4,pathway_id:'context',
+  correct:false,assisted:null}];
+ const initial=renderStudentIntelligence(data);
+ assert.match(initial,/Load question history/);
+ assert.doesNotMatch(initial,/9 Dec, 18:00/);
+ const loaded=renderStudentIntelligence(data,{intelHistoryLoaded:true,intelHistoryOpen:true,intelOffset:0});
+ assert.match(loaded,/Incorrect/);
+ assert.match(loaded,/Unavailable/);
+ assert.match(loaded,/Next/);
+});
+test('error and loading states never invent scores',()=>{
+ assert.match(renderStudentIntelligence(null),/Loading evidence-based diagnostics/);
+ assert.match(renderStudentIntelligence({error:true}),/Diagnostic evidence unavailable/);
+});
