@@ -170,7 +170,7 @@ export async function bootApp(clientOverride = null) {
   const intelParams=(studentId,offset=0,limit=1)=>({
     p_student:studentId,p_start:new Date(progressState.period.start).toISOString(),
     p_end:new Date(progressState.period.end).toISOString(),
-    p_unit:null,p_pathway:null,p_limit:limit,p_offset:offset
+    p_unit:null,p_pathway:null,p_limit:limit,p_offset:offset,p_include_history:limit>1
   });
   const intelKey=id=>JSON.stringify([currentState.profile?.id,progressState?.scope,id,progressState?.period?.start,progressState?.period?.end]);
   const ensureIntelligence=()=>{
@@ -891,6 +891,7 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
       if(action==='sp-intel-trend'){progressState={...progressState,intelTrend:target.dataset.trend};drawProgress();return;}
       if(action==='sp-intel-more'){progressState={...progressState,intelShowAll:!progressState.intelShowAll};drawProgress();return;}
+      if(action==='sp-intel-homework-more'){progressState={...progressState,intelHomeworkAll:!progressState.intelHomeworkAll};drawProgress();return;}
       if(action==='sp-intel-history'){await loadIntelligenceHistory(0);return;}
       if(action==='sp-intel-page'){await loadIntelligenceHistory(Math.max(0,(progressState.intelOffset??0)+20*Number(target.dataset.direction||0)));return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
