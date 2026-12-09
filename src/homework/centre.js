@@ -121,25 +121,66 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
         <fieldset class="hw-recipients"><legend>Recipients</legend><div class="hw-recipient-options">
           <label class="hw-check"><input type="radio" name="scope" value="class" checked> Entire class</label>
           <label class="hw-check"><input type="radio" name="scope" value="selected"> Selected students</label></div>
-          <div data-hw-roster hidden>Choose a class first.</div>
+          <div class="hw-recipient-summary" data-hw-recipient-summary hidden><div><strong data-hw-student-count role="status">0 students selected</strong><p data-hw-student-summary>Choose a class first.</p></div><button type="button" class="button" data-hw-choose-students disabled>Choose students</button></div>
         </fieldset></section>
         <section class="hw-form-panel hw-practice" aria-labelledby="hw-practice">${panelHeading('hw-practice', 'calendar', 'Practice and deadline', 'practice')}<div class="hw-fields">
         <label>Unit<select name="unit" required>${catalogue.map(unit => option(unit.unit_number, `Unit ${unit.unit_number} — ${unit.title}`)).join('')}</select></label>
         <label>Pathway<select name="pathway" required></select></label>
         <label>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
         <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
-        </div></section><footer class="hw-form-footer"><button type="submit" class="button button--primary">${icon('preview')} Preview</button></footer>
-      </form><div data-hw-preview hidden></div>`;
+        </div></section><footer class="hw-form-footer"><span data-hw-footer-count>0 classes selected</span><button type="submit" class="button button--primary">${icon('preview')} Preview</button></footer>
+      </form><dialog class="hw-student-dialog" aria-labelledby="hw-student-dialog-title" data-hw-student-dialog><header class="hw-student-dialog-header"><div><h2 id="hw-student-dialog-title">${icon('people')} Choose students</h2><p>Choose the recipients for each selected class.</p></div><button type="button" class="button" data-hw-close-picker aria-label="Close student picker">✕</button></header><div class="hw-student-dialog-tools"><label>Search students<input type="search" data-hw-student-search placeholder="Search by name"></label><strong data-hw-picker-count role="status"></strong></div><div class="hw-student-dialog-body" data-hw-roster></div><footer class="hw-student-dialog-footer"><span>Selections are saved as you choose.</span><button type="button" class="button button--primary" data-hw-done-picker>Done</button></footer></dialog><div data-hw-preview hidden></div>`;
     content.querySelector('[data-hw-list]').onclick = overview;
     content.querySelector('h1').focus();
     const form = content.querySelector('form');
-    const recipientList = form.querySelector('[data-hw-roster]');
+    const picker=content.querySelector('[data-hw-student-dialog]');
+    const recipientList=picker.querySelector('[data-hw-roster]');
+    const chooseButton=form.querySelector('[data-hw-choose-students]');
+    const recipientSummary=form.querySelector('[data-hw-recipient-summary]');
+    const search=picker.querySelector('[data-hw-student-search]');
     const preview = content.querySelector('[data-hw-preview]');
     const rosters=new Map();
     let rosterReady=false, generation=0;
     const inputs=[...form.querySelectorAll('input[name="class"]')];
     const chosen=()=>inputs.filter(x=>x.checked).map(x=>classes.find(c=>c.id===x.value));
     const selection=new Map();
+    const saveSelections=()=>{for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))selection.set(section.dataset.hwClassRoster,new Set([...section.querySelectorAll('input[name="student"]:checked')].map(x=>x.value)));};
+    const updateStudentSummary=()=>{
+      const classes=chosen(), counts=classes.map(c=>({name:c.name,count:[...(selection.get(c.id)??[])].filter(id=>rosters.get(c.id)?.some(s=>s.id===id)).length}));
+      const total=counts.reduce((n,c)=>n+c.count,0);
+      const label=total+' student'+(total===1?'':'s')+' selected';
+      form.querySelector('[data-hw-student-count]').textContent=label;
+      picker.querySelector('[data-hw-picker-count]').textContent=label;
+      form.querySelector('[data-hw-student-summary]').textContent=counts.length?counts.map(c=>c.name+': '+c.count+' selected').join(' · '):'Choose a class first.';
+      chooseButton.textContent=total?'Edit selection':'Choose students';
+      chooseButton.disabled=!rosterReady||!classes.length;
+      for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')){
+        const count=section.querySelectorAll('input[name="student"]:checked').length;
+        section.querySelector('[data-hw-roster-count]').textContent=count+' selected';
+      }
+    };
+    const filterStudents=()=>{
+      const q=search.value.trim().toLocaleLowerCase();
+      for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')){
+        let visible=0;
+        for(const label of section.querySelectorAll('label.hw-check')){label.hidden=!!q&&!label.textContent.toLocaleLowerCase().includes(q);if(!label.hidden)visible++;}
+        section.querySelector('[data-hw-no-match]').hidden=visible>0;
+        if(q&&visible) section.open=true;
+      }
+    };
+    chooseButton.onclick=()=>{if(!rosterReady)return;search.value='';filterStudents();picker.showModal();search.focus();};
+    const closePicker=()=>{saveSelections();updateStudentSummary();picker.close();};
+    picker.querySelector('[data-hw-close-picker]').onclick=closePicker;
+    picker.querySelector('[data-hw-done-picker]').onclick=closePicker;
+    picker.addEventListener('close',()=>{saveSelections();updateStudentSummary();if(!chooseButton.disabled&&!recipientSummary.hidden)chooseButton.focus();});
+    search.oninput=filterStudents;
+    recipientList.addEventListener('change',()=>{saveSelections();updateStudentSummary();});
+    recipientList.addEventListener('click',event=>{
+      const action=event.target.closest('[data-hw-roster-action]');if(!action)return;
+      const section=action.closest('[data-hw-class-roster]');
+      for(const input of section.querySelectorAll('input[name="student"]'))input.checked=action.dataset.hwRosterAction==='all';
+      saveSelections();updateStudentSummary();
+    });
     const updatePathways = () => {
       const unit = catalogue.find(unit => unit.unit_number === Number(form.elements.unit.value));
       form.elements.pathway.innerHTML = VOCABULARY_PATHWAYS.filter(path => unit?.pathways.includes(path.id))
@@ -147,21 +188,25 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
     };
     const updateRoster = async () => {
       const token=++generation, selected=chosen();
-      for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')) selection.set(section.dataset.hwClassRoster,new Set([...section.querySelectorAll('input:checked')].map(x=>x.value)));
+      saveSelections();
       form.querySelector('[data-hw-class-count]').textContent=selected.length+(selected.length===1?' class selected':' classes selected');
+      form.querySelector('[data-hw-footer-count]').textContent=selected.length+(selected.length===1?' class selected':' classes selected');
       form.querySelector('[data-hw-class-summary]').textContent=selected.map(c=>c.name).join(' · ')||'Select at least one class.';
       grouped.forEach(([,members],i)=>{const control=form.querySelector('[data-hw-grade="'+i+'"]');const n=members.filter(c=>selected.some(x=>x.id===c.id)).length;control.checked=n===members.length;control.indeterminate=n>0&&n<members.length;});
       rosterReady=false;
-      recipientList.hidden=form.elements.scope.value!=='selected';
+      recipientSummary.hidden=form.elements.scope.value!=='selected';
+      chooseButton.disabled=true;
       recipientList.textContent=selected.length?'Loading students…':'Choose a class first.';
+      updateStudentSummary();
       if(!selected.length)return;
       try{
         const result=await Promise.all(selected.map(async c=>[c.id,rosters.has(c.id)?rosters.get(c.id):await roster(c.id)]));
         if(token!==generation)return;
         for(const [id,students] of result)rosters.set(id,students);
-        recipientList.innerHTML=selected.map(c=>`<section data-hw-class-roster="${h(c.id)}"><h4>${h(c.name)}</h4>${studentOptions(rosters.get(c.id))||'<p>No eligible students.</p>'}</section>`).join('');
+        recipientList.innerHTML=selected.map((c,i)=>`<details data-hw-class-roster="${h(c.id)}"${i===0?' open':''}><summary><strong>${h(c.name)}</strong><span data-hw-roster-count>0 selected</span></summary><div class="hw-roster-actions"><button type="button" class="button" data-hw-roster-action="all">Select all in this class</button><button type="button" class="button" data-hw-roster-action="clear">Clear this class</button></div><div class="hw-student-grid">${studentOptions(rosters.get(c.id))}</div><p data-hw-no-match hidden>No matching eligible students.</p></details>`).join('');
         for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))for(const input of section.querySelectorAll('input'))input.checked=selection.get(section.dataset.hwClassRoster)?.has(input.value)??false;
         rosterReady=true;
+        saveSelections();updateStudentSummary();filterStudents();
       }catch(error){if(token===generation)recipientList.textContent=error.message;}
     };
     form.elements.unit.onchange=updatePathways;
@@ -170,7 +215,7 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
     form.addEventListener('change',event=>{
       if(event.target.name==='class')updateRoster();
       if(event.target.hasAttribute('data-hw-grade')){const members=grouped[Number(event.target.dataset.hwGrade)][1];inputs.filter(x=>members.some(c=>c.id===x.value)).forEach(x=>x.checked=event.target.checked);updateRoster();}
-      if(event.target.name==='scope')recipientList.hidden=form.elements.scope.value!=='selected';
+      if(event.target.name==='scope'){recipientSummary.hidden=form.elements.scope.value!=='selected';updateStudentSummary();}
     });
     if (source) {
       form.elements.title.value = source.title;
@@ -191,8 +236,7 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
       if(!rosterReady||!chosen().length)throw new Error('Choose classes and wait for eligible recipients.');
       const batches=chosen().map(c=>{
         const students=rosters.get(c.id);
-        const section=[...recipientList.querySelectorAll('[data-hw-class-roster]')].find(x=>x.dataset.hwClassRoster===c.id);
-        const selected=data.get('scope')==='selected'?[...section.querySelectorAll('input:checked')].map(x=>x.value):null;
+        const selected=data.get('scope')==='selected'?students.filter(x=>selection.get(c.id)?.has(x.id)).map(x=>x.id):null;
         const names=students.filter(x=>!selected||selected.includes(x.id)).map(x=>x.name);
         if(!names.length)throw new Error('Choose eligible recipients for '+c.name+'.');
         return {c,selected,names,requestId:crypto.randomUUID()};
