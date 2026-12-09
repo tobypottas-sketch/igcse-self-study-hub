@@ -52,6 +52,7 @@ const releaseModules = new Map([
   ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2'],
+  ['src/vocabulary/rewards-leaderboard-modal.js', 'player-avatars-v1'],
   ['src/vocabulary/rewards-xp-parity.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/rewards-xp-report.js', 'xp-student-ledger-v1'],
   ['src/vocabulary/cohort-xp-audit-screen.js', 'xp-ledger-v1'],
