@@ -96,7 +96,7 @@ begin
     from standard_dedup e
     union all
     select a.attempt_id,a.recorded_at,a.correct,a.assisted,
-      case when a.sequence=1 then 1 else null end,
+      case when row_number() over (partition by a.challenge_id,a.question_id order by a.sequence,a.recorded_at)=1 then 1 else null end,
       c.unit_number,c.pathway_id,q.occurrence_id,
       a.challenge_id::text,q.question_family,'adaptive'::text
     from public.vocabulary_adaptive_attempts a
@@ -240,7 +240,8 @@ begin
   ),
   recovery as (
     select w.*,
-      (select count(*) from filtered f
+      (select count(distinct coalesce(f.session_id,f.attempt_id::text))
+        from filtered f
         where f.unit_number=w.unit_number and f.pathway_id=w.pathway_id
           and f.occurrence_id=w.occurrence_id
           and f.recorded_at>w.last_incorrect
