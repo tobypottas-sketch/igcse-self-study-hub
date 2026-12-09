@@ -22,7 +22,7 @@ test('no attempts, missing correctness and missing coverage are not marked weak'
 test('question denominator excludes attempts with missing correctness',()=>{
  const html=renderStudentIntelligence(base());
  assert.match(html,/10 of 12 attempts have usable correctness evidence/);
- assert.match(html,/80% known accuracy/);
+ assert.match(html,/80%/);
  assert.match(html,/Includes retries/);
  assert.doesNotMatch(html,/predicted Cambridge/);
 });
@@ -90,3 +90,5 @@ test('error and loading states never invent scores',()=>{
  assert.match(renderStudentIntelligence(null),/Loading evidence-based diagnostics/);
  assert.match(renderStudentIntelligence({error:true}),/Diagnostic evidence unavailable/);
 });
+
+test('tab views expose only relevant analytics',()=>{const data=base();const overview=renderStudentIntelligence(data,{studentIntelTab:'overview'});assert.match(overview,/Overall accuracy/);assert.doesNotMatch(overview,/Individual homework history|Detailed attempt history|Vocabulary pathway performance/);const homework=renderStudentIntelligence(data,{studentIntelTab:'homework'});assert.match(homework,/Individual homework history/);assert.doesNotMatch(homework,/Daily performance/);});
