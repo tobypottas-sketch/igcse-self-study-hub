@@ -8,7 +8,8 @@ create or replace function public.student_learning_intelligence(
   p_pathway text default null,
   p_limit integer default 12,
   p_offset integer default 0,
-  p_include_history boolean default false
+  p_include_history boolean default false,
+  p_assigned_only boolean default true
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = ''
@@ -22,7 +23,7 @@ begin
     or p_end <= p_start or p_end - p_start > interval '366 days'
     or p_start > statement_timestamp() + interval '32 days'
     or p_end > statement_timestamp() + interval '32 days'
-    or p_include_history is null
+    or p_include_history is null or p_assigned_only is null
     or p_limit is null or p_offset is null
     or p_limit not between 1 and 50 or p_offset not between 0 and 5000
     or (p_unit is not null and p_unit not between 1 and 100)
@@ -40,7 +41,7 @@ begin
         select 1 from public.student_class_memberships m
         join public.classes c on c.id=m.class_id and c.active
         where m.student_id=p_student and m.ended_at is null
-          and (actor.role='admin' or exists (
+          and ((actor.role='admin' and not p_assigned_only) or exists (
             select 1 from public.teacher_classes tc
             where tc.teacher_id=v_actor and tc.class_id=m.class_id
           ))
@@ -55,7 +56,7 @@ begin
     join public.classes c on c.id=m.class_id and c.active
     join public.profiles actor on actor.id=v_actor
     where m.student_id=p_student and m.ended_at is null
-      and (actor.role='admin' or exists (
+      and ((actor.role='admin' and not p_assigned_only) or exists (
         select 1 from public.teacher_classes tc
         where tc.teacher_id=v_actor and tc.class_id=m.class_id))
   ),
@@ -327,5 +328,5 @@ begin
 end;
 $$;
 
-revoke all on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) from public,anon;
-grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) to authenticated;
+revoke all on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean,boolean) from public,anon;
+grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean,boolean) to authenticated;
