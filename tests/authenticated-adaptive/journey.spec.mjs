@@ -433,7 +433,15 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   await arena.getByRole('heading',{name:'Ready for the showdown?'}).waitFor({timeout:15000});
   assert.equal(missionPage.url(),missionUrl);
   await prompt.waitFor({state:'attached'});
-  assert.equal((await battleCall(battleB,'accept',{battleId:accepted})).error?.context?.status,409);
+  // A lost acknowledgement is recoverable without changing the original match.
+  const beforeRetry=await checked(admin.from('vocabulary_battles').select('id,status,expires_at,starts_at,challenger_ready_at,opponent_ready_at').eq('id',accepted).single(),'state before acceptance retry');
+  const retry=await checked(battleCall(battleB,'accept',{battleId:accepted}),'idempotent acceptance retry');
+  assert.equal(retry.match.id,accepted);
+  assert.equal(retry.match.status,'accepted');
+  assert.equal(retry.match.question,null);
+  assert.deepEqual(await checked(admin.from('vocabulary_battles').select('id,status,expires_at,starts_at,challenger_ready_at,opponent_ready_at').eq('id',accepted).single(),'state after acceptance retry'),beforeRetry);
+  assert.equal((await battleCall(battleA,'accept',{battleId:accepted})).error?.context?.status,403);
+  assert.equal((await battleCall(battleOutside,'accept',{battleId:accepted})).error?.context?.status,403);
   assert.deepEqual((await checked(battleCall(battleB,'incoming'),'accepted invitation absent')).invitations,[]);
 
   const readyResponse=arena.waitForResponse(r=>r.url().endsWith('/functions/v1/vocabulary-battles')
