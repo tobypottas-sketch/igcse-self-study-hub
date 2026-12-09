@@ -50,7 +50,7 @@ export function renderStudentIntelligence(data,state={}) {
  const completedHomework=activeHomework.filter(a=>['completed','completed_late'].includes(a.status));
  const onTime=activeHomework.filter(a=>a.status==='completed');
  const overdue=activeHomework.filter(a=>a.status==='overdue');
- const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row">'+esc(a.title)+'</th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+'</td><td>'+esc(a.status.replaceAll('_',' '))+'</td><td>'+esc(date(a.due_at))+'</td></tr>').join('');
+ const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row"><button class="sp-button" data-action="homework-centre" data-homework-id="'+esc(a.id)+'">'+esc(a.title)+'</button></th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+'</td><td>'+esc(a.status.replaceAll('_',' '))+'</td><td>'+esc(date(a.due_at))+'</td></tr>').join('');
 
  return '<section class="sp-intel" aria-label="Learning intelligence">'
   +'<div class="sp-section-head"><div><p class="sp-kicker">Practice evidence · selected period</p><h2>Question performance</h2></div></div>'
