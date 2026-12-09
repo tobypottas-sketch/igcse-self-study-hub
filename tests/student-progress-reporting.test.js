@@ -1,3 +1,4 @@
+import { buildActivityDashboard } from '../src/admin/activity-model.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -184,3 +185,5 @@ test('class evidence queries respect the custom range end and pass preview marke
   assert.equal(evidence[0].synthetic,false);
   assert.equal(summarizeEngagement(evidence,range).activeDays,0);
 });
+
+test('individual usage reuses scoped deduplicated evidence and excludes previews, future and pre-enrolment rows',()=>{const student={id:'learner',displayName:'Fixture',classId:'new',startedAt:'2026-11-23T16:00:00Z'};const rows=[event('question_attempt',{id:'a',attemptId:'a'}),event('question_attempt',{id:'duplicate',attemptId:'a'}),event('question_attempt',{id:'b',preview:true}),event('question_attempt',{id:'c',classId:'old'}),event('question_attempt',{id:'d',occurredAt:'2026-11-23T15:59:59Z'}),event('question_attempt',{id:'e',occurredAt:'2026-11-23T16:30:01Z'}),event('active_time',{id:'t',activeSeconds:60}),event('exercise_result',{id:'completed'})].map(r=>({...r,studentId:'learner'}));const result=buildActivityDashboard({students:[student],activity:rows,selectedPeriod:period,detailsPending:true}).students[0];assert.equal(result.individualUsage.attempts,1);assert.equal(result.individualUsage.daily[0].day,'2026-11-24');assert.equal(result.individualUsage.daily[0].seconds,60);assert.equal(result.individualUsage.areas[0].attempts,1);assert.equal(buildActivityDashboard({students:[student],engagementAvailable:false,detailsPending:true,selectedPeriod:period}).students[0].individualUsage,null);});
