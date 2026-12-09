@@ -7,7 +7,8 @@ create or replace function public.student_learning_intelligence(
   p_unit integer default null,
   p_pathway text default null,
   p_limit integer default 12,
-  p_offset integer default 0
+  p_offset integer default 0,
+  p_include_history boolean default false
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = ''
@@ -20,6 +21,7 @@ begin
     or not isfinite(p_start) or not isfinite(p_end)
     or p_end <= p_start or p_end - p_start > interval '366 days'
     or p_end > statement_timestamp() + interval '1 day'
+    or p_include_history is null
     or p_limit not between 1 and 50 or p_offset not between 0 and 5000
     or (p_unit is not null and p_unit not between 1 and 100)
     or (p_pathway is not null and p_pathway not in
@@ -136,13 +138,34 @@ begin
       count(*) filter(where correct is not null and assisted=false) independent_known
       from filtered where pathway_id is not null group by pathway_id) t
   ),
-  daily as (
-    select coalesce(jsonb_agg(to_jsonb(t) order by t.day),'[]'::jsonb) data
-    from (select (recorded_at at time zone 'Asia/Shanghai')::date day,
+  time_daily as (
+    select (e.occurred_at at time zone 'Asia/Shanghai')::date day,
+      sum(greatest(0,least(e.active_seconds,3600)))::integer estimated_seconds
+    from public.activity_events e
+    where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
+      and e.event_type='active_time' and e.active_seconds between 1 and 3600
+      and e.occurred_at>=p_start and e.occurred_at<p_end
+      and e.occurred_at<=statement_timestamp()
+      and coalesce(e.metadata->>'preview','false')<>'true'
+      and coalesce(e.metadata->>'synthetic','false')<>'true'
+      and exists (select 1 from memberships m where
+        (e.class_id is null or e.class_id=m.class_id)
+        and e.occurred_at>=m.started_at)
+    group by 1
+  ),
+  daily_attempts as (
+    select (recorded_at at time zone 'Asia/Shanghai')::date day,
       count(*) attempts,count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known
-      from filtered group by 1) t
+    from filtered group by 1
+  ),
+  daily as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.day),'[]'::jsonb) data
+    from (select coalesce(a.day,t.day) day,coalesce(a.attempts,0) attempts,
+      coalesce(a.correct,0) correct,coalesce(a.incorrect,0) incorrect,
+      coalesce(a.known,0) known,t.estimated_seconds
+      from daily_attempts a full outer join time_daily t on t.day=a.day) t
   ),
   words as (
     select f.unit_number,f.pathway_id,f.occurrence_id,v.term,
@@ -168,12 +191,37 @@ begin
       order by incorrect desc,last_incorrect desc
       limit 50) t
   ),
+  homework as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.due_at desc),'[]'::jsonb) data
+    from (
+      select a.id,a.title,a.assigned_at,a.due_at,a.unit_number,a.pathway_id,
+        a.mission_target,e.mission_count as progress,e.completed_at,
+        case when a.cancelled_at is not null then 'cancelled'
+             when e.completed_at<=a.due_at then 'completed'
+             when e.completed_at>a.due_at then 'completed_late'
+             when statement_timestamp()>a.due_at then 'overdue'
+             when e.mission_count>0 then 'in_progress'
+             else 'not_started' end as status
+      from public.homework_assignments a
+      join public.homework_recipients r on r.assignment_id=a.id and r.student_id=p_student
+      left join public.student_class_memberships m on m.id=r.membership_id
+      cross join lateral private.homework_vocabulary_progress(
+        p_student,a.unit_number,a.pathway_id,a.mission_target,a.assigned_at,
+        least(statement_timestamp(),a.cancelled_at,a.archived_at,
+          case when m.id is null then a.assigned_at-interval '1 microsecond'
+               else m.ended_at-interval '1 microsecond' end)
+      ) e
+      where private.homework_can_manage(a.class_id,a.owner_id)
+      order by a.due_at desc,a.id desc
+      limit 250
+    ) t
+  ),
   history_total as (select count(*) total from filtered),
   history as (
     select coalesce(jsonb_agg(to_jsonb(t) order by t.recorded_at desc),'[]'::jsonb) data
     from (select recorded_at,unit_number,pathway_id,occurrence_id,
       question_family,correct,assisted,attempt_number,source,session_id
-      from filtered order by recorded_at desc,attempt_id desc nulls last
+      from filtered where p_include_history order by recorded_at desc,attempt_id desc nulls last
       limit p_limit offset p_offset) t
   )
   select jsonb_build_object(
@@ -181,6 +229,7 @@ begin
     'pathways',(select data from pathways),
     'daily',(select data from daily),
     'troubleSpots',(select data from trouble),
+    'homework',(select data from homework),
     'history',(select data from history),
     'historyTotal',(select total from history_total),
     'coverage','Recorded Vocabulary Builder and adaptive attempts only; first-attempt and assistance evidence may be partial.'
@@ -189,5 +238,5 @@ begin
 end;
 $$;
 
-revoke all on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer) from public,anon;
-grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer) to authenticated;
+revoke all on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) from public,anon;
+grant execute on function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean) to authenticated;
