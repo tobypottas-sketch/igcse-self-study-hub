@@ -380,3 +380,32 @@ test('student picker stays compact, searches and preserves selections',async({pa
   await verifyLayout(page);
   await page.screenshot({path:info.outputPath('compact-recipient-composer.png'),fullPage:true});
 });
+
+for(const width of [390,768,1440]){
+ test('student picker visual polish and keyboard focus '+width,async({page},info)=>{
+  await page.setViewportSize({width,height:800});
+  await open(page);
+  await page.getByRole('button',{name:'Create homework'}).click();
+  await page.locator('input[name="class"][value="c1"]').check();
+  await page.getByRole('radio',{name:'Selected students'}).check();
+  await page.getByRole('button',{name:'Choose students'}).click();
+  const dialog=page.getByRole('dialog',{name:'Choose students'});
+  const search=dialog.getByRole('searchbox',{name:'Search students'});
+  await expect(search).toBeFocused();
+  await expect(search).toHaveCSS('outline-offset','1px');
+  const close=dialog.getByRole('button',{name:'Close student picker'});
+  const box=await close.boundingBox(),glyph=await close.locator('svg').boundingBox();
+  expect(Math.abs((box.x+box.width/2)-(glyph.x+glyph.width/2))).toBeLessThan(2);
+  expect(Math.abs((box.y+box.height/2)-(glyph.y+glyph.height/2))).toBeLessThan(2);
+  const student=dialog.getByRole('checkbox',{name:'Example Student'});
+  await student.check();
+  await expect(dialog.locator('.hw-check').filter({has:student})).toHaveCSS('background-color','rgb(226, 243, 237)');
+  const bounds=await dialog.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1);
+  expect(bounds.y+bounds.height).toBeLessThanOrEqual(801);
+  await page.screenshot({path:info.outputPath('student-picker-polish-'+width+'.png')});
+  await dialog.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.locator('[data-hw-student-count]')).toHaveText('1 student selected');
+ });
+}
