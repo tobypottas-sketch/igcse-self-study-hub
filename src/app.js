@@ -788,8 +788,10 @@ export async function bootApp(clientOverride = null) {
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
     if (action === 'homework-centre') {
-      if (currentState.view !== 'home' || !currentState.profile?.active) return;
+      if (!['home','student-progress'].includes(currentState.view) || !currentState.profile?.active) return;
       const staff = staffProgress();
+      if(currentState.view==='student-progress' && !staff)return;
+      const focusAssignmentId = staff && currentState.view==='student-progress' ? target.dataset.homeworkId : null;
       if (!staff && currentState.profile.role !== 'student') return;
       stopMerits();
       clearStudentNotifications();
@@ -799,7 +801,7 @@ export async function bootApp(clientOverride = null) {
       root.replaceChildren(mount);
       try {
         const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1');
-        if (mount.isConnected) await openHomework({ mount, client, staff, onBack: renderCurrentState });
+        if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, onBack: renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
       }
