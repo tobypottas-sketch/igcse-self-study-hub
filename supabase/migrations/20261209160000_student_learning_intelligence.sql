@@ -127,6 +127,37 @@ begin
       count(distinct (recorded_at at time zone 'Asia/Shanghai')::date) active_days
     from filtered
   ),
+  current_comparable as (
+    select count(*) attempts,
+      count(*) filter(where correct is not null) known,
+      count(*) filter(where correct=true) correct,
+      count(distinct (recorded_at at time zone 'Asia/Shanghai')::date) active_days
+    from filtered where source='standard'
+  ),
+  previous_source as (
+    select distinct on (coalesce(e.attempt_id,e.id))
+      e.id,e.attempt_id,e.occurred_at,e.score,e.max_score,e.metadata
+    from public.activity_events e
+    where e.user_id=p_student and e.app_key='vocabulary_paraphrase'
+      and e.event_type='question_attempt'
+      and e.occurred_at>=p_start-(p_end-p_start) and e.occurred_at<p_start
+      and coalesce(e.metadata->>'preview','false')<>'true'
+      and coalesce(e.metadata->>'synthetic','false')<>'true'
+      and exists (select 1 from memberships m where
+        (e.class_id is null or e.class_id=m.class_id)
+        and e.occurred_at>=m.started_at)
+      and (p_unit is null or e.metadata->>'unit_number'=p_unit::text)
+      and (p_pathway is null or e.metadata->>'pathway_id'=p_pathway)
+    order by coalesce(e.attempt_id,e.id),e.occurred_at desc,e.id desc
+  ),
+  previous_comparable as (
+    select count(*) attempts,
+      count(*) filter(where (score=1 and max_score=1 and metadata->>'outcome'='correct')
+        or (score=0 and max_score=1 and metadata->>'outcome'='try_again')) known,
+      count(*) filter(where score=1 and max_score=1 and metadata->>'outcome'='correct') correct,
+      count(distinct (occurred_at at time zone 'Asia/Shanghai')::date) active_days
+    from previous_source
+  ),
   mission_counts as (
     select m.unit_number,m.pathway_id,count(distinct m.mission_id) as missions_passed
     from public.vocabulary_missions m
@@ -264,6 +295,8 @@ begin
   )
   select jsonb_build_object(
     'summary',(select to_jsonb(s) from summary s),
+    'currentComparable',(select to_jsonb(c) from current_comparable c),
+    'previousComparable',(select to_jsonb(p) from previous_comparable p),
     'pathways',(select data from pathways),
     'daily',(select data from daily),
     'troubleSpots',(select data from trouble),
