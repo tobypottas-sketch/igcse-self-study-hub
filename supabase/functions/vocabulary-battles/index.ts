@@ -871,6 +871,7 @@ Deno.serve(async req=>{
   if(!otherMember||Boolean(b.sandbox_match)!==(sandbox||otherMember.role==='admin')||(sandbox&&otherMember.role==='admin'))
     return respond({error:'This battle is unavailable because a participant changed access.'},409);
   // One server-authoritative projection for status and acceptance. Never expose answer keys.
+  const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
   function publicMatch(row:typeof b,avatars:Map<string,string>|null=null){
     const ids=row.question_ids as string[];
     const own=(row[opponentSide?'opponent_answers':'challenger_answers']??[]) as {i:number;choice:number}[];
@@ -880,7 +881,7 @@ Deno.serve(async req=>{
     const completed=own.length>=ids.length;
     const settled=row.status==='accepted'&&(timedOut||(completed&&otherAnswers.length>=ids.length));
     const score=result(own,ids),otherScore=result(otherAnswers,ids);
-    const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
+
     const current=ids[own.length]?questionFor(ids[own.length]):null;
     return {ok:true,id:row.id,status:row.status,unitNumber:row.unit_number,
       classId:row.class_id,className:allowed.get(row.class_id),challengerId:row.challenger_id,sandboxMatch:Boolean(row.sandbox_match),

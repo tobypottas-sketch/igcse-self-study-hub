@@ -274,9 +274,11 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   }
   await teacherHomeworkPage.setViewportSize({width:1280,height:900});
   await teacherHomeworkPage.getByLabel('Title').fill('Browser-published homework');
-  await teacherHomeworkPage.locator('select[name=class]').selectOption(inClass);
+  await teacherHomeworkPage.locator('input[name=class][value="'+inClass+'"]').check();
   await teacherHomeworkPage.getByLabel('Selected students').check();
-  await teacherHomeworkPage.getByRole('checkbox',{name:'interrupted',exact:true}).check();
+  await teacherHomeworkPage.getByRole('button',{name:'Choose students',exact:true}).click();
+  await teacherHomeworkPage.getByRole('dialog',{name:'Choose students'}).getByRole('checkbox',{name:'interrupted',exact:true}).check();
+  await teacherHomeworkPage.getByRole('button',{name:'Done',exact:true}).click();
   await teacherHomeworkPage.locator('select[name=unit]').selectOption('4');
   await teacherHomeworkPage.locator('select[name=pathway]').selectOption('context');
   await teacherHomeworkPage.getByLabel('Deadline (China time)').fill(
@@ -298,7 +300,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     },{anon});
     await page.getByRole('heading',{name:'Browser-published homework'}).waitFor();
     const card = page.locator('article').filter({hasText:'Unit 4 recall'});
-    assert.equal(await card.getByRole('link',{name:'Start'}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
+    assert.equal(await card.getByRole('link',{name:'Start homework',exact:true}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await page.close();
   }
