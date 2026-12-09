@@ -19,7 +19,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2';
+import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -900,6 +900,7 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-overview-day') {progressState={...progressState,overviewDay:target.dataset.day};drawProgress();return;}
       if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',studentRowLimit:10,meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
       if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
+      if(action==='sp-intel-tab'&&['overview','performance','trouble','mastery','homework'].includes(target.dataset.intelTab)){progressState={...progressState,studentIntelTab:target.dataset.intelTab};drawProgress();return;}
       if(action==='sp-intel-trend'){progressState={...progressState,intelTrend:target.dataset.trend};drawProgress();return;}
       if(action==='sp-intel-more'){progressState={...progressState,intelShowAll:!progressState.intelShowAll};drawProgress();return;}
       if(action==='sp-intel-homework-more'){progressState={...progressState,intelHomeworkAll:!progressState.intelHomeworkAll};drawProgress();return;}
@@ -907,7 +908,7 @@ export async function bootApp(clientOverride = null) {
       if(action==='sp-intel-page'){await loadIntelligenceHistory(Math.max(0,(progressState.intelOffset??0)+20*Number(target.dataset.direction||0)));return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
       if (action==='sp-student' || action==='sp-full-student') {const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;
-        if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
+        if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null,studentIntelTab:'overview',intelUnit:'all',intelPathway:'all',intelHistoryLoaded:false,intelHistoryOpen:false,intelHistoryLoading:false,intelOffset:0};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
         progressState={...progressState,studentId:id,fullVocabulary:!progressState.fullVocabulary};drawProgress();if(progressState.fullVocabulary){const record=root.querySelector('#sp-full-record');record?.focus?.({preventScroll:true});record?.scrollIntoView({block:'start'});}return;}
       return;
     }
