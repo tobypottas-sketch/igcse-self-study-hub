@@ -83,7 +83,8 @@ begin
            when e.score=0 and e.max_score=1 and e.metadata->>'outcome'='try_again' then false
            else null end as correct,
       case when e.metadata->>'support_level'='none' then false
-           when e.metadata->>'support_level' in ('light','full','hint') then true
+           -- 'light' describes the presented scaffold, not proven assistance use.
+           -- Never infer assisted=true without an explicit assistance event.
            else null end as assisted,
       case when e.metadata->>'attempt_number' ~ '^[0-9]+$'
              then (e.metadata->>'attempt_number')::integer else null end as attempt_number,
