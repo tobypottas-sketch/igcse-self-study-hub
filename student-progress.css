@@ -515,3 +515,37 @@
   .sp-shell .sp-card .sp-areas-header h2,.sp-shell .sp-card .sp-list-header h2,.sp-shell .sp-checker-v2 .sp-checker-heading h2{font-size:18px}
   .sp-shell .sp-insights-v2 .sp-section-head{flex-wrap:wrap}
 }
+
+/* Class Students pagination: quiet status, prominent action, aligned touch targets. */
+.sp-shell .sp-student-list .sp-tools:has(> [data-sp-student-count]){
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  gap:10px;margin:12px 0 0;padding:10px 12px;background:#f5f9f9;
+  border:1px solid #dce7e9;border-radius:10px;box-sizing:border-box;
+}
+.sp-shell .sp-student-list [data-sp-student-count][role=status]{
+  display:flex;align-items:center;min-height:40px;padding:0 4px;
+  border:0;background:transparent;border-radius:0;color:#49636e;
+  font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.4;
+}
+.sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]:not([hidden]){
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:40px;padding:9px 16px;box-sizing:border-box;border-radius:8px;
+  background:#087578;border:1px solid #087578;color:#fff;font-size:13px;
+  font-weight:700;line-height:1.4;cursor:pointer;
+  box-shadow:0 2px 3px #153b4820;
+  transition:background .15s,box-shadow .15s,transform .15s;
+}
+.sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]:not([hidden])::after{
+  content:"";width:7px;height:7px;border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);
+}
+.sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]:hover{background:#065f63;border-color:#065f63}
+.sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]:active{transform:translateY(1px);box-shadow:none}
+.sp-shell .sp-student-list .sp-button[data-action="sp-more-students"][hidden]{display:none}
+@media(max-width:480px){
+  .sp-shell .sp-student-list .sp-tools:has(> [data-sp-student-count]){padding:8px;gap:6px}
+  .sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]:not([hidden]){min-height:44px;flex:1 1 auto}
+}
+@media(prefers-reduced-motion:reduce){
+  .sp-shell .sp-student-list .sp-button[data-action="sp-more-students"]{transition:none}
+}
