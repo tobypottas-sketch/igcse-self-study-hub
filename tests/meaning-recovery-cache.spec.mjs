@@ -61,6 +61,9 @@ const releaseModules = new Map([
   ['src/tracking/active-learning-transport.js', activeLearningRevision],
   ['src/tracking/durable-timing-outbox.js', activeLearningRevision],
   ['src/tracking/active-learning-clock.js', null],
+  ['src/vocabulary/graphics-boot.js', null],
+  ['src/vocabulary/graphics-runtime.js', null],
+  ['src/vocabulary/unit-photos.js', null],
   ['src/vocabulary/graphics-registry.js', null],
   ['src/vocabulary/graphics-delivery.js', null],
   ['src/vocabulary/graphics-manifest.js', null],
@@ -169,6 +172,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         const scripts = [hubEntry, router, credentialEntry, arenaEntry].filter(Boolean).map(path => '/' + path);
         const pathwayProgress = vocabulary.match(/src="(src\/vocabulary\/pathway-question-progress\.js(?:\?[^"]+)?)"/)?.[1];
         if (pathwayProgress) scripts.push('/' + pathwayProgress);
+        const graphicsBoot = vocabulary.match(/src="(src\/vocabulary\/graphics-boot\.js(?:\?[^\"]+)?)"/)?.[1];
+        if (graphicsBoot) scripts.push('/' + graphicsBoot);
         const cohort = routerSource.match(/import\('\.\/(cohort-xp-audit-screen\.js\?[^']+)'\)/)?.[1];
         if (cohort) scripts.push(directory + cohort);
         const invitations = routerSource.match(/import\('\.\/(battle-invitations\.js\?[^']+)'\)/)?.[1];
