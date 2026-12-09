@@ -48,6 +48,18 @@ export function renderStudentIntelligence(data,state={}) {
   const recovered=num(x.recovery_count)>0;
   return '<tr><th scope="row">'+esc(x.term)+'</th><td>Unit '+esc(x.unit_number)+'</td><td>'+esc(PATHWAYS[x.pathway_id]??x.pathway_id)+'</td><td>'+num(x.incorrect)+' / '+num(x.known)+'</td><td>'+esc(recovered?'Improving · recheck':'Needs revision')+'</td><td>'+esc(date(x.last_incorrect))+'</td></tr>';
  }).join('');
+ const current=data.currentComparable??{},previous=data.previousComparable??{};
+ const comparable=num(previous.attempts)>=20&&num(current.attempts)>=20;
+ const attemptDelta=comparable?Math.round(100*(num(current.attempts)-num(previous.attempts))/num(previous.attempts)):null;
+ const accuracyComparable=comparable&&num(previous.known)>=20&&num(current.known)>=20
+   &&num(previous.known)>=.8*num(previous.attempts)
+   &&num(current.known)>=.8*num(current.attempts);
+ const accuracyDelta=accuracyComparable?Math.round(100*(num(current.correct)/num(current.known)-num(previous.correct)/num(previous.known))):null;
+ const comparison=comparable?'<p class="sp-intel-comparison">Compared with the previous equal-length period · standard practice: '
+   +esc(Math.abs(attemptDelta))+'% '+(attemptDelta>=0?'more':'fewer')+' attempts · '
+   +num(previous.active_days)+' → '+num(current.active_days)+' practice days'
+   +(accuracyComparable?' · accuracy '+(accuracyDelta>=0?'+':'')+accuracyDelta+' percentage points':' · accuracy comparison unavailable')
+   +'</p>':'';
  const history=data.history??[],historyLoaded=Boolean(state.intelHistoryLoaded);
  const activeHomework=homework.filter(a=>a.status!=='cancelled');
  const completedHomework=activeHomework.filter(a=>['completed','completed_late'].includes(a.status));
@@ -59,7 +71,7 @@ export function renderStudentIntelligence(data,state={}) {
   +'<div class="sp-section-head"><div><p class="sp-kicker">Practice evidence · selected period</p><h2>Question performance</h2></div></div>'
   +'<div class="sp-intel-stats">'+card('Recorded attempts',attempts,'Includes retries')+card('Correct',correct,format(correct,known)+' known accuracy')+card('Incorrect',wrong,'Known evidence')+card('Independent correct',num(summary.independent_correct),'Assistance recorded for '+num(summary.assistance_known))+'</div>'
   +'<div class="sp-card"><div class="sp-intel-segments" role="img" aria-label="'+esc(correct+' correct and '+wrong+' incorrect out of '+known+' attempts with known correctness')+'"><i style="width:'+format(correct,known)+'"></i></div><p class="sp-muted">'+known+' of '+attempts+' attempts have usable correctness evidence. '+num(summary.assisted)+' recorded assisted attempts; assistance may be unavailable for others. First-attempt accuracy: '+format(summary.first_correct,summary.first_known)+' ('+num(summary.first_known)+' identifiable first attempts). Practice accuracy is not an examination prediction.</p></div>'
-  +'<section class="sp-card"><div class="sp-person-head"><h3>Daily performance</h3><div class="sp-intel-toggle"><button class="sp-button" data-action="sp-intel-trend" data-trend="attempts" aria-pressed="'+(trends==='attempts')+'">Attempts</button><button class="sp-button" data-action="sp-intel-trend" data-trend="accuracy" aria-pressed="'+(trends==='accuracy')+'">Accuracy</button><button class="sp-button" data-action="sp-intel-trend" data-trend="time" aria-pressed="'+(trends==='time')+'">Time · est.</button></div></div>'+chart+'</section>'
+  +'<section class="sp-card"><div class="sp-person-head"><h3>Daily performance</h3><div class="sp-intel-toggle"><button class="sp-button" data-action="sp-intel-trend" data-trend="attempts" aria-pressed="'+(trends==='attempts')+'">Attempts</button><button class="sp-button" data-action="sp-intel-trend" data-trend="accuracy" aria-pressed="'+(trends==='accuracy')+'">Accuracy</button><button class="sp-button" data-action="sp-intel-trend" data-trend="time" aria-pressed="'+(trends==='time')+'">Time · est.</button></div></div>'+chart+comparison+'</section>'
   +'<section class="sp-card"><div class="sp-person-head"><h3>Vocabulary pathway performance</h3>'+unitSelect+'</div><p class="sp-muted">Diagnostic statuses require at least '+MIN_PATHWAY_EVIDENCE+' attempts with known correctness and at least 80% coverage. These are not formal IGCSE grades.</p><div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Pathway</th><th>Attempts</th><th>Accuracy</th><th>Independent</th><th>Missions passed</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div></section>'
   +'<section class="sp-card"><div class="sp-person-head"><div><h3>Vocabulary trouble spots</h3><p class="sp-muted">Repeated unresolved errors; at least three scored attempts and two errors.</p></div><div class="sp-intel-toggle"><label>Pathway <select data-sp-intel-pathway><option value="all">All pathways</option>'+Object.entries(PATHWAYS).map(([id,name])=>'<option value="'+id+'"'+(path===id?' selected':'')+'>'+esc(name)+'</option>').join('')+'</select></label></div></div>'
   +(spotRows?'<div class="sp-table-wrap"><table class="sp-table"><thead><tr><th>Target</th><th>Unit</th><th>Pathway</th><th>Errors</th><th>Status</th><th>Last error</th></tr></thead><tbody>'+spotRows+'</tbody></table></div>':'<p class="sp-muted">No unresolved repeated errors with sufficient evidence.</p>')
