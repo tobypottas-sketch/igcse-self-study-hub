@@ -1,5 +1,5 @@
 import { getSupabaseClient } from '../supabase.js';
-import { mountBattleArena } from './battles-app.js?v=shared-arena-v1';
+import { mountBattleArena } from './battles-app.js?v=shared-arena-v1-acceptance-v1';
 
 let client;
 const service = {

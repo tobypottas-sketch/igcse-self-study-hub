@@ -275,7 +275,7 @@ async function open() {
     }
     if (route === 'battle') {
       const [{ mountBattleArena }, { createDemoBattles }] = await Promise.all([
-        import('../vocabulary/battles-app.js?v=shared-arena-v1'), import('./battles.js')
+        import('../vocabulary/battles-app.js?v=shared-arena-v1-acceptance-v1'), import('./battles.js')
       ]);
       if (id !== routeId) return;
       root.innerHTML = '<div id="battlesApp"></div>';

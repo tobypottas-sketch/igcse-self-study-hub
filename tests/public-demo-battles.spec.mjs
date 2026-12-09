@@ -217,6 +217,7 @@ test('production arena renders and uses its authenticated adapter with fictional
             switch (body.action) {
               case 'classes': data = { classes: [arena] }; break;
               case 'lobby': data = { me: player.id, students: roster, pending, active: [], avatarId: 'avatar-classic-explorer' }; break;
+              case 'lobby_status': data = { pending, active: [] }; break;
               case 'leaderboard': data = { ranking }; break;
               case 'challenge': data = { id: 'fixture-match' }; break;
               case 'decline': pending = []; break;

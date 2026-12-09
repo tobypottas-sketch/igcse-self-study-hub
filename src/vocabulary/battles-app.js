@@ -13,7 +13,7 @@ const names=new Map();
 const state={
  profile:null,classes:[],classId:'',unit:1,opponent:'',lobby:null,board:[],
  battleId:null,battle:null,busy:false,polling:false,error:'',flash:'',timer:null,clock:null,
- viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0,boundaryAt:0
+ viewKey:'',requestEpoch:0,pollAgain:false,serverOffset:0,clockSample:null,boardAt:0,boundaryAt:0,rosterAt:0,readController:null,retryAt:0,failures:0
 };
 const seconds=date=>date?Math.max(0,Math.ceil((new Date(date).getTime()-(Date.now()+state.serverOffset))/1000)):0;
 const avatar=(name,side='a',size='',id=null)=>'<span class="battle-avatar battle-avatar--'+side+(size?' battle-avatar--'+size:'')+'" aria-hidden="true">'+'<span>'+e(avatarInitials(name))+'</span>'+renderAvatarArtwork(id)+'</span>';
@@ -37,13 +37,15 @@ function synchroniseClock(serverNow,sentAt,receivedAt){
   state.clockSample={sentAt,receivedAt,elapsed};
  }
 }
-async function api(payload){
+async function api(payload,readController=null){
  const sentAt=Date.now();
- const controller=new AbortController();
+ const controller=readController??new AbortController();
  let timer;
- const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Connection slow. Reconnecting…'));},10000);});
+ const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{reject(new Error('Connection slow. Reconnecting…'));controller.abort();},10000);});
+ let abortRead;
+ const cancelled=new Promise((_,reject)=>{abortRead=()=>reject(new Error('Request superseded'));controller.signal.addEventListener('abort',abortRead,{once:true});});
  let response;
- try{response=await Promise.race([service.invoke(payload,controller.signal),deadline]);}finally{clearTimeout(timer);}
+ try{response=await Promise.race([service.invoke(payload,controller.signal),deadline,cancelled]);}finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abortRead);}
  const {data,error}=response;
  if(!error&&!data?.error)synchroniseClock(data?.serverNow??data?.progress?.serverNow,sentAt,Date.now());
  if(error||data?.error){
@@ -183,7 +185,7 @@ function battleContent(b,phase){
 }
 function matchMarkup(){
  const b=state.battle;
- if(!b)return heading('BATTLE IN PROGRESS','Preparing your duel','Loading match information…')+btn('Retry connection','retry')+btn('← Back to challenges','back');
+ if(!b)return '<section class="battle-loading-state" role="status"><span class="battle-loading-spinner" aria-hidden="true"></span><span><strong>Preparing your duel</strong><small>'+e(state.error?'Match connection interrupted. Retry or return to challenges.':'Loading match information…')+'</small></span></section>'+btn('Retry connection','retry')+' '+btn('← Back to challenges','back');
  const phase=phaseFor(b);
  return '<div class="battle-match-title">'+heading('','Word Blitz Battle','Unit '+b.unitNumber+' · '+b.className)+pill(phase==='finished'?'FINISHED':phase==='ready'?'READY ROOM':phase==='question'?'LIVE BATTLE':'MATCH SETUP','battle-pill--phase')+'</div>'
   +matchup(b)+panel(battleContent(b,phase),'battle-panel--play battle-panel--'+phase)
@@ -225,16 +227,20 @@ function lobbySignature(lobby,board){
 async function refresh({force=false}={}){
  if(!state.profile||listeners.signal.aborted)return;
  if(state.busy||state.polling){if(force)state.pollAgain=true;return;}
+ if(!force&&Date.now()<state.retryAt)return;
  const epoch=state.requestEpoch;
+ const controller=new AbortController();
+ state.readController=controller;
  state.polling=true;
  try{
   if(state.battleId){
    const id=state.battleId;
    const previous=state.battle?.id===id?state.battle:null;
    const includeAvatars=!previous||!Object.hasOwn(previous,'avatarId')||!Object.hasOwn(previous,'opponentAvatarId');
-   const response=await api({action:'status',battleId:id,...(!includeAvatars?{includeAvatars:false}:{})});
+   const response=await api({action:'status',battleId:id,...(!includeAvatars?{includeAvatars:false}:{})},controller);
    const b={...previous,...response};
-   if(epoch!==state.requestEpoch||id!==state.battleId)return;
+   if(epoch!==state.requestEpoch||id!==state.battleId||listeners.signal.aborted)return;
+   state.failures=0;state.retryAt=0;
    if(simulated&&b.finished&&!state.battle?.finished)state.flash='';
    state.battle=b;
    if(state.error){state.error='';force=true;}
@@ -246,9 +252,16 @@ async function refresh({force=false}={}){
    else {patchMatchHud(b);if(force){const notices=root.querySelector('.battle-notices');if(notices)notices.outerHTML=message();}}
   }else if(state.classId){
    const classId=state.classId;
-   const lobby=await api({action:'lobby',classId});
+   const full=simulated||!state.lobby||Date.now()-state.rosterAt>=30000;
+   const result=await (full?api({action:'lobby',classId},controller):api({action:'lobby_status',classId},controller).catch(error=>{
+    if(controller.signal.aborted||error.message!=='Unknown action.')throw error;
+    return api({action:'lobby',classId},controller);
+   }));
+   // Compatibility with a previous Edge deployment; do not discard cached roster.
+   const lobby=full?result:{...state.lobby,...result};
    const board={ranking:state.board};
-   if(epoch!==state.requestEpoch||classId!==state.classId||state.battleId)return;
+   if(epoch!==state.requestEpoch||classId!==state.classId||state.battleId||listeners.signal.aborted)return;
+   state.failures=0;state.retryAt=0;if(full)state.rosterAt=Date.now();
    if(state.error){state.error='';force=true;}
    state.lobby=lobby;state.board=board.ranking??[];
    const accepted=(lobby.active??[]).find(b=>!b.starts_at&&b.id!==state.dismissedBattle);
@@ -263,24 +276,29 @@ async function refresh({force=false}={}){
    if(!usingSelect&&(force||state.viewKey!==sig))render(lobbyMarkup(),sig);
   }
  }catch(err){
-  if(epoch===state.requestEpoch){state.error=err.message;
+  if(epoch===state.requestEpoch&&!listeners.signal.aborted){state.error=err.message;
+   state.failures++;state.retryAt=Date.now()+Math.min(8000,1000*2**Math.min(state.failures-1,3));
    if(!root.querySelector('.battle-alert'))root.querySelector('.battle-notices')?.insertAdjacentHTML('beforeend','<p class="battle-alert" role="alert">'+e(err.message)+'</p>');
   }
- }finally{state.polling=false;if(state.pollAgain&&!state.busy){state.pollAgain=false;void refresh({force:true});}}
+ }finally{if(state.readController===controller)state.readController=null;state.polling=false;if(state.pollAgain&&!state.busy){state.pollAgain=false;void refresh({force:true});}}
 }
 async function act(action,target){
  if(state.busy)return;
- if(action==='retry'){void refresh({force:true});return;}
- if(action==='back'){service.leave?.();state.flash='';state.dismissedBattle=state.battleId;state.requestEpoch++;state.battleId=null;state.battle=null;state.viewKey='';state.boardAt=0;render(lobbyMarkup(),'lobby-loading');void refresh({force:true});return;}
- if(action==='enter'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
+ if(action==='retry'){state.requestEpoch++;state.retryAt=0;state.readController?.abort();void refresh({force:true});return;}
+ if(action==='back'){service.leave?.();state.flash='';state.dismissedBattle=state.battleId;state.requestEpoch++;state.readController?.abort();state.retryAt=0;state.battleId=null;state.battle=null;state.viewKey='';state.boardAt=0;render(lobbyMarkup(),'lobby-loading');void refresh({force:true});return;}
+ if(action==='enter'){state.requestEpoch++;state.readController?.abort();state.retryAt=0;state.battleId=target.dataset.id;state.battle=null;render(matchMarkup(),'match-loading');void refresh({force:true});return;}
  let advanced=false;
- state.busy=true;state.requestEpoch++;state.error='';state.flash='';target.disabled=true;
+ state.busy=true;state.requestEpoch++;state.readController?.abort();state.retryAt=0;state.error='';state.flash='';target.disabled=true;
   target.classList.add('is-battle-pending');target.setAttribute('aria-busy','true');
  try{
   if(action==='ready'){
    if(!state.battleId)return;
-   await api({action:'ready',battleId:state.battleId});
+   const ready=await api({action:'ready',battleId:state.battleId});
    state.flash='You’re ready! Waiting for the other player.';
+   if(state.battle&&typeof ready.ready==='boolean'){
+    state.battle={...state.battle,ready:ready.ready,opponentReady:ready.opponentReady,startsAt:ready.startsAt,endsAt:ready.endsAt};
+    render(matchMarkup(),matchSignature(state.battle));
+   }
   }else if(action==='challenge'||action==='rematch'){
    if(action==='rematch'){state.opponent=state.battle.rivalId;state.unit=state.battle.unitNumber;}
    if(!state.opponent)throw new Error('Choose a classmate to challenge.');
@@ -289,8 +307,12 @@ async function act(action,target){
    state.battleId=created.id;state.battle=null;render(matchMarkup(),'match-loading');
    state.flash='Challenge sent! Your classmate can accept it from the Arena.';
   }else if(['accept','decline','cancel'].includes(action)){
-   await api({action,battleId:target.dataset.id});
-   if(action==='accept'){state.requestEpoch++;state.battleId=target.dataset.id;state.battle=null;}
+   const response=await api({action,battleId:target.dataset.id});
+   if(action==='accept'){
+    state.requestEpoch++;state.battleId=target.dataset.id;
+    state.battle=response.match?.id===state.battleId?response.match:null;
+    render(matchMarkup(),state.battle?matchSignature(state.battle):'match-loading');
+   }
   }else if(action==='answer'){
    if(!state.battleId||!state.battle?.question)return;
    root.querySelectorAll('[data-battle-act="answer"]').forEach(el=>el.disabled=true);
@@ -345,7 +367,7 @@ async function start(){
 listen(root,'change',event=>{
  const target=event.target;
  if(target.matches?.('[data-battle-class]')){
-  state.requestEpoch++;state.classId=target.value;state.boardAt=0;state.dismissedBattle=null;state.opponent='';state.lobby=null;state.board=[];
+  state.requestEpoch++;state.readController?.abort();state.retryAt=0;state.rosterAt=0;state.classId=target.value;state.boardAt=0;state.dismissedBattle=null;state.opponent='';state.lobby=null;state.board=[];
   render(lobbyMarkup(),'lobby-loading');void refresh({force:true});
  }else if(target.matches?.('[data-battle-unit]'))state.unit=Number(target.value);
  else if(target.matches?.('[data-battle-opponent]')){
@@ -379,7 +401,7 @@ const unsubscribe=service.subscribe?.(()=>void refresh({force:true}));
 void start();
 return ()=>{
  listeners.abort();
- state.requestEpoch++;
+ state.requestEpoch++;state.readController?.abort();
  unsubscribe?.();
  stopTimers();
  service.dispose?.();

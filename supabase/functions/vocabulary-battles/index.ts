@@ -4,7 +4,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2.117.3';
 /* Class-only, server-scored Vocabulary Battles. No XP or mastery mutations.
    Every participant is checked against ACTIVE current memberships on every action.
    Shared questions and correct answers never leave this server. */
-const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Access-Control-Allow-Methods':'POST,OPTIONS'};
+const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Max-Age':'600'};
 const respond=(body:unknown,status=200)=>Response.json(body,{status,headers:{...cors,'Cache-Control':'no-store'}});
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT=10,DURATION=60000;
@@ -723,7 +723,10 @@ Deno.serve(async req=>{
   if(authError||!identity?.user)return respond({error:'Invalid login session.'},401);
   const uid=identity.user.id;
   const db=createClient(url,secretKey,{auth:{autoRefreshToken:false,persistSession:false}});
-  const {data:profile,error:pError}=await db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',uid).single();
+  const [{data:profile,error:pError},input]=await Promise.all([
+    db.from('profiles').select('id,role,active,display_name,must_change_password').eq('id',uid).single(),
+    req.json().catch(()=>({}))
+  ]);
   if(pError||profile?.active!==true||!['student','admin'].includes(profile.role))return respond({error:'Active student or authorised sandbox administrator required.'},403);
   const sandbox=profile.role==='admin';
   const teacherName=(name:string)=>name+' (Teacher · Sandbox)';
@@ -733,7 +736,7 @@ Deno.serve(async req=>{
     const {data:wallet,error:wError}=await db.from('vocabulary_reward_sandbox_wallets').select('enabled').eq('student_id',binding.student_id).maybeSingle();
     return !wError&&wallet?.enabled===true;
   }
-  if(sandbox&&(profile.must_change_password!==false||!await sandboxEnabled(uid)))return respond({error:'Sandbox access required.'},403);
+  const sandboxAccess=(async()=>!(sandbox&&(profile.must_change_password!==false||!await sandboxEnabled(uid))))();
   async function participant(id:string,cls:string){
     // Profile and student membership are independent reads. Both must still
     // succeed for student access; the admin sandbox path retains its own checks.
@@ -750,13 +753,13 @@ Deno.serve(async req=>{
   const {data:memberships,error:mError}=sandbox
     ?await db.from('teacher_classes').select('class_id').eq('teacher_id',uid)
     :await db.from('student_class_memberships').select('class_id').eq('student_id',uid).is('ended_at',null);
+  if(!await sandboxAccess)return respond({error:'Sandbox access required.'},403);
   if(mError)return respond({error:'Could not check your class.'},503);
   const classIds=[...new Set((memberships??[]).map(m=>m.class_id))];
   if(!classIds.length)return respond({error:'You are not assigned to an active class.'},403);
   const {data:classes,error:cError}=await db.from('classes').select('id,class_name,active').in('id',classIds).eq('active',true);
   if(cError)return respond({error:'Class list unavailable.'},503);
   const allowed=new Map((classes??[]).map(c=>[c.id,c.class_name]));
-  const input=await req.json().catch(()=>({}));
   const action=String(input?.action??'lobby');
   if(action==='incoming'){
     if(!allowed.size)return respond({ok:true,invitations:[]});
@@ -775,8 +778,16 @@ Deno.serve(async req=>{
   }
   if(action==='classes')return respond({ok:true,classes:[...allowed].map(([id,name])=>({id,name}))});
   const classId=safeId(input?.classId);
-  if(['lobby','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
+  if(['lobby','lobby_status','challenge','leaderboard'].includes(action)&&!classId)return respond({error:'Select your class.'},400);
   if(classId&&!allowed.has(classId))return respond({error:'Not a member of this class.'},403);
+  if(action==='lobby_status'){
+    const {data:matches,error}=await db.from('vocabulary_battles').select('id,class_id,challenger_id,opponent_id,unit_number,status,created_at,expires_at,challenger_ready_at,opponent_ready_at,starts_at,ends_at')
+      .eq('class_id',classId).or(`challenger_id.eq.${uid},opponent_id.eq.${uid}`).order('created_at',{ascending:false}).limit(20);
+    if(error)return respond({error:'Challenges unavailable.'},503);
+    const pending=(matches??[]).filter(b=>b.status==='pending'&&date(b.expires_at)>now());
+    const active=(matches??[]).filter(b=>b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now()));
+    return respond({ok:true,pending,active});
+  }
   if(action==='lobby'){
     const [{data:classMembers,error:cmError},{data:matches,error:bError}]=await Promise.all([
       db.from('student_class_memberships').select('student_id').eq('class_id',classId).is('ended_at',null),
@@ -859,14 +870,42 @@ Deno.serve(async req=>{
   const otherMember=await participant(other,b.class_id);
   if(!otherMember||Boolean(b.sandbox_match)!==(sandbox||otherMember.role==='admin')||(sandbox&&otherMember.role==='admin'))
     return respond({error:'This battle is unavailable because a participant changed access.'},409);
+  // One server-authoritative projection for status and acceptance. Never expose answer keys.
+  const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
+  function publicMatch(row:typeof b,avatars:Map<string,string>|null=null){
+    const ids=row.question_ids as string[];
+    const own=(row[opponentSide?'opponent_answers':'challenger_answers']??[]) as {i:number;choice:number}[];
+    const otherAnswers=(row[opponentSide?'challenger_answers':'opponent_answers']??[]) as {i:number;choice:number}[];
+    const started=Boolean(row.starts_at&&row.ends_at);
+    const timedOut=row.status==='accepted'&&started&&date(row.ends_at)<=now();
+    const completed=own.length>=ids.length;
+    const settled=row.status==='accepted'&&(timedOut||(completed&&otherAnswers.length>=ids.length));
+    const score=result(own,ids),otherScore=result(otherAnswers,ids);
+
+    const current=ids[own.length]?questionFor(ids[own.length]):null;
+    return {ok:true,id:row.id,status:row.status,unitNumber:row.unit_number,
+      classId:row.class_id,className:allowed.get(row.class_id),challengerId:row.challenger_id,sandboxMatch:Boolean(row.sandbox_match),
+      ...(avatars?{avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null}:{}),
+      challengerName:nameMap.get(row.challenger_id),opponentName:nameMap.get(row.opponent_id),
+      startsAt:row.starts_at,endsAt:row.ends_at,expiresAt:row.expires_at,serverNow:now(),
+      ready:Boolean(row[opponentSide?'opponent_ready_at':'challenger_ready_at']),
+      opponentReady:Boolean(row[opponentSide?'challenger_ready_at':'opponent_ready_at']),
+      answered:own.length,opponentAnswered:otherAnswers.length,total:ids.length,score,opponentScore:settled?otherScore:null,
+      question:row.status==='accepted'&&started&&!timedOut&&now()>=date(row.starts_at)&&!completed&&current?noAnswer(current,own.length):null,
+      finished:settled,outcome:settled?(score>otherScore?'won':score<otherScore?'lost':'draw'):null};
+  }
   if(action==='accept'||action==='decline'||action==='cancel'){
-    if(b.status!=='pending'||date(b.expires_at)<=now())return respond({error:'This invitation is no longer available.'},409);
     if(action==='cancel'&&uid!==b.challenger_id)return respond({error:'Only the challenger can cancel.'},403);
     if(action!=='cancel'&&uid!==b.opponent_id)return respond({error:'Only the invited student can reply.'},403);
+    // Retrying an acknowledgement must not create a new round or reset its expiry.
+    if(action==='accept'&&b.status==='accepted'&&(!b.ends_at?date(b.expires_at)>now():date(b.ends_at)>now())){
+      return respond({ok:true,status:'accepted',match:publicMatch(b)});
+    }
+    if(b.status!=='pending'||date(b.expires_at)<=now())return respond({error:'This invitation is no longer available.'},409);
     const changes=action==='accept'?{status:'accepted',expires_at:new Date(now()+600000).toISOString()}:{status:action==='decline'?'declined':'cancelled'};
-    const {data:updated,error:uError}=await db.from('vocabulary_battles').update(changes).eq('id',battleId).eq('status','pending').select('id').maybeSingle();
+    const {data:updated,error:uError}=await db.from('vocabulary_battles').update(changes).eq('id',battleId).eq('status','pending').gt('expires_at',new Date(now()).toISOString()).select('*').maybeSingle();
     if(uError||!updated)return respond({error:'Invitation already handled.'},409);
-    return respond({ok:true,status:changes.status});
+    return respond({ok:true,status:changes.status,...(action==='accept'?{match:publicMatch(updated)}:{})});
   }
   if(b.status==='accepted'&&!b.starts_at&&date(b.expires_at)<=now()){
     await db.from('vocabulary_battles').update({status:'cancelled'}).eq('id',battleId).eq('status','accepted').is('starts_at',null);
@@ -941,19 +980,6 @@ Deno.serve(async req=>{
   // Membership and participant authorization above are never skipped.
   const includeAvatars=input?.includeAvatars!==false;
   const avatars=includeAvatars?await equippedAvatars(db,[uid,other]):null;
-  const nameMap=new Map([[uid,sandbox?teacherName(profile.display_name):profile.display_name],[other,otherMember.display_name]]);
-  const current=ids[own.length]?questionFor(ids[own.length]):null;
-  return respond({ok:true,id:b.id,status:b.status,unitNumber:b.unit_number,
-   classId:b.class_id,className:allowed.get(b.class_id),challengerId:b.challenger_id,sandboxMatch:Boolean(b.sandbox_match),
-   ...(avatars?{avatarId:avatars.get(uid)??null,opponentAvatarId:avatars.get(other)??null}:{}),
-   challengerName:nameMap.get(b.challenger_id),opponentName:nameMap.get(b.opponent_id),
-   startsAt:b.starts_at,endsAt:b.ends_at,expiresAt:b.expires_at,serverNow:now(),
-   ready:Boolean(b[opponentSide?'opponent_ready_at':'challenger_ready_at']),
-   opponentReady:Boolean(b[opponentSide?'challenger_ready_at':'opponent_ready_at']),
-   answered:own.length,opponentAnswered:otherAnswers.length,total:ids.length,
-   score:result(own,ids),opponentScore:settled?result(otherAnswers,ids):null,
-   question:b.status==='accepted'&&started&&!timedOut&&now()>=date(b.starts_at)&&!completed&&current?noAnswer(current,own.length):null,
-   finished:settled,
-   outcome:settled?(result(own,ids)>result(otherAnswers,ids)?'won':result(own,ids)<result(otherAnswers,ids)?'lost':'draw'):null});
+  return respond(publicMatch(b,avatars));
  }catch(error){console.error('Vocabulary Battles request error',error);return respond({error:'Battle request could not be completed.'},503);}
 });

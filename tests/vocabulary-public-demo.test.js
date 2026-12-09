@@ -86,7 +86,7 @@ test('released pathways generate playable questions and use shared marking', asy
 test('public entry blocks script-initiated backend traffic and does not bootstrap the production app', () => {
   const html = readFileSync(new URL('../demo.html', import.meta.url), 'utf8');
   assert.match(html, /connect-src 'none'/);
-  assert.deepEqual([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(match => match[1]), ['src/demo/app.js?v=production-parity-v1']);
+  assert.deepEqual([...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(match => match[1]), ['src/demo/app.js?v=production-parity-v1-acceptance-v1']);
 });
 
 import { rewardArtworkPath } from '../src/vocabulary/rewards-art.js';
