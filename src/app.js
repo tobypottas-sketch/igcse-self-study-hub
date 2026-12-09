@@ -172,7 +172,7 @@ export async function bootApp(clientOverride = null) {
   const intelParams=(studentId,offset=0,limit=1)=>({
     p_student:studentId,p_start:new Date(progressState.period.start).toISOString(),
     p_end:new Date(progressState.period.end).toISOString(),
-    p_unit:null,p_pathway:null,p_limit:limit,p_offset:offset,p_include_history:limit>1
+    p_unit:null,p_pathway:null,p_limit:limit,p_offset:offset,p_include_history:limit>1,p_assigned_only:progressState.scope!=='all'
   });
   const intelKey=id=>JSON.stringify([currentState.profile?.id,progressState?.scope,id,progressState?.period?.start,progressState?.period?.end]);
   const ensureIntelligence=()=>{
@@ -181,7 +181,7 @@ export async function bootApp(clientOverride = null) {
     if(progressState.studentIntelligence?.key===key)return;
     const cached=intelligenceCache.get(key);
     if(cached && Date.now()-cached.savedAt<reportFreshMs){
-      progressState={...progressState,studentIntelligence:{studentId,key,data:cached.data},intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};
+      progressState={...progressState,studentIntelligence:{studentId,key,periodStart:progressState.period.start,periodEnd:progressState.period.end,scope:progressState.scope,data:cached.data},intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};
       queueMicrotask(()=>{if(progressState?.studentId===studentId&&intelKey(studentId)===key)drawProgress();});
       return;
     }
@@ -195,7 +195,7 @@ export async function bootApp(clientOverride = null) {
       intelligenceCache.set(key,{data,savedAt:Date.now()});
       while(intelligenceCache.size>12)intelligenceCache.delete(intelligenceCache.keys().next().value);
       if(currentState.view==='student-progress'&&progressState?.studentId===studentId&&intelKey(studentId)===key){
-        progressState={...progressState,studentIntelligence:{studentId,key,data},intelHistoryLoaded:false,intelOffset:0};
+        progressState={...progressState,studentIntelligence:{studentId,key,periodStart:progressState.period.start,periodEnd:progressState.period.end,scope:progressState.scope,data},intelHistoryLoaded:false,intelOffset:0};
         drawProgress();
         performance.measure('reporting-student-intelligence',{start:started,end:performance.now()});
       }
@@ -203,7 +203,7 @@ export async function bootApp(clientOverride = null) {
       if(generation!==intelligenceGeneration)return;
       if(error?.code==='42501')clearReportingData();
       if(currentState.view==='student-progress'&&progressState?.studentId===studentId&&intelKey(studentId)===key){
-        progressState={...progressState,studentIntelligence:{studentId,key,data:{error:true}}};
+        progressState={...progressState,studentIntelligence:{studentId,key,periodStart:progressState.period.start,periodEnd:progressState.period.end,scope:progressState.scope,data:{error:true}}};
         drawProgress();
       }
     }).finally(()=>{if(intelligencePending.get(key)===token)intelligencePending.delete(key);});
@@ -220,7 +220,7 @@ export async function bootApp(clientOverride = null) {
     const {data,error}=await client.rpc('student_learning_intelligence',params);
     if(generation!==intelligenceGeneration||currentState.view!=='student-progress'||progressState?.studentId!==studentId||intelKey(studentId)!==key||filterKey!==JSON.stringify([progressState.intelUnit,progressState.intelPathway]))return;
     if(error){progressState={...progressState,intelHistoryLoading:false};drawProgress();return;}
-    progressState={...progressState,intelHistoryLoaded:true,intelHistoryOpen:true,intelHistoryLoading:false,intelOffset:offset,studentIntelligence:{studentId,key,data:{...progressState.studentIntelligence?.data,history:data.history,historyTotal:data.historyTotal}}};
+    progressState={...progressState,intelHistoryLoaded:true,intelHistoryOpen:true,intelHistoryLoading:false,intelOffset:offset,studentIntelligence:{studentId,key,periodStart:progressState.period.start,periodEnd:progressState.period.end,scope:progressState.scope,data:{...progressState.studentIntelligence?.data,history:data.history,historyTotal:data.historyTotal}}};
     drawProgress();
   };
   const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();}} };
