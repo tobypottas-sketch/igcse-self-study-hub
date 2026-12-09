@@ -285,11 +285,13 @@ begin
     select coalesce(jsonb_agg(to_jsonb(t) order by t.recorded_at desc),'[]'::jsonb) data
     from (select f.recorded_at,f.unit_number,f.pathway_id,f.occurrence_id,
       v.term as vocabulary_target,f.question_family,f.correct,f.assisted,
+      m.outcome as mission_outcome,
       f.attempt_number,f.source,f.session_id
       from filtered f
       left join public.vocabulary_unit_occurrences o
         on o.occurrence_id=f.occurrence_id and o.unit_number=f.unit_number
       left join public.vocabulary_items v on v.vocabulary_id=o.vocabulary_id
+      left join public.vocabulary_missions m on m.mission_id::text=f.session_id and m.student_id=p_student
       where p_include_history
       order by f.recorded_at desc,f.attempt_id desc nulls last
       limit p_limit offset p_offset) t
