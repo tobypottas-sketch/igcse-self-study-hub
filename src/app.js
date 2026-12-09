@@ -208,10 +208,13 @@ export async function bootApp(clientOverride = null) {
     if(!studentId||!progressState?.period||!staffProgress())return;
     const key=intelKey(studentId);
     progressState={...progressState,intelHistoryOpen:true,intelHistoryLoading:true};
-    const {data,error}=await client.rpc('student_learning_intelligence',intelParams(studentId,offset,20));
+    const params=intelParams(studentId,offset,20);
+    params.p_unit=progressState.intelUnit&&progressState.intelUnit!=='all'?Number(progressState.intelUnit):null;
+    params.p_pathway=progressState.intelPathway&&progressState.intelPathway!=='all'?progressState.intelPathway:null;
+    const {data,error}=await client.rpc('student_learning_intelligence',params);
     if(currentState.view!=='student-progress'||progressState?.studentId!==studentId||intelKey(studentId)!==key)return;
     if(error){progressState={...progressState,intelHistoryLoading:false};drawProgress();return;}
-    progressState={...progressState,intelHistoryLoaded:true,intelHistoryOpen:true,intelHistoryLoading:false,intelOffset:offset,studentIntelligence:{studentId,key,data}};
+    progressState={...progressState,intelHistoryLoaded:true,intelHistoryOpen:true,intelHistoryLoading:false,intelOffset:offset,studentIntelligence:{studentId,key,data:{...progressState.studentIntelligence?.data,history:data.history,historyTotal:data.historyTotal}}};
     drawProgress();
   };
   const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();}} };
@@ -1217,8 +1220,8 @@ export async function bootApp(clientOverride = null) {
         else {const paths=new Set(progressState.checkerPaths??[]);if(target.checked)paths.add(target.value);else paths.delete(target.value);progressState={...progressState,checkerPaths:[...paths]};}
         drawProgress();return;
       }
-      if(target?.matches?.('[data-sp-intel-unit]')){progressState={...progressState,intelUnit:target.value};drawProgress();return;}
-       if(target?.matches?.('[data-sp-intel-pathway]')){progressState={...progressState,intelPathway:target.value};drawProgress();return;}
+      if(target?.matches?.('[data-sp-intel-unit]')){progressState={...progressState,intelUnit:target.value,intelHistoryLoaded:false,intelOffset:0};drawProgress();return;}
+       if(target?.matches?.('[data-sp-intel-pathway]')){progressState={...progressState,intelPathway:target.value,intelHistoryLoaded:false,intelOffset:0};drawProgress();return;}
        if(target?.matches?.('[data-sp-vocab-unit]')){progressState={...progressState,vocabUnit:target.value};drawProgress();return;}
       if (target?.matches?.('[data-sp-period]')) {
         progressState={...progressState,kind:target.value,error:null};
