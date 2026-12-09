@@ -127,15 +127,39 @@ begin
       count(distinct (recorded_at at time zone 'Asia/Shanghai')::date) active_days
     from filtered
   ),
-  pathways as (
-    select coalesce(jsonb_agg(to_jsonb(t) order by t.pathway_id),'[]'::jsonb) data
-    from (select pathway_id,count(*) attempts,
+  mission_counts as (
+    select m.unit_number,m.pathway_id,count(distinct m.mission_id) as missions_passed
+    from public.vocabulary_missions m
+    where m.student_id=p_student and m.mission_kind='pathway' and m.outcome='pass'
+      and m.completed_at>=p_start and m.completed_at<p_end
+      and m.completed_at<=statement_timestamp()
+      and exists (select 1 from memberships x where m.completed_at>=x.started_at)
+    group by m.unit_number,m.pathway_id
+  ),
+  pathway_attempts as (
+    select unit_number,pathway_id,count(*) attempts,
       count(*) filter(where correct=true) correct,
       count(*) filter(where correct=false) incorrect,
       count(*) filter(where correct is not null) known,
       count(*) filter(where correct=true and assisted=false) independent_correct,
       count(*) filter(where correct is not null and assisted=false) independent_known
-      from filtered where pathway_id is not null group by pathway_id) t
+    from filtered where pathway_id is not null group by unit_number,pathway_id
+  ),
+  pathways as (
+    select coalesce(jsonb_agg(to_jsonb(t) order by t.unit_number,t.pathway_id),'[]'::jsonb) data
+    from (
+      select coalesce(a.unit_number,m.unit_number) as unit_number,
+        coalesce(a.pathway_id,m.pathway_id) as pathway_id,
+        coalesce(a.attempts,0) attempts,coalesce(a.correct,0) correct,
+        coalesce(a.incorrect,0) incorrect,coalesce(a.known,0) known,
+        coalesce(a.independent_correct,0) independent_correct,
+        coalesce(a.independent_known,0) independent_known,
+        coalesce(m.missions_passed,0) missions_passed
+      from pathway_attempts a full outer join mission_counts m
+        on m.unit_number=a.unit_number and m.pathway_id=a.pathway_id
+      where (p_unit is null or coalesce(a.unit_number,m.unit_number)=p_unit)
+        and (p_pathway is null or coalesce(a.pathway_id,m.pathway_id)=p_pathway)
+    ) t
   ),
   time_daily as (
     select (e.occurred_at at time zone 'Asia/Shanghai')::date as day,
