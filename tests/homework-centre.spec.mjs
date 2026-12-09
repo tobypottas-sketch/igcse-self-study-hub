@@ -145,7 +145,7 @@ for (const selected of [false, true]) {
     await open(page);
     await page.getByRole('button', { name: 'Create homework' }).click();
     await page.getByLabel('Title').fill('Context homework');
-    await page.locator('select[name="class"]').selectOption('c1');
+    await page.locator('input[name="class"][value="c1"]').check();
     if (selected) {
       await page.getByRole('radio', { name: 'Selected students' }).check();
       await page.getByRole('checkbox', { name: 'Example Student' }).check();
@@ -203,7 +203,7 @@ test('discard unpublished homework returns to assignments without publishing', a
   await open(page, { populated: true, staff: true });
   await page.getByRole('button', { name: 'Create homework' }).click();
   await page.getByLabel('Title').fill('Discard me');
-  await page.locator('select[name="class"]').selectOption('c1');
+  await page.locator('input[name="class"][value="c1"]').check();
   await page.getByLabel('Deadline (China time)').fill(new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10) + 'T18:00');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
@@ -254,7 +254,7 @@ test('duplicate is an unpublished draft requiring new class and deadline', async
   await page.getByRole('button',{name:'Duplicate assignment',exact:true}).click();
   await expect(page.getByLabel('Title')).toHaveValue('Vocabulary review');
   await expect(page.getByLabel('Missions to complete')).toHaveValue('3');
-  await expect(page.locator('select[name="class"]')).toHaveValue('');
+  await expect(page.locator('input[name="class"]:checked')).toHaveCount(0);
   await expect(page.getByLabel('Deadline (China time)')).toHaveValue('');
   expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').length)).toBe(0);
 });
@@ -350,3 +350,5 @@ test('compact notification panel centers close glyph and uses full-size completi
  await page.getByRole('button',{name:'Close notifications'}).click();
  await expect(page.getByRole('dialog')).toBeHidden();
 });
+
+test('publish to multiple classes independently',async({page})=>{await open(page);await page.getByRole('button',{name:'Create homework'}).click();await page.getByLabel('Title').fill('Shared homework');await page.getByRole('button',{name:'Select all',exact:true}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(2);await page.getByRole('button',{name:'Clear selection'}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(0);await page.getByRole('button',{name:'Select all',exact:true}).click();await page.getByRole('radio',{name:'Selected students'}).check();await page.locator('[data-hw-class-roster="c1"] input[value="s1"]').check();await page.locator('[data-hw-class-roster="c2"] input[value="s2"]').check();await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,10)+'T18:00');await page.getByRole('button',{name:'Preview',exact:true}).click();await page.getByRole('button',{name:'Publish to 2 classes'}).click();await expect(page.getByText('Homework published to 2 classes.')).toBeVisible();const calls=await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args));expect(calls.map(c=>c.p_class)).toEqual(['c1','c2']);expect(calls.map(c=>c.p_students)).toEqual([['s1'],['s2']]);expect(new Set(calls.map(c=>c.p_request)).size).toBe(2);});
