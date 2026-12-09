@@ -20,7 +20,8 @@ begin
   if p_student is null or p_start is null or p_end is null
     or not isfinite(p_start) or not isfinite(p_end)
     or p_end <= p_start or p_end - p_start > interval '366 days'
-    or p_end > statement_timestamp() + interval '1 day'
+    or p_start > statement_timestamp() + interval '32 days'
+    or p_end > statement_timestamp() + interval '32 days'
     or p_include_history is null
     or p_limit not between 1 and 50 or p_offset not between 0 and 5000
     or (p_unit is not null and p_unit not between 1 and 100)
@@ -299,7 +300,8 @@ begin
   select jsonb_build_object(
     'summary',(select to_jsonb(s) from summary s),
     'currentComparable',(select to_jsonb(c) from current_comparable c),
-    'previousComparable',(select to_jsonb(p) from previous_comparable p),
+    'previousComparable',case when p_end<=statement_timestamp()
+      then (select to_jsonb(p) from previous_comparable p) else null end,
     'pathways',(select data from pathways),
     'daily',(select data from daily),
     'troubleSpots',(select data from trouble),
