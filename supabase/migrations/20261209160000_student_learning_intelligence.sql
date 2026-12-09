@@ -248,14 +248,19 @@ begin
     group by f.unit_number,f.pathway_id,f.occurrence_id,v.term
   ),
   recovery as (
-    select w.*,
-      (select count(distinct coalesce(f.session_id,f.attempt_id::text))
-        from filtered f
-        where f.unit_number=w.unit_number and f.pathway_id=w.pathway_id
-          and f.occurrence_id=w.occurrence_id
-          and f.recorded_at>w.last_incorrect
-          and f.correct=true and f.assisted=false) as recovery_count
+    select w.*,coalesce(r.recovery_count,0) as recovery_count
     from words w
+    left join (
+      select f.unit_number,f.pathway_id,f.occurrence_id,
+        count(distinct coalesce(f.session_id,f.attempt_id::text)) as recovery_count
+      from filtered f
+      join words w on f.unit_number=w.unit_number and f.pathway_id=w.pathway_id
+        and f.occurrence_id=w.occurrence_id
+      where w.known>=3 and w.incorrect>=2
+        and f.recorded_at>w.last_incorrect and f.correct=true and f.assisted=false
+      group by f.unit_number,f.pathway_id,f.occurrence_id
+    ) r using (unit_number,pathway_id,occurrence_id)
+    where w.known>=3 and w.incorrect>=2
   ),
   trouble as (
     select coalesce(jsonb_agg(to_jsonb(t) order by t.incorrect desc,t.last_incorrect desc),'[]'::jsonb) data
