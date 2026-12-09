@@ -78,6 +78,11 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
     },
     from(table){return query(table);},
     rpc(name, args){
+      if(name==='student_learning_intelligence'){
+        window.progressFixture.intelligenceCalls=(window.progressFixture.intelligenceCalls??0)+1;
+        const n=args.p_student==='a'?12:24;
+        return Promise.resolve({error:null,data:{summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2}],daily:[],troubleSpots:[],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
+      }
       if(name==='read_staff_numbered_merits')return Promise.resolve({data:null,error:null});
       if(name==='teacher_progress_evidence'){
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
@@ -533,4 +538,39 @@ browserTest('cold administrator All Classes includes all four populated classes 
     if(!baseline)assert.ok(result.occurrenceReads<=2);
     console.log('Cold administrator All Classes fixture',JSON.stringify(result));
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+browserTest('individual analytics loads scoped student evidence and lazy history on desktop and mobile',async()=>{
+ const {server,origin}=await serve(process.cwd());
+ let browser;
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  for(const width of [1440,390]){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   page.setDefaultTimeout(15000);
+   try{
+    await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false); export async function getSupabaseClient(){return client;}`}));
+    await page.goto(origin);
+    await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+    await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
+    await page.locator('.sp-tabs').getByRole('button',{name:'Students',exact:true}).click();
+    await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+    const panel=page.locator('.sp-intel');
+    await panel.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
+    await panel.getByRole('button',{name:'Accuracy',exact:true}).click();
+    assert.equal(await panel.getByRole('button',{name:'Accuracy',exact:true}).getAttribute('aria-pressed'),'true');
+    await panel.locator('[data-sp-intel-unit]').selectOption('1');
+    await panel.locator('[data-sp-intel-pathway]').selectOption('meaning');
+    await panel.locator('summary').click();
+    await panel.getByRole('button',{name:'Load question history'}).click();
+    await panel.getByText('Fixture target',{exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await page.screenshot({path:'student-intelligence-'+width+'.png',fullPage:true});
+    await page.locator('.sp-sidebar [data-action="sp-tab"][data-tab="students"]').click();
+    await page.getByRole('button',{name:'Bela Fixture',exact:true}).click();
+    await panel.locator('.sp-intel-stat').first().getByText('24',{exact:true}).waitFor();
+    assert.equal(await panel.getByText('Fixture target',{exact:true}).count(),0);
+   }finally{await page.close();}
+  }
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
