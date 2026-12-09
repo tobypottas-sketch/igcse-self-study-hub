@@ -106,7 +106,9 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
   const studentOptions = students => students.map(student =>
     `<label class="hw-check"><input type="checkbox" name="student" value="${h(student.id)}"> ${h(student.name)}</label>`).join('');
   const create = (source = null) => {
-    let requestId = crypto.randomUUID();
+    const groups = new Map();
+    for(const c of classes){const grade=/^G(\d+)(?:\s|$)/i.exec(c.name)?.[1];const key=grade?'Grade '+grade:'Other classes';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(c);}
+    const grouped=[...groups].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
     centre.classList.add('hw-centre--create');
     content.innerHTML = `<header class="hw-hero hw-hero--create"><button class="button" data-hw-list>← Assignments</button>
       <div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} Create homework</h1><p>Set vocabulary practice for your class in just a few steps.</p></div>${artwork('create')}</header>
@@ -115,7 +117,7 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
         <label>Title<input name="title" required maxlength="120" placeholder="e.g. Unit 3 Vocabulary Practice"></label>
         <label>Instructions (optional)<textarea name="instructions" maxlength="4000" rows="3" placeholder="e.g. Review the vocabulary and complete the missions."></textarea></label></section>
         <section class="hw-form-panel" aria-labelledby="hw-audience">${panelHeading('hw-audience', 'people', 'Who is it for?', 'recipients')}
-        <label>Class<select name="class" required>${option('', 'Select a class')}${classes.map(c => option(c.id,c.name)).join('')}</select></label>
+        <fieldset class="hw-class-picker"><legend>Select classes</legend><div class="hw-class-toolbar"><strong data-hw-class-count role="status">0 classes selected</strong><div><button type="button" class="button" data-hw-select-all>Select all</button> <button type="button" class="button" data-hw-clear-all>Clear selection</button></div></div><div class="hw-class-groups">${grouped.map(([name,members],i)=>`<section class="hw-class-group" aria-label="${h(name)}"><label class="hw-check hw-class-group-title"><input type="checkbox" data-hw-grade="${i}"> ${h(name)}</label><div class="hw-class-grid">${members.map(c=>`<label class="hw-check"><input type="checkbox" name="class" value="${h(c.id)}"> ${h(c.name)}</label>`).join('')}</div></section>`).join('')||'<p>No authorised classes available.</p>'}</div><p data-hw-class-summary>Select at least one class.</p></fieldset>
         <fieldset class="hw-recipients"><legend>Recipients</legend><div class="hw-recipient-options">
           <label class="hw-check"><input type="radio" name="scope" value="class" checked> Entire class</label>
           <label class="hw-check"><input type="radio" name="scope" value="selected"> Selected students</label></div>
@@ -133,32 +135,42 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
     const form = content.querySelector('form');
     const recipientList = form.querySelector('[data-hw-roster]');
     const preview = content.querySelector('[data-hw-preview]');
-    let students = [];
-    let rosterReady = false;
+    const rosters=new Map();
+    let rosterReady=false, generation=0;
+    const inputs=[...form.querySelectorAll('input[name="class"]')];
+    const chosen=()=>inputs.filter(x=>x.checked).map(x=>classes.find(c=>c.id===x.value));
+    const selection=new Map();
     const updatePathways = () => {
       const unit = catalogue.find(unit => unit.unit_number === Number(form.elements.unit.value));
       form.elements.pathway.innerHTML = VOCABULARY_PATHWAYS.filter(path => unit?.pathways.includes(path.id))
         .map(path => option(path.id,path.label)).join('');
     };
     const updateRoster = async () => {
-      recipientList.hidden = form.elements.scope.value !== 'selected';
-      const classId = form.elements.class.value;
-      rosterReady = false;
-      students = [];
-      recipientList.textContent = classId ? 'Loading students…' : 'Choose a class first.';
-      if (!classId) return;
-      try {
-        const result = await roster(classId);
-        if (form.elements.class.value !== classId) return;
-        students = result;
-        rosterReady = true;
-        recipientList.innerHTML = studentOptions(students) || '<p>No eligible students.</p>';
-      } catch (error) { recipientList.textContent = error.message; }
+      const token=++generation, selected=chosen();
+      for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')) selection.set(section.dataset.hwClassRoster,new Set([...section.querySelectorAll('input:checked')].map(x=>x.value)));
+      form.querySelector('[data-hw-class-count]').textContent=selected.length+(selected.length===1?' class selected':' classes selected');
+      form.querySelector('[data-hw-class-summary]').textContent=selected.map(c=>c.name).join(' · ')||'Select at least one class.';
+      grouped.forEach(([,members],i)=>{const control=form.querySelector('[data-hw-grade="'+i+'"]');const n=members.filter(c=>selected.some(x=>x.id===c.id)).length;control.checked=n===members.length;control.indeterminate=n>0&&n<members.length;});
+      rosterReady=false;
+      recipientList.hidden=form.elements.scope.value!=='selected';
+      recipientList.textContent=selected.length?'Loading students…':'Choose a class first.';
+      if(!selected.length)return;
+      try{
+        const result=await Promise.all(selected.map(async c=>[c.id,rosters.has(c.id)?rosters.get(c.id):await roster(c.id)]));
+        if(token!==generation)return;
+        for(const [id,students] of result)rosters.set(id,students);
+        recipientList.innerHTML=selected.map(c=>`<section data-hw-class-roster="${h(c.id)}"><h4>${h(c.name)}</h4>${studentOptions(rosters.get(c.id))||'<p>No eligible students.</p>'}</section>`).join('');
+        for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))for(const input of section.querySelectorAll('input'))input.checked=selection.get(section.dataset.hwClassRoster)?.has(input.value)??false;
+        rosterReady=true;
+      }catch(error){if(token===generation)recipientList.textContent=error.message;}
     };
-    form.elements.unit.onchange = updatePathways;
-    form.elements.class.onchange = updateRoster;
-    form.addEventListener('change', event => {
-      if (event.target.name === 'scope') recipientList.hidden = form.elements.scope.value !== 'selected';
+    form.elements.unit.onchange=updatePathways;
+    form.querySelector('[data-hw-select-all]').onclick=()=>{inputs.forEach(x=>x.checked=true);updateRoster();};
+    form.querySelector('[data-hw-clear-all]').onclick=()=>{inputs.forEach(x=>x.checked=false);updateRoster();};
+    form.addEventListener('change',event=>{
+      if(event.target.name==='class')updateRoster();
+      if(event.target.hasAttribute('data-hw-grade')){const members=grouped[Number(event.target.dataset.hwGrade)][1];inputs.filter(x=>members.some(c=>c.id===x.value)).forEach(x=>x.checked=event.target.checked);updateRoster();}
+      if(event.target.name==='scope')recipientList.hidden=form.elements.scope.value!=='selected';
     });
     if (source) {
       form.elements.title.value = source.title;
@@ -169,7 +181,6 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
     updatePathways();
     if (source) {
       form.elements.pathway.value = source.pathway_id;
-      form.elements.class.value = '';
       form.elements.due.value = '';
       content.querySelector('.hw-hero-copy p').textContent = 'Copied assignment. Choose a class, recipients and a new deadline before publishing.';
       content.querySelector('[data-hw-list]').onclick = () => {
@@ -177,15 +188,18 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
       };
     }
     submit(form, data => {
-      const selected = data.get('scope') === 'selected' ? data.getAll('student') : null;
-      if (!rosterReady || !students.length || selected?.length === 0) throw new Error('Choose a class and eligible recipients.');
-      const args = {
-        p_request: requestId, p_class: data.get('class'), p_title: data.get('title').trim(),
-        p_instructions: data.get('instructions'), p_unit: Number(data.get('unit')), p_pathway: data.get('pathway'),
-        p_target: Number(data.get('target')), p_due: utcInput(data.get('due')), p_students: selected
-      };
+      if(!rosterReady||!chosen().length)throw new Error('Choose classes and wait for eligible recipients.');
+      const batches=chosen().map(c=>{
+        const students=rosters.get(c.id);
+        const section=[...recipientList.querySelectorAll('[data-hw-class-roster]')].find(x=>x.dataset.hwClassRoster===c.id);
+        const selected=data.get('scope')==='selected'?[...section.querySelectorAll('input:checked')].map(x=>x.value):null;
+        const names=students.filter(x=>!selected||selected.includes(x.id)).map(x=>x.name);
+        if(!names.length)throw new Error('Choose eligible recipients for '+c.name+'.');
+        return {c,selected,names,requestId:crypto.randomUUID()};
+      });
+      const args={p_title:data.get('title').trim(),p_instructions:data.get('instructions'),p_unit:Number(data.get('unit')),p_pathway:data.get('pathway'),p_target:Number(data.get('target')),p_due:utcInput(data.get('due'))};
       if (!args.p_title || Date.parse(args.p_due) <= Date.now()) throw new Error('Enter a title and a future deadline.');
-      const names = students.filter(s => !selected || selected.includes(s.id)).map(s => s.name);
+      const total=batches.reduce((n,b)=>n+b.names.length,0);
       form.hidden = true;
       preview.hidden = false;
       preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview">
@@ -195,11 +209,11 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
           <div><span>${icon('calendar')} Deadline</span><strong>Due ${h(dateLabel(args.p_due))} (China time)</strong></div>
         </div>
         <section class="hw-preview-instructions"><h4>${icon('list')} Student instructions</h4><p class="hw-instructions">${h(args.p_instructions || 'No additional instructions.')}</p></section>
-        <details class="hw-preview-roster"><summary>${icon('people')} <strong>${names.length} recipients · ${h(classes.find(c => c.id === args.p_class)?.name ?? '')}</strong><span>View students</span></summary>
-          <ul>${names.map(name => `<li>${h(name)}</li>`).join('')}</ul>
-        </details>
+        ${batches.length>1?`<p>${batches.length} classes · ${total} recipients · Separate class assignments</p>`:''}
+        ${batches.map(({c,names})=>`<details class="hw-preview-roster"><summary>${icon('people')} <strong>${names.length} recipients · ${h(c.name)}</strong><span>View students</span></summary><ul>${names.map(name=>`<li>${h(name)}</li>`).join('')}</ul></details>`).join('')}
+        <p data-hw-publish-status role="status" hidden></p>
         <div class="hw-actions hw-preview-footer"><button type="button" class="button hw-discard" data-hw-discard>Discard</button><button type="button" class="button" data-hw-edit>Edit</button>
-        <form><button type="submit" class="button button--primary">Publish homework</button></form></div></section>`;
+        <form><button type="submit" class="button button--primary">${batches.length===1?'Publish homework':'Publish to '+batches.length+' classes'}</button></form></div></section>`;
       preview.querySelector('h3').focus();
       preview.querySelector('[data-hw-edit]').onclick = () => {
         form.hidden = false; preview.hidden = true; content.querySelector('[data-hw-list]').onclick = discardDraft; form.elements.title.focus();
@@ -212,14 +226,24 @@ export async function openHomework({ mount, client, staff, onBack, practiceHref 
       };
       discard.onclick = discardDraft;
       back.onclick = discardDraft;
-      submit(preview.querySelector('form'), async () => {
-        discard.disabled = edit.disabled = back.disabled = true;
-        try {
-          const id = await homeworkRpc(client, 'homework_publish', args);
-          requestId = crypto.randomUUID();
-          await detail(id);
-        } finally {
-          discard.disabled = edit.disabled = back.disabled = false;
+      const published=new Map(),status=preview.querySelector('[data-hw-publish-status]');
+      submit(preview.querySelector('form'),async()=>{
+        discard.disabled=edit.disabled=back.disabled=true;
+        status.hidden=false;
+        try{
+          for(const batch of batches){
+            if(published.has(batch.c.id))continue;
+            status.textContent='Publishing '+batch.c.name+'… ('+published.size+' of '+batches.length+' confirmed)';
+            const id=await homeworkRpc(client,'homework_publish',{...args,p_request:batch.requestId,p_class:batch.c.id,p_students:batch.selected});
+            if(!id)throw new Error('Assignment confirmation unavailable.');
+            published.set(batch.c.id,id);
+          }
+          if(batches.length===1)await detail(published.values().next().value);
+          else {await overview();const notice=document.createElement('p');notice.className='hw-message';notice.setAttribute('role','status');notice.textContent='Homework published to '+batches.length+' classes.';content.prepend(notice);}
+        }catch(error){
+          status.textContent=published.size+' of '+batches.length+' classes confirmed. Retry to finish without duplicating confirmed assignments.';
+          preview.querySelector('button[type="submit"]').textContent='Retry publishing';
+          throw error;
         }
       });
     });
