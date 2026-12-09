@@ -17,7 +17,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
 import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -564,7 +564,7 @@ export async function bootApp(clientOverride = null) {
     if (!count) return;
     void Promise.resolve().then(() => client.rpc('homework_read', { p_count_only: true }))
       .then(({ data, error }) => {
-        if (count.isConnected && !error && Number.isInteger(data)) count.textContent = ' · ' + data + ' outstanding';
+        if (count.isConnected && !error) updateHomeHomeworkCount(root, data);
       }).catch(() => {});
   };
 
