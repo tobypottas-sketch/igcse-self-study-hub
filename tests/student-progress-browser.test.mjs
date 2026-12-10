@@ -564,7 +564,7 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     await page.locator('[data-intel-tab="trouble"]').click();
     await panel.locator('[data-sp-intel-pathway]').selectOption('meaning');
     await page.locator('[data-intel-tab="performance"]').click();
-    await panel.locator('summary').click();
+    await panel.locator('.sp-intel-history > summary').click();
     await panel.getByRole('button',{name:'Load question history'}).click();
     await panel.getByText('Fixture target',{exact:true}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
