@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, isAbsolute } from 'node:path';
@@ -18,6 +19,42 @@ const source = await readFile(sourcePath, 'utf8');
 const marker = 'const CURRENT_BANK:Question[]=[];';
 if (source.split(marker).length !== 2) throw new Error('The server source must have exactly one empty private bank.');
 const bank = JSON.parse(await readFile(bankPath, 'utf8'));
+// A private, individually reviewed release manifest is mandatory. A generator's
+// structural validity or review packet with pending status is not approval.
+const reviewArg = process.argv[4];
+if (!reviewArg) throw new Error('Supply the private individual-approval manifest as argument four.');
+const reviewPath = await realpath(reviewArg);
+const relativeReview = relative(root, reviewPath);
+if (!isAbsolute(relativeReview) && !relativeReview.startsWith('../')) {
+  throw new Error('Individual review records must be stored outside the repository.');
+}
+const records = JSON.parse(await readFile(reviewPath, 'utf8'));
+if (!Array.isArray(records) || records.length !== bank.length) {
+  throw new Error('Exactly one individual review record is required for every active question.');
+}
+const reviews = new Map();
+for (const record of records) {
+  if (!record || typeof record.id !== 'string' || reviews.has(record.id) ||
+      record.reviewStatus !== 'approved' || !/^[a-f0-9]{64}$/.test(record.reviewDigest ?? '')) {
+    throw new Error('Missing, duplicated, malformed or unapproved individual review record.');
+  }
+  reviews.set(record.id, record.reviewDigest);
+}
+const counts = new Map();
+for (const q of bank) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([q.unit, q.kind, q.prompt, q.options, q.correct]))
+    .digest('hex');
+  if (reviews.get(q.id) !== digest) {
+    throw new Error('Question has no approved review matching its exact wording and answer: ' + q.id);
+  }
+  counts.set(q.unit, (counts.get(q.unit) ?? 0) + 1);
+}
+if (bank.length < 1300 || [...Array(13)].some((_, i) => (counts.get(i + 1) ?? 0) < 100) ||
+    [...counts.keys()].some(unit => !Number.isInteger(unit) || unit < 1 || unit > 13)) {
+  throw new Error('Release requires at least 100 approved questions in each of 13 units (1300 overall).');
+}
+
 const archiveMarker = 'const ARCHIVED_PRIVATE_BANK:Question[]=[];';
 if (source.split(archiveMarker).length !== 2) throw new Error('The server source must have exactly one empty private archive.');
 const archiveArg = process.argv[3];
