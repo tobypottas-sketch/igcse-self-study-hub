@@ -18,6 +18,18 @@ const source = await readFile(sourcePath, 'utf8');
 const marker = 'const CURRENT_BANK:Question[]=[];';
 if (source.split(marker).length !== 2) throw new Error('The server source must have exactly one empty private bank.');
 const bank = JSON.parse(await readFile(bankPath, 'utf8'));
+const archiveMarker = 'const ARCHIVED_PRIVATE_BANK:Question[]=[];';
+if (source.split(archiveMarker).length !== 2) throw new Error('The server source must have exactly one empty private archive.');
+const archiveArg = process.argv[3];
+let archive = [];
+if (archiveArg) {
+  const archivePath = await realpath(archiveArg);
+  const relativeArchive = relative(root, archivePath);
+  if (!isAbsolute(relativeArchive) && !relativeArchive.startsWith('../')) throw new Error('The historical private bank must stay outside the repository.');
+  archive = JSON.parse(await readFile(archivePath, 'utf8'));
+}
+if (!Array.isArray(archive) || archive.some(q => !q || typeof q.id !== 'string' || !/^integrity-v[1-9]\\d*-[a-z0-9_-]+$/i.test(q.id) || !Number.isInteger(q.unit) || !Array.isArray(q.options) || q.options.length !== 4 || !Number.isInteger(q.correct) || q.correct < 0 || q.correct > 3 || typeof q.prompt !== 'string' || q.options.some(o => typeof o !== 'string'))) throw new Error('Invalid historical bank.');
+if (new Set([...archive, ...bank].map(q => q.id)).size !== archive.length + bank.length) throw new Error('Duplicate question IDs across active and historical banks.');
 execFileSync(process.execPath, [
   join(root, 'scripts/audit-battle-banks.mjs'), '--release-gate', '--private-bank=' + bankPath
 ], { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -28,6 +40,8 @@ await mkdir(join(functions, 'vocabulary-battles'), { recursive: true, mode: 0o70
 await mkdir(join(functions, '_shared'), { mode: 0o700 });
 await copyFile(join(root, 'supabase/functions/_shared/vocabulary-avatar.ts'), join(functions, '_shared/vocabulary-avatar.ts'));
 await writeFile(join(functions, 'vocabulary-battles/index.ts'), source.replace(
+  archiveMarker, () => 'const ARCHIVED_PRIVATE_BANK:Question[]=' + JSON.stringify(archive) + ';'
+).replace(
   marker, () => 'const CURRENT_BANK:Question[]=' + JSON.stringify(bank) + ';'
 ), { mode: 0o600 });
 console.log(bundle);
