@@ -14,7 +14,12 @@ const ambiguousUnit13Pairs=[
  ['gorges','valleys'],['ferocious','severe'],['maintain','resembles'],
  ['attain','resembles'],['fund','resembles']
 ];
-const incompatible=(unit,terms)=>unit===13&&ambiguousUnit13Pairs.some(pair=>pair.every(t=>terms.includes(t)));
+const ambiguousPairs={
+ 11:[['routine','technique'],['moisture','fluid'],['synchronised','rhythmic']],
+ 12:[['organisation','charity'],['volunteer','member'],['member','participant'],['volunteer','participant'],['boost','reinforce'],['inclusive','accessible']],
+ 13:ambiguousUnit13Pairs
+};
+const incompatible=(unit,terms)=>(ambiguousPairs[unit]??[]).some(pair=>pair.every(t=>terms.includes(t)));
 export function reciprocalCandidates(unit){
  const byTerm=new Map();
  for(const o of unit.occurrences.filter(o=>o.status==='live')){
