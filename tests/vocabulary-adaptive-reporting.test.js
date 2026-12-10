@@ -50,7 +50,7 @@ test('Student Progress displays 100% verified coverage with zero fabricated stag
  const html=unitProgress(units[0]);
  assert.match(html,/100%/);
  assert.match(html,/10 \/ 10 vocabulary targets mastered/);
- assert.match(html,/0 \/ 50 actual recorded stage-equivalents/);
+ assert.match(html,/0 \/ 50 recorded stage credits/);
  assert.match(html,/verified accelerated Sets, with skipped stages excluded/);
  assert.doesNotMatch(html,/50 \/ 50 actual recorded stage/);
 });

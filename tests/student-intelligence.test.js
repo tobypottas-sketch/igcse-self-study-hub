@@ -33,7 +33,7 @@ test('first-attempt accuracy uses only identifiable first attempts',()=>{
 test('unknown assistance is not described as independent',()=>{
  const data=base();data.summary.assistance_known=0;data.summary.independent_correct=0;
  const html=renderStudentIntelligence(data);
- assert.match(html,/Assistance recorded for 0/);
+ assert.match(html,/Assistance status known for 0 attempts/);
  assert.doesNotMatch(html,/12 independent/);
 });
 test('empty daily evidence and missing time remain distinct from zero',()=>{
