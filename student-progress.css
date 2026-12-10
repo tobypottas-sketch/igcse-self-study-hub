@@ -708,3 +708,27 @@
  .sp-shell .sp-individual-dashboard .sp-stat,.sp-shell .sp-individual-dashboard .sp-intel-stat{padding:10px;min-height:0}
  .sp-shell .sp-individual-dashboard .sp-intel .sp-table th,.sp-shell .sp-individual-dashboard .sp-intel .sp-table td{padding:9px}
 }
+
+/* Diagnostic filters must not change column geometry or move their controls. */
+.sp-individual-dashboard .sp-intel .sp-fixed-trouble-table,
+.sp-individual-dashboard .sp-intel .sp-fixed-pathway-table{table-layout:fixed;min-width:760px}
+.sp-individual-dashboard .sp-trouble-spots .sp-table-wrap,
+.sp-individual-dashboard .sp-pathway-performance .sp-table-wrap{scrollbar-gutter:stable}
+.sp-individual-dashboard .sp-trouble-spots [data-sp-intel-pathway],
+.sp-individual-dashboard .sp-pathway-performance [data-sp-intel-unit]{width:170px;min-width:170px;max-width:170px;flex:none}
+.sp-individual-dashboard .sp-intel .sp-fixed-trouble-table td,
+.sp-individual-dashboard .sp-intel .sp-fixed-trouble-table th,
+.sp-individual-dashboard .sp-intel .sp-fixed-pathway-table td,
+.sp-individual-dashboard .sp-intel .sp-fixed-pathway-table th{white-space:normal;overflow-wrap:anywhere}
+.sp-individual-dashboard .sp-fixed-trouble-table tbody tr{height:70px}
+.sp-individual-dashboard .sp-fixed-pathway-table tbody tr{height:58px}
+.sp-individual-dashboard .sp-fixed-trouble-table .sp-intel-status,
+.sp-individual-dashboard .sp-fixed-pathway-table .sp-intel-status{white-space:normal}
+.sp-individual-dashboard .sp-trouble-empty td{text-align:center!important;color:var(--profile-muted)}
+
+/* Reserve the default five-result viewport, including empty/short results.
+   Longer result sets scroll within it rather than changing the page height. */
+.sp-individual-dashboard .sp-trouble-spots .sp-table-wrap{height:min(56vh,390px);max-height:none;overflow:auto;overflow-anchor:none}
+.sp-individual-dashboard .sp-trouble-footer{min-height:110px;overflow-anchor:none}
+.sp-individual-dashboard .sp-trouble-spots{overflow-anchor:none}
+.sp-individual-dashboard .sp-trouble-footer .sp-intel-focus{min-height:44px}

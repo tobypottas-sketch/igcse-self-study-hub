@@ -1,4 +1,4 @@
-import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1';
+import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
 import { buildClassOverview } from '../reporting/student-progress-overview.js?v=class-teacher-names-v1';
@@ -278,6 +278,29 @@ function checker(group,state){
  return '<section class="sp-card sp-checker sp-checker-v2"><div class="sp-checker-heading"><span class="sp-checker-icon" aria-hidden="true">✓</span><div><h2>Activity Checker</h2><p>Assignment completion · Class analytics</p></div></div><div class="sp-checker-form"><div class="sp-checker-top"><label class="sp-checker-unit"><strong>Vocabulary unit</strong><select data-sp-checker-unit>'+units.map(u=>'<option value="'+u.unitNumber+'" '+(String(u.unitNumber)===unit?'selected':'')+'>Unit '+h(u.unitNumber)+' · '+h(u.unitTitle??'')+'</option>').join('')+'</select></label><div><strong>Completion requirement</strong><div class="sp-checker-segments" role="group" aria-label="Completion requirement">'+button('sp-checker-mode','Any pathways','data-mode="any" aria-pressed="'+!specific+'"')+button('sp-checker-mode','Specific pathways','data-mode="specific" aria-pressed="'+specific+'"')+'</div></div></div>'+(specific?'<div class="sp-checker-tiles">'+Object.entries(PATHS).map(([k,l],i)=>'<label class="sp-path-tile sp-path-'+k+'"><span aria-hidden="true" class="sp-path-glyph">'+glyphs[i]+'</span><input type="checkbox" data-sp-checker-path value="'+k+'" '+(selected.includes(k)?'checked':'')+'><strong>'+h(l)+'</strong></label>').join('')+'</div>':'<div class="sp-checker-count"><strong>Minimum completed pathways</strong><div role="group" aria-label="Minimum completed pathways">'+[1,2,3,4,5,6].map(n=>button('sp-checker-count',String(n),'data-count="'+n+'" aria-pressed="'+(n===target)+'"')).join('')+'</div></div>')+'</div><div class="sp-checker-actions"><div><strong>'+(specific?selected.length+' pathways selected':target+' pathways required')+'</strong><small>Maintain · Current set membership · Reporting dates above (China time)</small></div>'+button('sp-checker-run','Check activity',specific&&!selected.length?'disabled':'')+'</div>'+(state.checkerLoading?'<p role="status">Checking activity…</p>':'')+(state.checkerError?'<p role="alert">'+h(state.checkerError)+'</p>':'')+(ready?'<div class="sp-stats sp-check-summary">'+['Complete','Incomplete','No recorded activity','Previously completed','Unavailable'].map(status=>stat(status,results.filter(r=>r.status===status).length)).join('')+'</div><div class="sp-check-legend">'+['Complete','Incomplete','No recorded activity','Previously completed','Unavailable'].map(status=>'<span>'+checkerMark(status)+' '+h(status)+'</span>').join('')+'</div><div class="sp-table-wrap sp-check-table"><table class="sp-table"><thead><tr><th>Student</th>'+keys.map(k=>'<th>'+h(PATHS[k])+'</th>').join('')+'<th>Completed</th><th>Status</th></tr></thead><tbody>'+results.map(r=>'<tr><td>'+h(r.s.displayName)+'</td>'+r.cells.map(c=>'<td>'+checkerMark(c)+'</td>').join('')+'<td>'+r.count+' / '+required+'</td><td><strong>'+h(r.status)+'</strong></td></tr>').join('')+'</tbody></table></div>':'')+'</section>';
 }
 
+// Keep the filter control, table headers and surrounding workspace mounted.
+export function updateStudentIntelligenceFilter(root,state,control) {
+ const data=currentStudentIntelligence({studentId:state.studentId},state);
+ if(!data||data.error)return false;
+ const trouble=control.matches('[data-sp-intel-pathway]');
+ const section=root.querySelector(trouble?'.sp-trouble-spots':'.sp-pathway-performance');
+ if(!section)return false;
+ const template=document.createElement('template');
+ template.innerHTML=renderStudentIntelligence(data,state);
+ const next=template.content.querySelector(trouble?'.sp-trouble-spots':'.sp-pathway-performance');
+ if(!next||!section.querySelector('tbody')||!next.querySelector('tbody'))return false;
+ section.querySelector('tbody').replaceChildren(...next.querySelector('tbody').childNodes);
+ if(trouble) {
+   const footer=section.querySelector('.sp-trouble-footer');
+   const nextFooter=next.querySelector('.sp-trouble-footer');
+   if(footer&&nextFooter)footer.replaceChildren(...nextFooter.childNodes);
+ }
+ // A changed filter invalidates previously loaded attempt history.
+ const history=root.querySelector('.sp-intel-history');
+ const nextHistory=template.content.querySelector('.sp-intel-history');
+ if(history&&nextHistory)history.replaceWith(nextHistory);
+ return true;
+}
 export function renderStudentProgress(root,state,{resultsOnly=false}={}) {
  const model=classOverview(state.snapshot);
  const group=model.classes.find(c=>c.classId===state.classId);
