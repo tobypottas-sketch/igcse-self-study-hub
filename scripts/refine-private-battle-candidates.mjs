@@ -22,8 +22,15 @@ export function refine(rows){
  // Work independently per unit and route. Use equal-target weighting matching the simulator.
  // Greedy pruning retains original language and prioritises lexical coverage.
  const groups=new Map();
- for(const q of rows){const key=q.unit+'/'+q.route;const g=groups.get(key)??[];g.push({...q,shape:score(q)});groups.set(key,g);}
+ for(const q of rows.filter(q=>!q.familyId)){const key=q.unit+'/'+q.route;const g=groups.get(key)??[];g.push({...q,shape:score(q)});groups.set(key,g);}
  const retained=[],report=[];
+ // Reciprocal families must remain complete. Validate their symmetry before retaining.
+ const families=new Map();
+ for(const q of rows.filter(q=>q.familyId)){const a=families.get(q.familyId)??[];a.push(q);families.set(q.familyId,a);}
+ for(const family of families.values()){
+  if(family.length!==4||new Set(family.map(q=>q.correct)).size!==4||new Set(family.map(q=>JSON.stringify(q.options))).size!==1||new Set(family.map(q=>q.occurrenceId)).size!==4)throw Error('Invalid reciprocal family');
+  retained.push(...family);
+ }
  for(const [key,source] of groups){
   let pool=[...source];
   const counts=()=>{const m=new Map();for(const q of pool)m.set(q.occurrenceId,(m.get(q.occurrenceId)??0)+1);return m;};
