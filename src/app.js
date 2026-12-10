@@ -143,12 +143,12 @@ export async function bootApp(clientOverride = null) {
     const valid=()=>generation===progressGeneration&&currentState.view==='student-progress'&&staffProgress()&&reportIdentity()===identity&&usageSection();
     try{
       const data=await usageCache.load(key,async()=>{
-        const moduleRequest=import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
+        const moduleRequest=import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1-calendar-v1');
         const styleRequest=usageStylePromise??=new Promise((resolve,reject)=>{
           const existing=document.querySelector('link[data-sp-usage-style]');
           if(existing?.sheet){resolve();return;}
           const link=existing??document.createElement('link');
-          link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2';
+          link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2-calendar-v1';
           link.dataset.spUsageStyle='true';
           link.addEventListener('load',resolve,{once:true});
           link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});
