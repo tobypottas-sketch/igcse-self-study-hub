@@ -6,6 +6,15 @@ import {validateBattleQuestion} from './build-battle-banks.mjs';
 const norm=s=>String(s??'').normalize('NFKC').toLowerCase().trim().replace(/[\s.,;:!?]+$/u,'').replace(/\s+/g,' ');
 const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const contains=(s,t)=>new RegExp('(?<![\\p{L}\\p{N}])'+escape(t)+'(?![\\p{L}\\p{N}])','iu').test(s);
+// Unit 13 source review: conservative exclusions of overlapping senses or
+// incompatible inflection. These are curriculum constraints, not a private bank.
+const ambiguousUnit13Pairs=[
+ ['honour','praise'],['honour','award'],['feat','award'],
+ ['struggle','difficulty'],['perseverance','determination'],
+ ['gorges','valleys'],['ferocious','severe'],['maintain','resembles'],
+ ['attain','resembles'],['fund','resembles']
+];
+const incompatible=(unit,terms)=>unit===13&&ambiguousUnit13Pairs.some(pair=>pair.every(t=>terms.includes(t)));
 export function reciprocalCandidates(unit){
  const byTerm=new Map();
  for(const o of unit.occurrences.filter(o=>o.status==='live')){
@@ -25,6 +34,7 @@ export function reciprocalCandidates(unit){
   output.push(...rows.map(q=>({...q,familyId})));
  }
  for(const terms of battleConceptSets[unit.unitNumber]??[]){
+  if(incompatible(unit.unitNumber,terms))continue;
   const entries=terms.map(t=>byTerm.get(t));
   if(entries.some(x=>!x)||new Set(entries.map(x=>x.item.partOfSpeech)).size!==1)continue;
   const definitions=[entries.map(x=>x.sense.meaning),...Array.from({length:2},(_,i)=>entries.map(x=>x.sense.masteryContexts?.[i]?.meaning))];
@@ -32,7 +42,7 @@ export function reciprocalCandidates(unit){
    if(defs.some(d=>!d||terms.some(t=>contains(d,t)))||new Set(defs.map(norm)).size!==4)return;
    addFamily(entries,'term','reciprocal-term',terms,defs.map(d=>'Which term means “'+d+'”?'),'term'+i);
    addFamily(entries,'meaning','reciprocal-meaning',defs,terms.map(t=>'What does “'+t+'” mean?'),'meaning'+i);
-   const contexts=entries.map(x=>x.sense.masteryContexts?.[i]?.text);
+   const contexts=entries.map(x=>x.sense.masteryContexts?.[i-1]?.text);
    if(contexts.every((c,j)=>c&&contains(c,terms[j])&&terms.every((t,k)=>j===k||!contains(c,t)))){
     addFamily(entries,'meaning','reciprocal-context',defs,contexts.map((c,j)=>c+' — Meaning of “'+terms[j]+'”?'),'context'+i);
    }
