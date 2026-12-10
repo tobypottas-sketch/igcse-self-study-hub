@@ -671,3 +671,40 @@
 .sp-individual-dashboard .sp-individual-tabs{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 .sp-workspace:has(.sp-individual-dashboard),[data-sp-results]:has(.sp-individual-dashboard){min-width:0;max-width:100%;box-sizing:border-box}
 @media(max-width:560px){.sp-individual-dashboard .sp-intel-toggle{max-width:100%;flex-wrap:wrap}.sp-individual-dashboard .sp-intel-history summary{overflow-wrap:anywhere}.sp-individual-dashboard .sp-intel-stat strong{font-size:25px}}
+
+/* Individual analytics premium UI — scoped, no changes to reporting calculations. */
+.sp-shell .sp-individual-dashboard{gap:12px}
+.sp-shell .sp-individual-dashboard .sp-individual-toolbar{gap:8px;margin:0}
+.sp-shell .sp-individual-dashboard .sp-individual-tabs{padding:4px;border-radius:10px}
+.sp-shell .sp-individual-dashboard .sp-individual-tabs .sp-button{min-height:40px;padding:7px 12px}
+.sp-shell .sp-individual-dashboard .sp-stats{margin:0;gap:10px}
+.sp-shell .sp-individual-dashboard .sp-stat{padding:12px 15px;min-height:0;border-radius:11px}
+.sp-shell .sp-individual-dashboard .sp-stat strong{font-size:clamp(23px,2.5vw,31px);font-variant-numeric:tabular-nums}
+.sp-shell .sp-individual-dashboard .sp-intel{gap:12px}
+.sp-shell .sp-individual-dashboard .sp-section-head{margin:4px 0 0;gap:8px}
+.sp-shell .sp-individual-dashboard .sp-section-head h2{margin:0;font-size:20px;font-weight:700}
+.sp-shell .sp-individual-dashboard .sp-intel .sp-card,.sp-shell .sp-individual-dashboard .sp-learning-areas{padding:15px 18px;margin:0;border-radius:12px;box-shadow:0 2px 8px #183c4908}
+.sp-shell .sp-individual-dashboard .sp-intel h3{font-size:17px;margin:0 0 6px}
+.sp-shell .sp-individual-dashboard .sp-intel-stat{padding:12px 15px;min-height:86px;border-radius:11px}
+.sp-shell .sp-individual-dashboard .sp-intel-stat strong{font-size:clamp(24px,2.5vw,32px)}
+.sp-shell .sp-individual-dashboard .sp-intel-stat:nth-child(2){background:#fff;border-color:var(--profile-line)}
+.sp-shell .sp-individual-dashboard .sp-intel-stat:nth-child(2)>*{color:var(--profile-ink)}
+.sp-shell .sp-individual-dashboard .sp-intel-stat:nth-child(3){border-color:#087f83;background:#edf8f7}
+.sp-shell .sp-individual-dashboard .sp-intel-stat:nth-child(3)>strong{color:#086c70}
+.sp-shell .sp-individual-dashboard .sp-intel .sp-table th,.sp-shell .sp-individual-dashboard .sp-intel .sp-table td{padding:10px 12px}
+.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Strong"],.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Completed"]{background:#e5f4ef;color:#17684e}
+.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Developing"],.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Improving · recheck"]{background:#fdf1d9;color:#83550b}
+.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Needs attention"],.sp-shell .sp-individual-dashboard .sp-intel-status[data-status="Needs revision"]{background:#fce9e7;color:#9a3030}
+.sp-shell .sp-individual-dashboard .sp-intel-focus{margin:8px 0;padding:12px 14px}
+.sp-shell .sp-individual-dashboard .sp-intel-homework-stats{margin:12px 0;gap:8px}
+.sp-shell .sp-individual-dashboard .sp-intel-homework-stats span{padding:10px 12px}
+.sp-shell .sp-individual-dashboard .sp-student-mastery{margin:4px 0}
+.sp-shell .sp-individual-dashboard .sp-unit-progress{padding:15px 18px}
+.sp-shell .sp-individual-dashboard .sp-area-line{padding:8px 0}
+.sp-shell .sp-individual-dashboard .sp-learning-areas p{margin:8px 0 0}
+.sp-shell .sp-individual-dashboard .sp-intel-history summary{padding:3px 0}
+@media(max-width:560px){
+ .sp-shell .sp-individual-dashboard .sp-intel .sp-card,.sp-shell .sp-individual-dashboard .sp-learning-areas,.sp-shell .sp-individual-dashboard .sp-unit-progress{padding:12px}
+ .sp-shell .sp-individual-dashboard .sp-stat,.sp-shell .sp-individual-dashboard .sp-intel-stat{padding:10px;min-height:0}
+ .sp-shell .sp-individual-dashboard .sp-intel .sp-table th,.sp-shell .sp-individual-dashboard .sp-intel .sp-table td{padding:9px}
+}
