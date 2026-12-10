@@ -561,6 +561,12 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
     const panel=page.locator('.sp-intel');
     await panel.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
+    assert.equal(await page.locator('.sp-evidence-card,.sp-learning-areas').count(),0);
+    assert.ok(await page.locator('.sp-workspace header .sp-student-last-practice').isVisible());
+    const notes=page.locator('.sp-report-info .sp-evidence-notes');
+    assert.equal(await notes.count(),1);assert.equal(await notes.isVisible(),false);
+    await page.locator('.sp-report-info > summary').click();assert.ok(await notes.isVisible());
+    await page.locator('.sp-report-info > summary').click();
     await panel.getByRole('button',{name:'Accuracy',exact:true}).click();
     assert.equal(await panel.getByRole('button',{name:'Accuracy',exact:true}).getAttribute('aria-pressed'),'true');
     await page.locator('[data-intel-tab="performance"]').click();
