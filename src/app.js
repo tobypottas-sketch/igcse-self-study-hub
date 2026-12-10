@@ -19,7 +19,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -1230,8 +1230,8 @@ export async function bootApp(clientOverride = null) {
         else {const paths=new Set(progressState.checkerPaths??[]);if(target.checked)paths.add(target.value);else paths.delete(target.value);progressState={...progressState,checkerPaths:[...paths]};}
         drawProgress();return;
       }
-      if(target?.matches?.('[data-sp-intel-unit]')){progressState={...progressState,intelUnit:target.value,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};drawProgress();return;}
-       if(target?.matches?.('[data-sp-intel-pathway]')){progressState={...progressState,intelPathway:target.value,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};drawProgress();return;}
+      if(target?.matches?.('[data-sp-intel-unit]')){progressState={...progressState,intelUnit:target.value,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};if(!updateStudentIntelligenceFilter(root,progressState,target))drawProgress();return;}
+       if(target?.matches?.('[data-sp-intel-pathway]')){progressState={...progressState,intelPathway:target.value,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};if(!updateStudentIntelligenceFilter(root,progressState,target))drawProgress();return;}
        if(target?.matches?.('[data-sp-vocab-unit]')){progressState={...progressState,vocabUnit:target.value};drawProgress();return;}
       if (target?.matches?.('[data-sp-period]')) {
         progressState={...progressState,kind:target.value,error:null};
