@@ -92,3 +92,10 @@ test('error and loading states never invent scores',()=>{
 });
 
 test('tab views expose only relevant analytics',()=>{const data=base();const overview=renderStudentIntelligence(data,{studentIntelTab:'overview'});assert.match(overview,/Overall accuracy/);assert.doesNotMatch(overview,/Individual homework history|Detailed attempt history|Vocabulary pathway performance/);const homework=renderStudentIntelligence(data,{studentIntelTab:'homework'});assert.match(homework,/Individual homework history/);assert.doesNotMatch(homework,/Daily performance/);});
+
+test('daily chart uses British dates including cross-year labels',()=>{
+ const data=base();data.daily=[{day:'2026-12-08',attempts:1},{day:'2027-01-02',attempts:2}];
+ const html=renderStudentIntelligence(data,{studentIntelTab:'overview'});
+ assert.match(html,/<small>08\/12<\/small>/);assert.match(html,/<small>02\/01<\/small>/);
+ assert.match(html,/08\/12\/2026/);assert.match(html,/02\/01\/2027/);
+});

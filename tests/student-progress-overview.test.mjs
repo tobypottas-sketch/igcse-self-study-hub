@@ -39,3 +39,10 @@ test('compact overview exposes actionable metrics and selected day learners',()=
 test('class cards show assigned teacher names, escaped and scoped to each card',()=>{const root={innerHTML:''};const snapshot={...data,classes:[{classId:'G9',className:'G9',teacherNames:['A & B','C <D>']},{classId:'G10',className:'G10'}]};assert.deepEqual(buildClassOverview(snapshot).classes[0].teacherNames,['A & B','C <D>']);renderStudentProgress(root,{snapshot,period,kind:'custom'});assert.match(root.innerHTML,/class="sp-class-teachers">A &amp; B · C &lt;D&gt;/);assert.equal((root.innerHTML.match(/class="sp-class-teachers"/g)||[]).length,1)});
 
 test('individual usage displays recorded counts and hides empty assessment history',()=>{const root={innerHTML:''};const snapshot={students:[row('a','G9',1,{individualUsage:{attempts:4,daily:[{day:'2026-11-23',attempts:4,completed:1}],areas:[{appKey:'vocabulary_paraphrase',attempts:4,completed:1}]},unitChecks:[],lifetimeLastPractice:'2026-11-23T12:00:00Z'})]};renderStudentProgress(root,{snapshot,period,kind:'custom',classId:'G9',studentId:'a',fullVocabulary:true});assert.match(root.innerHTML,/Learning areas/);assert.match(root.innerHTML,/4 days ago/);assert.match(root.innerHTML,/4 attempts · 1 completed/);assert.doesNotMatch(root.innerHTML,/Unit Check attempt history|Vocabulary unit checks|No recorded unit checks/);assert.doesNotMatch(root.innerHTML,/sp-recent-details/);});
+
+test('teacher reporting displays British dates without changing ISO day selection keys',()=>{
+ const root={innerHTML:''};renderStudentProgress(root,{snapshot:data,period,kind:'custom',classId:'G9',tab:'overview'});
+ assert.match(root.innerHTML,/<small>23\/11<\/small>/);assert.match(root.innerHTML,/data-day="2026-11-23"/);
+ renderStudentProgress(root,{snapshot:data,period,kind:'custom',classId:'G9',studentId:'a',tab:'students'});
+ assert.match(root.innerHTML,/23\/11\/2026 – 24\/11\/2026/);
+});
