@@ -182,7 +182,7 @@ function progressBar(done,total,label,description='learning coverage'){
  const percent=total>0?100*done/total:null;
  return '<div class="sp-mastery-bar" role="img" aria-label="'+attr(label+': '+(percent==null?'Unavailable':Number(done.toFixed(1))+' of '+total+' '+description))+'"><span style="width:'+(percent??0)+'%"></span></div>';
 }
-export function unitProgress(u){
+export function unitProgress(u,missionHistory=null){
  const paths=Object.entries(progressPathways),known=paths.filter(([key])=>measured(u.pathways?.[key]));
  const done=known.reduce((n,[key])=>n+(u.pathways[key].learningWordStages??u.pathways[key].completedWordStages),0);
  const total=known.reduce((n,[key])=>n+u.pathways[key].totalWordStages,0);
@@ -195,21 +195,27 @@ export function unitProgress(u){
  const accelerated=paths.reduce((n,[key])=>n+(u.pathways?.[key]?.verifiedAcceleratedSets??0),0);
  const available=paths.filter(([key])=>u.pathways?.[key]?.available===true).length;
  const title='Unit '+u.unitNumber+(u.unitTitle?' · '+u.unitTitle:'');
- return '<article class="sp-unit-progress"><div class="sp-unit-head"><div><p class="sp-kicker">Vocabulary unit</p><h3>'+h(title)+'</h3><p>'+mastered+' / '+available+' available pathways mastered</p></div><strong>'+(coverage==null?'—':Math.round(coverage*1000)/10+'%')+'</strong></div>'+
+ const missionCount=missionHistory==null?null:missionHistory.filter(m=>m.unitNumber===u.unitNumber&&m.outcome==='pass').length;
+ const measuredPaths=known.map(([key,name])=>{const p=u.pathways[key];return {name,coverage:Math.max((p.learningWordStages??p.completedWordStages)/p.totalWordStages,p.serviceableWords?p.masteredWords/p.serviceableWords:0)};}).sort((a,b)=>b.coverage-a.coverage);
+ const highest=measuredPaths[0],lowest=measuredPaths.at(-1);
+ const distinct=highest&&lowest&&highest.coverage>lowest.coverage;
+ const identities={meaning:'Aa',context:'≋',word_families:'⇄',paraphrasing:'↔',precision_use:'◎',spelling_recall:'✓'};
+ const summary=(value,label)=>'<div class="sp-mastery-metric"><strong>'+h(value)+'</strong><small>'+h(label)+'</small></div>';
+ return '<article class="sp-unit-progress"><div class="sp-mastery-hero"><div class="sp-unit-head"><div><p class="sp-kicker">Vocabulary unit</p><h3>'+h(title)+'</h3><p>'+mastered+' / '+available+' available pathways mastered</p></div><strong>'+(coverage==null?'—':Math.round(coverage*1000)/10+'%')+'<small>Learning coverage</small></strong></div>'+
    progressBar(coverage==null?0:coverage*100,coverage==null?0:100,title,'learning coverage (stage practice or verified mastery)')+
    '<p class="sp-progress-caption">'+(total?masteredWords+' / '+totalWords+' vocabulary targets mastered · '+Number(done.toFixed(1))+' / '+total+' recorded stage credits'+
    (accelerated?' · '+accelerated+' verified accelerated Sets, with skipped stages excluded':''):'Completion data unavailable')+
-   '</p><div class="sp-pathway-grid">'+paths.map(([key,name])=>{
+   '</p><div class="sp-mastery-metrics">'+summary(mastered+' / '+available,'Pathways mastered')+summary(total?masteredWords+' / '+totalWords:'—','Targets mastered')+summary(total?Number(done.toFixed(1))+' / '+total:'—','Recorded stage credits')+summary(missionCount==null?'—':missionCount,'Missions passed')+'</div></div>'+(distinct?'<div class="sp-mastery-insight"><span><b>Highest coverage:</b> '+h(highest.name)+'</span><span><b>Lowest coverage:</b> '+h(lowest.name)+'</span></div>':'')+'<div class="sp-pathway-grid">'+paths.map(([key,name])=>{
      const p=u.pathways?.[key],ok=measured(p);
      const status=p?.available===false?'Unavailable':p?.mastered===true?(p?.verifiedAcceleratedSets?'Verified mastery · accelerated/mixed':'Mastered'):progressStages[p?.currentStage]??'No evidence';
      const stage=ok?(p.learningWordStages??p.completedWordStages):0;
      const stageRatio=ok?stage/p.totalWordStages:0;
      const masteryRatio=ok&&p.serviceableWords?p.masteredWords/p.serviceableWords:0;
      const percent=ok?Math.max(stageRatio,masteryRatio):null;
-     return '<div class="sp-pathway-progress"><div><strong>'+h(name)+'</strong><span>'+h(status)+'</span></div>'+
+     return '<div class="sp-pathway-progress" data-pathway="'+attr(key)+'"><div class="sp-pathway-heading"><strong><span class="sp-pathway-symbol" aria-hidden="true">'+h(identities[key]??'◇')+'</span>'+h(name)+'</strong><span class="sp-pathway-stage">'+h(status)+'</span></div><div class="sp-pathway-coverage"><strong>'+(percent==null?'—':Math.round(percent*1000)/10+'%')+'</strong><small>Coverage</small></div>'+
        progressBar(percent==null?0:percent*100,percent==null?0:100,name,'learning coverage (stage practice or verified mastery)')+
        '<div class="sp-pathway-meta"><span>'+(ok?h(p.masteredWords+' / '+p.serviceableWords+' words mastered · '+Number(stage.toFixed(1))+' / '+p.totalWordStages+' recorded stages'):'No measured completion')+
-       '</span><strong>'+(percent==null?'—':Math.round(percent*1000)/10+'%')+'</strong></div></div>';
+       '</span></div></div>';
    }).join('')+'</div></article>';
 }
 function fullVocabulary(s){
@@ -241,7 +247,7 @@ function studentDetail(s,state) {
  const selectedUnit=unitOptions.some(u=>String(u.unitNumber)===String(state.vocabUnit))?String(state.vocabUnit):String((s.missionHistory??[]).slice().sort((a,b)=>new Date(b.completedAt??0)-new Date(a.completedAt??0)).find(m=>unitOptions.some(o=>o.unitNumber===m.unitNumber))?.unitNumber??(units??[]).find(u=>unitOptions.some(o=>o.unitNumber===u.unitNumber))?.unitNumber??unitOptions[0]?.unitNumber??'');
  const unitSelector='<label class="sp-unit-selector">Unit <select data-sp-vocab-unit aria-label="Vocabulary unit" '+(!unitOptions.length?'disabled':'')+'>'+(!unitOptions.length?'<option value="">No units available</option>':'')+unitOptions.map(u=>'<option value="'+u.unitNumber+'" '+(String(u.unitNumber)===String(selectedUnit)?'selected':'')+'>Unit '+h(u.unitNumber)+(u.unitTitle?' · '+h(u.unitTitle):'')+'</option>').join('')+'</select></label>';
  const filtered=(units??[]).filter(u=>String(u.unitNumber)===selectedUnit).slice(0,1);
- const progress=units==null?'<p role="status">Loading Vocabulary progress…</p>':!filtered.length?'<p class="sp-muted">No contextual Vocabulary progress recorded for this selection.</p>':filtered.map(u=>unitProgress(u)+'<p class="sp-muted">'+(s.missionHistory==null?'Mission history unavailable':(()=>{const n=s.missionHistory.filter(m=>m.unitNumber===u.unitNumber&&m.outcome==='pass').length;return n+' '+(n===1?'mission':'missions')+' passed in this unit'})())+'</p>').join('');
+ const progress=units==null?'<p role="status">Loading Vocabulary progress…</p>':!filtered.length?'<p class="sp-muted">No contextual Vocabulary progress recorded for this selection.</p>':filtered.map(u=>unitProgress(u,s.missionHistory)).join('');
  const tab=state.studentIntelTab??'overview';
  const tabs=[['overview','Overview','◫'],['performance','Performance','▥'],['trouble','Trouble spots','◎'],['mastery','Mastery','◇'],['homework','Homework','✓']];
  const nav='<nav class="sp-individual-tabs" aria-label="Individual student sections">'+tabs.map(([key,label,icon])=>'<button type="button" class="sp-button" data-action="sp-intel-tab" data-intel-tab="'+key+'" aria-pressed="'+(tab===key)+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'</nav>';
