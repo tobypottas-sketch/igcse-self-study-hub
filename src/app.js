@@ -224,7 +224,7 @@ export async function bootApp(clientOverride = null) {
     drawProgress();
   };
   const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();}} };
-  const loadProgress = async ({reuse=false}={}) => {
+  const loadProgress = async ({reuse=false,retainCurrent=false}={}) => {
     if (!staffProgress() || !progressState) return;
     if(usageSection())return loadUsage({reuse});
     activityGeneration++;
@@ -239,11 +239,14 @@ export async function bootApp(clientOverride = null) {
     const identity=reportIdentity();
     const key=JSON.stringify([identity,periodKey]);
     const cached=progressCache.get(key);
-    const retained=cached?.value.snapshot??null;
+    const currentSnapshot=retainCurrent&&progressState.snapshotKey===periodKey?progressState.snapshot:null;
+    const retained=currentSnapshot??cached?.value.snapshot??null;
+    const keepVisible=Boolean(currentSnapshot);
     const isCurrent=()=>generation===progressGeneration && currentState.view==='student-progress' && staffProgress() && reportIdentity()===identity && !usageSection();
     const fresh=reuse&&progressCache.fresh(key);
-    progressState={...progressState,period:cached?.value.period??period,snapshot:retained,snapshotKey:retained?periodKey:null,snapshotSavedAt:cached?.savedAt,loading:!fresh,refreshing:!fresh&&Boolean(retained),error:null,awaitingDates:false};
-    drawProgress();
+    progressState={...progressState,period:keepVisible?progressState.period:cached?.value.period??period,snapshot:retained,snapshotKey:retained?periodKey:null,snapshotSavedAt:cached?.savedAt,loading:!fresh,refreshing:!fresh&&Boolean(retained),error:null,awaitingDates:false};
+    // Ordinary merit reconciliation must not replace an authorised student page with a loading overview.
+    if(!keepVisible)drawProgress();
     if(fresh){reportPaint('overview-cache-hit',start);return;}
     try {
       const result=await progressCache.load(key,async publish=>{
@@ -437,7 +440,7 @@ export async function bootApp(clientOverride = null) {
           activityLoadPromise = null;
           if (currentState.view === 'student-progress' && !progressReturn && progressState && ((!usageSection()&&progressState.snapshot) || reloadScope) && !progressState.loading && !progressState.usageLoading && !progressState.awaitingDates) {
             // Reload the authorised roster as well as merits; never merge an alert-only roster into reporting data.
-            void loadProgress();
+            void loadProgress({retainCurrent:!reloadScope});
           }
           if (reloadScope && currentState.view === 'admin' && currentState.section === 'activity') {
             void renderActivitySection({notice:''},true);
@@ -554,7 +557,7 @@ export async function bootApp(clientOverride = null) {
       else if (meritMount) renderExternalMerits(meritMount,currentState.profile,meritSnapshot,{force:true});
       const status = mount.querySelector('[data-merit-clear-status]');
       if (status && failed) status.textContent = 'Merits could not be confirmed. Please retry.';
-      if (currentState.view === 'student-progress' && progressState && !progressReturn && !usageSection()) void loadProgress();
+      if (currentState.view === 'student-progress' && progressState && !progressReturn && !usageSection()) void loadProgress({retainCurrent:true});
       if (currentState.view === 'admin' && currentState.section === 'activity') void renderActivitySection({selectedStudentId:currentState.selectedStudentId,notice:''},true);
       // A successful write needs immediate reconciliation, even during the ordinary read cooldown.
       if (confirmed.length) meritNextRead = 0;
