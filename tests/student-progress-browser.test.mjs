@@ -84,7 +84,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
       if(name==='student_learning_intelligence'){
         window.progressFixture.intelligenceCalls=(window.progressFixture.intelligenceCalls??0)+1;
         const n=args.p_student==='a'?12:24;
-        return Promise.resolve({error:null,data:{summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2}],daily:[],troubleSpots:[],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
+        return Promise.resolve({error:null,data:{summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2}],daily:[],troubleSpots:[{term:'confidence',unit_number:1,pathway_id:'meaning',known:5,incorrect:3,last_incorrect:activityDate},{term:'extraordinarily long vocabulary target',unit_number:1,pathway_id:'precision_use',known:9,incorrect:4,recovery_count:1,last_incorrect:activityDate}],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
       }
       if(meritTest&&name==='read_conditional_merit_inputs')return Promise.resolve({data:{state:'numbered',numbered:numbered()},error:null});
       if(name==='read_staff_numbered_merits')return Promise.resolve({data:meritTest?numbered():null,error:null});
@@ -572,7 +572,17 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     await page.locator('[data-intel-tab="performance"]').click();
     await panel.locator('[data-sp-intel-unit]').selectOption('1');
     await page.locator('[data-intel-tab="trouble"]').click();
-    await panel.locator('[data-sp-intel-pathway]').selectOption('meaning');
+    const filter=panel.locator('[data-sp-intel-pathway]');
+    await filter.evaluate(el=>el.focus());
+    const geometry=()=>page.evaluate(()=>Array.from(document.querySelectorAll('.sp-fixed-trouble-table thead th')).map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width];}));
+    const before=await geometry();
+    await filter.evaluate(el=>{window.fixtureFilter=el;window.fixtureShell=document.querySelector('.sp-shell');window.fixtureHeader=document.querySelector('.sp-fixed-trouble-table thead');});
+    for(const value of ['meaning','precision_use','spelling_recall','all']){
+      await filter.selectOption(value);
+      assert.deepEqual(await geometry(),before);
+      assert.ok(await filter.evaluate(el=>el===window.fixtureFilter&&document.activeElement===el&&document.querySelector('.sp-shell')===window.fixtureShell&&document.querySelector('.sp-fixed-trouble-table thead')===window.fixtureHeader));
+    }
+    await filter.selectOption('meaning');
     await page.locator('[data-intel-tab="performance"]').click();
     await panel.locator('.sp-intel-history > summary').click();
     await panel.getByRole('button',{name:'Load question history'}).click();
