@@ -27,7 +27,7 @@
   <section id="hub-startup-error" class="auth-shell" hidden style="display:none">
     <div class="auth-card">
       <h1>Unable to start the Hub</h1>
-      <p class="notice" role="alert">Check your connection and try again. If this continues, tell your teacher the code <span id="hub-startup-code"></span>.</p>
+      <p class="notice" role="alert">The Hub could not load all its files. Try again. If this continues, tell your teacher the code <span id="hub-startup-code"></span>.</p>
       <p id="hub-startup-details"></p>
       <button class="button" id="hub-startup-retry" type="button">Try again</button>
     </div>
@@ -40,6 +40,30 @@
       var errorCode = document.getElementById('hub-startup-code');
       var details = document.getElementById('hub-startup-details');
       var retry = document.getElementById('hub-startup-retry');
+      var completed = false;
+      var recovering = false;
+      var recoveryKey = 'hub_retry';
+      // Preserve all existing parameters and the authentication fragment.
+      // Never automatically reload an OAuth/password-recovery callback.
+      function callbackPending(url) {
+        return ['code','error','error_code','error_description','token_hash','access_token','refresh_token','type'].some(function (key) {
+          return url.searchParams.has(key) || new URLSearchParams(url.hash.slice(1)).has(key);
+        });
+      }
+      function freshNavigation(automatic) {
+        if (completed || recovering) return false;
+        try {
+          var url = new URL(window.location.href);
+          if (automatic && (url.searchParams.has(recoveryKey) || callbackPending(url) || navigator.onLine === false)) return false;
+          recovering = true;
+          url.searchParams.set(recoveryKey, String(Date.now()));
+          window.location.replace(url.href);
+          return true;
+        } catch (_) {
+          recovering = false;
+          return false;
+        }
+      }
       var timeout = window.setTimeout(function () {
         showError('HUB-START-03');
       }, 20000);
@@ -59,7 +83,7 @@
       function showError(code) {
         errorCode.textContent = code;
         var build = document.getElementById('hub-build');
-        details.textContent = 'Browser: ' + browserLabel() + ' · ' + (build ? build.textContent : 'Build unavailable');
+        details.textContent = 'Browser: ' + browserLabel() + ' · Release: ' + (build ? build.getAttribute('data-release') || 'unknown' : 'unknown');
         app.hidden = true;
         errorPanel.hidden = false;
         errorPanel.style.display = '';
@@ -68,11 +92,19 @@
       function onScriptError(event) {
         if (!event.target || event.target.id !== 'hub-app-entry') return;
         window.clearTimeout(timeout);
-        showError('HUB-START-02');
+        if (!freshNavigation(true)) showError('HUB-START-02');
       }
 
       function finishStartup() {
+        completed = true;
         window.clearTimeout(timeout);
+        try {
+          var url = new URL(window.location.href);
+          if (url.searchParams.has(recoveryKey)) {
+            url.searchParams.delete(recoveryKey);
+            window.history.replaceState(window.history.state, '', url.href);
+          }
+        } catch (_) { /* restricted browser history must not block startup */ }
         window.removeEventListener('error', onScriptError, true);
         window.removeEventListener('hub:startup-complete', finishStartup);
         var retryFocused = document.activeElement === retry;
@@ -88,16 +120,16 @@
       window.addEventListener('hub:startup-complete', finishStartup);
       window.addEventListener('error', onScriptError, true);
       retry.addEventListener('click', function () {
-        window.location.reload();
+        if (!freshNavigation(false)) window.location.reload();
       });
     })();
   </script>
   <script type="module" src="src/password-recovery.js"></script>
-  <script type="module" id="hub-app-entry" src="src/app.js?v=battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1"></script>
+  <script type="module" id="hub-app-entry" src="src/app.js?v=battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-startup-r1"></script>
   <script type="module" src="src/student-password-controller.js?v=student-password-v1"></script>
   <script type="module" src="src/class-order-enhancer.js?v=class-order-v1"></script>
   <script type="module" src="src/admin/credential-print.js?v=credential-failure-details-v1"></script>
   <script type="module" src="src/admin/merit-threshold-ui.js"></script>
-  <footer id="hub-build" hidden aria-label="Hub release" data-build="battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1">Build battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1</footer>
+  <footer id="hub-build" data-release="2026.12.10-r1" hidden aria-label="Hub release" data-build="battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-startup-r1">Build battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-startup-r1</footer>
 </body>
 </html>
