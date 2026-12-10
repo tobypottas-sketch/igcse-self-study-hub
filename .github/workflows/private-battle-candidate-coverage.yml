@@ -1,0 +1,39 @@
+name: Private battle candidate coverage
+on:
+  pull_request:
+    paths:
+      - 'scripts/generate-private-battle-candidates.mjs'
+      - 'content/vocabulary/**'
+      - '.github/workflows/private-battle-candidate-coverage.yml'
+      - 'tests/private-battle-candidates.test.mjs'
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Candidate generation unit tests
+        run: node --test tests/private-battle-candidates.test.mjs
+      - name: Measure candidate coverage (aggregate counts only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          node scripts/generate-private-battle-candidates.mjs "$dir/candidates.json"
+          node --input-type=module - "$dir/candidates.json" <<'JS'
+          import {readFileSync} from 'node:fs';
+          const rows=JSON.parse(readFileSync(process.argv[2],'utf8'));
+          if(new Set(rows.map(q=>q.id)).size!==rows.length) throw Error('Duplicate candidate IDs');
+          if(rows.some(q=>!q.reviewRequired)) throw Error('Unreviewed candidate must not be marked release-ready');
+          for(let unit=1;unit<=13;unit++){
+            const n=rows.filter(q=>q.unit===unit).length;
+            if(n<10) throw Error('Unit '+unit+' has fewer than ten candidates');
+          }
+          console.log('All thirteen units covered; candidates require review. No bank uploaded.');
+          JS
