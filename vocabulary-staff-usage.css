@@ -292,3 +292,9 @@
 @media(max-width:570px){
   .vocab-usage-shell .vocab-usage-detail .vu-spotlight-header{padding:11px;gap:9px}
 }
+
+/* Explicit ranges, with equal label space to keep the baseline aligned. */
+.vocab-usage-shell .vocab-usage-bar small{white-space:normal;text-align:center;line-height:1.25;min-height:36px;width:100%}
+.vocab-usage-today{display:block;font-weight:700;color:#176d75;font-size:.62rem}
+.vocab-usage-shell .vocab-usage-chart{height:150px}
+@media(max-width:570px){.vocab-usage-shell .vocab-usage-bar small{min-height:46px;overflow-wrap:normal}.vocab-usage-today{font-size:.58rem}.vocab-usage-shell .vocab-usage-chart{height:155px}}

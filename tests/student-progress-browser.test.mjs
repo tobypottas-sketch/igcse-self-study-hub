@@ -311,7 +311,7 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
           assert.equal(palette.subtitle,'rgb(76, 107, 120)');
         };
         await assertSpotlightPalette();
-        assert.equal(await page.locator('link[data-sp-usage-style]').getAttribute('href'),'vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2');
+        assert.equal(await page.locator('link[data-sp-usage-style]').getAttribute('href'),'vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2-calendar-v1');
         for(const selector of ['.sp-unified-nav']){
           assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
         }

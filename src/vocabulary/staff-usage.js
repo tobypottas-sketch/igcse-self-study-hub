@@ -6,6 +6,8 @@ const DAY_MS=86400000;
 const validDays=new Set([7,30,0]);
 const number = value => Math.max(0,Number(value)||0).toLocaleString('en-GB');
 const dateKey = date => new Date(date).toISOString().slice(0,10);
+const schoolDateKey=date=>dateKey(new Date(new Date(date).getTime()+8*3600000));
+const usageTimeZone=data=>data.totals&&data.dateTimeZone!=='Asia/Shanghai'?'UTC':'Asia/Shanghai';
 const formatDuration = seconds => {
   const minutes=Math.floor(Math.max(0,Number(seconds)||0)/60);
   const hours=Math.floor(minutes/60);
@@ -85,7 +87,7 @@ function buildVocabularyUsage(data,{days=30,classId='all',now=new Date()}={}) {
     if(!user)continue;
     const stamp=new Date(row.occurred_at);
     if(!Number.isFinite(stamp.getTime())||stamp.getTime()<since||stamp.getTime()>ending)continue;
-    const day=dateKey(stamp);
+    const day=schoolDateKey(stamp);
     const isAttempt=row.event_type==='question_attempt';
     const activeSeconds=row.event_type==='active_time'?Math.max(0,Number(row.active_seconds)||0):0;
     if(!isAttempt&&!activeSeconds)continue;
@@ -139,10 +141,10 @@ function heading(text,sub) {return '<div class="vocab-usage-heading"><h2>'+escap
 function action(text,kind,value,selected=false) {
   return '<button type="button" class="vocab-usage-pill'+(selected?' is-selected':'')+'" data-action="'+kind+'" data-value="'+escapeHtml(value)+'" aria-pressed="'+String(selected)+'">'+escapeHtml(text)+'</button>';
 }
-function dailyChart(daily,days,now=new Date()) {
+function dailyChart(daily,days,now=new Date(),zone='Asia/Shanghai') {
   // Seven contiguous buckets spanning the last 7 or 30 calendar days (also for All time).
   const windowDays=days===7?7:30;
-  const today=new Date(dateKey(now)+'T00:00:00.000Z');
+  const today=new Date((zone==='Asia/Shanghai'?schoolDateKey(now):dateKey(now))+'T00:00:00.000Z');
   const buckets=Array.from({length:7},(_,i)=>{
     const startOffset=Math.floor(i*windowDays/7);
     const endOffset=Math.floor((i+1)*windowDays/7);
@@ -151,14 +153,15 @@ function dailyChart(daily,days,now=new Date()) {
     const rows=daily.filter(row=>row.day>=dateKey(from)&&row.day<dateKey(to));
     const label=date=>date.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
     const last=new Date(to.getTime()-DAY_MS);
-    return {label:label(from),range:days===7?label(from):label(from)+'–'+label(last),
+    const range=days===7?label(from):from.getUTCMonth()===last.getUTCMonth()?from.getUTCDate()+'–'+label(last):label(from)+'–'+label(last);
+    return {label:range,range,current:i===6,
       attempts:rows.reduce((n,row)=>n+row.attempts,0)};
   });
   const max=Math.max(1,...buckets.map(row=>row.attempts));
   const peak=buckets.reduce((best,row)=>row.attempts>best.attempts?row:best,buckets[0]);
-  const lead='<div class="vocab-usage-chart-meta"><span>Question submissions</span><strong>'+(peak.attempts?('Peak · '+escapeHtml(peak.range)+' · '+number(peak.attempts)):'No attempts recorded')+'</strong></div>';
+  const lead='<div class="vocab-usage-chart-meta"><span>Question submissions · '+escapeHtml(zone==='Asia/Shanghai'?'China time':'UTC')+'</span><strong>'+(peak.attempts?('Peak · '+escapeHtml(peak.range)+' · '+number(peak.attempts)):'No attempts recorded')+'</strong></div>';
   return lead+'<div class="vocab-usage-chart" role="img" aria-label="Question attempts in seven consecutive time buckets">'+
-    buckets.map(row=>'<div class="vocab-usage-bar'+(row.attempts?'':' is-empty')+'" title="'+escapeHtml(row.range)+': '+number(row.attempts)+' attempts"><strong>'+number(row.attempts)+'</strong><span class="vocab-usage-bar__track"><i style="height:'+Math.round(row.attempts/max*100)+'%"></i></span><small>'+escapeHtml(row.label)+'</small></div>').join('')+'</div>';
+    buckets.map(row=>'<div class="vocab-usage-bar'+(row.attempts?'':' is-empty')+'" title="'+escapeHtml(row.range)+': '+number(row.attempts)+' attempts"><strong>'+number(row.attempts)+'</strong><span class="vocab-usage-bar__track"><i style="height:'+Math.round(row.attempts/max*100)+'%"></i></span><small>'+escapeHtml(row.label)+(row.current?' <span class="vocab-usage-today">Today included</span>':'')+'</small></div>').join('')+'</div>';
 }
 const usageRowModels=new WeakMap();
 const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'"><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
@@ -213,8 +216,8 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<div class="vocab-usage-controls" aria-label="Usage filters"><div><strong>Reporting period</strong><div class="vocab-usage-pills" role="group" aria-label="Reporting period">'+options+'</div></div>'+
     '<div><strong>Class</strong><div class="vocab-usage-pills">'+classOptions+'</div></div></div>'+
     '<section class="vocab-usage-metrics" aria-label="Recorded usage summary">'+summary+'</section>'+
-    '<section class="vocab-usage-panels"><article class="vocab-usage-panel vocab-usage-panel--chart">'+heading('Practice over time',usage.days===0?'Last 30 days shown · summary cards include all recorded activity':usage.days===7?'Daily question attempts · last 7 days':'Question attempts grouped into seven periods · last 30 days')+
-    dailyChart(usage.daily,usage.days,now)+'</article><article class="vocab-usage-panel">'+
+    '<section class="vocab-usage-panels"><article class="vocab-usage-panel vocab-usage-panel--chart">'+heading('Practice over time',usage.days===0?'Last 30 calendar days through today · summary cards include all recorded activity':usage.days===7?'Daily question attempts · 7 calendar days through today':'Question attempts in seven date ranges · 30 calendar days through today')+
+    dailyChart(usage.daily,usage.days,now,usageTimeZone(model))+'</article><article class="vocab-usage-panel">'+
     heading('At a glance','Participation and progress')+
     '<div class="vocab-usage-facts"><div class="vocab-usage-fact" title="No question attempts or recorded active time in the selected period"><strong>'+number(overview.inactive)+'</strong><span><b>Not yet practising</b><small>In this period</small></span></div>'+
     '<div class="vocab-usage-fact" title="Current building or secure vocabulary records"><strong>'+number(overview.wordsLearning)+'</strong><span><b>Words in progress</b><small>Building or secure</small></span></div>'+
@@ -229,7 +232,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<div class="vocab-usage-student-list-head"><span data-usage-search-count role="status" aria-live="polite"></span></div>'+
     studentTable+'<p class="vocab-usage-no-results" data-usage-empty hidden>No students match this search and filter.</p>'+
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
-    '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use UTC. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
+    '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use '+escapeHtml(usageTimeZone(model)==='Asia/Shanghai'?'China time (Asia/Shanghai)':'UTC until the reporting migration is deployed')+'. Today is incomplete. Summary totals retain their existing reporting windows. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
   const panel=root.querySelector('[data-staff-usage]');
   usageRowModels.set(panel,usage.students);
   updateVocabularyUsageStudentRows(root);

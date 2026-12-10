@@ -47,6 +47,7 @@ try {
       ('${uuid(3)}','${uuid(14)}',null),('${uuid(3)}','${uuid(11)}','2026-11-01Z');
   `);
   await db.exec(migration);
+  await db.exec(await readFile(new URL('../supabase/migrations/20261210143000_vocabulary_usage_china_calendar.sql',import.meta.url),'utf8'));
   await db.exec(`
     alter table student_class_memberships add column id bigint generated always as identity;
     alter table student_class_memberships add column started_at timestamptz not null default '2026-01-01Z';
@@ -110,6 +111,7 @@ try {
     const after=performance.now();
     const summary=await asActor(uuid(1),()=>read(false));
     const summaryMs=performance.now()-after;
+    assert.equal(summary.dateTimeZone,'Asia/Shanghai');
     assert.deepEqual(summary.classes,classes);
     assert.equal(summary.profiles.length,count);
     assert.equal(summary.memberships.length,memberships.length);
