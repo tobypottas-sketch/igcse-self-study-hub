@@ -15,7 +15,7 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-startup-r1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-usage-calendar-v1-startup-r1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v3'],
@@ -230,7 +230,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const entry=await (await fetch('/src/app.js?v='+revision)).text();
         return entry.match(/import\('\.\/(vocabulary\/staff-usage\.js\?[^']+)'\)/)?.[1];
       },hubVersion);
-      assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1');
+      assert.equal(usageRevision,'vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1-calendar-v1');
       assert.ok(!hits.some(url => [operatorOnly,meritV3OperatorOnly].some(path=>url.split('?')[0] === '/' + path)), 'Merit migration code stays off browser startup');
       assert.ok(!hits.some(url => separateEntryModules(url.split('?')[0].slice(1))), 'Public demo and Review Academy stay off shared startup');
       const modules = new Set([...changed, ...releaseModules.keys(), 'src/vocabulary/foundational-activity-builder.js', 'src/vocabulary/question-quality-gate.js']);
