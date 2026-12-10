@@ -732,3 +732,38 @@
 .sp-individual-dashboard .sp-trouble-footer{min-height:110px;overflow-anchor:none}
 .sp-individual-dashboard .sp-trouble-spots{overflow-anchor:none}
 .sp-individual-dashboard .sp-trouble-footer .sp-intel-focus{min-height:44px}
+
+/* Individual mastery: academic, colourful skill identities, not proficiency signals. */
+.sp-individual-dashboard .sp-mastery-hero{background:linear-gradient(115deg,#133b51,#116d79);color:#fff;border-radius:14px;padding:clamp(16px,2.3vw,28px);overflow:hidden}
+.sp-individual-dashboard .sp-mastery-hero .sp-unit-head{align-items:flex-start}
+.sp-individual-dashboard .sp-mastery-hero .sp-kicker{color:#b9e2e6;opacity:1}
+.sp-individual-dashboard .sp-mastery-hero h3{font-size:clamp(20px,2.6vw,30px);color:white;font-weight:750;letter-spacing:-.025em}
+.sp-individual-dashboard .sp-mastery-hero .sp-unit-head p,.sp-individual-dashboard .sp-mastery-hero .sp-progress-caption{color:#d6e9ee}
+.sp-individual-dashboard .sp-mastery-hero .sp-unit-head>strong{color:#fff;font-size:clamp(32px,4vw,52px);line-height:1.05;text-align:right;flex:none}
+.sp-individual-dashboard .sp-mastery-hero .sp-unit-head>strong small{display:block;font-size:11px;letter-spacing:0;color:#d6e9ee;font-weight:500;margin-top:5px;opacity:1}
+.sp-individual-dashboard .sp-mastery-hero .sp-mastery-bar{height:12px;background:#ffffff30;margin-top:18px}
+.sp-individual-dashboard .sp-mastery-hero .sp-mastery-bar>span{background:#83e3d7}
+.sp-mastery-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+.sp-mastery-metric{background:#ffffff12;border:1px solid #ffffff29;border-radius:9px;padding:12px;min-width:0}
+.sp-mastery-metric strong{display:block;font-size:clamp(16px,2vw,24px);font-weight:750;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sp-mastery-metric small{display:block;font-size:11px;opacity:1;color:#d6e9ee;margin-top:4px}
+.sp-mastery-insight{display:flex;flex-wrap:wrap;gap:10px 24px;padding:12px 4px 0;color:#385565;font-size:12px}
+.sp-individual-dashboard .sp-pathway-grid{gap:12px;margin-top:16px}
+.sp-individual-dashboard .sp-pathway-progress{--skill:#087f83;--skill-bg:#e8f5f4;background:var(--skill-bg);border:1px solid color-mix(in srgb,var(--skill) 23%,white);border-top:4px solid var(--skill);padding:14px;border-radius:11px;display:flex;flex-direction:column;gap:8px}
+.sp-individual-dashboard .sp-pathway-progress[data-pathway=context]{--skill:#285ca9;--skill-bg:#edf3fc}
+.sp-individual-dashboard .sp-pathway-progress[data-pathway=word_families]{--skill:#94600d;--skill-bg:#fff6e5}
+.sp-individual-dashboard .sp-pathway-progress[data-pathway=paraphrasing]{--skill:#b74848;--skill-bg:#fff0ee}
+.sp-individual-dashboard .sp-pathway-progress[data-pathway=precision_use]{--skill:#247344;--skill-bg:#ebf7ef}
+.sp-individual-dashboard .sp-pathway-progress[data-pathway=spelling_recall]{--skill:#7045aa;--skill-bg:#f4effb}
+.sp-individual-dashboard .sp-pathway-progress .sp-pathway-heading{align-items:flex-start;flex-wrap:wrap;min-height:48px}
+.sp-individual-dashboard .sp-pathway-heading strong{display:flex;align-items:center;gap:8px;color:#17394c;font-size:14px}
+.sp-individual-dashboard .sp-pathway-heading .sp-pathway-symbol{display:inline-grid;place-items:center;background:var(--skill);color:white;width:28px;height:28px;border-radius:7px;font-size:14px;flex:none}
+.sp-individual-dashboard .sp-pathway-heading .sp-pathway-stage{font-size:10px;color:var(--skill);background:#ffffffaa;padding:4px 7px;border-radius:6px;text-align:left}
+.sp-pathway-coverage{display:flex;gap:8px;align-items:baseline}
+.sp-pathway-coverage strong{font-size:28px;line-height:1.1;letter-spacing:-.04em;color:var(--skill);font-variant-numeric:tabular-nums}
+.sp-pathway-coverage small{font-size:11px;color:#435b68}
+.sp-individual-dashboard .sp-pathway-progress .sp-mastery-bar{height:8px;margin:0;background:color-mix(in srgb,var(--skill) 15%,white)}
+.sp-individual-dashboard .sp-pathway-progress .sp-mastery-bar>span{background:var(--skill)}
+.sp-individual-dashboard .sp-pathway-meta{font-size:11px;line-height:1.5;color:#435b68;margin-top:auto}
+@media(max-width:950px){.sp-individual-dashboard .sp-pathway-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.sp-mastery-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-individual-dashboard .sp-pathway-grid{grid-template-columns:minmax(0,1fr)}.sp-individual-dashboard .sp-mastery-hero .sp-unit-head{flex-wrap:wrap}.sp-individual-dashboard .sp-mastery-hero .sp-unit-head>strong{text-align:left}.sp-individual-dashboard .sp-pathway-progress .sp-pathway-heading{min-height:0}}
