@@ -44,4 +44,4 @@ jobs:
 
           node scripts/refine-private-battle-candidates.mjs "$dir/candidates.json" "$dir/refined.json"
           echo 'REFINED CANDIDATE AUDIT'
-          node scripts/audit-private-battle-candidates.mjs "$dir/refined.json"
+          node scripts/audit-private-battle-candidates.mjs "$dir/refined.json" --strict
