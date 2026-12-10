@@ -18,7 +18,7 @@ const source=readFileSync(new URL('../supabase/functions/vocabulary-battles/inde
 const code=stripTypeScriptTypes(source).replace(/^import .*;\n/gm,'');
 
 
-function createHarness({sandbox=false,bank=privateBank}={}){
+function createHarness({sandbox=false,bank=privateBank,useDeployedBank=false}={}){
  let handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
@@ -98,7 +98,7 @@ function createHarness({sandbox=false,bank=privateBank}={}){
  }
  const env={SUPABASE_URL:'https://example.test',SUPABASE_PUBLISHABLE_KEYS:'{"default":"public"}',SUPABASE_SECRET_KEYS:'{"default":"secret"}'};
  const Deno={env:{get:k=>env[k]},serve:fn=>{handler=fn;}};
- new Function('createClient','Deno','equippedAvatars',code.replace(/const CURRENT_BANK\s*=\s*\[\];/,()=> 'const CURRENT_BANK='+JSON.stringify(bank)+';'))(client,Deno,equippedAvatars);
+ new Function('createClient','Deno','equippedAvatars',useDeployedBank?code:code.replace(/const CURRENT_BANK\s*=\s*[\s\S]*?(?=\nconst map=)/,()=> 'const CURRENT_BANK='+JSON.stringify(bank)+';'))(client,Deno,equippedAvatars);
  async function call(user,body){
   const response=await handler(new Request('https://example.test',{method:'POST',
    headers:{Authorization:'Bearer '+user, 'Content-Type':'application/json'},body:JSON.stringify(body)}));
@@ -326,4 +326,22 @@ test('lightweight lobby status exposes only the caller own matches and enforces 
  assert.equal(active.payload.active[0].id,MATCH);
  assert.equal(active.payload.pending.length,0);
  assert.equal((await h.call(OUT,{action:'lobby_status',classId:CLASS})).status,403);
+});
+
+
+test('reconciled deployment bank supports new rounds for all thirteen units',async()=>{
+ const match=source.match(/const CURRENT_BANK:Question\[\]=([\s\S]*?);\nconst map=/);
+ assert.ok(match,'embedded bank must be present');
+ const bank=JSON.parse(match[1]);
+ assert.equal(bank.length,364);
+ assert.equal(new Set(bank.map(q=>q.id)).size,364);
+ for(let unit=1;unit<=13;unit++){
+  assert.equal(bank.filter(q=>q.unit===unit).length,28);
+  const h=createHarness({useDeployedBank:true});
+  assert.equal((await h.call(USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:unit})).status,200);
+  const ids=h.matches[0].question_ids;
+  assert.equal(ids.length,10);
+  assert.equal(new Set(ids.map(id=>id.split(':')[0])).size,10);
+  assert.ok(ids.every(id=>bank.some(q=>q.id===id.split(':')[0]&&q.unit===unit)));
+ }
 });
