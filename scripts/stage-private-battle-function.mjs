@@ -58,6 +58,7 @@ if (bank.length < 1300 || [...Array(13)].some((_, i) => (counts.get(i + 1) ?? 0)
 const archiveMarker = 'const ARCHIVED_PRIVATE_BANK:Question[]=[];';
 if (source.split(archiveMarker).length !== 2) throw new Error('The server source must have exactly one empty private archive.');
 const archiveArg = process.argv[3];
+if (!archiveArg) throw new Error('Supply the exact retired 364-question private bank as argument three.');
 let archive = [];
 if (archiveArg) {
   const archivePath = await realpath(archiveArg);
@@ -67,6 +68,23 @@ if (archiveArg) {
 }
 if (!Array.isArray(archive) || archive.some(q => !q || typeof q.id !== 'string' || !/^integrity-v[1-9]\\d*-[a-z0-9_-]+$/i.test(q.id) || !Number.isInteger(q.unit) || !Array.isArray(q.options) || q.options.length !== 4 || !Number.isInteger(q.correct) || q.correct < 0 || q.correct > 3 || typeof q.prompt !== 'string' || q.options.some(o => typeof o !== 'string'))) throw new Error('Invalid historical bank.');
 if (new Set([...archive, ...bank].map(q => q.id)).size !== archive.length + bank.length) throw new Error('Duplicate question IDs across active and historical banks.');
+if (archive.length !== 364 || new Set(archive.map(q => q.id)).size !== 364) {
+  throw new Error('The full 364-question retired private bank is required for historical scoring.');
+}
+const historicalIds = new Set(archive.map(q => q.id));
+for (const label of ['BANK', 'LEGACY_BANK']) {
+  const prefix = 'const ' + label + ':Question[]=[';
+  if (!source.includes(prefix)) throw new Error('Missing historical bank: ' + label);
+  const historical = JSON.parse('[' + source.split(prefix)[1].split('];')[0] + ']');
+  for (const q of historical) {
+    if (historicalIds.has(q.id)) throw new Error('Historical bank question ID collision: ' + q.id);
+    historicalIds.add(q.id);
+  }
+}
+if (bank.some(q => historicalIds.has(q.id))) {
+  throw new Error('An active question ID collides with a historical scoring ID.');
+}
+
 execFileSync(process.execPath, [
   join(root, 'scripts/audit-battle-banks.mjs'), '--release-gate', '--private-bank=' + bankPath
 ], { stdio: ['ignore', 'ignore', 'inherit'] });
