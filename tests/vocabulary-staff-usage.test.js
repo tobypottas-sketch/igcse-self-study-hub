@@ -255,3 +255,22 @@ test('search matches students beyond first ten and handles empty results',()=>{
  assert.equal(fixture.rows.length,0);
  assert.match(fixture.counter.textContent,/No students match/);
 });
+
+test('chart labels include complete date ranges through the current China calendar day',()=>{
+ const root=usageUiFixture([]).root;
+ const now=new Date('2026-12-09T17:00:00Z');
+ const model={...data,events:[{user_id:'s1',event_type:'question_attempt',occurred_at:'2026-12-09T16:30:00Z'}]};
+ for(const days of [0,30,7]){
+   renderVocabularyStaffUsage(root,model,{days,now});
+   assert.match(root.innerHTML,/Question submissions · China time/);
+   assert.match(root.innerHTML,days===7?/10 Dec <span class="vocab-usage-today">Today included/:/6–10 Dec <span class="vocab-usage-today">Today included/);
+   assert.match(root.innerHTML,days===7?/title="10 Dec: 1 attempts"/:/title="6–10 Dec: 1 attempts"/);
+ }
+ assert.equal(calculateVocabularyUsage(model,{days:7,now}).daily[0].day,'2026-12-10');
+});
+test('legacy aggregate snapshots explicitly retain UTC labels until migration',()=>{
+ const root=usageUiFixture([]).root;
+ renderVocabularyStaffUsage(root,{...data,totals:[],daily:[]},{days:7,now:new Date('2026-12-09T17:00:00Z')});
+ assert.match(root.innerHTML,/Question submissions · UTC/);
+ assert.match(root.innerHTML,/9 Dec <span class="vocab-usage-today">Today included/);
+});
