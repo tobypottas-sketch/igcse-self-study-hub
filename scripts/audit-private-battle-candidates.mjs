@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {validateBattleQuestion} from './build-battle-banks.mjs';
 const rows=JSON.parse(readFileSync(process.argv[2],'utf8'));
 const strategies=['longestChars','shortestChars','longestWords','shortestWords','detail','outlier','A','B','C','D','random'];
-const norm=s=>s.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ');
+const strict=process.argv.includes('--strict');
 let state=20261210;
 const rng=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/2**32);
 const shuffle=a=>{const b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[b[i],b[j]]=[b[j],b[i]];}return b;};
@@ -34,10 +34,9 @@ for(let unit=1;unit<=13;unit++){
  coverage[unit]={questions:candidates.length,distinctTargets:groups.size,routes:{}};
  for(const q of candidates)coverage[unit].routes[q.route]=(coverage[unit].routes[q.route]??0)+1;
  for(let r=0;r<800;r++){
-  // Diagnostic simulation uses distinct targets to test a proposed selection policy.
-  // This is not yet the deployed battle selector.
-  for(const key of shuffle([...groups.keys()]).slice(0,10)){
-   const group=groups.get(key),q=group[Math.floor(rng()*group.length)];
+  // Uniform question sampling matches the existing production selector exactly.
+  // Distinct target coverage is audited separately; duplicate targets may occur in a round.
+  for(const q of shuffle(candidates).slice(0,10)){
    const order=shuffle([0,1,2,3]),opts=order.map(i=>q.options[i]),correct=order.indexOf(q.correct);
    for(const k of ['overall','unit-'+unit,'route-'+q.route,'unit-'+unit+'/'+q.route])record(k,opts,correct);
   }
@@ -54,3 +53,5 @@ for(const [slice,row] of Object.entries(reports)){
  }
 }
 console.log(JSON.stringify({rounds,questionsPresented:rounds*10,coverage,overall:reports.overall,perRoute:Object.fromEntries(Object.entries(reports).filter(([k])=>k.startsWith('route-'))),perUnit:Object.fromEntries(Object.entries(reports).filter(([k])=>/^unit-\d+$/.test(k))),flags,reviewRequired:true,releaseReady:false},null,2));
+
+if(strict&&(flags.length||Object.values(coverage).some(v=>v.questions<100)))throw Error('Candidate fairness or coverage gate failed');
