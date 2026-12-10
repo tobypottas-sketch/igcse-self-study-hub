@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pathwayStatus,renderStudentIntelligence,MIN_PATHWAY_EVIDENCE } from '../src/reporting/student-intelligence.js';
+import { pathwayStatus,renderStudentIntelligence,renderStudentEvidenceNotes,MIN_PATHWAY_EVIDENCE } from '../src/reporting/student-intelligence.js';
 
 const base=()=>({
  summary:{attempts:12,correct:8,incorrect:2,known:10,independent_correct:6,
@@ -21,14 +21,16 @@ test('no attempts, missing correctness and missing coverage are not marked weak'
 });
 test('question denominator excludes attempts with missing correctness',()=>{
  const html=renderStudentIntelligence(base());
- assert.match(html,/10 of 12 attempts have usable correctness evidence/);
+ assert.match(renderStudentEvidenceNotes(base()),/10 of 12 attempts have usable correctness evidence/);
+ assert.doesNotMatch(html,/sp-evidence-card|sp-intel-segments|Evidence details/);
  assert.match(html,/80%/);
  assert.match(html,/Includes retries/);
  assert.doesNotMatch(html,/predicted Cambridge/);
 });
 test('first-attempt accuracy uses only identifiable first attempts',()=>{
  const html=renderStudentIntelligence(base());
- assert.match(html,/First-attempt accuracy: 88% \(8 identifiable first attempts\)/);
+ assert.match(renderStudentEvidenceNotes(base()),/First-attempt accuracy: 88% \(8 identifiable first attempts\)/);
+ assert.match(html,/88%/);
 });
 test('unknown assistance is not described as independent',()=>{
  const data=base();data.summary.assistance_known=0;data.summary.independent_correct=0;
