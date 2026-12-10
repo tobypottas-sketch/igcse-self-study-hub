@@ -46,3 +46,19 @@ test('teacher reporting displays British dates without changing ISO day selectio
  renderStudentProgress(root,{snapshot:data,period,kind:'custom',classId:'G9',studentId:'a',tab:'students'});
  assert.match(root.innerHTML,/23\/11\/2026 – 24\/11\/2026/);
 });
+
+test('mastery design distinguishes all six pathways and preserves measured coverage and unavailable evidence',()=>{
+ const root={innerHTML:''};
+ const p={available:true,completedWordStages:5,totalWordStages:50,masteredWords:1,serviceableWords:10,currentStage:'recognise'};
+ const snapshot={students:[row('a','G9',1,{unitPathways:[{unitNumber:2,unitTitle:'Food',pathways:{meaning:p,context:{...p,completedWordStages:0,masteredWords:0},word_families:{available:false}}}],missionHistory:[{unitNumber:2,outcome:'pass'},{unitNumber:3,outcome:'pass'}]})]};
+ renderStudentProgress(root,{snapshot,period,kind:'custom',classId:'G9',studentId:'a',studentIntelTab:'mastery'});
+ for(const key of ['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'])assert.match(root.innerHTML,new RegExp('data-pathway="'+key+'"'));
+ assert.match(root.innerHTML,/sp-mastery-hero/);
+ assert.match(root.innerHTML,/5%<small>Learning coverage/);
+ assert.match(root.innerHTML,/1 \/ 20 vocabulary targets mastered/);
+ assert.match(root.innerHTML,/<strong>1<\/strong><small>Missions passed/);
+ assert.match(root.innerHTML,/Highest coverage:<\/b> Meaning/);
+ assert.match(root.innerHTML,/Lowest coverage:<\/b> Context/);
+ assert.match(root.innerHTML,/Unavailable/);
+ assert.match(root.innerHTML,/No measured completion/);
+});
