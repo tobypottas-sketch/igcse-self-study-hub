@@ -8,7 +8,7 @@ const browserTest=executablePath && playwright ? test : test.skip;
 
 // Drives the real app and its authentication UI gates with a synthetic session.
 // Database permissions are tested separately against isolated PostgreSQL.
-function fixture(role, active, reset, usageTest=false, benchmark=0) {
+function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=false) {
   let user={ id:'fixture-user', role, display_name:'Fixture teacher', active, must_change_password:reset };
   let failEvidence=false, deferred=null, detailDeferred=null, authChange=null;
   const learners=benchmark?Array.from({length:benchmark},(_,i)=>['s'+i,'Learner '+i,String(i+100)]):
@@ -70,7 +70,10 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
     failNextUsage:false,routes:{},
     queries:0, homeworkQueries:0, notificationQueries:0, usageQueries:0, requests:0, rows:0, bytes:0
   };
+  let meritCleared=false;
+  const numbered=()=>({assignedClassCount:2,students:[{studentId:'a',displayName:'Alex Fixture',className:'Assigned class',pendingNumbers:meritCleared?[]:[1],awarded:meritCleared?1:0}]});
   const client={
+    functions:{invoke:async(name,{body})=>{if(meritTest&&name==='vocabulary-merit-atomic'){meritCleared=true;return {data:{ok:true,recordedCount:body.entries.length},error:null};}throw Error('Unexpected function');}},
     auth:{
       getUser:async()=>({data:{user}}),
       onAuthStateChange(callback){authChange=callback;},
@@ -83,7 +86,8 @@ function fixture(role, active, reset, usageTest=false, benchmark=0) {
         const n=args.p_student==='a'?12:24;
         return Promise.resolve({error:null,data:{summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2}],daily:[],troubleSpots:[],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
       }
-      if(name==='read_staff_numbered_merits')return Promise.resolve({data:null,error:null});
+      if(meritTest&&name==='read_conditional_merit_inputs')return Promise.resolve({data:{state:'numbered',numbered:numbered()},error:null});
+      if(name==='read_staff_numbered_merits')return Promise.resolve({data:meritTest?numbered():null,error:null});
       if(name==='teacher_progress_evidence'){
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
         return transfer({memberships:roster.filter(row=>!adminBenchmark||!args.p_assigned_only||assignedLearners.has(row.payload.student_id)).map(({payload})=>({student_id:payload.student_id,class_id:payload.class_id,started_at:'2026-01-01T00:00:00Z'})),
@@ -575,5 +579,48 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     assert.equal(await panel.getByText('Fixture target',{exact:true}).count(),0);
    }finally{await page.close();}
   }
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+browserTest('clearing a merit keeps the selected student visible throughout a delayed reporting refresh',async()=>{
+ const {server,origin}=await serve(process.cwd());
+ let browser;
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   page.setDefaultTimeout(15000);
+   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,true); export async function getSupabaseClient(){return client;}`}));
+   await page.goto(origin);
+   const initial=page.locator('[data-merit-dialog][open] [data-merit-dismiss]');
+   await initial.waitFor();await initial.click();
+   await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+   await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
+   await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
+   await page.locator('.sp-tabs').getByRole('button',{name:'Students',exact:true}).click();
+   await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+   await page.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
+   await page.locator('[data-intel-tab="performance"]').click();
+   await page.locator('.live-merit-mount [data-merit-bell]').click();
+   await page.evaluate(()=>{
+    window.progressFixture.hold();
+    window.progressFixture.flashes=[];
+    const root=document.querySelector('.sp-shell').parentElement;
+    window.progressFixture.flashObserver=new MutationObserver(()=>{
+      if(root.querySelector('.sp-workspace header h1')?.textContent!=='Alex Fixture'||
+         !root.querySelector('[data-intel-tab="performance"][aria-pressed="true"]'))window.progressFixture.flashes.push(root.querySelector('h1')?.textContent??'missing');
+    });
+    window.progressFixture.flashObserver.observe(root,{childList:true,subtree:true});
+   });
+   await page.getByRole('button',{name:'Clear merits for Alex Fixture'}).click();
+   await page.locator('[data-merit-dialog][open]').waitFor({state:'hidden'});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.equal(await page.locator('.sp-workspace header h1').textContent(),'Alex Fixture');
+   await page.evaluate(()=>window.progressFixture.release());
+   await page.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.deepEqual(await page.evaluate(()=>{window.progressFixture.flashObserver.disconnect();return window.progressFixture.flashes;}),[]);
+   assert.equal(await page.locator('[data-intel-tab="performance"]').getAttribute('aria-pressed'),'true');
+  }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
