@@ -15,6 +15,16 @@ const ambiguousUnit13Pairs=[
  ['attain','resembles'],['fund','resembles']
 ];
 const ambiguousPairs={
+ 1:[['opponent','competitor'],['tournament','championship'],['leisure time','pastime'],['determined','goal-oriented'],['urge','recommend'],['intense','overwhelming']],
+ 2:[['device','equipment'],['feature','function'],['access','availability'],['essential','critical']],
+ 3:[['appetising','satisfying']],
+ 4:[['airship','vehicle'],['machinery','equipment'],['regulation','legislation'],['regulation','measures'],['campaign','initiative']],
+ 5:[['expedition','journey'],['expedition','excursion'],['journey','excursion'],['destination','location'],['breathtaking','spectacular'],['spectacular','dramatic']],
+ 6:[['retain','memorise'],['engage','participate'],['interfere','distract'],['strategy','approach'],['strategy','technique'],['approach','technique'],['achievement','outcome'],['insight','perspective']],
+ 7:[['experience','expertise'],['format','layout'],['organise','allocate'],['distribute','allocate']],
+ 8:[['instructor','trainer'],['innovation','development'],['elements','ingredients'],['elements','feature']],
+ 9:[['represent','demonstrate'],['appropriate','relevant']],
+ 10:[['education','higher education'],['higher education','university'],['employment','career'],['progress','achievement'],['performance','achievement'],['assessment','interview']],
  11:[['routine','technique'],['moisture','fluid'],['synchronised','rhythmic']],
  12:[['organisation','charity'],['volunteer','member'],['member','participant'],['volunteer','participant'],['boost','reinforce'],['inclusive','accessible']],
  13:ambiguousUnit13Pairs
