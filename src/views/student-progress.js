@@ -1,4 +1,4 @@
-import { renderStudentIntelligence } from '../reporting/student-intelligence.js?v=student-analytics-design-v1';
+import { renderStudentIntelligence } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
 import { buildClassOverview } from '../reporting/student-progress-overview.js?v=class-teacher-names-v1';
