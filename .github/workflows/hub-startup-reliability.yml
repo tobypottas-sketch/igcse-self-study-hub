@@ -1,0 +1,22 @@
+name: Hub Startup Reliability
+on:
+  pull_request:
+    paths:
+      - index.html
+      - src/app.js
+      - tests/hub-startup-recovery.spec.mjs
+      - .github/workflows/hub-startup-reliability.yml
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node --test tests/hub-startup-recovery.spec.mjs
