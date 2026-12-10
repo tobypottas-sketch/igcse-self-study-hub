@@ -5,6 +5,10 @@ on:
       - 'scripts/generate-private-battle-candidates.mjs'
       - 'scripts/audit-private-battle-candidates.mjs'
       - 'scripts/refine-private-battle-candidates.mjs'
+      - 'scripts/build-reciprocal-battle-candidates.mjs'
+      - 'scripts/prepare-private-battle-review.mjs'
+      - 'src/demo/battle-bank.js'
+      - 'tests/private-battle-review.test.mjs'
       - 'content/vocabulary/**'
       - '.github/workflows/private-battle-candidate-coverage.yml'
       - 'tests/private-battle-candidates.test.mjs'
@@ -20,7 +24,7 @@ jobs:
         with:
           node-version: '22'
       - name: Candidate generation unit tests
-        run: node --test tests/private-battle-candidates.test.mjs
+        run: node --test tests/private-battle-candidates.test.mjs tests/private-battle-review.test.mjs
       - name: Measure candidate coverage (aggregate counts only)
         shell: bash
         run: |
@@ -45,3 +49,17 @@ jobs:
           node scripts/refine-private-battle-candidates.mjs "$dir/candidates.json" "$dir/refined.json"
           echo 'REFINED CANDIDATE AUDIT'
           node scripts/audit-private-battle-candidates.mjs "$dir/refined.json" --strict
+
+          node --input-type=module - "$dir/demo.json" <<'JS'
+          import {writeFileSync} from 'node:fs';
+          import {demoBattleBank} from './src/demo/battle-bank.js';
+          writeFileSync(process.argv[2],JSON.stringify(demoBattleBank),{flag:'wx',mode:0o600});
+          JS
+          echo 'REVIEW SCREENING DIAGNOSTIC (RETIRED BANK NOT AVAILABLE IN CI)'
+          node scripts/prepare-private-battle-review.mjs "$dir/refined.json" "$dir/review.json" --diagnostic-no-retired "$dir/demo.json"
+          node --input-type=module - "$dir/review.json" <<'JS'
+          import {readFileSync} from 'node:fs';
+          const rows=JSON.parse(readFileSync(process.argv[2],'utf8'));
+          if(rows.some(q=>q.reviewStatus!=='pending'||q.reviewRequired!==true||!q.reviewDigest))throw Error('Unexpected review status');
+          console.log('Review packet remains pending; no private artifacts uploaded.');
+          JS
