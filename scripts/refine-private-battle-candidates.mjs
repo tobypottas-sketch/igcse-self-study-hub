@@ -19,7 +19,7 @@ function score(q){
  return features.map(xs=>xs[q.correct]===Math.max(...xs)?1/xs.filter(x=>x===Math.max(...xs)).length:0);
 }
 export function refine(rows){
- // Work independently per unit and route. Use equal-target weighting matching the simulator.
+ // Work independently per unit and route. Uniform question weighting matches production.
  // Greedy pruning retains original language and prioritises lexical coverage.
  const groups=new Map();
  for(const q of rows.filter(q=>!q.familyId)){const key=q.unit+'/'+q.route;const g=groups.get(key)??[];g.push({...q,shape:score(q)});groups.set(key,g);}
@@ -34,7 +34,7 @@ export function refine(rows){
  for(const [key,source] of groups){
   let pool=[...source];
   const counts=()=>{const m=new Map();for(const q of pool)m.set(q.occurrenceId,(m.get(q.occurrenceId)??0)+1);return m;};
-  const means=()=>{const m=counts(), sums=Array(6).fill(0);for(const q of pool)q.shape.forEach((v,k)=>sums[k]+=v/m.get(q.occurrenceId));return sums.map(v=>v/m.size);};
+  const means=()=>{const sums=Array(6).fill(0);for(const q of pool)q.shape.forEach((v,k)=>sums[k]+=v);return sums.map(v=>v/pool.length);};
   while(pool.length>=10){
    const current=means();
    const weights=current.map(v=>Math.max(0,v-.265));
