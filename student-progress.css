@@ -767,3 +767,20 @@
 .sp-individual-dashboard .sp-pathway-meta{font-size:11px;line-height:1.5;color:#435b68;margin-top:auto}
 @media(max-width:950px){.sp-individual-dashboard .sp-pathway-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.sp-mastery-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sp-individual-dashboard .sp-pathway-grid{grid-template-columns:minmax(0,1fr)}.sp-individual-dashboard .sp-mastery-hero .sp-unit-head{flex-wrap:wrap}.sp-individual-dashboard .sp-mastery-hero .sp-unit-head>strong{text-align:left}.sp-individual-dashboard .sp-pathway-progress .sp-pathway-heading{min-height:0}}
+
+/* Optional evidence notes stay close to their metrics, not at the foot of the page. */
+.sp-period-info-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;letter-spacing:.02em;color:var(--profile-muted,#45616e)}
+.sp-period-info-row>span strong{color:var(--profile-ink,#153b48);margin-left:8px}
+.sp-inline-info{position:relative;display:inline-block;flex:none;color:#345967}
+.sp-inline-info>summary{list-style:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;cursor:pointer;font-size:16px;line-height:1;font-weight:600;color:inherit}
+.sp-inline-info>summary::-webkit-details-marker{display:none}
+.sp-inline-info>summary:hover,.sp-inline-info[open]>summary{background:#dbe9ec;color:#153b48}
+.sp-inline-info>summary:focus-visible{outline:2px solid #13838b;outline-offset:2px}
+.sp-info-panel{position:absolute;top:calc(100% + 5px);left:0;z-index:25;width:min(360px,calc(100vw - 48px));padding:14px;background:#fff;color:#345361;border:1px solid #d6e4e8;border-radius:10px;box-shadow:0 8px 26px #16384c22;font-size:12px;line-height:1.6;letter-spacing:normal;font-weight:400;text-align:left;max-height:55vh;overflow:auto}
+.sp-info-panel p{margin:0 0 8px;color:#345361}
+.sp-info-panel p:last-child{margin-bottom:0}
+.sp-coverage-help{display:flex;justify-content:flex-end;margin-top:-4px}
+.sp-info-coverage{color:#d6e9ee}
+.sp-info-coverage .sp-info-panel{left:auto;right:0}
+.sp-individual-dashboard .sp-mastery-hero{overflow:visible}
+@media(max-width:560px){.sp-period-info-row .sp-inline-info{position:static}.sp-period-info-row{position:relative}.sp-period-info-row .sp-info-panel{left:0;right:auto;width:min(100%,360px)}}

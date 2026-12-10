@@ -62,3 +62,14 @@ test('mastery design distinguishes all six pathways and preserves measured cover
  assert.match(root.innerHTML,/Unavailable/);
  assert.match(root.innerHTML,/No measured completion/);
 });
+
+test('individual coverage and reporting notes are compact disclosures, not a persistent footer',()=>{
+ const root={innerHTML:''};
+ const snapshot={students:[row('a','G9',1,{unitPathways:[{unitNumber:2,pathways:{meaning:{available:true,completedWordStages:5,totalWordStages:50,masteredWords:1,serviceableWords:10}}}]})]};
+ renderStudentProgress(root,{snapshot,period,kind:'custom',classId:'G9',studentId:'a',studentIntelTab:'mastery'});
+ assert.doesNotMatch(root.innerHTML,/class="sp-report-info"/);
+ assert.match(root.innerHTML,/aria-label="About these statistics"/);
+ assert.match(root.innerHTML,/aria-label="About learning coverage"/);
+ assert.doesNotMatch(root.innerHTML,/missions passed in this unit/);
+ assert.match(root.innerHTML,/Unit progress includes partial practice evidence/);
+});
