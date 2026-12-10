@@ -28,13 +28,17 @@ test('main module failure immediately shows diagnostics and retry recovers', asy
   const entryRevision = new URL(entry, base).searchParams.get('v');
   expect(entryRevision).toBeTruthy();
   expect(build).toBe('Build ' + entryRevision);
-  await expect(page.locator('#hub-startup-details')).toHaveText('Browser: ' + product + ' ' + version + ' · ' + build);
+  const release = await page.locator('#hub-build').getAttribute('data-release');
+  expect(release).toMatch(/^\d{4}\.\d{2}\.\d{2}-r\d+$/);
+  await expect(page.locator('#hub-startup-details')).toHaveText('Browser: ' + product + ' ' + version + ' · Release: ' + release);
+  expect(new URL(page.url()).searchParams.has('hub_retry')).toBe(true);
 
   fail = false;
   await page.clock.resume();
   await panel(page).getByRole('button', { name: 'Try again' }).click();
   await expect(microsoft(page)).toBeVisible();
   await expect(panel(page)).toBeHidden();
+  expect(new URL(page.url()).searchParams.has('hub_retry')).toBe(false);
 });
 
 test('intermediate content stays under the 20-second watchdog and late startup restores the Hub', async ({ page }) => {
