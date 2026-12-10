@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/generate-private-battle-candidates.mjs'
+      - 'scripts/audit-private-battle-candidates.mjs'
       - 'content/vocabulary/**'
       - '.github/workflows/private-battle-candidate-coverage.yml'
       - 'tests/private-battle-candidates.test.mjs'
@@ -37,3 +38,5 @@ jobs:
           }
           console.log('All thirteen units covered; candidates require review. No bank uploaded.');
           JS
+
+          node scripts/audit-private-battle-candidates.mjs "$dir/candidates.json"
