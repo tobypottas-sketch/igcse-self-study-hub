@@ -4,6 +4,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { validateBattleQuestion } from './build-battle-banks.mjs';
+import { reciprocalCandidates } from './build-reciprocal-battle-candidates.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const releaseDir = new URL('../content/vocabulary/releases/', import.meta.url);
@@ -65,7 +66,7 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
  const candidates=[];
  for (const file of (await readdir(releaseDir)).filter(f=>/^unit-\d+\.js$/.test(f)).sort()) {
   const {default:unit}=await import(new URL(file,releaseDir));
-  if(unit.status==='live') candidates.push(...collectCandidates(unit));
+  if(unit.status==='live') candidates.push(...collectCandidates(unit),...reciprocalCandidates(unit));
  }
  // Opaque IDs avoid revealing the target or correct option. Review metadata is deliberately not a release-bank schema.
  const rows=candidates.map(q=>({...q,id:'integrity-v3-'+randomUUID()}));
