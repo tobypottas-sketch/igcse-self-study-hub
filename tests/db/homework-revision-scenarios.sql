@@ -150,5 +150,5 @@ do $$
 begin
  if (select count(*) from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',null))<>1 then raise exception 'Mastered list mismatch'; end if;
  if exists(select 1 from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',array['00000000-0000-4000-8000-000000000002'::uuid])) then raise exception 'Recipient filter failed'; end if;
-end $;
+end $$;
 select 'HOMEWORK_REVISION_SYNTHETIC_PASS' as result;
