@@ -218,7 +218,7 @@ export function numberedMeritAlerts(data) {
     throw Error('Incomplete numbered merit snapshot');
   const students = data.students.filter(row=>row.pendingNumbers.length).map(row=>({
     studentId:row.studentId,displayName:row.displayName,className:row.className,
-    pendingMeritNumbers:row.pendingNumbers,pendingMerits:row.pendingNumbers.length,...(Array.isArray(row.pendingEarnings)?{pendingMeritEarnings:row.pendingEarnings}:{})
+    pendingMeritNumbers:row.pendingNumbers,pendingMerits:row.pendingNumbers.length
   }));
   return {students,assignedClassCount:data.assignedClassCount,
     pendingMerits:students.reduce((sum,row)=>sum+row.pendingMerits,0)};
