@@ -210,20 +210,26 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             p_class:cls.id, p_unit:unit, p_pathway:pathway, p_students:students.map(s=>s.id)
           });
           if (response.error || !Array.isArray(response.data)) throw new Error('Mastery review unavailable');
-          const ids = new Set(response.data.map(row=>row.student_id));
-          return {cls, students, mastered:students.filter(s=>ids.has(s.id))};
+          const dates = new Map(response.data.map(row=>[row.student_id,row.mastered_at]));
+          return {cls, students, mastered:students.filter(s=>dates.has(s.id)).map(s=>{
+            const date=dates.get(s.id), time=date?Date.parse(date):NaN;
+            return {...s, recency:!Number.isFinite(time)||time>Date.now()?'unknown':Date.now()-time<=14*86400000?'recent':'older'};
+          })};
         }));
         if (token !== warningRequest) return;
         const total = groups.reduce((sum,g)=>sum+g.mastered.length,0);
         const selected = groups.reduce((sum,g)=>sum+g.students.length,0);
         if (!total) { notice.textContent = 'No selected students have already mastered this pathway. Students who reach mastery during homework can switch to revision.'; return; }
-        notice.innerHTML = `<strong>${total} ${total===1?'student has':'students have'} already mastered this pathway.</strong><p>${selected-total} need further practice · ${total} eligible for revision</p><details><summary>Review individual students</summary>${groups.filter(g=>g.mastered.length).map(g=>`<p><strong>${h(g.cls.name)}</strong></p><ul>${g.mastered.map(s=>`<li>${h(s.name)}</li>`).join('')}</ul>`).join('')}</details><div class="hw-actions"><button type="button" class="button button--primary" data-hw-exclude-mastered>Exclude mastered students (${total})</button><button type="button" class="button" data-hw-include-mastered>Keep everyone for revision</button></div>`;
+        const recent=groups.reduce((n,g)=>n+g.mastered.filter(s=>s.recency==='recent').length,0);
+        const older=groups.reduce((n,g)=>n+g.mastered.filter(s=>s.recency==='older').length,0);
+        const recencyLabel=s=>s.recency==='recent'?'Recently mastered — consider excluding':s.recency==='older'?'Mastered over 14 days ago — consider revision':'Mastery date unavailable — review individually';
+        notice.innerHTML = `<strong>${total} ${total===1?'student has':'students have'} already mastered this pathway.</strong><p>${selected-total} need further practice · ${total} eligible for revision</p><p>${recent} recently mastered (within 14 days) · ${older} older mastery · ${total-recent-older} unknown date</p><details><summary>Review individual students</summary>${groups.filter(g=>g.mastered.length).map(g=>`<p><strong>${h(g.cls.name)}</strong></p><ul>${g.mastered.map(s=>`<li>${h(s.name)} — ${recencyLabel(s)}</li>`).join('')}</ul>`).join('')}</details><div class="hw-actions"><button type="button" class="button button--primary" data-hw-exclude-mastered>Exclude mastered students (${total})</button>${recent&&recent<total?`<button type="button" class="button" data-hw-exclude-recent>Exclude recently mastered (${recent})</button>`:''}<button type="button" class="button" data-hw-include-mastered>Keep everyone for revision</button></div>`;
         notice.querySelector('[data-hw-include-mastered]').onclick=()=>{notice.querySelector('.hw-actions').replaceChildren(document.createTextNode('Mastered students retained for revision.'));};
-        notice.querySelector('[data-hw-exclude-mastered]').onclick=()=>{
+        const exclude=(recentOnly)=>{
           if(token!==warningRequest)return;
-          if(selected===total){notice.querySelector('.hw-actions').append(document.createTextNode(' All selected students are mastered. Choose another pathway or retain them for revision.'));return;}
+          if(selected===(recentOnly?recent:total)){notice.querySelector('.hw-actions').append(document.createTextNode(' All selected students are mastered. Choose another pathway or retain them for revision.'));return;}
           for(const g of groups){
-            const mastered=new Set(g.mastered.map(s=>s.id));
+            const mastered=new Set(g.mastered.filter(s=>!recentOnly||s.recency==='recent').map(s=>s.id));
             const remaining=g.students.filter(s=>!mastered.has(s.id)).map(s=>s.id);
             selection.set(g.cls.id,new Set(remaining));
             if(!remaining.length)inputs.find(i=>i.value===g.cls.id).checked=false;
@@ -232,6 +238,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))for(const input of section.querySelectorAll('input[name="student"]'))input.checked=selection.get(section.dataset.hwClassRoster)?.has(input.value)??false;
           void updateRoster();
         };
+        notice.querySelector('[data-hw-exclude-mastered]').onclick=()=>exclude(false);
+        const recentButton=notice.querySelector('[data-hw-exclude-recent]');
+        if(recentButton)recentButton.onclick=()=>exclude(true);
       } catch {
         if (token === warningRequest) notice.textContent = 'Mastery review is temporarily unavailable. Mastered students can still complete revision missions.';
       }
