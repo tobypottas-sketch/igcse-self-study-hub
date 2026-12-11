@@ -217,7 +217,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const entry = await (await fetch(url)).text();
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
-      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1');
+      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1');
       assert.ok(!hits.some(url=>['/src/admin/sandbox-shop.js','/src/admin/sandbox-student-data.js'].some(path=>url.startsWith(path))), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
