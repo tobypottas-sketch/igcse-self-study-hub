@@ -43,6 +43,8 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
             return { data: args.p_class ? [{ students: [student, { id: 's2', name: 'Other Student' }] }] : classes };
           case 'homework_read':
             return { data: args.p_assignment ? [assignment] : assignments };
+          case 'homework_mastered_count':
+            return { data:args.p_students ? args.p_students.length : 2 };
           case 'homework_publish':
             Object.assign(assignment, { title: args.p_title, due_at: args.p_due });
             return { data: assignment.id };
@@ -538,4 +540,21 @@ test('assignment card edit opens a modal without navigating or moving cards',asy
   expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.args?.p_action==='edit').length)).toBe(1);
   await verifyLayout(page);
  }
+});
+
+test('homework launches with assignment identity and displays accurate mastered warning',async({page})=>{
+  await open(page,{populated:true,staff:false});
+  const link=page.getByRole('link',{name:/Start homework/i});
+  await expect(link).toHaveAttribute('href',/unit=1&pathway=meaning&homework=a1/);
+  await open(page,{staff:true});
+  await page.getByRole('button',{name:'Create your first assignment'}).click();
+  await page.locator('input[name="class"][value="c1"]').check();
+  const notice=page.locator('[data-hw-mastered-warning]');
+  await expect(notice).toContainText('2 students have already mastered this pathway.');
+  await expect(notice).toContainText('revision missions');
+  await page.getByRole('radio',{name:'Selected students'}).check();
+  await page.getByRole('button',{name:'Choose students'}).click();
+  await page.getByRole('dialog',{name:'Choose students'}).getByRole('checkbox',{name:'Example Student'}).check();
+  await page.getByRole('dialog',{name:'Choose students'}).getByRole('button',{name:'Done',exact:true}).click();
+  await expect(notice).toContainText('1 student has already mastered this pathway.');
 });
