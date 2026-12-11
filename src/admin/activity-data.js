@@ -1,8 +1,8 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { loadFastMeritSnapshot } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1';
-import { buildMeritStatus, loadStaffNumberedMerits, numberedMeritAlerts } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
+import { loadFastMeritSnapshot, numberedMeritAlertsWithDates } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2-merit-dates-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1';
+import { buildMeritStatus, loadStaffNumberedMerits } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 import { loadLifetimePractice } from '../reporting/lifetime-practice.js?v=last-practice-v1';
 import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
@@ -122,7 +122,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   if (meritOnly) {
     const {value,error}=await numberedRequest;
     if(error)throw error;
-    if(value)return numberedMeritAlerts(value);
+    if(value)return numberedMeritAlertsWithDates(value);
   }
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
   const rosterFirst=progressive && typeof onRosterReady==='function';

@@ -234,3 +234,7 @@
     :is(.skill-card,.skill-all,.app-card):hover,:is(.skill-card,.skill-all,.app-card):active{transform:none!important}
   }
 }
+
+.merit-dialog__earned{display:block;margin-top:4px;color:#526b7c;font-size:11px;line-height:1.45;font-weight:500}
+.merit-dialog__earned summary{cursor:pointer;color:#315c70;font-size:11px;}
+.merit-dialog__earned small{display:block;margin-top:3px;font-size:inherit}
