@@ -260,6 +260,29 @@ export async function startVocabularyMission(client, { unitNumber, kind, pathway
   };
 }
 
+
+/**
+ * Server-authorised homework revision. Only the assignment service chooses the
+ * ten words and issues a fresh or resumable mission. The UI cannot nominate a
+ * different unit, pathway or set for homework credit.
+ */
+export async function startHomeworkRevisionMission(client, assignmentId, forceNew = false) {
+  if (!assignmentId || typeof client?.rpc !== 'function') throw new Error('Homework revision is unavailable.');
+  const { data, error } = await client.rpc('homework_start_revision', {
+    p_assignment:assignmentId, p_new:forceNew === true
+  });
+  if (error || !data || !Array.isArray(data.target_ids) || data.target_ids.length !== 10 ||
+    new Set(data.target_ids).size !== 10 || typeof data.mission_id !== 'string' ||
+    typeof data.mission_seed !== 'string') {
+    throw new Error(error?.message || 'Unable to start assigned revision. Your progress is safe.');
+  }
+  return {
+    missionId:data.mission_id, missionSeed:data.mission_seed, resumed:data.resumed === true,
+    startedAt:data.started_at ?? null, pathwayStage:'mastery', setNumber:null, setPhase:null,
+    weakTargetIds:[], targetIds:data.target_ids
+  };
+}
+
 // The student's own server-held Set progression for one unit (public.vocabulary_pathway_sets, read-only for students).
 // A failure is NOT hidden: the visible journey must come from the server, so the caller shows an error rather than guessing a stage.
 export async function loadPathwaySets(client, unitNumber, options = {}) {
