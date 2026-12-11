@@ -238,7 +238,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && !separateEntryModules(path) && ![edgeOnly, operatorOnly, meritV3OperatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        const expectedUrls = path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
+        const expectedUrls = path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         const actualUrls = [...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort();
