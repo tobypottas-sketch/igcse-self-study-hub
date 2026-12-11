@@ -6,7 +6,7 @@ import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leader
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
 import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
-import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
+import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, startHomeworkRevisionMission, submitVocabularyAttempt } from './data.js?v=adaptive-v3-2c-v1';
 import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
@@ -43,7 +43,7 @@ import { applyEvidence, markCuratedAnswer, encodeSlotAnswer } from '../../supaba
 const root = document.getElementById('vocabularyApp');
 const state = {
   client:null, profile:null, preview:false, dashboard:null, units:[], currentUnitNumber:null, currentUnitTitle:null, content:null,
-  globalMastery:{}, unitMastery:{}, session:null, queue:[], current:null, practiceFocus:null, pathwayId:null, pathwayStage:null, pathwayChoice:null, mixedReview:false, missions:[], meritAwarded:null, engagementSnapshot:null,
+  globalMastery:{}, unitMastery:{}, session:null, queue:[], current:null, practiceFocus:null, pathwayId:null, pathwayStage:null, pathwayChoice:null, mixedReview:false, homeworkAssignmentId:null, homeworkRevision:false, missions:[], meritAwarded:null, engagementSnapshot:null,
   recentActivities:new Map(), usedContentIds:new Map(), recoveryNeeded:new Set(), clock:null, activeSeconds:0, lastInteractionAt:Date.now(), activeTimer:null, timedPreviousActivityType:null,
   setRows:[], setStep:null, missionCorrect:new Set(), userKey:null, finishPending:false, handoffPending:false, unitCache:new Map(), setMemberCache:new Map(), attempts:null, unitRequest:0, loadingUnit:null
 };
@@ -837,6 +837,7 @@ function setMembersFor(unitNumber) {
 }
 async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false, standardOnly = false) {
   if (state.adaptiveJourney) return;
+  state.homeworkRevision = false;
   if (!state.content) throw new Error('Vocabulary activities are still loading. Please try again.');
   // A mission that has just finished is settled on the server before the next step is read, so Continue can never start the old step again.
   // Set membership does not depend on the settling mission or the Set rows, so its read runs alongside them (and is usually already cached).
@@ -918,6 +919,11 @@ function pathwayRequest({ pathwayId, stageId, pathwayChoice, selected, setStep, 
 function reconcileWithServer(request, acquired) {
   const info = acquired?.server;
   const step = request.setStep;
+  if (request.homeworkRevision && Array.isArray(info?.targetIds)) {
+    const selected = occurrencesByIds(info.targetIds);
+    if (selected.length !== 10) throw new Error('Revision content changed. Reopen this homework.');
+    return { ...request, selected };
+  }
   if (!step || !info || info.setNumber == null) return request;
   if (info.setNumber === step.setNumber && info.pathwayStage === step.stage && info.setPhase === step.phase) return request;
   const sets = pathwaySets(request.pathwayId);
@@ -930,7 +936,7 @@ function reconcileWithServer(request, acquired) {
 }
 function missionSlotFor(request) {
   const step = request.setStep;
-  return { unitNumber:state.currentUnitNumber, kind:request.kind, pathwayId:request.pathwayId ?? null, stageId:request.stageId ?? null, ...(step ? { setNumber:step.setNumber, phase:step.phase } : {}) };
+  return { unitNumber:state.currentUnitNumber, kind:request.kind, pathwayId:request.pathwayId ?? null, stageId:request.stageId ?? null, ...(step ? { setNumber:step.setNumber, phase:step.phase } : {}), ...(request.homeworkRevision ? { assignmentId:state.homeworkAssignmentId } : {}) };
 }
 // Every mission-backed session starts here. The server issues (or resumes) the mission; the client only ever receives its id and seed.
 // A session that cannot have a server mission (preview, no connection object, fewer than ten targets, timed) keeps the legacy
@@ -948,7 +954,10 @@ function beginSession(request) {
   const slot = missionSlotFor(request);
   // Fail closed: a Set-based mission whose server answer carries no Set identity (an out-of-date function, a mismatched deploy) must never
   // run as a legacy, evidence-derived mission. It does not start, and the student sees the plain "try again" message.
-  const startMission = ask => Promise.resolve(startVocabularyMission(state.client, { unitNumber:ask.unitNumber, kind:ask.kind, pathwayId:ask.pathwayId, pathwayStage:ask.stageId, phase:'stage', forceNew:ask.forceNew, ...(request.setStep ? { setProgression:true, setNumber:request.setStep.askNextSet ?? null } : {}) }))
+  let preissued = request.preissued ?? null;
+  const startMission = ask => Promise.resolve(request.homeworkRevision
+    ? (preissued && !ask.forceNew ? (preissued = null, request.preissued) : startHomeworkRevisionMission(state.client, state.homeworkAssignmentId, ask.forceNew))
+    : startVocabularyMission(state.client, { unitNumber:ask.unitNumber, kind:ask.kind, pathwayId:ask.pathwayId, pathwayStage:ask.stageId, phase:'stage', forceNew:ask.forceNew, ...(request.setStep ? { setProgression:true, setNumber:request.setStep.askNextSet ?? null } : {}) }))
     .then(issued => { if (request.setStep && issued?.setNumber == null) throw Object.assign(new Error('The server returned a mission without a Set.'), { code:'no_set_identity' }); return issued; });
   const unavailable = acquired => {
     const message = String(acquired?.error?.serverMessage ?? '');
@@ -1078,6 +1087,7 @@ function startSession(mode, durationMinutes = null, continueHistory = false) {
   nextQuestion();
 }
 function continuePractice() {
+  if (state.homeworkAssignmentId) return startHomeworkActivity(true);
   if (state.pathwayId) return startPathwaySession(state.pathwayId, true, state.pathwayChoice);
   if (state.mixedReview) return startMixedReview(true, state.session?.mode === 'timed' ? state.session.durationMinutes : null);
   if (state.session?.mode === 'timed') { startSession('timed', state.session.durationMinutes, true); return; }
@@ -1146,7 +1156,7 @@ function nextQuestion() {
   if (!current) { if (state.session.mode === 'timed') { void finishSessionWhenSaved(); return; } if (Number(state.session.summary?.practised) > 0 || state.session.completedTargetIds?.length) { void finishSessionWhenSaved(); return; } throw new Error('No suitable curated activity is available for this practice mode yet.'); }
   state.current = current; renderCurrentQuestion();
 }
-function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.attempts?.blocked) renderSyncWarning(); state.activeLearningV2?.sync(); }
+function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.homeworkRevision) { const note=document.createElement('p'); note.className='vocab-homework-revision-note'; note.textContent='Revision Mission — You have already mastered this pathway. Your practice counts towards homework.'; root.firstElementChild?.prepend(note); } if (state.attempts?.blocked) renderSyncWarning(); state.activeLearningV2?.sync(); }
 function markVocabularyAttemptLocally(current, rawAnswer) {
   const sense = Array.isArray(current.item?.senses) ? current.item.senses.find(candidate => candidate?.senseId === current.target.senseId) : null; if (!sense) throw new Error('This vocabulary question is missing its marking data.');
   const reference = current.question.markingReference ?? {}; const markingContext = { contextId:current.context?.contextId ?? current.question.contentId, activityContentId:current.activityRecord?.activityContentId ?? null, acceptedAnswers:reference.acceptedAnswers ?? [], distractors:reference.distractors ?? [], ...(Array.isArray(reference.slotAnswers) ? { slotAnswers:reference.slotAnswers } : {}) };
@@ -1348,7 +1358,9 @@ function finishSession() {
   const summaryArgs = { durationMinutes:finished.durationMinutes, summary:finished.summary, practiceMode:finished.practiceMode ?? 'adaptive', pathwayId:state.pathwayId, engagementPending:Boolean(missionId) };
   renderSessionSummary(root, { ...summaryArgs, finishModel });
   decoratePreview();
-  if (missionId) state.settling = settleMission(missionId, { finishModel, setContext, finished, summaryArgs }).catch(() => {}).finally(() => { state.settling = null; });
+  if (missionId) state.settling = settleMission(missionId, { finishModel, setContext, finished, summaryArgs })
+    .then(async result => { if (state.homeworkAssignmentId) await showHomeworkSettlement(); return result; })
+    .catch(() => {}).finally(() => { state.settling = null; });
   root.querySelector?.('[data-session-finish-heading]')?.focus?.();
   playCompletionSequence(root);
   playCue('finish');
@@ -1360,6 +1372,7 @@ async function settleMission(missionId, { finishModel = null, setContext = null,
   const unitNumber = state.currentUnitNumber;
   let refreshed = null;
   const row = await recordVocabularyMission(state.client, missionId);
+  if (!row) throw new Error('Mission settlement has not yet been confirmed.');
   if (row && state.missionSlot) clearMission(state.userKey, state.missionSlot);
   // The server has now applied (or refused) the mission to the Set. Read the authoritative state; if it disagrees with the projection the
   // screen was painted from, the screen is repainted from the server's state before anything else is added to it.
@@ -1596,11 +1609,15 @@ async function initialise() {
       const params = new URLSearchParams(window.location.search);
       const requestedUnit = Number(params.get('unit'));
       const requestedPathway = params.get('pathway');
+       const requestedHomework = params.get('homework');
       if (Number.isInteger(requestedUnit) && requestedUnit >= 1 && requestedUnit <= 20 &&
           VOCABULARY_PATHWAYS.some(pathway => pathway.id === requestedPathway)) {
         await openUnit(requestedUnit);
         if (state.currentUnitNumber === requestedUnit && pathwayStep(requestedPathway).available) {
-          runAfterSaves(() => startPathwaySession(requestedPathway));
+          if (requestedHomework && /^[0-9a-f-]{36}$/i.test(requestedHomework)) {
+             state.homeworkAssignmentId = requestedHomework;
+             runAfterSaves(() => startHomeworkActivity());
+           } else runAfterSaves(() => startPathwaySession(requestedPathway));
         }
         return;
       }
