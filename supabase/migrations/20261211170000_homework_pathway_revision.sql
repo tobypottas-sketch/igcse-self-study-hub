@@ -86,27 +86,11 @@ begin
     ) then
     raise exception 'Homework assignment is not available' using errcode='42501';
   end if;
-  select count(*) into v_count from (
-    select m.mission_id from public.vocabulary_missions m
-    where m.student_id=v_student and m.unit_number=v_assignment.unit_number
-      and m.pathway_id=v_assignment.pathway_id
-      and m.completed_at >= v_assignment.assigned_at
-      and m.completed_at <= least(statement_timestamp(),
-        coalesce(v_assignment.cancelled_at,'infinity'::timestamptz),
-        coalesce(v_assignment.archived_at,'infinity'::timestamptz))
-      and (
-        m.set_number is not null or m.completed_at < (select cutover_at from private.homework_revision_cutover where singleton) or exists (
-          select 1 from public.homework_revision_missions rm
-          where rm.mission_id=m.mission_id and rm.assignment_id=p_assignment
-        )
-      )
-    union all
-    select c.challenge_id from public.vocabulary_adaptive_completions c
-    where c.student_id=v_student and c.unit_number=v_assignment.unit_number
-      and c.pathway_id=v_assignment.pathway_id and c.classification='verified_accelerated'
-      and c.verified_at >= v_assignment.assigned_at
-      and c.verified_at <= statement_timestamp()
-  ) evidence;
+  -- Share the exact idempotent evidence calculation with homework_read.
+  select mission_count into v_count
+  from private.homework_vocabulary_progress(p_assignment,v_student,
+    v_assignment.unit_number,v_assignment.pathway_id,v_assignment.mission_target,
+    v_assignment.assigned_at,statement_timestamp());
   if v_count >= v_assignment.mission_target then
     raise exception 'This homework is already complete' using errcode='22023';
   end if;
