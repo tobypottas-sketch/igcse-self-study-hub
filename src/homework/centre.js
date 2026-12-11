@@ -125,7 +125,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         <label>Pathway<select name="pathway" required></select></label>
         <label>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
         <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
-        </div><p data-hw-mastered-warning role="status" hidden></p></section>
+        </div><div data-hw-mastered-warning role="region" aria-label="Mastery review" hidden></div></section>
         <section class="hw-form-panel" aria-labelledby="hw-audience">${panelHeading('hw-audience', 'people', 'Who is it for?', 'recipients')}
         <fieldset class="hw-class-picker"><legend>Select classes</legend><div class="hw-class-toolbar"><strong data-hw-class-count role="status">0 classes selected</strong><div><button type="button" class="button" data-hw-select-all>Select all</button> <button type="button" class="button" data-hw-clear-all>Clear selection</button></div></div><div class="hw-class-groups" data-columns="${Math.max(1,Math.min(3,grouped.length))}">${grouped.length?Array.from({length:Math.min(3,grouped.length)},(_,column)=>`<div class="hw-grade-column">${grouped.map(([name,members],i)=>({name,members,i})).filter(({i})=>Math.min(i,2)===column).map(({name,members,i})=>`<section class="hw-class-group" aria-label="${h(name)}"><label class="hw-check hw-class-group-title"><input type="checkbox" data-hw-grade="${i}"> ${h(name)}</label><div class="hw-class-grid">${members.map(c=>`<label class="hw-check"><input type="checkbox" name="class" value="${h(c.id)}"> ${h(c.name)}</label>`).join('')}</div></section>`).join('')}</div>`).join(''):'<p>No authorised classes available.</p>'}</div><p data-hw-class-summary>Select at least one class.</p></fieldset>
         <fieldset class="hw-recipients"><legend>Recipients</legend><div class="hw-recipient-options">
@@ -184,7 +184,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const action=event.target.closest('[data-hw-roster-action]');if(!action)return;
       const section=action.closest('[data-hw-class-roster]');
       for(const input of section.querySelectorAll('input[name="student"]'))input.checked=action.dataset.hwRosterAction==='all';
-      saveSelections();updateStudentSummary();
+      saveSelections();updateStudentSummary();void updateMasteredWarning();
     });
     const updatePathways = () => {
       const unit = catalogue.find(unit => unit.unit_number === Number(form.elements.unit.value));
@@ -199,28 +199,50 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const selectedClasses = chosen();
       const unit = Number(form.elements.unit.value);
       const pathway = form.elements.pathway.value;
-      if (!selectedClasses.length || !pathway) { notice.hidden = true; return; }
+      if (!selectedClasses.length || !pathway || !rosterReady) { notice.hidden = true; notice.replaceChildren(); return; }
       notice.hidden = false;
       notice.textContent = 'Checking who has already mastered this pathway…';
       try {
-        const counts = await Promise.all(selectedClasses.map(async cls => {
-          const recipients = form.elements.scope.value === 'selected'
-            ? [...(selection.get(cls.id) ?? [])].filter(id => (rosters.get(cls.id) ?? []).some(s => s.id === id))
-            : null;
-          if (recipients && !recipients.length) return 0;
-          const response = await client.rpc('homework_mastered_count', {
-            p_class:cls.id, p_unit:unit, p_pathway:pathway, p_students:recipients
+        const groups = await Promise.all(selectedClasses.map(async cls => {
+          const students = (rosters.get(cls.id) ?? []).filter(s => form.elements.scope.value !== 'selected' || selection.get(cls.id)?.has(s.id));
+          if (!students.length) return {cls, students, mastered:[]};
+          const response = await client.rpc('homework_mastered_students', {
+            p_class:cls.id, p_unit:unit, p_pathway:pathway, p_students:students.map(s=>s.id)
           });
-          if (response.error || !Number.isInteger(response.data)) throw new Error('Mastery count unavailable');
-          return response.data;
+          if (response.error || !Array.isArray(response.data)) throw new Error('Mastery review unavailable');
+          const dates = new Map(response.data.map(row=>[row.student_id,row.mastered_at]));
+          return {cls, students, mastered:students.filter(s=>dates.has(s.id)).map(s=>{
+            const date=dates.get(s.id), time=date?Date.parse(date):NaN;
+            return {...s, recency:!Number.isFinite(time)||time>Date.now()?'unknown':Date.now()-time<=14*86400000?'recent':'older'};
+          })};
         }));
         if (token !== warningRequest) return;
-        const total = counts.reduce((sum,count) => sum + count,0);
-        notice.textContent = total
-          ? `${total} ${total===1?'student has':'students have'} already mastered this pathway. ${total===1?'This student':'These students'} will complete revision missions to fulfil the homework.`
-          : 'No selected students have already mastered this pathway. Students who reach mastery during homework can switch to revision.';
+        const total = groups.reduce((sum,g)=>sum+g.mastered.length,0);
+        const selected = groups.reduce((sum,g)=>sum+g.students.length,0);
+        if (!total) { notice.textContent = 'No selected students have already mastered this pathway. Students who reach mastery during homework can switch to revision.'; return; }
+        const recent=groups.reduce((n,g)=>n+g.mastered.filter(s=>s.recency==='recent').length,0);
+        const older=groups.reduce((n,g)=>n+g.mastered.filter(s=>s.recency==='older').length,0);
+        const recencyLabel=s=>s.recency==='recent'?'Recently mastered — consider excluding':s.recency==='older'?'Mastered over 14 days ago — consider revision':'Mastery date unavailable — review individually';
+        notice.innerHTML = `<strong>${total} ${total===1?'student has':'students have'} already mastered this pathway.</strong><p>${selected-total} need further practice · ${total} eligible for revision</p><p>${recent} recently mastered (within 14 days) · ${older} older mastery · ${total-recent-older} unknown date</p><details><summary>Review individual students</summary>${groups.filter(g=>g.mastered.length).map(g=>`<p><strong>${h(g.cls.name)}</strong></p><ul>${g.mastered.map(s=>`<li>${h(s.name)} — ${recencyLabel(s)}</li>`).join('')}</ul>`).join('')}</details><div class="hw-actions"><button type="button" class="button button--primary" data-hw-exclude-mastered>Exclude mastered students (${total})</button>${recent&&recent<total?`<button type="button" class="button" data-hw-exclude-recent>Exclude recently mastered (${recent})</button>`:''}<button type="button" class="button" data-hw-include-mastered>Keep everyone for revision</button></div>`;
+        notice.querySelector('[data-hw-include-mastered]').onclick=()=>{notice.querySelector('.hw-actions').replaceChildren(document.createTextNode('Mastered students retained for revision.'));};
+        const exclude=(recentOnly)=>{
+          if(token!==warningRequest)return;
+          if(selected===(recentOnly?recent:total)){notice.querySelector('.hw-actions').append(document.createTextNode(' All selected students are mastered. Choose another pathway or retain them for revision.'));return;}
+          for(const g of groups){
+            const mastered=new Set(g.mastered.filter(s=>!recentOnly||s.recency==='recent').map(s=>s.id));
+            const remaining=g.students.filter(s=>!mastered.has(s.id)).map(s=>s.id);
+            selection.set(g.cls.id,new Set(remaining));
+            if(!remaining.length)inputs.find(i=>i.value===g.cls.id).checked=false;
+          }
+          form.querySelector('input[name="scope"][value="selected"]').checked=true;
+          for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))for(const input of section.querySelectorAll('input[name="student"]'))input.checked=selection.get(section.dataset.hwClassRoster)?.has(input.value)??false;
+          void updateRoster();
+        };
+        notice.querySelector('[data-hw-exclude-mastered]').onclick=()=>exclude(false);
+        const recentButton=notice.querySelector('[data-hw-exclude-recent]');
+        if(recentButton)recentButton.onclick=()=>exclude(true);
       } catch {
-        if (token === warningRequest) notice.textContent = 'Mastery counts are temporarily unavailable. Mastered students can still complete revision missions.';
+        if (token === warningRequest) notice.textContent = 'Mastery review is temporarily unavailable. Mastered students can still complete revision missions.';
       }
     };
 
@@ -232,6 +254,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.querySelector('[data-hw-class-summary]').textContent=selected.map(c=>c.name).join(' · ')||'Select at least one class.';
       grouped.forEach(([,members],i)=>{const control=form.querySelector('[data-hw-grade="'+i+'"]');const n=members.filter(c=>selected.some(x=>x.id===c.id)).length;control.checked=n===members.length;control.indeterminate=n>0&&n<members.length;});
       rosterReady=false;
+      void updateMasteredWarning();
       recipientSummary.hidden=form.elements.scope.value!=='selected';
       chooseButton.disabled=true;
       recipientList.textContent=selected.length?'Loading students…':'Choose a class first.';

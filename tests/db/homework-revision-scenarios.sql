@@ -18,7 +18,7 @@ create table public.homework_assignments(
  assigned_at timestamptz,due_at timestamptz,cancelled_at timestamptz,archived_at timestamptz);
 create table public.homework_recipients(assignment_id uuid,student_id uuid,membership_id uuid,primary key(assignment_id,student_id));
 create table public.vocabulary_set_members(unit_number integer,pathway_id text,set_number integer,position integer,occurrence_id text);
-create table public.vocabulary_pathway_sets(student_id uuid,unit_number integer,pathway_id text,set_number integer,status text);
+create table public.vocabulary_pathway_sets(student_id uuid,unit_number integer,pathway_id text,set_number integer,status text,completed_at timestamptz);
 create table public.vocabulary_adaptive_completions(student_id uuid,unit_number integer,pathway_id text,set_number integer,classification text,challenge_id uuid,verified_at timestamptz);
 create table public.vocabulary_mission_starts(mission_id uuid primary key,mission_seed text,student_id uuid,unit_number integer,mission_kind text,pathway_id text,pathway_stage text,status text,started_at timestamptz);
 create table public.vocabulary_missions(
@@ -56,6 +56,7 @@ begin
 end $$;
 \ir ../../supabase/migrations/20261211170000_homework_pathway_revision.sql
 \ir ../../supabase/migrations/20261211170500_homework_mastered_warning.sql
+\ir ../../supabase/migrations/20261211190000_homework_mastered_students.sql
 
 select set_config('test.uid','00000000-0000-4000-8000-000000000001',false);
 select set_config('test.role','student',false);
@@ -84,7 +85,7 @@ select 4,p.pathway,1,n,'u4_'||p.pathway||'_'||n
 from (values('meaning'),('context'),('word_families'),('paraphrasing'),('precision_use'),('spelling_recall')) p(pathway)
 cross join generate_series(1,10) n;
 insert into public.vocabulary_pathway_sets
-select '00000000-0000-4000-8000-000000000001',4,pathway,1,'maintain'
+select '00000000-0000-4000-8000-000000000001',4,pathway,1,'maintain',now()-interval '5 days'
 from (values('meaning'),('context'),('word_families'),('paraphrasing'),('precision_use'),('spelling_recall')) p(pathway);
 
 do $$
@@ -144,5 +145,11 @@ do $$
 begin
  if public.homework_mastered_count('00000000-0000-4000-8000-000000000010',4,'precision_use',null)<>1
  then raise exception 'Mastery count mismatch'; end if;
+end $$;
+do $$
+begin
+ if (select count(*) from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',null))<>1 then raise exception 'Mastered list mismatch'; end if;
+ if not exists(select 1 from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',null) where mastered_at between now()-interval '6 days' and now()-interval '4 days') then raise exception 'Mastery timestamp mismatch'; end if;
+ if exists(select 1 from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',array['00000000-0000-4000-8000-000000000002'::uuid])) then raise exception 'Recipient filter failed'; end if;
 end $$;
 select 'HOMEWORK_REVISION_SYNTHETIC_PASS' as result;
