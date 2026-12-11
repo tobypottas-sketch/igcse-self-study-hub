@@ -61,6 +61,7 @@ create function public.read_fast_merit_inputs(boolean)
 \ir ../supabase/migrations/20261208130000_merit_recalibration_v3_ledger.sql
 \ir ../supabase/migrations/20261208131000_merit_recalibration_v3_runtime.sql
 \ir ../supabase/migrations/20261208132000_merit_recalibration_v3_acknowledgement.sql
+\ir ../supabase/migrations/20261211140000_staff_merit_earning_times.sql
 
 do $$
 declare
@@ -194,6 +195,13 @@ begin
  perform set_config('request.jwt.claim.sub',t::text,true);
  if public.read_staff_numbered_merits(false)->'students'->0->>'studentId' is null
  then raise exception 'Teacher class-scoped merit read'; end if;
+ if not exists(select 1 from jsonb_array_elements(public.read_staff_numbered_merits(false)->'students') r
+ cross join lateral jsonb_array_elements(r->'pendingEarnings') e
+ where r->>'studentId'=s::text and e->>'source'='earned' and (e->>'earnedAt')::timestamptz=(select earned_at from private.merit_v3_earnings where student_id=s and merit_number=(e->>'number')::int))
+ then raise exception 'Pending merit timestamp missing or mismatched'; end if;
+ if exists(select 1 from jsonb_array_elements(public.read_staff_numbered_merits(false)->'students') r
+ cross join lateral jsonb_array_elements(r->'pendingEarnings') e where not (r->'pendingNumbers' @> jsonb_build_array((e->>'number')::int)))
+ then raise exception 'Nonpending merit timestamps exposed'; end if;
  if (select count(*) from public.vocabulary_merit_awards where student_id=s)<>2
  then raise exception 'Pending V3 merits were accidentally confirmed'; end if;
  if (select residual_units from private.merit_v3_reconcile_units(9,9,0,0))<>72
