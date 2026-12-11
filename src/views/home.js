@@ -14,7 +14,8 @@ export function buildHomeModel(profile, apps, activityDashboard = null) {
         studentId:student.studentId,
         displayName:student.displayName,
         className:student.className,
-        meritNumbers:[...(student.pendingMeritNumbers ?? [])]
+        meritNumbers:[...(student.pendingMeritNumbers ?? [])],
+        meritEarnings:student.pendingMeritEarnings??[]
       }))
     : [];
   const pendingMerits = canSeeTeacherActivity
@@ -79,6 +80,22 @@ function renderMeritPopup(root, model, profile, autoOpen = true) {
   if (autoOpen && model.pendingMerits && model.meritAlerts.length && !seenMeritAlerts.has(key)) open();
 }
 
+const meritDay = date => new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+export function meritEarnedLabel(entry,now=new Date()){
+  if(!entry?.earnedAt||!Number.isFinite(Date.parse(entry.earnedAt)))return 'Earning time unavailable';
+  const date=new Date(entry.earnedAt);
+  const day=meritDay(date);
+  const label=day===meritDay(now)?'today':day===meritDay(new Date(now.getTime()-86400000))?'yesterday':new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',day:'numeric',month:'short',...(date.getUTCFullYear()!==now.getUTCFullYear()?{year:'numeric'}:{})}).format(date);
+  const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+  return (entry.source==='reconciled'?'Reconciled ':'Earned ')+label+', '+time;
+}
+function meritEarningMarkup(student){
+  const entries=student.meritNumbers.map(number=>student.meritEarnings.find(e=>e.number===number));
+  if(entries.length===1)return '<small class="merit-dialog__earned">'+escapeHtml(meritEarnedLabel(entries[0]))+'</small>';
+  if(entries.length>1)return '<details class="merit-dialog__earned"><summary>Earning dates ('+entries.length+')</summary>'+entries.map(e=>'<small>'+escapeHtml(meritEarnedLabel(e))+'</small>').join('')+'</details>';
+  return '';
+}
+
 function groupedMeritRows(alerts) {
   const groups = new Map();
   const compare = (a, b) => a.localeCompare(b, 'en', { numeric:true, sensitivity:'base' });
@@ -90,7 +107,7 @@ function groupedMeritRows(alerts) {
   return [...groups].sort(([a], [b]) => compare(a,b)).map(([name, students]) => {
     const total = students.reduce((sum, student) => sum + student.meritNumbers.length, 0);
     return `<li class="merit-dialog__class-heading"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(plural(total, 'merit'))}</span></li>` +
-      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong></div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" data-merit-numbers="${escapeHtml(JSON.stringify(s.meritNumbers))}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
+      students.sort((a,b) => compare(a.displayName || '', b.displayName || '')).map(s => `<li><div><strong>${escapeHtml(s.displayName)}</strong>${meritEarningMarkup(s)}</div><span class="merit-dialog__count">${escapeHtml(plural(s.meritNumbers.length, 'merit'))}</span>${s.meritNumbers.length ? `<button type="button" class="button" data-action="merit-popup-clear" data-student-id="${escapeHtml(s.studentId)}" data-merit-numbers="${escapeHtml(JSON.stringify(s.meritNumbers))}" aria-label="${escapeHtml('Clear merits for ' + s.displayName)}">Clear</button>` : ''}</li>`).join('');
   }).join('');
 }
 
