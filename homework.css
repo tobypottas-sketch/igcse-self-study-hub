@@ -890,3 +890,29 @@
 .hw-centre--learner .hw-learner-card[data-state="completed"] .hw-learner-task,.hw-centre--learner .hw-learner-card[data-state="closed"] .hw-learner-task{background:#f1f6f5;border-color:#cddedc}
 @media(max-width:38rem){.hw-centre--learner .hw-learner-card{gap:.7rem}.hw-learner-task{gap:.55rem}.hw-learner-task .hw-learner-unit-art{width:74px;height:54px}.hw-learner-task-target{padding-top:.65rem}.hw-learner-deadline-copy>span{font-size:.85rem}}
 @media(max-width:340px){.hw-learner-task{grid-template-columns:minmax(0,1fr) 58px}.hw-learner-task .hw-learner-unit-art{width:58px;height:46px}}
+
+/* Teacher assignment actions: overlay, never an in-flow management panel. */
+.hw-detail-tools{position:relative}
+.hw-centre .hw-manage-actions{position:absolute;top:calc(100% + .4rem);right:0;z-index:30;width:min(19rem,calc(100vw - 40px));margin:0;padding:.35rem;max-height:60vh;overflow-y:auto;box-shadow:0 12px 32px #173b4926}
+.hw-centre .hw-card-menu-panel{width:min(15rem,calc(100vw - 40px));box-sizing:border-box}
+.hw-centre .hw-manage-actions.hw-card-menu-panel{width:min(19rem,calc(100vw - 40px))}
+.hw-centre .hw-action-item{display:flex;align-items:center;gap:.55rem;min-height:40px}
+.hw-action-item .hw-icon{width:17px;height:17px;flex:none;color:#087578}
+.hw-centre .hw-manage-panel summary{padding:.7rem .55rem;font-size:.82rem}
+.hw-centre .hw-detail-heading:has([data-hw-manage][aria-expanded="true"]){position:relative;z-index:6}
+.hw-centre .hw-edit-dialog{width:min(540px,calc(100vw - 24px));max-height:90vh;max-height:90dvh;box-sizing:border-box;padding:0;border:1px solid #d4e3e8;border-radius:16px;background:white;color:var(--hw-ink);box-shadow:0 20px 80px #153b4840;overflow:auto}
+.hw-edit-dialog::backdrop{background:#102c426b}
+.hw-edit-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:20px;background:linear-gradient(120deg,#14364d,#087578);color:white}
+.hw-edit-header h2{display:flex;gap:8px;align-items:center;font-size:1.22rem;margin:0;color:white}
+.hw-edit-header p{margin:4px 0 0;color:#d6ebee;font-size:.85rem}
+.hw-centre .hw-edit-close{background:#ffffff16;border:1px solid #ffffff50;color:white;padding:8px;min-width:38px;min-height:38px;display:grid;place-items:center}
+.hw-centre .hw-edit-dialog .hw-form{display:block;margin:0;padding:0}
+.hw-edit-body{display:grid;gap:15px;padding:20px}
+.hw-edit-task{display:grid;gap:5px;background:#edf7f6;border:1px solid #cce5e1;border-radius:10px;padding:12px 14px}
+.hw-edit-task span{font-size:.68rem;letter-spacing:.08em;font-weight:800;color:#087578}
+.hw-edit-task strong{font-size:.95rem;overflow-wrap:anywhere}
+.hw-edit-task small{color:#49636e;font-size:.75rem}
+.hw-edit-dialog textarea{resize:vertical;min-height:90px}
+.hw-edit-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid #dbe7e8;background:#f7fafb}
+.hw-edit-error{margin:0;padding:10px;border-radius:8px;background:#fff0ed;color:#92392e;font-size:.86rem}
+@media(max-width:480px){.hw-edit-header,.hw-edit-body,.hw-edit-footer{padding:14px}.hw-edit-footer .button{flex:1}.hw-centre .hw-manage-actions.hw-card-menu-panel{width:min(17rem,calc(100vw - 40px))}}
