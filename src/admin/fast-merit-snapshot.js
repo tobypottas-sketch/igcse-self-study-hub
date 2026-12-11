@@ -47,8 +47,13 @@ export async function refreshFastMeritSnapshot(client,{all=false,fallback,previo
   return {snapshot:decodeReadySnapshot(data),revision:data.revision};
 }
 
+export function numberedMeritAlertsWithDates(data){
+  const snapshot=numberedMeritAlerts(data);
+  const earnings=new Map(data.students.map(row=>[row.studentId,row.pendingEarnings]));
+  return {...snapshot,students:snapshot.students.map(row=>Array.isArray(earnings.get(row.studentId))?{...row,pendingMeritEarnings:earnings.get(row.studentId)}:row)};
+}
 function decodeReadySnapshot(data){
-  if(data?.state==='numbered')return numberedMeritAlerts(data.numbered);
+  if(data?.state==='numbered')return numberedMeritAlertsWithDates(data.numbered);
   if(data?.state!=='ready')throw Error('Invalid merit snapshot');
   const input=data.inputs;
   if(!input||!['students','missions','mastery','awards','occurrences'].every(k=>Array.isArray(input[k]))||!Number.isInteger(input.assignedClassCount))throw Error('Incomplete merit inputs');
