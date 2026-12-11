@@ -44,7 +44,7 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
           case 'homework_read':
             return { data: args.p_assignment ? [assignment] : assignments };
           case 'homework_mastered_students':
-            return {data:args.p_students.filter(id=>id==='s1').map(student_id=>({student_id}))};
+            return {data:args.p_students.filter(id=>id==='s1').map(student_id=>({student_id,mastered_at:new Date(Date.now()-5*86400000).toISOString()}))};
           case 'homework_mastered_count':
             return { data:args.p_students ? args.p_students.length : 2 };
           case 'homework_publish':
@@ -554,6 +554,7 @@ test('homework launches with assignment identity and displays accurate mastered 
   const notice=page.locator('[data-hw-mastered-warning]');
   await expect(notice).toContainText('1 student has already mastered this pathway.');
   await expect(notice).toContainText('eligible for revision');
+  await expect(notice).toContainText('1 recently mastered (within 14 days)');
   await page.getByRole('radio',{name:'Selected students'}).check();
   await page.getByRole('button',{name:'Choose students'}).click();
   await page.getByRole('dialog',{name:'Choose students'}).getByRole('checkbox',{name:'Example Student'}).check();
