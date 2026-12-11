@@ -15,7 +15,7 @@ export function buildHomeModel(profile, apps, activityDashboard = null) {
         displayName:student.displayName,
         className:student.className,
         meritNumbers:[...(student.pendingMeritNumbers ?? [])],
-        meritEarnings:student.pendingMeritEarnings??[]
+        ...(Array.isArray(student.pendingMeritEarnings)?{meritEarnings:student.pendingMeritEarnings}:{})
       }))
     : [];
   const pendingMerits = canSeeTeacherActivity
@@ -90,7 +90,7 @@ export function meritEarnedLabel(entry,now=new Date()){
   return (entry.source==='reconciled'?'Reconciled ':'Earned ')+label+', '+time;
 }
 function meritEarningMarkup(student){
-  const entries=student.meritNumbers.map(number=>student.meritEarnings.find(e=>e.number===number));
+  const entries=student.meritNumbers.map(number=>student.meritEarnings?.find(e=>e.number===number));
   if(entries.length===1)return '<small class="merit-dialog__earned">'+escapeHtml(meritEarnedLabel(entries[0]))+'</small>';
   if(entries.length>1)return '<details class="merit-dialog__earned"><summary>Earning dates ('+entries.length+')</summary>'+entries.map(e=>'<small>'+escapeHtml(meritEarnedLabel(e))+'</small>').join('')+'</details>';
   return '';
