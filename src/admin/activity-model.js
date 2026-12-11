@@ -30,7 +30,7 @@ export function buildActivityDashboard({
       const balance=numberedByStudent.get(id);
       const awarded=balance?.awarded??awardedCount(id);
       const pendingNumbers=balance?.pendingNumbers??[];
-      merits.set(id,{awarded,pendingNumbers,eligibleByProgress:awarded+pendingNumbers.length});
+      merits.set(id,{awarded,pendingNumbers,pendingEarnings:balance?.pendingEarnings??[],eligibleByProgress:awarded+pendingNumbers.length});
     }
   }
   const events = indexByStudent(activity);
@@ -99,7 +99,7 @@ export function buildActivityDashboard({
         );
       },
       unitChecks:history, numberedMerits:Boolean(numberedMerits), passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending?null:(missionsByStudent.get(student.id)??[]).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?awardedCount(student.id):merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
-      pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,
+      pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,pendingMeritEarnings:detailsPending?null:merit.pendingEarnings??[],
       recentActivity:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)
         .map(row => ({ occurredAt:row.occurredAt, appKey:row.appKey, label:(row.eventType ?? row.source).replaceAll('_',' ') })) ?? []
     };
