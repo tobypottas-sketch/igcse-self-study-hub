@@ -987,7 +987,10 @@ function beginSession(request) {
         }
       }
       if (cached && cached.targetIds.length === 10 && cached.targetIds.every(id => cached.completedTargetIds.includes(id))) {
-        return Promise.resolve(recordVocabularyMission(state.client, acquired.missionId)).catch(() => null).then(() => {
+        return Promise.resolve(recordVocabularyMission(state.client, acquired.missionId)).catch(() => null).then(settled => {
+          // Homework cannot silently discard completed evidence during a failed
+          // settlement or offline retry; leave the cached mission recoverable.
+          if (request.homeworkRevision && !settled) throw new Error('Revision is saved locally but server verification is pending. Reopen the homework to retry.');
           clearMission(state.userKey, slot);
           return Promise.resolve(request.setStep ? refreshSetRows().catch(() => {}) : null).then(() => acquireMission({ start:startMission, userKey:state.userKey, slot, familyId, forceNew:true }));
         }).then(next => {
