@@ -1086,6 +1086,64 @@ function startSession(mode, durationMinutes = null, continueHistory = false) {
   if (!state.preview) void trackVocabularyEvent(state.client, { event_type:'section_use', activity_id:`session:${mode}:${state.session.practiceMode}`, skill:'vocabulary_mastery', mode:'practice', set_id:`unit-${state.currentUnitNumber}`, metadata:{ unit_number:state.currentUnitNumber, practice_focus:state.session.practiceMode } }).catch(() => {});
   nextQuestion();
 }
+
+async function readAssignedHomework() {
+  if (!state.homeworkAssignmentId) return null;
+  const { data, error } = await state.client.rpc('homework_read', { p_assignment:state.homeworkAssignmentId });
+  const assignment = Array.isArray(data) ? data.find(a => a.id === state.homeworkAssignmentId) : null;
+  if (error || !assignment || Number(assignment.unit_number) !== state.currentUnitNumber ||
+    !VOCABULARY_PATHWAYS.some(p => p.id === assignment.pathway_id) ||
+    assignment.cancelled_at || assignment.archived_at || assignment.students?.[0]?.transferred_at) {
+    throw new Error('This homework assignment is not available. Return to My Homework.');
+  }
+  return assignment;
+}
+async function startHomeworkActivity(continueHistory = false) {
+  await state.settling;
+  const assignment = await readAssignedHomework();
+  if (Number(assignment.students?.[0]?.mission_count ?? 0) >= Number(assignment.mission_target)) {
+    window.location.assign('./');
+    return;
+  }
+  await refreshSetRows();
+  const step = pathwayStep(assignment.pathway_id);
+  if (!step.available) throw new Error('This assigned pathway is not published yet.');
+  if (!step.firstPassComplete) return startPathwaySession(assignment.pathway_id, continueHistory, null, false, true);
+  return startAssignedRevision(assignment.pathway_id, continueHistory);
+}
+async function startAssignedRevision(pathwayId, continueHistory = false) {
+  const issued = await startHomeworkRevisionMission(state.client, state.homeworkAssignmentId);
+  const selected = occurrencesByIds(issued.targetIds);
+  if (selected.length !== 10) throw new Error('Assigned revision vocabulary is unavailable. Your progress is safe.');
+  const choice = { familyId:'homework_revision', types:null };
+  return beginSession({
+    kind:'pathway', pathwayId, stageId:'mastery', familyId:'homework_revision', selected,
+    setStep:null, homeworkRevision:true, preissued:issued, forceNew:false,
+    continueHistory, mode:'adaptive', durationMinutes:null,
+    prepare:() => {
+      state.pathwayId=pathwayId; state.pathwayStage='mastery'; state.pathwayChoice=choice;
+      state.practiceFocus=null; state.mixedReview=false; state.homeworkRevision=true; state.setStep=null;
+    },
+    announce:() => {}
+  });
+}
+async function showHomeworkSettlement() {
+  if (!state.homeworkAssignmentId) return;
+  const assignment = await readAssignedHomework();
+  const count = Number(assignment.students?.[0]?.mission_count ?? 0);
+  const target = Number(assignment.mission_target);
+  const heading = root.querySelector('[data-session-finish-heading]');
+  if (!heading) return;
+  root.querySelector('[data-homework-settlement]')?.remove();
+  const notice = document.createElement('p');
+  notice.dataset.homeworkSettlement = '';
+  notice.setAttribute('role','status');
+  notice.textContent = count >= target
+    ? `Homework completed — ${target} of ${target} missions!`
+    : `Homework: ${count} of ${target} missions completed. ${Math.max(0,target-count)} remaining.`;
+  heading.insertAdjacentElement('afterend',notice);
+}
+
 function continuePractice() {
   if (state.homeworkAssignmentId) return startHomeworkActivity(true);
   if (state.pathwayId) return startPathwaySession(state.pathwayId, true, state.pathwayChoice);
