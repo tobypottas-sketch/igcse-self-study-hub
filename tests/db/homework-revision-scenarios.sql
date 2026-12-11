@@ -115,6 +115,11 @@ begin
    end loop;
   end if;
  end loop;
+end $$;
+-- A distinct SQL statement has a fresh statement_timestamp(), as a subsequent API read does.
+do $$
+declare v_count integer;
+begin
  select (public.homework_read('00000000-0000-4000-8000-000000000105',null,false)->0->'students'->0->>'mission_count')::integer
  into v_count;
  if v_count<>3 then raise exception 'Expected 3/3 credited, got %',v_count; end if;
