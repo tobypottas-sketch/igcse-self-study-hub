@@ -16,6 +16,8 @@ begin
     and exists (
       select 1 from public.vocabulary_set_members m
       where m.unit_number=p_unit and m.pathway_id=p_pathway
+      group by m.set_number
+      having count(*)=10 and count(distinct m.occurrence_id)=10
     )
     and not exists (
       select 1 from (
