@@ -1,4 +1,11 @@
 -- P0 homework recovery: scoped, server-issued revision evidence, without touching mastery or historical rewards.
+create table if not exists private.homework_revision_cutover (
+  singleton boolean primary key default true check (singleton),
+  cutover_at timestamptz not null default clock_timestamp()
+);
+insert into private.homework_revision_cutover(singleton) values (true)
+  on conflict (singleton) do nothing;
+
 create table if not exists public.homework_revision_missions (
   mission_id uuid primary key references public.vocabulary_mission_starts(mission_id),
   assignment_id uuid not null references public.homework_assignments(id),
@@ -88,7 +95,7 @@ begin
         coalesce(v_assignment.cancelled_at,'infinity'::timestamptz),
         coalesce(v_assignment.archived_at,'infinity'::timestamptz))
       and (
-        m.set_number is not null or exists (
+        m.set_number is not null or m.completed_at < (select cutover_at from private.homework_revision_cutover where singleton) or exists (
           select 1 from public.homework_revision_missions rm
           where rm.mission_id=m.mission_id and rm.assignment_id=p_assignment
         )
@@ -187,7 +194,7 @@ language sql stable set search_path = '' as $$
       and m.mission_kind='pathway' and m.pathway_id=p_pathway
       and m.completed_at>=p_start and m.completed_at<=p_end
       and (m.set_number is not null
-        or m.completed_at < '2026-12-11 00:00:00+00'::timestamptz
+        or m.completed_at < (select cutover_at from private.homework_revision_cutover where singleton)
         or exists (select 1 from public.homework_revision_missions rm
           join public.homework_assignments a on a.id=rm.assignment_id
           where rm.mission_id=m.mission_id and rm.student_id=p_student
