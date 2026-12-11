@@ -2,6 +2,10 @@ import { escapeHtml as h } from '../views/html.js';
 import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 
 const icons = {
+  pencil: '<path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14z"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  archive: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M3 4h18v4H3zM10 12h4"/>',
   book: '<path d="M12 6c-3-3-7-3-10-1v14c3-2 7-2 10 1 3-3 7-3 10-1V5c-3-2-7-2-10 1v14"/>',
   list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 6h6m-6 4h6m-6 4h4"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M2 21v-3a7 7 0 0 1 14 0v3m1-16a3 3 0 0 1 0 6m5 10v-3a7 7 0 0 0-4-6"/>',
@@ -303,6 +307,44 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       await overview();
     } catch (error) { showError(error); button.disabled = false; }
   };
+  // Shared editor for cards and detail; only existing editable fields are submitted.
+  const editAssignment = (assignment, refresh, trigger) => {
+    if (!isCurrent(assignment)) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'hw-edit-dialog';
+    dialog.setAttribute('aria-labelledby','hw-edit-title');
+    dialog.innerHTML = `<header class="hw-edit-header"><div><h2 id="hw-edit-title">${icon('pencil')} Edit assignment</h2><p>${h(assignment.class_name)}</p></div><button type="button" class="button hw-edit-close" aria-label="Close editor">${icon('close')}</button></header>
+      <form class="hw-form" data-hw-edit>
+        <div class="hw-edit-body"><section class="hw-edit-task"><span>ASSIGNED TASK</span><strong>${h(requirements(assignment))}</strong><small>Existing task and student progress remain unchanged.</small></section>
+        <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
+        <label>Instructions<textarea name="instructions" maxlength="4000" rows="4">${h(assignment.instructions??'')}</textarea></label>
+        <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
+        <p class="hw-edit-error" role="alert" hidden></p></div>
+        <footer class="hw-edit-footer"><button type="button" class="button" data-hw-editor-cancel>Cancel</button><button type="submit" class="button button--primary">Save changes</button></footer>
+      </form>`;
+    content.append(dialog);
+    const form=dialog.querySelector('form'), save=form.querySelector('[type="submit"]'), error=dialog.querySelector('[role="alert"]');
+    let saving=false;
+    const close=()=>{if(!saving)dialog.close();};
+    dialog.querySelector('.hw-edit-close').onclick=close;
+    dialog.querySelector('[data-hw-editor-cancel]').onclick=close;
+    dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+    dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(saving)return;
+      saving=true;save.disabled=true;error.hidden=true;
+      try{
+        const data=new FormData(form);
+        await homeworkRpc(client,'homework_manage',{p_id:assignment.id,p_action:'edit',p_title:data.get('title'),p_instructions:data.get('instructions'),p_due:data.get('due')===localInput(assignment.due_at)?null:utcInput(data.get('due'))});
+        dialog.close();
+        await refresh();
+      }catch(e){error.textContent=e.message;error.hidden=false;}
+      finally{saving=false;save.disabled=false;}
+    };
+    dialog.showModal();
+    form.elements.title.focus();
+  };
   const detail = id => load(async () => {
     const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
     if (!assignment) throw new Error('This assignment is unavailable.');
@@ -319,19 +361,15 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
         <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p></div>
         <div class="hw-detail-tools"><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span>
-          <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button></div>
-      </section>
-      <div id="hw-manage-actions" class="hw-manage-actions" hidden>
-      <button type="button" class="hw-action-item" data-hw-duplicate>Duplicate assignment</button>
+          <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>
+      <div id="hw-manage-actions" class="hw-manage-actions hw-card-menu-panel" hidden>
+      ${editable ? `<button type="button" class="hw-action-item" data-hw-open-edit>${icon('pencil')} Edit assignment</button>` : ''}
+      <button type="button" class="hw-action-item" data-hw-duplicate>${icon('copy')} Duplicate assignment</button>
       ${!isCurrent(assignment) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-delete>Delete assignment</button>' : ''}
-      ${editable ? `<details class="hw-manage-panel"><summary>Edit title, instructions or deadline</summary><form class="hw-form" data-hw-edit>
-        <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
-        <label>Instructions<textarea name="instructions" maxlength="4000">${h(assignment.instructions)}</textarea></label>
-        <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
-        <button type="submit" class="button button--primary">Save changes</button></form></details>` : ''}
       ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
       ${editable ? '<details class="hw-manage-panel"><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
-      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details class="hw-manage-panel"><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}</div>
+      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details class="hw-manage-panel"><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}</div></div>
+      </section>
       <section class="hw-detail-summary" aria-label="Assignment completion">
         ${metric('Assigned', totals.assigned ?? 0)}
         ${metric('Completed', complete, 'good', `${percentage}% of recipients`)}
@@ -366,6 +404,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         menu.hidden = false;
         menuButton.setAttribute('aria-expanded', 'true');
       };
+      menuButton.parentElement.onfocusout = event => { if (!menuButton.parentElement.contains(event.relatedTarget)) closeMenu(); };
+      const openEdit = menu.querySelector('[data-hw-open-edit]');
+      if (openEdit) openEdit.onclick = () => { closeMenu(); editAssignment(assignment,()=>detail(id),menuButton); };
       menu.onkeydown = event => {
         if (event.key === 'Escape') { closeMenu(); menuButton.focus(); }
       };
@@ -415,11 +456,6 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       await homeworkRpc(client, 'homework_manage', { p_id: id, p_action: action, ...args });
       await detail(id);
     };
-    const edit = content.querySelector('[data-hw-edit]');
-    if (edit) submit(edit, data => manage('edit', {
-      p_title: data.get('title'), p_instructions: data.get('instructions'),
-      p_due: data.get('due') === localInput(assignment.due_at) ? null : utcInput(data.get('due'))
-    }));
     for (const action of ['cancel', 'archive']) {
       const form = content.querySelector(`[data-hw-${action}]`);
       if (form) submit(form, () => manage(action));
@@ -527,7 +563,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden><button type="button" class="hw-action-item" data-hw-card-view>View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>Duplicate assignment</button>${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
           <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
@@ -569,6 +605,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           if (event.key === 'Escape') { close(menu); toggle.focus(); }
         };
         menu.onfocusout = event => { if (!menu.contains(event.relatedTarget)) close(menu); };
+        const edit = panel.querySelector('[data-hw-card-edit]');
+        if(edit)edit.onclick=()=>{close(menu);editAssignment(a,overview,toggle);};
         panel.querySelector('[data-hw-card-view]').onclick = () => detail(a.id);
         panel.querySelector('[data-hw-card-duplicate]').onclick = () => create(a);
         const remove = panel.querySelector('[data-hw-card-delete]');

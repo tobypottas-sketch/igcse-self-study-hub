@@ -122,7 +122,8 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   await page.getByRole('button', { name: '1 not started' }).click();
   await expect(page.getByRole('rowheader', { name: 'Example Student' })).toBeVisible();
   await page.getByRole('button', { name: 'Assignment actions' }).click();
-  await page.getByText('Edit title, instructions or deadline').click();
+  await page.getByRole('button',{name:'Edit assignment',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Edit assignment'})).toBeVisible();
   await page.getByLabel('Title').fill('Updated title');
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('heading', { name: 'Updated title' })).toBeVisible();
@@ -506,3 +507,35 @@ for(const width of [390,768,1440]){
   await expect(page.getByRole('button',{name:'Homework Centre',exact:true})).toBeVisible();
  });
 }
+
+test('assignment card edit opens a modal without navigating or moving cards',async({page})=>{
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  await open(page,{populated:true});
+  const toggle=page.getByRole('button',{name:'Actions for Vocabulary review'});
+  const card=page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'});
+  const before=await card.boundingBox();
+  await toggle.click();
+  expect((await card.boundingBox()).height).toBe(before.height);
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await toggle.click();
+  await page.getByRole('button',{name:'Edit assignment',exact:true}).click();
+  const editor=page.getByRole('dialog',{name:'Edit assignment'});
+  await expect(editor).toBeVisible();
+  await expect(editor.getByLabel('Title')).toHaveValue('Vocabulary review');
+  await expect(editor.getByText('ASSIGNED TASK')).toBeVisible();
+  await editor.getByLabel('Title').fill('Unsaved');
+  await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+  await expect(editor).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+  expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.args?.p_action==='edit').length)).toBe(0);
+  await toggle.click();
+  await page.getByRole('button',{name:'Edit assignment',exact:true}).click();
+  await editor.getByLabel('Title').fill('Edited from card');
+  await editor.getByRole('button',{name:'Save changes'}).click();
+  await expect(page.getByRole('button',{name:'View details for Edited from card'})).toBeVisible();
+  expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.args?.p_action==='edit').length)).toBe(1);
+  await verifyLayout(page);
+ }
+});
