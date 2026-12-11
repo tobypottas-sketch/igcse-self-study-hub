@@ -43,6 +43,8 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
             return { data: args.p_class ? [{ students: [student, { id: 's2', name: 'Other Student' }] }] : classes };
           case 'homework_read':
             return { data: args.p_assignment ? [assignment] : assignments };
+          case 'homework_mastered_students':
+            return {data:args.p_students.filter(id=>id==='s1').map(student_id=>({student_id}))};
           case 'homework_mastered_count':
             return { data:args.p_students ? args.p_students.length : 2 };
           case 'homework_publish':
@@ -550,11 +552,25 @@ test('homework launches with assignment identity and displays accurate mastered 
   await page.getByRole('button',{name:'Create your first assignment'}).click();
   await page.locator('input[name="class"][value="c1"]').check();
   const notice=page.locator('[data-hw-mastered-warning]');
-  await expect(notice).toContainText('2 students have already mastered this pathway.');
-  await expect(notice).toContainText('revision missions');
+  await expect(notice).toContainText('1 student has already mastered this pathway.');
+  await expect(notice).toContainText('eligible for revision');
   await page.getByRole('radio',{name:'Selected students'}).check();
   await page.getByRole('button',{name:'Choose students'}).click();
   await page.getByRole('dialog',{name:'Choose students'}).getByRole('checkbox',{name:'Example Student'}).check();
   await page.getByRole('dialog',{name:'Choose students'}).getByRole('button',{name:'Done',exact:true}).click();
   await expect(notice).toContainText('1 student has already mastered this pathway.');
+});
+
+test('exclude mastered students from the published recipient list',async({page})=>{
+  await open(page);
+  await page.getByRole('button',{name:'Create your first assignment'}).click();
+  await page.getByLabel('Title').fill('Differentiated practice');
+  await page.locator('input[name="class"][value="c1"]').check();
+  await page.getByRole('button',{name:'Exclude mastered students (1)'}).click();
+  await expect(page.getByRole('radio',{name:'Selected students'})).toBeChecked();
+  await expect(page.locator('[data-hw-mastered-warning]')).toContainText('No selected students have already mastered');
+  await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,10)+'T18:00');
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  await page.getByRole('button',{name:'Publish homework',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args.p_students))).toEqual([['s2']]);
 });
