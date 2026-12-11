@@ -179,7 +179,7 @@ grant execute on function public.homework_start_revision(uuid,boolean) to authen
 -- Preserve the historical calculation before the cutover. New free pathway
 -- attempts are not homework evidence unless assignment-linked and validated.
 create or replace function private.homework_vocabulary_progress(
-  p_student uuid,p_unit integer,p_pathway text,p_target integer,
+  p_assignment uuid,p_student uuid,p_unit integer,p_pathway text,p_target integer,
   p_start timestamptz,p_end timestamptz
 )
 returns table (mission_count integer,completed_at timestamptz)
@@ -197,7 +197,7 @@ language sql stable set search_path = '' as $$
         or m.completed_at < (select cutover_at from private.homework_revision_cutover where singleton)
         or exists (select 1 from public.homework_revision_missions rm
           join public.homework_assignments a on a.id=rm.assignment_id
-          where rm.mission_id=m.mission_id and rm.student_id=p_student
+          where rm.assignment_id=p_assignment and rm.mission_id=m.mission_id and rm.student_id=p_student
             and rm.unit_number=p_unit and rm.pathway_id=p_pathway
             and a.assigned_at=p_start and rm.started_at>=p_start))
     union all
@@ -209,5 +209,73 @@ language sql stable set search_path = '' as $$
   ), ordered as (select completed_at from evidence group by id,completed_at order by completed_at limit p_target)
   select count(*)::integer, case when count(*)=p_target then max(completed_at) end from ordered
 $$;
-revoke all on function private.homework_vocabulary_progress(uuid,integer,text,integer,timestamptz,timestamptz)
+revoke all on function private.homework_vocabulary_progress(uuid,uuid,integer,text,integer,timestamptz,timestamptz)
   from public,anon,authenticated;
+
+-- Explicit assignment identity prevents cross-assignment credit for same-time tasks.
+CREATE OR REPLACE FUNCTION public.homework_read(p_assignment uuid DEFAULT NULL::uuid, p_class uuid DEFAULT NULL::uuid, p_count_only boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with actor as (
+    select auth.uid() as id, private.current_role() as role
+  ), assignments as materialized (
+    select a.*, c.class_name, actor.id as actor_id, actor.role as actor_role
+    from actor cross join public.homework_assignments a
+    join public.classes c on c.id = a.class_id
+    where (p_assignment is null or a.id = p_assignment)
+      and (p_class is null or a.class_id = p_class)
+      and case when actor.role = 'student' then
+        a.cancelled_at is null and exists (
+          select 1 from public.homework_recipients r where r.student_id = actor.id and r.assignment_id = a.id)
+      else not p_count_only and private.homework_can_manage(a.class_id, a.owner_id) end
+      and (not p_count_only or (a.archived_at is null and exists (
+        select 1 from public.homework_recipients r
+        join public.student_class_memberships m on m.id = r.membership_id
+        where r.assignment_id = a.id and r.student_id = actor.id and m.ended_at is null)))
+  ), progress as (
+    select a.id, r.student_id, p.display_name, p.active,
+      case when a.actor_role <> 'student' then
+        regexp_replace(substring(p.school_email from '^([0-9]+)@'), '^0+([0-9])', '\1')
+      end as student_number,
+      case when m.id is null then a.assigned_at else m.ended_at end as transferred_at, e.mission_count, e.completed_at,
+      case
+        when e.completed_at <= a.due_at then 'completed'
+        when e.completed_at > a.due_at then 'completed_late'
+        when statement_timestamp() > a.due_at then 'overdue'
+        when e.mission_count > 0 then 'in_progress'
+        else 'not_started'
+      end as status
+    from assignments a
+    join public.homework_recipients r on r.assignment_id = a.id
+      and (a.actor_role <> 'student' or r.student_id = a.actor_id)
+    join public.profiles p on p.id = r.student_id
+    left join public.student_class_memberships m on m.id = r.membership_id
+    cross join lateral private.homework_vocabulary_progress(
+       a.id, r.student_id, a.unit_number, a.pathway_id, a.mission_target, a.assigned_at,
+      least(statement_timestamp(), a.cancelled_at, a.archived_at,
+        case when m.id is null then a.assigned_at - interval '1 microsecond' else m.ended_at - interval '1 microsecond' end)
+    ) e
+  ), totals as (
+    select id, count(*) as assigned, count(*) filter (where status = 'completed') as completed,
+      count(*) filter (where status = 'completed_late') as completed_late,
+      count(*) filter (where status = 'in_progress') as in_progress,
+      count(*) filter (where status = 'not_started') as not_started,
+      count(*) filter (where status = 'overdue') as overdue,
+      jsonb_agg(to_jsonb(progress) - 'id' order by display_name, student_id)
+        filter (where p_assignment is not null or exists (select 1 from actor where role = 'student')) as students
+    from progress group by id
+  )
+  select case when p_count_only then to_jsonb(coalesce(sum(t.in_progress + t.not_started + t.overdue), 0))
+    else coalesce(jsonb_agg(jsonb_build_object(
+      'id', a.id, 'class_id', a.class_id, 'class_name', a.class_name, 'module', a.module,
+      'title', a.title, 'instructions', a.instructions, 'unit_number', a.unit_number,
+      'pathway_id', a.pathway_id, 'mission_target', a.mission_target, 'assigned_at', a.assigned_at,
+      'due_at', a.due_at, 'cancelled_at', a.cancelled_at, 'archived_at', a.archived_at,
+      'summary', to_jsonb(t) - 'id' - 'students', 'students', t.students
+    ) order by a.due_at, a.id), '[]'::jsonb) end
+  from assignments a left join totals t on t.id = a.id
+$function$
+
