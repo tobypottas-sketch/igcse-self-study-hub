@@ -201,7 +201,7 @@ test('student can see progress and reach vocabulary practice', async ({ page }, 
   await open(page, { populated: true, staff: false });
   await expect(page.getByRole('heading', { name: 'My Homework' })).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('max', '3');
-  await expect(page.getByRole('link', { name: 'Start homework' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning');
+  await expect(page.getByRole('link', { name: 'Start homework' })).toHaveAttribute('href', './vocabulary.html?unit=1&pathway=meaning&homework=a1');
   await verifyLayout(page);
   await page.screenshot({ path: info.outputPath('after-student-390.png'), fullPage: true });
 });
