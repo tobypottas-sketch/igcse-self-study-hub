@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHomeModel, renderHome, resetMeritPopup } from '../src/views/home.js';
+import { buildHomeModel, renderHome, resetMeritPopup, meritEarnedLabel } from '../src/views/home.js';
 
 const apps = [
   { app_key:'vocabulary', display_name:'Vocabulary Builder', launch_url:'https://example.com/vocabulary', enabled:true }
@@ -157,4 +157,20 @@ test('merit popup sends one exact server selection and rejects changed authentic
  await markMeritsAwardedBatch(client,[...entries,entries[0]],'staff');
  assert.deepEqual(calls,[{name:'vocabulary-merit-atomic',body:{expectedActorId:'staff',entries}}]);
  await assert.rejects(markMeritsAwardedBatch(client,entries,'other'),/could not be confirmed/);
+});
+
+test('earning labels use China midnight, actual ledger times and honest unknowns',()=>{
+ const now=new Date('2026-12-11T00:00:00Z');
+ assert.equal(meritEarnedLabel({earnedAt:'2026-12-10T17:42:00Z',source:'earned'},now),'Earned today, 01:42');
+ assert.equal(meritEarnedLabel({earnedAt:'2026-12-10T08:25:00Z',source:'earned'},now),'Earned yesterday, 16:25');
+ assert.equal(meritEarnedLabel({earnedAt:'2026-12-08T06:30:00Z',source:'earned'},now),'Earned 8 Dec, 14:30');
+ assert.equal(meritEarnedLabel({earnedAt:'2026-12-08T06:30:00Z',source:'reconciled'},now),'Reconciled 8 Dec, 14:30');
+ assert.equal(meritEarnedLabel({earnedAt:null},now),'Earning time unavailable');
+});
+test('merit popup only shows pending earning dates, with expandable multiple entries',()=>{
+ const root={innerHTML:'',querySelector(){return null;},querySelectorAll(){return [];}};
+ renderHome(root,{id:'staff',role:'teacher',active:true},apps,{pendingMerits:2,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingMerits:2,pendingMeritNumbers:[2,4],pendingMeritEarnings:[{number:1,earnedAt:'2020-01-01T00:00:00Z',source:'earned'},{number:2,earnedAt:'2026-12-08T06:30:00Z',source:'earned'},{number:4,earnedAt:null,source:'unknown'}]}]});
+ assert.match(root.innerHTML,/<details class="merit-dialog__earned"><summary>Earning dates \(2\)/);
+ assert.match(root.innerHTML,/Earning time unavailable/);
+ assert.doesNotMatch(root.innerHTML,/1 Jan 2020/);
 });
