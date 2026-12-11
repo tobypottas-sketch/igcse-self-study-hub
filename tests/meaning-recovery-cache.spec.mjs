@@ -15,11 +15,12 @@ const classesProduction = '80afc38a47f66f353e574675b2fbfa1fe101d1f8';
 const currentProduction = '61ccbf6d2fa5611ceab2d4e629d37aa9b247fd06';
 const adaptiveVersion = 'adaptive-v3-2c-v1';
 const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
-const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-usage-calendar-v1-homework-editor-v1-merit-dates-v1-startup-r1';
+const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-usage-calendar-v1-homework-editor-v1-merit-dates-v1-startup-r1-homework-revision-p0-r1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v3'],
   ['src/app.js', hubVersion],
+  ['src/vocabulary/data.js', 'homework-revision-p0-r1'],
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
   ['src/views/admin.js', 'numbered-merits-v2'],
@@ -46,9 +47,9 @@ const releaseModules = new Map([
   ['src/reporting/lifetime-practice.js', 'last-practice-v1'],
   ['src/reporting/student-progress-overview.js', 'class-teacher-names-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1'],
   ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1'],
   ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'],
   ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
@@ -216,7 +217,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const entry = await (await fetch(url)).text();
         return entry.match(/import\('\.\/(homework\/centre\.js\?[^']+)'\)/)?.[1];
       }, hubVersion);
-      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1');
+      assert.equal(homeworkRevision, lazyHomework.slice(4) + '?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1');
       assert.ok(!hits.some(url=>['/src/admin/sandbox-shop.js','/src/admin/sandbox-student-data.js'].some(path=>url.startsWith(path))), 'Admin sandbox stays off the shared startup path');
       assert.ok(!hits.some(url => url.split('?')[0] === '/' + lazyRewardsSandbox), 'Student rewards sandbox stays off the shared startup path');
       assert.ok(!hits.some(url=>url.split('?')[0]==='/'+lazyVocabularyUsage),'Vocabulary Usage stays off shared startup');
@@ -237,7 +238,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && !separateEntryModules(path) && ![edgeOnly, operatorOnly, meritV3OperatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        const expectedUrls = path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
+        const expectedUrls = path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
         const actualUrls = [...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort();

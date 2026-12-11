@@ -42,7 +42,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   await failed.locator('#hub-startup-error').waitFor({state:'visible'});
   assert.equal(documents,2);
   assert.equal(await failed.locator('#hub-startup-code').textContent(),'HUB-START-02');
-  assert.match(await failed.locator('#hub-startup-details').textContent(),/Release: 2026\.12\.10-r1/);
+  assert.match(await failed.locator('#hub-startup-details').textContent(),/Release: 2026\.12\.11-r1/);
   const previous=failed.url();
   mode='success';
   await failed.waitForTimeout(10);

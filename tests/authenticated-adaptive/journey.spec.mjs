@@ -300,7 +300,7 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
     },{anon});
     await page.getByRole('heading',{name:'Browser-published homework'}).waitFor();
     const card = page.locator('article').filter({hasText:'Unit 4 recall'});
-    assert.equal(await card.getByRole('link',{name:'Start homework',exact:true}).getAttribute('href'),'./vocabulary.html?unit=4&pathway=context');
+    assert.match(await card.getByRole('link',{name:'Start homework',exact:true}).getAttribute('href'),/^\.\/vocabulary\.html\?unit=4&pathway=context&homework=[0-9a-f-]{36}$/i);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
     await page.close();
   }

@@ -62,7 +62,7 @@ function progressBar(count, target) {
   return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="Missions completed"></progress><span>${count}/${target} missions</span></div>`;
 }
 
-export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, practiceHref = (unit, pathway) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}` }) {
+export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
   mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   mount.querySelector('[data-hw-back]').onclick = onBack;
@@ -125,7 +125,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         <label>Pathway<select name="pathway" required></select></label>
         <label>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
         <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
-        </div></section>
+        </div><p data-hw-mastered-warning role="status" hidden></p></section>
         <section class="hw-form-panel" aria-labelledby="hw-audience">${panelHeading('hw-audience', 'people', 'Who is it for?', 'recipients')}
         <fieldset class="hw-class-picker"><legend>Select classes</legend><div class="hw-class-toolbar"><strong data-hw-class-count role="status">0 classes selected</strong><div><button type="button" class="button" data-hw-select-all>Select all</button> <button type="button" class="button" data-hw-clear-all>Clear selection</button></div></div><div class="hw-class-groups" data-columns="${Math.max(1,Math.min(3,grouped.length))}">${grouped.length?Array.from({length:Math.min(3,grouped.length)},(_,column)=>`<div class="hw-grade-column">${grouped.map(([name,members],i)=>({name,members,i})).filter(({i})=>Math.min(i,2)===column).map(({name,members,i})=>`<section class="hw-class-group" aria-label="${h(name)}"><label class="hw-check hw-class-group-title"><input type="checkbox" data-hw-grade="${i}"> ${h(name)}</label><div class="hw-class-grid">${members.map(c=>`<label class="hw-check"><input type="checkbox" name="class" value="${h(c.id)}"> ${h(c.name)}</label>`).join('')}</div></section>`).join('')}</div>`).join(''):'<p>No authorised classes available.</p>'}</div><p data-hw-class-summary>Select at least one class.</p></fieldset>
         <fieldset class="hw-recipients"><legend>Recipients</legend><div class="hw-recipient-options">
@@ -174,12 +174,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       }
     };
     chooseButton.onclick=()=>{if(!rosterReady)return;search.value='';filterStudents();picker.showModal();search.focus();};
-    const closePicker=()=>{saveSelections();updateStudentSummary();picker.close();};
+    const closePicker=()=>{saveSelections();updateStudentSummary();void updateMasteredWarning();picker.close();};
     picker.querySelector('[data-hw-close-picker]').onclick=closePicker;
     picker.querySelector('[data-hw-done-picker]').onclick=closePicker;
     picker.addEventListener('close',()=>{saveSelections();updateStudentSummary();if(!chooseButton.disabled&&!recipientSummary.hidden)chooseButton.focus();});
     search.oninput=filterStudents;
-    recipientList.addEventListener('change',()=>{saveSelections();updateStudentSummary();});
+    recipientList.addEventListener('change',()=>{saveSelections();updateStudentSummary();void updateMasteredWarning();});
     recipientList.addEventListener('click',event=>{
       const action=event.target.closest('[data-hw-roster-action]');if(!action)return;
       const section=action.closest('[data-hw-class-roster]');
@@ -191,6 +191,39 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.elements.pathway.innerHTML = VOCABULARY_PATHWAYS.filter(path => unit?.pathways.includes(path.id))
         .map(path => option(path.id,path.label)).join('');
     };
+
+    let warningRequest = 0;
+    const updateMasteredWarning = async () => {
+      const token = ++warningRequest;
+      const notice = form.querySelector('[data-hw-mastered-warning]');
+      const selectedClasses = chosen();
+      const unit = Number(form.elements.unit.value);
+      const pathway = form.elements.pathway.value;
+      if (!selectedClasses.length || !pathway) { notice.hidden = true; return; }
+      notice.hidden = false;
+      notice.textContent = 'Checking who has already mastered this pathway…';
+      try {
+        const counts = await Promise.all(selectedClasses.map(async cls => {
+          const recipients = form.elements.scope.value === 'selected'
+            ? [...(selection.get(cls.id) ?? [])].filter(id => (rosters.get(cls.id) ?? []).some(s => s.id === id))
+            : null;
+          if (recipients && !recipients.length) return 0;
+          const response = await client.rpc('homework_mastered_count', {
+            p_class:cls.id, p_unit:unit, p_pathway:pathway, p_students:recipients
+          });
+          if (response.error || !Number.isInteger(response.data)) throw new Error('Mastery count unavailable');
+          return response.data;
+        }));
+        if (token !== warningRequest) return;
+        const total = counts.reduce((sum,count) => sum + count,0);
+        notice.textContent = total
+          ? `${total} ${total===1?'student has':'students have'} already mastered this pathway. ${total===1?'This student':'These students'} will complete revision missions to fulfil the homework.`
+          : 'No selected students have already mastered this pathway. Students who reach mastery during homework can switch to revision.';
+      } catch {
+        if (token === warningRequest) notice.textContent = 'Mastery counts are temporarily unavailable. Mastered students can still complete revision missions.';
+      }
+    };
+
     const updateRoster = async () => {
       const token=++generation, selected=chosen();
       saveSelections();
@@ -211,16 +244,17 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         recipientList.innerHTML=selected.map((c,i)=>`<details data-hw-class-roster="${h(c.id)}"${i===0?' open':''}><summary><svg class="hw-picker-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><strong>${h(c.name)}</strong><span data-hw-roster-count>0 selected</span></summary><div class="hw-roster-actions"><button type="button" class="button" data-hw-roster-action="all">Select all in this class</button><button type="button" class="button" data-hw-roster-action="clear">Clear this class</button></div><div class="hw-student-grid">${studentOptions(rosters.get(c.id))}</div><p data-hw-no-match hidden>No matching eligible students.</p></details>`).join('');
         for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))for(const input of section.querySelectorAll('input'))input.checked=selection.get(section.dataset.hwClassRoster)?.has(input.value)??false;
         rosterReady=true;
-        saveSelections();updateStudentSummary();filterStudents();
+        saveSelections();updateStudentSummary();filterStudents();void updateMasteredWarning();
       }catch(error){if(token===generation)recipientList.textContent=error.message;}
     };
-    form.elements.unit.onchange=updatePathways;
+    form.elements.unit.onchange=()=>{updatePathways();void updateMasteredWarning();};
+    form.elements.pathway.onchange=()=>void updateMasteredWarning();
     form.querySelector('[data-hw-select-all]').onclick=()=>{inputs.forEach(x=>x.checked=true);updateRoster();};
     form.querySelector('[data-hw-clear-all]').onclick=()=>{inputs.forEach(x=>x.checked=false);updateRoster();};
     form.addEventListener('change',event=>{
       if(event.target.name==='class')updateRoster();
       if(event.target.hasAttribute('data-hw-grade')){const members=grouped[Number(event.target.dataset.hwGrade)][1];inputs.filter(x=>members.some(c=>c.id===x.value)).forEach(x=>x.checked=event.target.checked);updateRoster();}
-      if(event.target.name==='scope'){recipientSummary.hidden=form.elements.scope.value!=='selected';updateStudentSummary();}
+      if(event.target.name==='scope'){recipientSummary.hidden=form.elements.scope.value!=='selected';updateStudentSummary();void updateMasteredWarning();}
     });
     if (source) {
       form.elements.title.value = source.title;
@@ -315,7 +349,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     dialog.setAttribute('aria-labelledby','hw-edit-title');
     dialog.innerHTML = `<header class="hw-edit-header"><div><h2 id="hw-edit-title">${icon('pencil')} Edit assignment</h2><p>${h(assignment.class_name)}</p></div><button type="button" class="button hw-edit-close" aria-label="Close editor">${icon('close')}</button></header>
       <form class="hw-form" data-hw-edit>
-        <div class="hw-edit-body"><section class="hw-edit-task"><span>ASSIGNED TASK</span><strong>${h(requirements(assignment))}</strong><small>Existing task and student progress remain unchanged.</small></section>
+        <div class="hw-edit-body"><section class="hw-edit-task"><span>ASSIGNED TASK</span><strong>${h(requirements(assignment))}</strong><small>Existing task and student progress remain unchanged.</small><p data-hw-edit-mastered-warning role="status" hidden></p></section>
         <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
         <label>Instructions<textarea name="instructions" maxlength="4000" rows="4">${h(assignment.instructions??'')}</textarea></label>
         <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
@@ -325,6 +359,22 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     content.append(dialog);
     const form=dialog.querySelector('form'), save=form.querySelector('[type="submit"]'), error=dialog.querySelector('[role="alert"]');
     let saving=false;
+    const editWarning=dialog.querySelector('[data-hw-edit-mastered-warning]');
+    void (async()=>{
+      const details=(await homeworkRpc(client,'homework_read',{p_assignment:assignment.id}))[0];
+      const recipients=details?.students?.map(student=>student.student_id) ?? [];
+      if (!recipients.length || !dialog.isConnected) return;
+      const response=await client.rpc('homework_mastered_count',{
+        p_class:assignment.class_id,p_unit:assignment.unit_number,
+        p_pathway:assignment.pathway_id,p_students:recipients
+      });
+      if (response.error || !Number.isInteger(response.data) || !dialog.isConnected) return;
+      const count=response.data;
+      editWarning.hidden=false;
+      editWarning.textContent=count
+        ? `${count} ${count===1?'recipient has':'recipients have'} already mastered this pathway. ${count===1?'This student':'These students'} can fulfil this homework through revision missions.`
+        : 'Students who have already mastered this pathway can still fulfil this homework through revision.';
+    })().catch(()=>{});
     const close=()=>{if(!saving)dialog.close();};
     dialog.querySelector('.hw-edit-close').onclick=close;
     dialog.querySelector('[data-hw-editor-cancel]').onclick=close;
@@ -507,7 +557,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           </section>
           <div class="hw-learner-deadline">${icon('calendar')} <span class="hw-learner-deadline-copy"><strong>Deadline</strong><span>${h(dateLabel(a.due_at))} <small>· China time</small></span></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
           <div class="hw-learner-progress"><div><strong>Your progress</strong></div>${progressBar(student?.mission_count,a.mission_target)}</div>
-          <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="${h(practiceHref(a.unit_number, a.pathway_id))}">${student?.mission_count?'Continue homework':'Start homework'} <span aria-hidden="true">→</span></a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
+          <footer class="hw-learner-footer">${!complete&&!closed?`<a class="button button--primary" href="${h(practiceHref(a.unit_number, a.pathway_id, a.id))}">${student?.mission_count?'Continue homework':'Start homework'} <span aria-hidden="true">→</span></a>`:`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?'Practice completed':'Assignment closed'}</span>`}</footer></article>`);
       }
       const outstanding=[...groups.overdue,...groups.upcoming];
       content.innerHTML = `<section class="hw-learner-summary" aria-label="Your homework overview">${metric('Upcoming',groups.upcoming.length)}${metric('Overdue',groups.overdue.length,'danger')}${metric('Completed',finished,'good')}</section>
