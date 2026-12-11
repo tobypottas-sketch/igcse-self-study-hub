@@ -349,7 +349,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     dialog.setAttribute('aria-labelledby','hw-edit-title');
     dialog.innerHTML = `<header class="hw-edit-header"><div><h2 id="hw-edit-title">${icon('pencil')} Edit assignment</h2><p>${h(assignment.class_name)}</p></div><button type="button" class="button hw-edit-close" aria-label="Close editor">${icon('close')}</button></header>
       <form class="hw-form" data-hw-edit>
-        <div class="hw-edit-body"><section class="hw-edit-task"><span>ASSIGNED TASK</span><strong>${h(requirements(assignment))}</strong><small>Existing task and student progress remain unchanged.</small></section>
+        <div class="hw-edit-body"><section class="hw-edit-task"><span>ASSIGNED TASK</span><strong>${h(requirements(assignment))}</strong><small>Existing task and student progress remain unchanged.</small><p data-hw-edit-mastered-warning role="status" hidden></p></section>
         <label>Title<input name="title" required maxlength="120" value="${h(assignment.title)}"></label>
         <label>Instructions<textarea name="instructions" maxlength="4000" rows="4">${h(assignment.instructions??'')}</textarea></label>
         <label>Deadline (China time)<input name="due" type="datetime-local" min="${localInput(assignment.due_at)}" value="${localInput(assignment.due_at)}" required></label>
@@ -359,6 +359,22 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     content.append(dialog);
     const form=dialog.querySelector('form'), save=form.querySelector('[type="submit"]'), error=dialog.querySelector('[role="alert"]');
     let saving=false;
+    const editWarning=dialog.querySelector('[data-hw-edit-mastered-warning]');
+    void (async()=>{
+      const details=(await homeworkRpc(client,'homework_read',{p_assignment:assignment.id}))[0];
+      const recipients=details?.students?.map(student=>student.student_id) ?? [];
+      if (!recipients.length || !dialog.isConnected) return;
+      const response=await client.rpc('homework_mastered_count',{
+        p_class:assignment.class_id,p_unit:assignment.unit_number,
+        p_pathway:assignment.pathway_id,p_students:recipients
+      });
+      if (response.error || !Number.isInteger(response.data) || !dialog.isConnected) return;
+      const count=response.data;
+      editWarning.hidden=false;
+      editWarning.textContent=count
+        ? `${count} ${count===1?'recipient has':'recipients have'} already mastered this pathway. ${count===1?'This student':'These students'} can fulfil this homework through revision missions.`
+        : 'Students who have already mastered this pathway can still fulfil this homework through revision.';
+    })().catch(()=>{});
     const close=()=>{if(!saving)dialog.close();};
     dialog.querySelector('.hw-edit-close').onclick=close;
     dialog.querySelector('[data-hw-editor-cancel]').onclick=close;
