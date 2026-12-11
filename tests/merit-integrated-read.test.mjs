@@ -34,7 +34,7 @@ test('missing read RPC falls back; other errors propagate without fallback',asyn
 test('homepage notifier uses the scoped fast read with legacy fallback and cache-busted modules',async()=>{
  const fs=await import('node:fs');
  const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
- assert.match(app,/import \{ refreshFastMeritSnapshot \} from '\.\/admin\/fast-merit-snapshot\.js\?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2'/);
+ assert.match(app,/import \{ refreshFastMeritSnapshot \} from '\.\/admin\/fast-merit-snapshot\.js\?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2-merit-dates-v1'/);
  assert.match(app,/refreshFastMeritSnapshot\(client,\{all:false,fallback:legacyMerits,previous:meritSnapshot,revision:meritRevision,onScopeChange\}\)/);
  assert.match(fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),/src\/app\.js\?v=battle-invitations-release-v1-homework/);
  assert.match(fs.readFileSync(new URL('../src/vocabulary/merits.js',import.meta.url),'utf8'),/pathway-view-model\.js\?v=merit-fast-v1/);
@@ -90,4 +90,12 @@ test('a changed scope is cleared before a replacement read that can fail',async(
   previous:{students:[{studentId:'revoked'}]},revision,onScopeChange:()=>calls.push('clear')
  }),error=>error===failure);
  assert.deepEqual(calls,[revision,'clear',null]);
+});
+
+test('numbered staff snapshot preserves pending earning metadata',async()=>{
+ const entry={number:2,earnedAt:'2026-12-11T01:00:00Z',source:'earned'};
+ const data={state:'numbered',numbered:{assignedClassCount:1,students:[{studentId:'s1',displayName:'Fixture',className:'Class',pendingNumbers:[2],pendingEarnings:[entry]}]}};
+ const result=await refreshFastMeritSnapshot({rpc:async()=>({data})});
+ assert.deepEqual(result.snapshot.students[0].pendingMeritEarnings,[entry]);
+ assert.deepEqual(result.snapshot.students[0].pendingMeritNumbers,[2]);
 });
