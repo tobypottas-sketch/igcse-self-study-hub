@@ -1111,7 +1111,7 @@ async function startHomeworkActivity(continueHistory = false) {
   await refreshSetRows();
   const step = pathwayStep(assignment.pathway_id);
   if (!step.available) throw new Error('This assigned pathway is not published yet.');
-  if (!step.firstPassComplete) return startPathwaySession(assignment.pathway_id, continueHistory, null, false, true);
+  if (!step.firstPassComplete) return runAfterSaves(() => startPathwaySession(assignment.pathway_id, continueHistory, null, false, true));
   return startAssignedRevision(assignment.pathway_id, continueHistory);
 }
 async function startAssignedRevision(pathwayId, continueHistory = false) {
