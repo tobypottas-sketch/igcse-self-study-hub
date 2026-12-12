@@ -61,3 +61,29 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   assert.doesNotMatch(await callback.locator('#hub-startup-details').textContent(),/synthetic-test/);
  });
 }
+
+// A delayed application graph must not be classified as missing at the old 20-second boundary.
+test('slow startup watchdog keeps the shell visible then recovers', async () => {
+ const vm = await import('node:vm');
+ const elements = new Map();
+ const handlers = new Map();
+ const timers = new Map();
+ let id=0;
+ const element = key => { if(!elements.has(key)) elements.set(key,{hidden:true,style:{},addEventListener(){},getAttribute(){return 'test';},focus(){}}); return elements.get(key); };
+ const window={location:{href:'https://example.test/'},history:{replaceState(){}},setTimeout(fn,ms){timers.set(++id,{fn,ms});return id;},clearTimeout(key){timers.delete(key);},addEventListener(name,fn){handlers.set(name,fn);},removeEventListener(name){handlers.delete(name);}};
+ const document={getElementById:element};
+ element('app').hidden=false;
+ const script=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+ vm.runInNewContext(script,{window,document,navigator:{userAgent:'test',onLine:true},URL,URLSearchParams,Date});
+ [...timers.values()].find(x=>x.ms===20000).fn();
+ assert.equal(element('hub-startup-slow').hidden,false);
+ assert.equal(element('hub-startup-error').hidden,true);
+ assert.equal(element('app').hidden,false);
+ [...timers.values()].find(x=>x.ms===90000).fn();
+ assert.equal(element('hub-startup-error').hidden,false);
+ assert.equal(element('hub-startup-code').textContent,'HUB-START-03');
+ handlers.get('hub:startup-complete')();
+ assert.equal(element('app').hidden,false);
+ assert.equal(element('hub-startup-slow').hidden,true);
+ assert.equal(element('hub-startup-error').hidden,true);
+});

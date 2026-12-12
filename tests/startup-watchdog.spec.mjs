@@ -41,7 +41,7 @@ test('main module failure immediately shows diagnostics and retry recovers', asy
   expect(new URL(page.url()).searchParams.has('hub_retry')).toBe(false);
 });
 
-test('intermediate content stays under the 20-second watchdog and late startup restores the Hub', async ({ page }) => {
+test('slow startup remains visible at 20 seconds; bounded timeout and late startup recovery', async ({ page }) => {
   await freezeClock(page);
   let resume;
   const pending = new Promise(resolve => { resume = resolve; });
@@ -62,6 +62,10 @@ test('intermediate content stays under the 20-second watchdog and late startup r
     await page.clock.runFor(19_999);
     await expect(panel(page)).toBeHidden();
     await page.clock.runFor(1);
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('#hub-startup-slow')).toBeVisible();
+    await expect(page.locator('#app')).toBeVisible();
+    await page.clock.runFor(70_000);
     await expect(panel(page)).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('HUB-START-03');
     await expect(page.locator('#app')).toBeHidden();
