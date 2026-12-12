@@ -241,6 +241,25 @@ test('REFRESH AFTER COMPLETION, settlement never ran: the finished mission is se
   assert.notEqual(b.state.session.missionId, finishedId); assert.equal(b.state.session.completedTargetIds.length, 0);
   assert.equal(server.log.at(-1).forceNew, true);
 });
+test('EXPIRED COMPLETED CACHE: failed settlement cannot abandon the original server mission', async () => {
+  const storage = installStorage(); const server = fakeServer();
+  const a = harness(options(server)); await a.run("startPathwaySession('meaning')"); await answerAll(a, 10);
+  const finishedId = a.state.session.missionId;
+  // Remove only the short-lived mission layout, leaving the durable completion intent.
+  for (const key of storage.keys()) if (!key.startsWith('vocab.settlement.v1.')) storage.delete(key);
+  assert.ok([...storage.keys()].some(key=>key.startsWith('vocab.settlement.v1.')));
+  let available=false; const recorded=[];
+  const b = harness(options(server,{recordMission:id=>{recorded.push(id); if(!available)return null; server.complete();return {mission_id:id};}}));
+  const starts=server.log.length;
+  await assert.rejects(()=>b.run("startPathwaySession('meaning')"),/awaiting server verification/);
+  assert.equal(server.log.length,starts,'no mission start may abandon the expired completed mission');
+  assert.deepEqual(recorded,[finishedId]);
+  available=true;
+  await b.run("startPathwaySession('meaning')");
+  assert.deepEqual(recorded,[finishedId,finishedId]);
+  assert.notEqual(b.state.session.missionId,finishedId);
+  assert.ok(![...storage.keys()].some(key=>key.startsWith('vocab.settlement.v1.')));
+});
 test('REFRESH AFTER COMPLETION, settlement succeeded (start row closed): a fresh mission, the closed one is not resumed', async () => {
   installStorage(); const server = fakeServer();
   const a = harness(options(server)); await a.run("startPathwaySession('meaning')"); await answerAll(a, 10);

@@ -1014,7 +1014,20 @@ function beginSession(request) {
   const finish = (acquired, req, atSlot) => commitSession(req, acquired, atSlot);
   // A mission that has just finished is still open on the server until its settlement returns; starting the next one waits for that, so
   // "Continue" can never resume the mission the student has only just completed.
-  return Promise.resolve(state.settling).then(() => acquireMission({ start:startMission, userKey:state.userKey, slot, familyId, forceNew }))
+  // A durable completion intent may outlive the layout cache. Never let a new
+  // start abandon that server mission just because its local layout expired.
+  const recoverExpiredIntent = async () => {
+    if (!state.userKey) return;
+    const journal = createMissionSettlementJournal(state.userKey);
+    const pending = journal.read().filter(record => record.slot.unitNumber === slot.unitNumber && record.slot.kind === slot.kind && record.slot.pathwayId === slot.pathwayId && (forceNew || loadMission(state.userKey, record.slot)?.missionId !== record.missionId));
+    for (const record of pending) {
+      const settled = await Promise.resolve(recordVocabularyMission(state.client, record.missionId)).catch(() => null);
+      if (!settled) throw new Error('Mission answers are saved, but completion is awaiting server verification. Try again before starting a new mission.');
+      if (loadMission(state.userKey, record.slot)?.missionId === record.missionId) clearMission(state.userKey, record.slot);
+      journal.remove(record.missionId);
+    }
+  };
+  return Promise.resolve(state.settling).then(recoverExpiredIntent).then(() => acquireMission({ start:startMission, userKey:state.userKey, slot, familyId, forceNew }))
     .then(acquired => {
       if (acquired.status !== 'ready') throw unavailable(acquired);
       // A cached mission whose ten targets are all finished was never settled (the page closed or the request failed). It is settled once
