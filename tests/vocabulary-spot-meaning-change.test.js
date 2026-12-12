@@ -203,7 +203,7 @@ test('9. Staff Preview and the student flow share one marking contract', () => {
   assert.equal((app.match(/markCuratedAnswer\(/g) ?? []).length, 1, 'one marking call site, shared by preview and students');
   assert.equal((app.match(/function markVocabularyAttemptLocally\(/g) ?? []).length, 1);
   assert.match(app, /acceptedAnswers:reference\.acceptedAnswers \?\? \[\], distractors:reference\.distractors \?\? \[\]/);
-  assert.match(app, /if\s*\(!state\.preview\)\s+void\s+persistVocabularyAttempt\(/);
+  assert.match(app, /if\s*\(!state\.preview\)\s*\{\s*try\s*\{\s*void\s+persistVocabularyAttempt\(/);
   assert.doesNotMatch(app, /state\.preview[^;\n]{0,80}markCuratedAnswer|markCuratedAnswer[^;\n]{0,80}state\.preview/);
   assert.match(app, /activityVariantId:current\.question\.activityVariantId \?\? null/);
 });

@@ -176,7 +176,7 @@ test('every wait on persistence is accounted for in app.js', async () => {
   }
   // Allowed: finishing (required), starting a session after leaving mid-save (required), opening a unit while blocked,
   // the explicit retry button, the blocked-backlog guard in Next. Nothing else may wait on the queue.
-  const allowed = new Set(['finishSessionWhenSaved', 'runAfterSaves', 'openUnit', 'advanceToNextQuestion', '<event handler>']);  // the last one is the explicit "Try saving again" button
+  const allowed = new Set(['finishSessionWhenSaved', 'runAfterSaves', 'openUnit', 'advanceToNextQuestion', 'initialise', '<event handler>']);  // the last one is the explicit "Try saving again" button
   assert.ok(where.length >= 4);
   for (const name of where) assert.ok(allowed.has(name), `unexpected persistence wait in ${name}()`);
   assert.doesNotMatch(app.match(/async function advanceToNextQuestion\(\) \{[\s\S]*?\n\}/)[0], /settled\(\)/);

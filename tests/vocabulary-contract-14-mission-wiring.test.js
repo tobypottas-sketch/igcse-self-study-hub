@@ -12,7 +12,7 @@ import { isSolvedOrder } from '../src/vocabulary/tile-order.js';
 // A browser-like localStorage shared by every "page load" in a test (this is what survives a refresh).
 function installStorage() {
   const data = new Map();
-  globalThis.localStorage = { getItem: key => (data.has(key) ? data.get(key) : null), setItem: (key, value) => { data.set(key, String(value)); }, removeItem: key => { data.delete(key); }, clear: () => data.clear() };
+  globalThis.localStorage = { get length(){return data.size;}, key:i=>[...data.keys()][i]??null, getItem: key => (data.has(key) ? data.get(key) : null), setItem: (key, value) => { data.set(key, String(value)); }, removeItem: key => { data.delete(key); }, clear: () => data.clear() };
   return data;
 }
 // The server side of start_vocabulary_mission: one open mission per slot, new ones get a fresh id + seed.
@@ -231,9 +231,13 @@ test('REFRESH AFTER COMPLETION, settlement never ran: the finished mission is se
   installStorage(); const server = fakeServer(); const recorded = [];
   const a = harness(options(server)); await a.run("startPathwaySession('meaning')"); await answerAll(a, 10);
   const finishedId = a.state.session.missionId;
-  const b = harness(options(server, { recordMission: id => { recorded.push(id); return null; } }));       // settlement keeps failing
+  let available=false;
+  const b = harness(options(server, { recordMission: id => { recorded.push(id); if(!available)return null; server.complete(); return {mission_id:id}; } }));
+  await assert.rejects(()=>b.run("startPathwaySession('meaning')"),/awaiting server verification/);
+  assert.equal(server.minted(),1,'no replacement while settlement is unconfirmed');
+  available=true;
   await b.run("startPathwaySession('meaning')");
-  assert.deepEqual(recorded, [finishedId], 'settled exactly once on the way past');
+  assert.deepEqual(recorded, [finishedId,finishedId], 'retry settles the same mission');
   assert.notEqual(b.state.session.missionId, finishedId); assert.equal(b.state.session.completedTargetIds.length, 0);
   assert.equal(server.log.at(-1).forceNew, true);
 });
