@@ -72,8 +72,8 @@ test('Microsoft SSO initiation and failed callback stay on the local bundle', as
 });
 
 test('failed Supabase bundle load shows a retry that recovers after connectivity returns', async ({ page }) => {
-  let failures = 1;
-  await page.route('**/src/vendor/supabase-*.js', route => failures-- > 0 ? route.abort('internetdisconnected') : route.continue());
+  let failures = 2; // both the original and automatic fresh-URL import must fail before manual recovery
+  await page.route('**/src/vendor/supabase-*.js*', route => failures-- > 0 ? route.abort('internetdisconnected') : route.continue());
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await expect(page.getByRole('alert')).toContainText('HUB-START-01');
   await page.getByRole('button', { name: 'Try again' }).click();

@@ -20,7 +20,7 @@ export async function mockVocabularyStudent(page, saveMode = 'success', { homewo
     window.vocabularyAttempts = [];
     window.settleVocabularySave = null;
     const client = {
-      auth:{ getUser:async () => ({ data:{ user:{ id:'navigation-student' } } }) },
+      auth:{ getUser:async () => ({ data:{ user:{ id:'navigation-student' } } }), getSession:async()=>({data:{session:{user:{id:'navigation-student'},access_token:'synthetic-fixture-token'}}}) },
       from(name) {
         const query = { then(resolve) { resolve({ data:tables[name] ?? [] }); } };
         for (const method of ['select','eq','in','order','single','insert']) query[method] = () => query;

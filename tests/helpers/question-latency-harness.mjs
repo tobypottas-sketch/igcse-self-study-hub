@@ -75,7 +75,7 @@ async function invoke(name, { body }) {
   return { data:result, error:null };
 }
 export async function getSupabaseClient() {
-  return { auth:{ getUser:async () => ({ data:{ user:{ id:'u1' } }, error:null }) }, from:builder, functions:{ invoke } };
+  return { auth:{ getUser:async () => ({ data:{ user:{ id:'u1' } }, error:null }), getSession:async()=>({data:{session:{user:{id:'u1'},access_token:'synthetic-fixture-token'}},error:null}) }, from:builder, functions:{ invoke } };
 }
 `;
 
