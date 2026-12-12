@@ -687,8 +687,10 @@ const BANK:Question[]=[
 {"id":"approved-u13-determination","unit":13,"prompt":"What does “determination” mean?","options":["weak hesitation","firm resolve to keep trying and achieve a goal despite setbacks","quick surrender","total indifference"],"correct":1}
 ];
 // Replaced in the private deployment bundle after review. Never commit the live bank.
+// Private archives resolve existing match IDs but are never eligible for new matches.
+const ARCHIVED_PRIVATE_BANK:Question[]=[];
 const CURRENT_BANK:Question[]=[];
-const map=new Map([...LEGACY_BANK,...BANK,...CURRENT_BANK].map(q=>[q.id,q]));
+const map=new Map([...LEGACY_BANK,...BANK,...ARCHIVED_PRIVATE_BANK,...CURRENT_BANK].map(q=>[q.id,q]));
 function questionFor(id:string|undefined):Question|undefined {
  if(!id)return undefined;
  const [base,order]=id.split(':');
