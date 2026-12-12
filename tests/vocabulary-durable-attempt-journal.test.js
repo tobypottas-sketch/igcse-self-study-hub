@@ -52,3 +52,10 @@ test('corrupt journal blocks submission without deleting evidence',async()=>{
   let sent=0;const q=createAttemptPersistence({journal:createAttemptJournal('student-a',()=>disk),submit:async()=>{sent++;}});
   assert.equal(q.blocked,true);assert.equal(await q.retry(),false);assert.equal(sent,0);assert.equal(disk.length,1);
 });
+
+test('mission cache is not abandoned on an unconfirmed settlement',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const app=readFileSync(new URL('../src/vocabulary/app.js',import.meta.url),'utf8');
+ assert.match(app,/if \(!settled\) throw new Error\('Mission answers are saved/);
+ assert.match(app,/loadMission\(state.userKey, settlementSlot\)\?\.missionId === missionId/);
+});

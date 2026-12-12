@@ -20,7 +20,10 @@ const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
   ['src/vocabulary/exam-connections.js', 'exam-connections-v3'],
   ['src/app.js', hubVersion],
-  ['src/vocabulary/data.js', 'homework-revision-p0-r1'],
+  ['src/vocabulary/data.js', 'homework-revision-p0-r1-durable-p0-v1'],
+  ['src/supabase.js', null],
+  ['src/vocabulary/attempt-persistence.js','durable-p0-v1'],
+  ['src/vocabulary/foundational-interactions.js','durable-p0-v1'],
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
   ['src/views/admin.js', 'numbered-merits-v2'],
@@ -47,11 +50,11 @@ const releaseModules = new Map([
   ['src/reporting/lifetime-practice.js', 'last-practice-v1'],
   ['src/reporting/student-progress-overview.js', 'class-teacher-names-v1'],
   ['src/admin/credential-print.js', 'credential-failure-details-v1'],
-  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1'],
+  ['src/vocabulary/router.js', 'adaptive-v3-2c-v1-xp-ledger-student-unit4-homework-invitation-recovery-v1-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-performance-r1-invitation-style-v1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-unified-reporting-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1-durable-p0-v1'],
   ['src/vocabulary/battle-invitations.js', 'invitation-style-v1'],
-  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1'],
+  ['src/vocabulary/app.js', 'adaptive-v3-2c-v1-xp-student-ledger-unit4-homework-compact-shop-preview-layout-v2-active-learning-v2-r3-adaptive-init-r1-adaptive-visual-r1-toolbar-gallery-v1-click-v1-merit-integrity-v1-exam-v1-numbered-merits-v2-sandbox-v1-skills-v2-portrait-effects-v1-unit-entry-scroll-v1-pathway-alignment-v1-homework-revision-p0-r1-durable-p0-v1'],
   ['src/vocabulary/adaptive-journey.js', 'adaptive-v3-2c-v1-init-r1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'],
-  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1'],
+  ['src/vocabulary/views.js', 'unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1-durable-p0-v1'],
   ['src/vocabulary/pathway-question-progress.js', 'adaptive-visual-r1'],
   ['src/vocabulary/engagement-model.js', 'adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2'],
   ['src/vocabulary/rewards-leaderboard-modal.js', 'player-avatars-v1'],
@@ -240,7 +243,8 @@ for (const [label, previousRelease, priorHubVersion] of [
         const expected = '/' + path + (revision ? '?v=' + revision : '');
         const expectedUrls = path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
-          : path === 'src/vocabulary/views.js' ? [expected, '/' + path] : [expected];
+          : path === 'src/vocabulary/views.js' ? [expected, '/' + path, '/' + path + '?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1']
+          : path === 'src/vocabulary/attempt-persistence.js' ? [expected, '/' + path] : [expected];
         const actualUrls = [...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort();
         try {
           assert.deepEqual(actualUrls, expectedUrls.sort(), `${label}: ${path}`);

@@ -1010,7 +1010,7 @@ function beginSession(request) {
         return Promise.resolve(recordVocabularyMission(state.client, acquired.missionId)).catch(() => null).then(settled => {
           // Homework cannot silently discard completed evidence during a failed
           // settlement or offline retry; leave the cached mission recoverable.
-          if (request.homeworkRevision && !settled) throw new Error('Revision is saved locally but server verification is pending. Reopen the homework to retry.');
+          if (!settled) throw new Error('Mission answers are saved, but completion is awaiting server verification. Try again before starting a new mission.');
           clearMission(state.userKey, slot);
           return Promise.resolve(request.setStep ? refreshSetRows().catch(() => {}) : null).then(() => acquireMission({ start:startMission, userKey:state.userKey, slot, familyId, forceNew:true }));
         }).then(next => {
@@ -1474,9 +1474,10 @@ async function settleMission(missionId, { finishModel = null, setContext = null,
   let slot = root?.querySelector?.('[data-engagement-slot]') ?? null;
   const unitNumber = state.currentUnitNumber;
   let refreshed = null;
+  const settlementSlot = state.missionSlot;
   const row = await recordVocabularyMission(state.client, missionId);
   if (!row) throw new Error('Mission settlement has not yet been confirmed.');
-  if (row && state.missionSlot) clearMission(state.userKey, state.missionSlot);
+  if (row && settlementSlot && loadMission(state.userKey, settlementSlot)?.missionId === missionId) clearMission(state.userKey, settlementSlot);
   // The server has now applied (or refused) the mission to the Set. Read the authoritative state; if it disagrees with the projection the
   // screen was painted from, the screen is repainted from the server's state before anything else is added to it.
   let shownModel = finishModel;
