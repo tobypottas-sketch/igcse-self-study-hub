@@ -1323,6 +1323,15 @@ function handleAnswer(form, providedAnswer = null) {
     return;
   }
   if (current.question.stageVariant === 'missing-letters' && providedAnswer == null && !String(input?.value ?? '').trim()) { const notice = form?.querySelector?.('[data-tile-validation]'); if (notice) notice.textContent = 'Fill every missing letter before checking your answer.'; return; }
+  // Hidden answer controls do not participate in native required validation. Reject invalid wire values before marking, mastery changes or enqueueing.
+  if (!rawAnswer.trim() || rawAnswer.length > 500) {
+    let notice = form?.querySelector?.('[data-answer-validation]');
+    if (!notice && form) {
+      notice = document.createElement('p'); notice.className = 'vocab-inline-validation'; notice.dataset.answerValidation = 'true'; notice.setAttribute('role', 'alert'); form.append(notice);
+    }
+    if (notice) notice.textContent = !rawAnswer.trim() ? 'Choose or enter an answer before checking.' : 'Your answer is too long. Shorten it before checking.';
+    return;
+  }
   const previousGlobal = state.globalMastery[current.target.vocabularyId] ?? freshMastery(); const previousGlobalStatus = previousGlobal.status ?? 'new'; const review = Boolean(previousGlobal.reviewDueAt && new Date(previousGlobal.reviewDueAt).getTime() <= Date.now());
   // supportLevel feeds evidence exactly as before. declaredSupportLevel is what the browser tells the server about the question it served: a lower-stage recovery question is temporary support, as the pathway planner declared.
   const retrySupport = current.retry ? (current.support?.supportLevel ?? 'light') : 'none';
