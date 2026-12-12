@@ -22,5 +22,10 @@ test('immutable release URLs are deterministic, canonical and old documents reta
  const b=buildRelease({root,output:second,retain:[first]});assert.notEqual(a.version,b.version);assert.equal(b.retained,1);
  assert.equal(readFileSync(join(second,'releases',a.version,'src/shared.js'),'utf8'),'export const revision=1;');
  assert.equal(readFileSync(join(second,'releases',b.version,'src/shared.js'),'utf8'),'export const revision=2;');
+ assert.equal(readFileSync(join(second,'src/shared.js'),'utf8'),'export const revision=1;');
  assert.match(readFileSync(join(second,'vocabulary.html'),'utf8'),new RegExp('releases/'+b.version+'/src/app.js'));
+ put('src/shared.js','export const revision=3;');const third=join(temp,'third');const c=buildRelease({root,output:third,retain:[second]});assert.equal(c.retained,1);
+ assert.throws(()=>readFileSync(join(third,'releases',a.version,'src/shared.js')),{code:'ENOENT'});
+ assert.throws(()=>buildRelease({root,output:third}),/empty/);
+ assert.throws(()=>buildRelease({root,output:join(temp,'invalid'),retain:[first,second]}),/Only one/);
 });

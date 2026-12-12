@@ -1,0 +1,60 @@
+name: Publish verified immutable Pages release
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Verified target commit SHA (main history)'
+        required: true
+      previous_sha:
+        description: 'Previously published source commit SHA (main history)'
+        required: true
+      confirmation:
+        description: 'Type VERIFIED to confirm backend and exact-head release gates'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'VERIFIED'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Assemble verified target and previous release
+        env:
+          TARGET: ${{ inputs.target_sha }}
+          PRIOR: ${{ inputs.previous_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ && "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$TARGET" HEAD
+          git merge-base --is-ancestor "$PRIOR" HEAD
+          mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
+          git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
+          git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
+          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
+          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

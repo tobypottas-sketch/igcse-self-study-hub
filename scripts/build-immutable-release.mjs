@@ -19,6 +19,8 @@ export function canonicalizeImports(source){
 export function buildRelease({root,output,retain=[]}){
  root=resolve(root);output=resolve(output);
  if(output===root||output.startsWith(root+'/src/')||output.startsWith(root+'/content/')||output.startsWith(root+'/assets/'))throw Error('Use an isolated output directory.');
+ if(existsSync(output)&&readdirSync(output).length)throw Error('Release output must be empty; refusing stale retained files.');
+ if(retain.length>1)throw Error('Only one previous active release may be retained.');
  const paths=filesAt(root);
  const entries=paths.filter(p=>/^[^/]+\.html$/.test(p));
  if(!entries.includes('index.html'))throw Error('Missing Hub entry.');
@@ -28,7 +30,8 @@ export function buildRelease({root,output,retain=[]}){
  const retained=new Set();
  for(const previous of retain){
    const rootDir=resolve(previous,'releases');
-   for(const id of readdirSync(rootDir)){
+   const previousManifest=JSON.parse(readFileSync(resolve(previous,'release.json'),'utf8'));
+   for(const id of [previousManifest.version]){
      if(!/^[a-f0-9]{24}$/.test(id)||id===version||retained.has(id))continue;
      const manifest=JSON.parse(readFileSync(join(rootDir,id,'release.json'),'utf8'));
      if(manifest.version!==id)throw Error('Retained release manifest mismatch');
@@ -48,8 +51,14 @@ export function buildRelease({root,output,retain=[]}){
    const bytes=/\.m?js$/.test(path)?Buffer.from(canonicalizeImports(raw.toString('utf8'))):raw;
    write(base+'/'+path,bytes);published[path]=hash(bytes);
    // Legacy URLs remain available during migration. New entry documents exclusively use the immutable module namespace.
-   if(!entries.includes(path))write(path,raw);
+   if(!entries.includes(path)){
+     // Preserve the original mutable-URL namespace for tabs opened before the first immutable release.
+     // New pages import solely from the immutable graph. A retained build carries this bridge forward.
+     const legacy=retain.length?join(resolve(retain[0]),path):null;
+     write(path,legacy&&existsSync(legacy)&&statSync(legacy).isFile()?readFileSync(legacy):raw);
+   }
  }
+ if(retain.length){for(const path of filesAt(resolve(retain[0])))if(!paths.includes(path)&&!(/^[^/]+\.html$/.test(path)))write(path,readFileSync(join(resolve(retain[0]),path)));}
  function asset(path){
    const bare=path.replace(/^\.\//,'').split(/[?#]/)[0];
    if(!Object.hasOwn(hashes,bare)||/\.html$/.test(bare))return path;
@@ -65,7 +74,9 @@ export function buildRelease({root,output,retain=[]}){
  }
  write(base+'/release.json',JSON.stringify({version,files:published},null,2)+'\n');
  write('release.json',JSON.stringify({version,retained:[...retained],entryPages:entries},null,2)+'\n');
- return {version,files:paths.length,entries:entries.length,retained:retained.size};
+ function size(dir){return readdirSync(dir,{withFileTypes:true}).reduce((total,entry)=>total+(entry.isDirectory()?size(join(dir,entry.name)):statSync(join(dir,entry.name)).size),0);}
+ const bytes=size(output);if(bytes>900000000)throw Error('Pages candidate exceeds conservative 900 MB published-site budget: '+bytes);
+ return {version,files:paths.length,entries:entries.length,retained:retained.size,bytes};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const [root,output,...retain]=process.argv.slice(2);

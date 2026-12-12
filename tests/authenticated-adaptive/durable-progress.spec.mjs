@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createClient} from '../../src/vendor/supabase-2.117.3.js';
 import {createAttemptJournal,createAttemptPersistence} from '../../src/vocabulary/attempt-persistence.js';
 
@@ -53,11 +54,15 @@ test('expired still-open Set settles from real server evidence exactly once, wit
    const attemptId=crypto.randomUUID();
    const result=await post(a,{attemptId,expectedStudentId:a.id,occurrenceId:member.occurrence_id,contentSource:'item',primaryEvidenceTargetId:occurrence.vocabulary_id,questionType:'definition_to_word',rawAnswer:occurrence.vocabulary_items.term,pathwayId:'meaning',pathwayStage:'recognise',servedPathwayStage:'recognise',supportLevel:'none',missionId:started.mission_id,missionSize:10,missionKind:'pathway',practiceFamily:'recommended'});
    assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.correct,true);
-   await checked(admin.from('activity_events').update({occurred_at:old}).eq('attempt_id',attemptId));
+   // Fixture-only clock manipulation via the disposable database owner, never a service-role grant.
+   assert.match(process.env.DB_URL??'',/@127\.0\.0\.1:54322\/postgres$/);
+   assert.match(attemptId,/^[a-f0-9-]{36}$/);
+   execFileSync('psql',[process.env.DB_URL,'-v','ON_ERROR_STOP=1','-c',"update public.activity_events set occurred_at='"+old+"' where attempt_id='"+attemptId+"'"],{stdio:'pipe'});
  }
  const args={p_mission_id:started.mission_id};
  const wrong=await b.client.rpc('record_vocabulary_mission_with_sets',args);assert.ok(wrong.error);
- const settled=await checked(a.client.rpc('record_vocabulary_mission_with_sets',args));assert.equal(settled.score,10);assert.equal(settled.duplicate,false);
+ const parallel=await Promise.all([checked(a.client.rpc('record_vocabulary_mission_with_sets',args)),checked(a.client.rpc('record_vocabulary_mission_with_sets',args))]);
+ assert.deepEqual(parallel.map(x=>x.duplicate).sort(),[false,true]);assert.ok(parallel.every(x=>x.score===10));
  const repeat=await checked(a.client.rpc('record_vocabulary_mission_with_sets',args));assert.equal(repeat.duplicate,true);
  const rows=await checked(admin.from('vocabulary_missions').select('mission_id,student_id,score').eq('mission_id',started.mission_id));
  assert.deepEqual(rows,[{mission_id:started.mission_id,student_id:a.id,score:10}]);

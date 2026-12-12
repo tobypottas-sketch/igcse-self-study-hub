@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/build-immutable-release.mjs'
       - 'tests/immutable-release-*'
+      - 'tests/release-startup-benchmark.spec.mjs'
       - 'src/**'
       - '*.html'
       - '*.css'
@@ -32,11 +33,13 @@ jobs:
           git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/hub-prior"
           node scripts/build-immutable-release.mjs "$RUNNER_TEMP/hub-prior" "$RUNNER_TEMP/hub-prior-output"
           node scripts/build-immutable-release.mjs "$PWD" "$RUNNER_TEMP/hub-candidate" "$RUNNER_TEMP/hub-prior-output"
-          du -sh "$RUNNER_TEMP/hub-candidate"
+          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/hub-prior" "$RUNNER_TEMP/hub-rollback" "$RUNNER_TEMP/hub-candidate"
+          du -sh "$RUNNER_TEMP/hub-candidate" "$RUNNER_TEMP/hub-rollback"
       - run: npm install --no-save --package-lock=false playwright@1.56.1
       - run: npx playwright install chromium
       - name: Verify Chromium and WebKit through pinned browser image
         run: |
           docker run --rm --network host --volume "$PWD:/work" --workdir /work \
             --volume "$RUNNER_TEMP/hub-candidate:/candidate:ro" --env HUB_RELEASE_TEST_DIR=/candidate \
-            mcr.microsoft.com/playwright:v1.56.1-noble node --test tests/immutable-release-browser.spec.mjs
+            --volume "$RUNNER_TEMP/hub-prior:/baseline:ro" --env HUB_RELEASE_BASELINE=/baseline \
+            mcr.microsoft.com/playwright:v1.56.1-noble node --test tests/immutable-release-browser.spec.mjs tests/release-startup-benchmark.spec.mjs
