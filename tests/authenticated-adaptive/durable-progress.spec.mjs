@@ -14,7 +14,7 @@ async function student(name){
  await checked(admin.from('profiles').upsert({id:user.id,school_email:email,display_name:name,role:'student',active:true,must_change_password:false}));
  const client=createClient(api,process.env.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
  const {session}=await checked(client.auth.signInWithPassword({email,password}));
- return {id:user.id,token:session.access_token};
+ return {id:user.id,token:session.access_token,client};
 }
 async function post(student,payload){
  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+student.token},body:JSON.stringify(payload)});
@@ -38,4 +38,27 @@ test('authenticated Tokyo recovery survives a lost real database response, rejec
  assert.equal(await restored.retry(),true);assert.equal(journal.read().length,0);
  const events=await checked(admin.from('activity_events').select('user_id,score').eq('attempt_id',payload.attemptId));
  assert.deepEqual(events,[{user_id:a.id,score:1}]);
+});
+
+test('expired still-open Set settles from real server evidence exactly once, with cross-account protection', {timeout:120000},async()=>{
+ const a=await student('p0-expired-open'),b=await student('p0-expired-other');
+ const started=await checked(a.client.rpc('start_vocabulary_mission',{p_unit_number:4,p_mission_kind:'pathway',p_pathway_id:'meaning',p_pathway_stage:'recognise',p_set_progression:true,p_set_number:1}));
+ assert.equal(started.set_number,1);
+ const members=await checked(admin.from('vocabulary_set_members').select('occurrence_id').eq('unit_number',4).eq('pathway_id','meaning').eq('set_number',1));
+ assert.equal(members.length,10);
+ const old=new Date(Date.now()-13*60*60*1000).toISOString(),startTime=new Date(Date.now()-14*60*60*1000).toISOString();
+ await checked(admin.from('vocabulary_mission_starts').update({started_at:startTime,last_resumed_at:startTime}).eq('mission_id',started.mission_id));
+ for(const member of members){
+   const occurrence=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,vocabulary_id,vocabulary_items(term)').eq('occurrence_id',member.occurrence_id).single());
+   const attemptId=crypto.randomUUID();
+   const result=await post(a,{attemptId,expectedStudentId:a.id,occurrenceId:member.occurrence_id,contentSource:'item',primaryEvidenceTargetId:occurrence.vocabulary_id,questionType:'definition_to_word',rawAnswer:occurrence.vocabulary_items.term,pathwayId:'meaning',pathwayStage:'recognise',servedPathwayStage:'recognise',supportLevel:'none',missionId:started.mission_id,missionSize:10,missionKind:'pathway',practiceFamily:'recommended'});
+   assert.equal(result.status,200,JSON.stringify(result.body));assert.equal(result.body.correct,true);
+   await checked(admin.from('activity_events').update({occurred_at:old}).eq('attempt_id',attemptId));
+ }
+ const args={p_mission_id:started.mission_id};
+ const wrong=await b.client.rpc('record_vocabulary_mission_with_sets',args);assert.ok(wrong.error);
+ const settled=await checked(a.client.rpc('record_vocabulary_mission_with_sets',args));assert.equal(settled.score,10);assert.equal(settled.duplicate,false);
+ const repeat=await checked(a.client.rpc('record_vocabulary_mission_with_sets',args));assert.equal(repeat.duplicate,true);
+ const rows=await checked(admin.from('vocabulary_missions').select('mission_id,student_id,score').eq('mission_id',started.mission_id));
+ assert.deepEqual(rows,[{mission_id:started.mission_id,student_id:a.id,score:10}]);
 });
