@@ -67,3 +67,21 @@ test('settlement intentions survive question cache expiry and remain account iso
  assert.deepEqual(createMissionSettlementJournal('student-a',disk).read().map(x=>x.missionId),['mission-a']);
  assert.deepEqual(b.read().map(x=>x.missionId),['mission-b']);a.remove('mission-a');assert.equal(b.read().length,1);
 });
+
+test('two tabs restoring the same pending record reconcile the original ID with no duplicate server credit',async()=>{
+ const disk=storage(),journal=createAttemptJournal('student-a',()=>disk),committed=new Set();let credits=0;
+ const first=createAttemptPersistence({journal,autoRetries:0,submit:async()=>{throw Error('offline');}});await first.enqueue(answer('cross-tab'));
+ const submit=async p=>{await Promise.resolve();const duplicate=committed.has(p.attemptId);if(!duplicate){committed.add(p.attemptId);credits++;}return {correct:true,duplicate};};
+ const a=createAttemptPersistence({journal,submit}),b=createAttemptPersistence({journal,submit});
+ assert.deepEqual(await Promise.all([a.retry(),b.retry()]),[true,true]);assert.equal(credits,1);assert.equal(journal.read().length,0);
+});
+test('restricted storage blocks recovery without submitting, then recovers when storage becomes accessible',async()=>{
+ const disk=storage();let restricted=true,calls=0;const journal=createAttemptJournal('student-a',()=>{if(restricted)throw new DOMException('blocked','SecurityError');return disk;});
+ const q=createAttemptPersistence({journal,submit:async()=>{calls++;return {correct:true};}});assert.equal(q.blocked,true);assert.equal(await q.retry(),false);assert.equal(calls,0);
+ restricted=false;assert.equal(await q.retry(),true);await q.enqueue(answer('allowed'));assert.equal(calls,1);
+});
+test('student-facing error message never echoes raw server or answer text',async()=>{
+ const {progressRecoveryMessage}=await import('../src/vocabulary/attempt-persistence.js');
+ assert.equal(progressRecoveryMessage({code:'account_mismatch',message:'raw private text'}).reference,'VOC-SAVE-ACCOUNT');
+ assert.doesNotMatch(JSON.stringify(progressRecoveryMessage(Error('raw private text'))),/raw private text/);
+});

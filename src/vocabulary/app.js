@@ -26,7 +26,7 @@ import { buildSessionFinishModel } from './session-finish-model.js';
 import { mountGames } from './games/games-controller.js';
 import { buildUnitProgress, renderAchievementsSheet, renderEngagementStrip, renderSessionSummary, renderVocabularyError, renderPracticeSheet, renderVocabularyHome, renderVocabularyQuestion, renderVocabularyUnit, renderVocabularyWords, supportiveFeedback } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1-durable-p0-v1';
 import { deriveLearningStage } from './learning-stage.js';
-import { createAttemptPersistence, createAttemptJournal } from './attempt-persistence.js?v=durable-p0-v1';
+import { createAttemptPersistence, createAttemptJournal, progressRecoveryMessage } from './attempt-persistence.js?v=durable-p0-v1';
 import { buildMatchSet, checkMatchSet, finishedMatchState, newMatchState, revealMatchSet, tapMatchItem, pairMatchItems } from './match-set.js';
 import { installMatchDrag, matchDragJustEnded } from './match-drag.js';
 import { activityFamily } from './activity-families.js';
@@ -108,8 +108,8 @@ function decoratePreview() {
   if (topbar?.after) topbar.after(banner); else shell.prepend(banner);
 }
 function showSyncWarning(error) {
-  state.saveError = error instanceof Error ? error.message : 'Unable to save your answer.';
-  console.error('Vocabulary progress sync failed', error);
+  state.saveError = progressRecoveryMessage(error);
+  console.error('Vocabulary progress sync failed', state.saveError.reference);
   renderSyncWarning();
 }
 // Every screen render replaces the root, so while a save is blocked the warning is put back on each new question.
@@ -117,13 +117,10 @@ function renderSyncWarning() {
   const shell = root?.querySelector?.('.vocab-shell');
   if (!shell || shell.querySelector?.('[data-vocab-sync-warning]')) return;
   const warning = document.createElement('aside'); warning.className = 'vocab-sync-warning'; warning.dataset.vocabSyncWarning = 'true'; warning.setAttribute('role', 'status');
-  warning.innerHTML = '<span>Progress is awaiting server confirmation. Reconnect and try saving again.</span> <button type="button" class="vocab-link" data-action="retry-save">Try saving again</button>';
-  if (state.saveError) {
-    const detail = document.createElement('small');
-    detail.className = 'vocab-sync-warning__reason';
-    detail.textContent = `Save error: ${state.saveError}`;
-    warning.append(detail);
-  }
+  const text = state.saveError ?? progressRecoveryMessage(null);
+  warning.innerHTML = '<strong>Progress not yet confirmed</strong><span data-save-message></span><small class="vocab-sync-warning__reason"></small><button type="button" class="vocab-link" data-action="retry-save">Try saving again</button>';
+  warning.querySelector('[data-save-message]').textContent = text.message;
+  warning.querySelector('small').textContent = 'Reference: '+text.reference;
   shell.prepend(warning);
 }
 async function recoverSettlements() {

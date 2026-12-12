@@ -180,3 +180,12 @@ export function createAttemptPersistence({
     }
   };
 }
+
+// Keep student-visible diagnostics bounded and free of raw backend/answer text.
+export function progressRecoveryMessage(error) {
+  const code=String(error?.code??'');const message=String(error?.message??'');
+  if(code==='account_mismatch'||/original account|another account/i.test(message))return {reference:'VOC-SAVE-ACCOUNT',message:'Sign in to the original account to recover your work.'};
+  if(/storage|quota|device|SecurityError/i.test(message))return {reference:'VOC-SAVE-STORAGE',message:'This device cannot safely store pending work. Allow site storage, then try saving again.'};
+  if(/needs recovery|teacher support|1–500|answer must contain/i.test(message))return {reference:'VOC-SAVE-REVIEW',message:'This answer needs support. Your pending work has not been discarded. Tell your teacher and share the reference.'};
+  return {reference:'VOC-SAVE-CONNECTION',message:'Your progress is awaiting server confirmation. Check your connection and try saving again.'};
+}
