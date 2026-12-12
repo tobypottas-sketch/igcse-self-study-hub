@@ -151,7 +151,10 @@ function renderSettlementWarning() {
 function clearSyncWarning() { state.saveError = null; root?.querySelectorAll?.('[data-vocab-sync-warning]')?.forEach?.(node => node.remove()); }
 // Apply only what the server reports. Progression is never advanced client-side for an unsaved answer.
 function applyServerAttemptResult(entry, result) {
-  const { occurrenceId, vocabularyId, missionSlot, completeTarget, nextAsk } = entry.context;
+  const { occurrenceId, vocabularyId, missionSlot, completeTarget, nextAsk, completionCandidate } = entry.context;
+  // The final pending answer may be acknowledged after the 12-hour layout cache expires.
+  // Preserve the settlement intention independently; the server still verifies all ten targets.
+  if (completionCandidate && missionSlot && entry.payload.missionId && !result.missionDetached && result.correct === entry.localCorrect) createMissionSettlementJournal(state.userKey).write(entry.payload.missionId,missionSlot);
   if (missionSlot && entry.payload.missionId && !result.missionDetached && result.correct === entry.localCorrect) {
     const cached = loadMission(state.userKey, missionSlot);
     if (cached?.missionId === entry.payload.missionId) {
@@ -1287,7 +1290,7 @@ function persistVocabularyAttempt(current, rawAnswer, flags, localResult) {
   const payload = { occurrenceId:current.target.occurrenceId, contextId:current.context?.contextId ?? null, activityContentId:current.activityRecord?.activityContentId ?? null, activityVariantId:current.question.activityVariantId ?? null, contentSource, primaryEvidenceTargetId:current.primaryEvidenceTargetId, questionType:current.question.type, rawAnswer, strands:current.question.strands, evidenceStrength:current.question.evidenceStrength, supportLevel:flags.declaredSupportLevel ?? flags.supportLevel, productive:current.question.productive, repeatedGuess:false, firstAttempt:flags.firstAttempt, retryUsed:flags.retryUsed, recoveredLater:flags.recoveredLater, review:flags.review, preview:false, ...pathwayFields, ...missionFields() };
   current.pendingAttemptId ??= crypto.randomUUID();
   payload.attemptId = current.pendingAttemptId;
-  const queued = attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId, missionSlot:state.missionSlot ?? null, completeTarget:current.recovery || !(current.initialError || !localResult.correct), nextAsk:(current.retry && (current.initialError || !localResult.correct) && !current.recovery) ? (state.asks.get(current.target.occurrenceId) ?? 0) + 1 : null } });
+  const queued = attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId, missionSlot:state.missionSlot ?? null, completeTarget:current.recovery || !(current.initialError || !localResult.correct), completionCandidate:Boolean(payload.missionId && state.session?.targetIds?.length===10 && (current.recovery || !(current.initialError || !localResult.correct)) && state.session.targetIds.every(id=>id===current.target.occurrenceId || state.session.completedTargetIds?.includes(id))), nextAsk:(current.retry && (current.initialError || !localResult.correct) && !current.recovery) ? (state.asks.get(current.target.occurrenceId) ?? 0) + 1 : null } });
   current.pendingAttemptId = null;
   return queued;
 }

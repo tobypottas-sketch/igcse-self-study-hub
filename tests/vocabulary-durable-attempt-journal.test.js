@@ -85,3 +85,10 @@ test('student-facing error message never echoes raw server or answer text',async
  assert.equal(progressRecoveryMessage({code:'account_mismatch',message:'raw private text'}).reference,'VOC-SAVE-ACCOUNT');
  assert.doesNotMatch(JSON.stringify(progressRecoveryMessage(Error('raw private text'))),/raw private text/);
 });
+
+test('final pending answer records a settlement intention even after the question cache expires',async()=>{
+ const {readFileSync}=await import('node:fs');const app=readFileSync(new URL('../src/vocabulary/app.js',import.meta.url),'utf8');
+ const source=app.slice(app.indexOf('function applyServerAttemptResult('),app.indexOf('// The server refuses attempts'));
+ assert.match(source,/if \(completionCandidate[^\n]+createMissionSettlementJournal/);
+ assert.ok(source.indexOf('completionCandidate &&')<source.indexOf('const cached = loadMission'));
+});
