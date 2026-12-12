@@ -40,8 +40,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
           git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
           git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
-          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
-          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+          # Rebuild with the builder that actually belonged to each verified source commit.
+          # The first legacy release has no builder; use the transition builder in that case.
+          prior_builder="$RUNNER_TEMP/prior/scripts/build-immutable-release.mjs"
+          target_builder="$RUNNER_TEMP/target/scripts/build-immutable-release.mjs"
+          [[ -f "$prior_builder" ]] || prior_builder="$PWD/scripts/build-immutable-release.mjs"
+          [[ -f "$target_builder" ]] || target_builder="$PWD/scripts/build-immutable-release.mjs"
+          node "$prior_builder" "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
+          node "$target_builder" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
