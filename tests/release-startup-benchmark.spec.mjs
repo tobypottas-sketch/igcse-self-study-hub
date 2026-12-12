@@ -33,6 +33,8 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]])test(name+'
    const start=performance.now();await mockVocabularyStudent(page,'success',{baseUrl,startActivity:false});
    await page.locator('[data-action="open-unit"][data-unit="1"]').waitFor({state:'visible',timeout:30000});
    const elapsedMs=Math.round(performance.now()-start);
+   // Measure the complete startup network load, not an arbitrary snapshot while cover images are still streaming.
+   await page.waitForLoadState('networkidle',{timeout:15000});
    const transfer=await page.evaluate(()=>{const all=performance.getEntriesByType('resource');return {resourceCount:all.length,transferBytes:all.reduce((sum,r)=>sum+(r.transferSize||0),0)};});
    values.push({elapsedMs,bodyBytes:bytes,requests,...transfer});assert.deepEqual(missing,[]);await page.close();
   }
