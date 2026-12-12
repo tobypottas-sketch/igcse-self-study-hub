@@ -6,7 +6,7 @@ import {updateLeaderboardModal,markLeaderboardTabPending} from './rewards-leader
 import {ensureRewardsDashboard} from './rewards-home-layout.js';
 import { getSupabaseClient } from '../supabase.js';
 import { loadStudentVocabularyProgress, summariseVocabularyProgress, sampleVocabularyProgress, renderStudentVocabularyProgress } from './student-progress.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
-import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, startHomeworkRevisionMission, submitVocabularyAttempt } from './data.js?v=homework-revision-p0-r1';
+import { loadVocabularyDashboard, loadVerifiedAdaptiveCompletions, loadMeritAwardCount, loadVocabularyMissions, loadVocabularyUnit, loadStudentMastery, loadPathwaySets, loadSetMembers, recordVocabularyMission, startVocabularyMission, startHomeworkRevisionMission, submitVocabularyAttempt } from './data.js?v=homework-revision-p0-r1-durable-p0-v1';
 import { achievements as buildAchievements, bestAndAim, computeXp, describeEngagement, evaluateMission, levelFor, meritProgress, nextChallenge, progressSnapshot, weeklyGoal } from './engagement-model.js?v=adaptive-v3-2c-v1-unit4-xp-merit-integrity-v1-numbered-merits-v2';
 import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
@@ -24,16 +24,16 @@ import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { registeredPathwayCoverage, servedByAnyLivePathway } from './pathway-coverage-store.js';
 import { buildSessionFinishModel } from './session-finish-model.js';
 import { mountGames } from './games/games-controller.js';
-import { buildUnitProgress, renderAchievementsSheet, renderEngagementStrip, renderSessionSummary, renderVocabularyError, renderPracticeSheet, renderVocabularyHome, renderVocabularyQuestion, renderVocabularyUnit, renderVocabularyWords, supportiveFeedback } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1';
+import { buildUnitProgress, renderAchievementsSheet, renderEngagementStrip, renderSessionSummary, renderVocabularyError, renderPracticeSheet, renderVocabularyHome, renderVocabularyQuestion, renderVocabularyUnit, renderVocabularyWords, supportiveFeedback } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1-durable-p0-v1';
 import { deriveLearningStage } from './learning-stage.js';
-import { createAttemptPersistence } from './attempt-persistence.js';
+import { createAttemptPersistence, createAttemptJournal } from './attempt-persistence.js?v=durable-p0-v1';
 import { buildMatchSet, checkMatchSet, finishedMatchState, newMatchState, revealMatchSet, tapMatchItem, pairMatchItems } from './match-set.js';
 import { installMatchDrag, matchDragJustEnded } from './match-drag.js';
 import { activityFamily } from './activity-families.js';
 import { MIN_SHORT_MISSION, familyTargets, loadLastChoice, pathwayPracticeOptions, restrictOptionsToStep, saveLastChoice } from './pathway-choice.js?v=meaning-recovery-v1';
 import { loadSeenContent, saveSeenContent } from './seen-content.js';
 import { derivePresentationNonce, orderMissionTargets } from './mission-seed.js';
-import { clearMission, loadMission, markTargetComplete, saveMission, usedFromObject, usedToObject } from './mission-cache.js';
+import { clearMission, loadMission, saveMission, usedFromObject, usedToObject } from './mission-cache.js';
 import { acquireMission } from './mission-lifecycle.js';
 import { playCompletionSequence } from './completion-sequence.js';
 import { playCue, setSoundEnabled, soundEnabled } from './sound.js';
@@ -117,7 +117,7 @@ function renderSyncWarning() {
   const shell = root?.querySelector?.('.vocab-shell');
   if (!shell || shell.querySelector?.('[data-vocab-sync-warning]')) return;
   const warning = document.createElement('aside'); warning.className = 'vocab-sync-warning'; warning.dataset.vocabSyncWarning = 'true'; warning.setAttribute('role', 'status');
-  warning.innerHTML = '<span>Your answer was checked, but progress could not be saved yet. Stop answering new questions; keep this tab open.</span> <button type="button" class="vocab-link" data-action="retry-save">Try saving again</button>';
+  warning.innerHTML = '<span>Progress is awaiting server confirmation. Reconnect and try saving again.</span> <button type="button" class="vocab-link" data-action="retry-save">Try saving again</button>';
   if (state.saveError) {
     const detail = document.createElement('small');
     detail.className = 'vocab-sync-warning__reason';
@@ -129,7 +129,16 @@ function renderSyncWarning() {
 function clearSyncWarning() { state.saveError = null; root?.querySelectorAll?.('[data-vocab-sync-warning]')?.forEach?.(node => node.remove()); }
 // Apply only what the server reports. Progression is never advanced client-side for an unsaved answer.
 function applyServerAttemptResult(entry, result) {
-  const { occurrenceId, vocabularyId } = entry.context;
+  const { occurrenceId, vocabularyId, missionSlot, completeTarget, nextAsk } = entry.context;
+  if (missionSlot && entry.payload.missionId && !result.missionDetached && result.correct === entry.localCorrect) {
+    const cached = loadMission(state.userKey, missionSlot);
+    if (cached?.missionId === entry.payload.missionId) {
+      const done = completeTarget ? [...new Set([...cached.completedTargetIds, occurrenceId])] : cached.completedTargetIds;
+      const correct = completeTarget && result.correct ? [...new Set([...(cached.correctTargetIds ?? []), occurrenceId])] : cached.correctTargetIds;
+      const asks = nextAsk == null ? cached.asks : {...cached.asks, [occurrenceId]:Math.max(nextAsk, cached.asks?.[occurrenceId] ?? 0)};
+      if (!saveMission(state.userKey, missionSlot, {...cached, completedTargetIds:done, correctTargetIds:correct, asks})) throw new Error('Unable to confirm progress on this device.');
+    }
+  }
   if (result.globalStatus) {
     const currentGlobal = state.globalMastery[vocabularyId] ?? freshMastery();
     state.globalMastery[vocabularyId] = { ...currentGlobal, status:result.globalStatus, reviewDueAt:result.reviewDueAt, recentErrorCount:result.globalRecentErrorPattern ? 1 : 0, recentErrorPattern:result.globalRecentErrorPattern ?? null };
@@ -146,12 +155,21 @@ function applyServerAttemptResult(entry, result) {
 // one, the mission went stale, ...). The student's answer is still real evidence, so the SAME attempt id is re-sent as ordinary practice with no
 // mission fields: it is saved, the queue is not blocked, and it simply cannot count towards that mission.
 async function submitAttempt(payload) {
-  try { return await submitVocabularyAttempt(state.client, payload); }
+  const owner = state.userKey;
+  const send = async answer => {
+    if (!owner) return submitVocabularyAttempt(state.client, answer); // isolated controller tests
+    const { data, error } = await state.client.auth.getSession();
+    const session = data?.session;
+    if (error || !session?.access_token || session.user?.id !== owner) throw new Error('Sign in to the original account to recover progress.');
+    return submitVocabularyAttempt(state.client, { ...answer, expectedStudentId:owner }, { accessToken:session.access_token });
+  };
+  try { return await send(payload); }
   catch (error) {
     if (payload.missionId && (error?.code === 'mission_not_open' || error?.code === 'mission_not_issued')) {
       state.missionLost = payload.missionId;
       const { missionId, missionSize, missionKind, practiceFamily, ...ordinary } = payload;
-      return submitVocabularyAttempt(state.client, ordinary);
+      const result = await send(ordinary);
+      return {...result, missionDetached:result.duplicate !== true};
     }
     throw error;
   }
@@ -159,6 +177,7 @@ async function submitAttempt(payload) {
 function attempts() {
   return state.attempts ??= createAttemptPersistence({
     submit:submitAttempt,
+    journal:state.userKey && !state.preview ? createAttemptJournal(state.userKey) : null,
     apply:applyServerAttemptResult,
     onBlocked:showSyncWarning,
     onRecovered:clearSyncWarning,
@@ -650,6 +669,7 @@ async function showHome() {
   void runRewardsXpParityDiagnostic();
   void revealSandboxEntry();
   void refreshVerifiedRewardWallet().then(()=>revealRealShopEntry());
+  if (state.attempts?.blocked) renderSyncWarning();
 }
 async function openMyProgress() {
   // This view is read-only and is allowed in staff preview (no personal tracking queries).
@@ -1241,7 +1261,11 @@ function persistVocabularyAttempt(current, rawAnswer, flags, localResult) {
   const contentSource = current.activityRecord ? 'unit_activity' : current.context ? 'context' : 'item';
   const pathwayFields = state.mixedReview && current.pathwayPlan ? { pathwayId:current.pathwayPlan.pathwayId, pathwayStage:current.pathwayPlan.learnerStage, servedPathwayStage:current.pathwayPlan.servedStage ?? current.pathwayPlan.learnerStage } : state.pathwayId ? { pathwayId:state.pathwayId, pathwayStage:current.pathwayPlan?.learnerStage ?? state.pathwayStage, servedPathwayStage:current.pathwayPlan?.servedStage ?? state.pathwayStage } : {};
   const payload = { occurrenceId:current.target.occurrenceId, contextId:current.context?.contextId ?? null, activityContentId:current.activityRecord?.activityContentId ?? null, activityVariantId:current.question.activityVariantId ?? null, contentSource, primaryEvidenceTargetId:current.primaryEvidenceTargetId, questionType:current.question.type, rawAnswer, strands:current.question.strands, evidenceStrength:current.question.evidenceStrength, supportLevel:flags.declaredSupportLevel ?? flags.supportLevel, productive:current.question.productive, repeatedGuess:false, firstAttempt:flags.firstAttempt, retryUsed:flags.retryUsed, recoveredLater:flags.recoveredLater, review:flags.review, preview:false, ...pathwayFields, ...missionFields() };
-  return attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId } });
+  current.pendingAttemptId ??= crypto.randomUUID();
+  payload.attemptId = current.pendingAttemptId;
+  const queued = attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId, missionSlot:state.missionSlot ?? null, completeTarget:current.recovery || !(current.initialError || !localResult.correct), nextAsk:(current.retry && (current.initialError || !localResult.correct) && !current.recovery) ? (state.asks.get(current.target.occurrenceId) ?? 0) + 1 : null } });
+  current.pendingAttemptId = null;
+  return queued;
 }
 async function returnToCurrentUnit() {
   state.activeLearningV2?.stop();
@@ -1336,7 +1360,17 @@ function handleAnswer(form, providedAnswer = null) {
   // supportLevel feeds evidence exactly as before. declaredSupportLevel is what the browser tells the server about the question it served: a lower-stage recovery question is temporary support, as the pathway planner declared.
   const retrySupport = current.retry ? (current.support?.supportLevel ?? 'light') : 'none';
   const flags = { firstAttempt:!current.retry, retryUsed:current.retry, recoveredLater:current.recovery, review, supportLevel:retrySupport, declaredSupportLevel:current.retry ? retrySupport : (current.pathwayPlan?.supportLevel ?? 'none') };
-  const result = markVocabularyAttemptLocally(current, rawAnswer); playCue(result.correct ? 'correct' : 'incorrect'); const shouldUpdate = updatesTargetMastery(current); const nextGlobal = shouldUpdate ? applyEvidence(previousGlobal, evidenceFor(current, result, flags), new Date()) : previousGlobal;
+  const result = markVocabularyAttemptLocally(current, rawAnswer);
+  if (!state.preview) {
+    try { void persistVocabularyAttempt(current, rawAnswer, flags, result); }
+    catch (error) {
+      let notice = form?.querySelector?.('[data-answer-validation]');
+      if (!notice && form) { notice = document.createElement('p'); notice.dataset.answerValidation = 'true'; notice.className = 'vocab-inline-validation'; notice.setAttribute('role','alert'); form.append(notice); }
+      if (notice) notice.textContent = 'Your answer has not been saved. Device storage is unavailable. Please try again.';
+      return;
+    }
+  }
+  playCue(result.correct ? 'correct' : 'incorrect'); const shouldUpdate = updatesTargetMastery(current); const nextGlobal = shouldUpdate ? applyEvidence(previousGlobal, evidenceFor(current, result, flags), new Date()) : previousGlobal;
   if (shouldUpdate) {
     const previousPattern = previousGlobal.recentErrorPattern ?? state.unitMastery[current.target.occurrenceId]?.recentErrorPattern ?? null;
     const nextErrorPattern = result.correct ? (nextGlobal.recentErrorCount > 0 ? previousPattern : null) : (result.misconceptionCategory ?? 'retrieval_failure');
@@ -1345,7 +1379,7 @@ function handleAnswer(form, providedAnswer = null) {
     const previousDetail = previousUnit.contextualEvidence ?? {};
     state.unitMastery[current.target.occurrenceId] = { ...previousUnit, status:nextGlobal.status, recentErrorPattern:nextErrorPattern, contextualEvidence:{ ...previousDetail, strandEvidence:nextGlobal.strandEvidence } };
   }
-  const recoverySucceeded = current.recovery && result.correct; if (!state.preview) void persistVocabularyAttempt(current, rawAnswer, flags, result);
+  const recoverySucceeded = current.recovery && result.correct;
   const message = supportiveFeedback({ correct:result.correct, misconceptionCategory:result.misconceptionCategory, recovery:recoverySucceeded, term:current.item.term, meaning:current.item.coreMeaning, questionType:current.question.type, variant:state.session.completedAttempts.length + [...String(current.target.occurrenceId)].reduce((sum, char) => sum + char.charCodeAt(0), 0) });
   if (!result.correct && !current.retry) { current.initialError = true; current.retry = true; current.support = buildSupportStep(current.question, { correct:false, misconceptionCategory:result.misconceptionCategory, attemptNumber:1 }); renderCurrentQuestion({ correct:false, message }); return; }
   current.answered = true;
@@ -1355,8 +1389,7 @@ function handleAnswer(form, providedAnswer = null) {
   if (completeTarget && result.correct) state.missionCorrect.add(current.target.occurrenceId);   // the server scores a mission by the targets that finished correct
   state.session = completeAttempt(state.session, { targetId:current.target.occurrenceId, evidence:{ correct:result.correct, recovery:recoverySucceeded, activityType:current.question.type }, completeTarget, strengthened:result.correct, movedToSecure:shouldUpdate && previousGlobalStatus !== 'secure' && nextGlobal.status === 'secure', mastered:shouldUpdate && previousGlobalStatus !== 'mastered' && nextGlobal.status === 'mastered', needsAnotherLook:completeTarget && !result.correct });
   if (state.missionSlot && state.session.missionId) {
-    if (hadError && !current.recovery) { state.asks.set(current.target.occurrenceId, (state.asks.get(current.target.occurrenceId) ?? 0) + 1); const cached = loadMission(state.userKey, state.missionSlot); if (cached) saveMission(state.userKey, state.missionSlot, { ...cached, asks:Object.fromEntries(state.asks) }); }
-    if (completeTarget) markTargetComplete(state.userKey, state.missionSlot, current.target.occurrenceId, { correct:result.correct });
+    if (hadError && !current.recovery) state.asks.set(current.target.occurrenceId, (state.asks.get(current.target.occurrenceId) ?? 0) + 1);
   }
   current.support = !result.correct ? buildSupportStep(current.question, { correct:false, misconceptionCategory:result.misconceptionCategory, attemptNumber:2 }) : null;
   if (current.matchSet) current.matchState = result.correct && Object.keys(current.matchState.settled).length === current.matchSet.words.length ? finishedMatchState(current.matchSet, current.matchState) : revealMatchSet(current.matchSet, current.matchState);
@@ -1674,7 +1707,13 @@ async function initialise() {
         .then(timing => { state.activeLearningV2 = timing; })
         .catch(() => console.warn('Active learning timing unavailable.'));
     }
+    if (!state.preview && (attempts().pending || attempts().blocked)) {
+      showStudentLoading('Recovering your pending answers…');
+      await attempts().retry();
+    }
     await showHome();
+    if (attempts().blocked) renderSyncWarning();
+    window.addEventListener('online', () => { if (attempts().blocked || attempts().pending) void attempts().retry(); });
     if (!state.preview || (profile.role==='admin' && new URLSearchParams(window.location.search).get('sandbox')==='1')) {
       const params = new URLSearchParams(window.location.search);
       const requestedUnit = Number(params.get('unit'));

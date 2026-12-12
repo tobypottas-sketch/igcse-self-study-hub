@@ -161,10 +161,11 @@ export async function loadStudentMastery(client, unitNumber, options = {}) {
   return { global:assertNoError(globalResult, 'Unable to load vocabulary mastery.'), unit:assertNoError(unitResult, 'Unable to load unit mastery.') };
 }
 
-export async function submitVocabularyAttempt(client, input = {}) {
+export async function submitVocabularyAttempt(client, input = {}, { accessToken } = {}) {
   const contentSource = input.contentSource ?? (input.activityContentId ? 'unit_activity' : 'context');
   const body = {
     attemptId:input.attemptId ?? crypto.randomUUID(),
+    ...(input.expectedStudentId ? {expectedStudentId:input.expectedStudentId} : {}),
     ...(input.adaptiveChallengeId ? {adaptiveChallengeId:input.adaptiveChallengeId,adaptiveQuestionId:input.adaptiveQuestionId} : {}),
     occurrenceId:input.occurrenceId,
     contextId:input.contextId ?? null,
@@ -191,7 +192,7 @@ export async function submitVocabularyAttempt(client, input = {}) {
     // (all four or none) and, since the server issues mission identity, an id the server did not issue for this student is rejected.
     ...(input.missionId ? { missionId:input.missionId, missionSize:input.missionSize ?? null, missionKind:input.missionKind ?? null, practiceFamily:input.practiceFamily ?? null } : {})
   };
-  const { data, error } = await client.functions.invoke('vocabulary-attempt-action', { body });
+  const { data, error } = await client.functions.invoke('vocabulary-attempt-action', { body, ...(accessToken ? {headers:{Authorization:'Bearer '+accessToken}} : {}) });
   if (error || !data?.ok) {
     // A non-2xx reply surfaces as `error` with the Response in error.context; read the JSON body so the typed `code` survives.
     let body = data;
