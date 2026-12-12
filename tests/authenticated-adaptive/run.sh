@@ -95,3 +95,6 @@ node tests/authenticated-adaptive/merit-load.mjs
 # Benchmark the candidate only in the disposable local stack, then roll it back.
 [[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-lookup.sql
+
+# Run after the existing pilot and benchmarks to avoid changing their synthetic cohorts.
+node --test tests/authenticated-adaptive/durable-progress.spec.mjs
