@@ -59,3 +59,11 @@ test('mission cache is not abandoned on an unconfirmed settlement',async()=>{
  assert.match(app,/if \(!settled\) throw new Error\('Mission answers are saved/);
  assert.match(app,/loadMission\(state.userKey, settlementSlot\)\?\.missionId === missionId/);
 });
+
+test('settlement intentions survive question cache expiry and remain account isolated',async()=>{
+ const {createMissionSettlementJournal}=await import('../src/vocabulary/mission-cache.js');
+ const disk=storage(),a=createMissionSettlementJournal('student-a',disk),b=createMissionSettlementJournal('student-b',disk);
+ a.write('mission-a',{unitNumber:4,kind:'pathway'});b.write('mission-b',{unitNumber:4,kind:'pathway'});
+ assert.deepEqual(createMissionSettlementJournal('student-a',disk).read().map(x=>x.missionId),['mission-a']);
+ assert.deepEqual(b.read().map(x=>x.missionId),['mission-b']);a.remove('mission-a');assert.equal(b.read().length,1);
+});

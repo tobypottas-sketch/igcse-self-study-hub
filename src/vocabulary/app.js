@@ -33,7 +33,7 @@ import { activityFamily } from './activity-families.js';
 import { MIN_SHORT_MISSION, familyTargets, loadLastChoice, pathwayPracticeOptions, restrictOptionsToStep, saveLastChoice } from './pathway-choice.js?v=meaning-recovery-v1';
 import { loadSeenContent, saveSeenContent } from './seen-content.js';
 import { derivePresentationNonce, orderMissionTargets } from './mission-seed.js';
-import { clearMission, loadMission, saveMission, usedFromObject, usedToObject } from './mission-cache.js';
+import { clearMission, loadMission, saveMission, createMissionSettlementJournal, usedFromObject, usedToObject } from './mission-cache.js?v=durable-p0-v1';
 import { acquireMission } from './mission-lifecycle.js';
 import { playCompletionSequence } from './completion-sequence.js';
 import { playCue, setSoundEnabled, soundEnabled } from './sound.js';
@@ -126,6 +126,31 @@ function renderSyncWarning() {
   }
   shell.prepend(warning);
 }
+async function recoverSettlements() {
+  if (state.preview || !state.userKey) return;
+  try {
+    const journal=createMissionSettlementJournal(state.userKey);
+    const pendingRecords=journal.read();
+    if(!pendingRecords.length){state.pendingSettlements=0;return;}
+    const {data,error}=await state.client.auth.getSession();
+    if (error || data?.session?.user?.id!==state.userKey) return;
+    for(const pending of pendingRecords) {
+      const result=await recordVocabularyMission(state.client,pending.missionId);
+      if(!result) continue; // Keep unresolved evidence; never fabricate a settlement or award.
+      if(loadMission(state.userKey,pending.slot)?.missionId===pending.missionId) clearMission(state.userKey,pending.slot);
+      journal.remove(pending.missionId);
+    }
+    state.pendingSettlements=journal.read().length;
+  } catch { state.pendingSettlements=null; }
+}
+function renderSettlementWarning() {
+  if(!state.pendingSettlements) return;
+  const shell=root?.querySelector?.('.vocab-shell');
+  if(!shell||shell.querySelector('[data-pending-settlement]'))return;
+  const note=document.createElement('aside');note.dataset.pendingSettlement='true';note.className='vocab-sync-warning';note.setAttribute('role','status');
+  note.textContent='One or more missions are awaiting server confirmation. If this continues, tell your teacher.';
+  shell.prepend(note);
+}
 function clearSyncWarning() { state.saveError = null; root?.querySelectorAll?.('[data-vocab-sync-warning]')?.forEach?.(node => node.remove()); }
 // Apply only what the server reports. Progression is never advanced client-side for an unsaved answer.
 function applyServerAttemptResult(entry, result) {
@@ -137,6 +162,7 @@ function applyServerAttemptResult(entry, result) {
       const correct = completeTarget && result.correct ? [...new Set([...(cached.correctTargetIds ?? []), occurrenceId])] : cached.correctTargetIds;
       const asks = nextAsk == null ? cached.asks : {...cached.asks, [occurrenceId]:Math.max(nextAsk, cached.asks?.[occurrenceId] ?? 0)};
       if (!saveMission(state.userKey, missionSlot, {...cached, completedTargetIds:done, correctTargetIds:correct, asks})) throw new Error('Unable to confirm progress on this device.');
+      if(cached.targetIds.length===10 && cached.targetIds.every(id=>done.includes(id))) createMissionSettlementJournal(state.userKey).write(entry.payload.missionId,missionSlot);
     }
   }
   if (result.globalStatus) {
@@ -670,6 +696,7 @@ async function showHome() {
   void revealSandboxEntry();
   void refreshVerifiedRewardWallet().then(()=>revealRealShopEntry());
   if (state.attempts?.blocked) renderSyncWarning();
+  renderSettlementWarning();
 }
 async function openMyProgress() {
   // This view is read-only and is allowed in staff preview (no personal tracking queries).
@@ -1478,6 +1505,7 @@ async function settleMission(missionId, { finishModel = null, setContext = null,
   const row = await recordVocabularyMission(state.client, missionId);
   if (!row) throw new Error('Mission settlement has not yet been confirmed.');
   if (row && settlementSlot && loadMission(state.userKey, settlementSlot)?.missionId === missionId) clearMission(state.userKey, settlementSlot);
+  if (row && state.userKey) { try { createMissionSettlementJournal(state.userKey).remove(missionId); } catch { /* confirmed server settlement; any remaining intent is safe to replay */ } }
   // The server has now applied (or refused) the mission to the Set. Read the authoritative state; if it disagrees with the projection the
   // screen was painted from, the screen is repainted from the server's state before anything else is added to it.
   let shownModel = finishModel;
@@ -1712,9 +1740,10 @@ async function initialise() {
       showStudentLoading('Recovering your pending answers…');
       await attempts().retry();
     }
+    if(!state.preview && !attempts().blocked) await recoverSettlements();
     await showHome();
     if (attempts().blocked) renderSyncWarning();
-    window.addEventListener('online', () => { if (attempts().blocked || attempts().pending) void attempts().retry(); });
+    window.addEventListener('online', () => { void (async()=>{ if (attempts().blocked || attempts().pending) await attempts().retry(); if(!attempts().blocked) { await recoverSettlements(); renderSettlementWarning(); } })(); });
     if (!state.preview || (profile.role==='admin' && new URLSearchParams(window.location.search).get('sandbox')==='1')) {
       const params = new URLSearchParams(window.location.search);
       const requestedUnit = Number(params.get('unit'));

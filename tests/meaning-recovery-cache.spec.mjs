@@ -23,6 +23,7 @@ const releaseModules = new Map([
   ['src/vocabulary/data.js', 'homework-revision-p0-r1-durable-p0-v1'],
   ['src/supabase.js', null],
   ['src/vocabulary/attempt-persistence.js','durable-p0-v1'],
+  ['src/vocabulary/mission-cache.js','durable-p0-v1'],
   ['src/vocabulary/foundational-interactions.js','durable-p0-v1'],
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
@@ -244,7 +245,7 @@ for (const [label, previousRelease, priorHubVersion] of [
         const expectedUrls = path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path, '/' + path + '?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1']
-          : path === 'src/vocabulary/attempt-persistence.js' ? [expected, '/' + path] : [expected];
+          : ['src/vocabulary/attempt-persistence.js','src/vocabulary/mission-cache.js'].includes(path) ? [expected, '/' + path] : [expected];
         const actualUrls = [...new Set(hits.filter(url => url.split('?')[0] === '/' + path))].sort();
         try {
           assert.deepEqual(actualUrls, expectedUrls.sort(), `${label}: ${path}`);
