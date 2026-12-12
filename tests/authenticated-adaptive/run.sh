@@ -29,7 +29,7 @@ cleanup() {
     rm -f "$battle_bundle/supabase/functions/vocabulary-battles/index.ts" "$battle_bundle/supabase/functions/_shared/vocabulary-avatar.ts"
     rmdir "$battle_bundle/supabase/functions/vocabulary-battles" "$battle_bundle/supabase/functions/_shared" "$battle_bundle/supabase/functions" "$battle_bundle/supabase" "$battle_bundle"
   fi
-  rm -f "$scratch/battle-fixture-bank.json"
+  rm -f "$scratch/battle-fixture-bank.json" "$scratch/mission-recorder-before.sql" "$scratch/mission-recorder-after.sql" "$scratch/mission-recorder-acl-before.txt" "$scratch/mission-recorder-acl-after.txt"
   rmdir "$scratch"
 }
 trap cleanup EXIT
@@ -50,6 +50,11 @@ export SUPABASE_URL="$API_URL" SUPABASE_ANON_KEY="$ANON_KEY" SUPABASE_SERVICE_RO
 export SUPABASE_PUBLISHABLE_KEYS="{\"default\":\"$ANON_KEY\"}" SUPABASE_SECRET_KEYS="{\"default\":\"$SERVICE_ROLE_KEY\"}"
 for migration in supabase/migrations/*.sql; do
   printf "Applying %s\n" "$migration"
+  if [[ "$migration" == *20261212010000_vocabulary_expired_open_settlement.sql ]]; then
+    psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c "select pg_get_functiondef('public.record_vocabulary_mission(uuid)'::regprocedure)" > "$scratch/mission-recorder-before.sql"
+    printf ";\\n" >> "$scratch/mission-recorder-before.sql"
+    psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c "select proacl from pg_proc where oid='public.record_vocabulary_mission(uuid)'::regprocedure" > "$scratch/mission-recorder-acl-before.txt"
+  fi
   psql "$DB_URL" -q -v ON_ERROR_STOP=1 -f "$migration"
 done
 node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-04.js | psql "$DB_URL" -v ON_ERROR_STOP=1
@@ -95,3 +100,20 @@ node tests/authenticated-adaptive/merit-load.mjs
 # Benchmark the candidate only in the disposable local stack, then roll it back.
 [[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-lookup.sql
+
+# Run after the existing pilot and benchmarks to avoid changing their synthetic cohorts.
+node --test tests/authenticated-adaptive/durable-progress.spec.mjs
+
+# Rehearse an additive function-only rollback after the synthetic settlement tests.
+# Never run this against a hosted database. Verify the old definition and ACL and ensure rows remain intact.
+[[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
+test -s "$scratch/mission-recorder-before.sql"
+mission_count_before=$(psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c 'select count(*) from public.vocabulary_missions')
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$scratch/mission-recorder-before.sql"
+psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c "select pg_get_functiondef('public.record_vocabulary_mission(uuid)'::regprocedure)" > "$scratch/mission-recorder-after.sql"
+printf ";\\n" >> "$scratch/mission-recorder-after.sql"
+psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c "select proacl from pg_proc where oid='public.record_vocabulary_mission(uuid)'::regprocedure" > "$scratch/mission-recorder-acl-after.txt"
+cmp "$scratch/mission-recorder-before.sql" "$scratch/mission-recorder-after.sql"
+cmp "$scratch/mission-recorder-acl-before.txt" "$scratch/mission-recorder-acl-after.txt"
+[[ "$mission_count_before" == "$(psql "$DB_URL" -XAt -v ON_ERROR_STOP=1 -c 'select count(*) from public.vocabulary_missions')" ]]
+echo 'Mission recorder rollback rehearsal passed; function, privileges and mission count preserved.'

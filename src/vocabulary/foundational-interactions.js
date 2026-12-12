@@ -10,7 +10,10 @@ function selectMatchCard(card) {
   const input = answerInput(card);
   if (!form || !input) return;
   const value = String(card.dataset.matchCard ?? '').trim();
+  if (!value) return;
   input.value = value;
+  const submit=form.querySelector?.('[data-match-submit]');
+  if(submit){submit.disabled=false;submit.removeAttribute('aria-disabled');}
   for (const candidate of form.querySelectorAll?.('[data-match-card]') ?? []) {
     const selected = candidate === card;
     candidate.classList.toggle('is-selected',selected);

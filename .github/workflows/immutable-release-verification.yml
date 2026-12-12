@@ -1,0 +1,45 @@
+name: Immutable release verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/build-immutable-release.mjs'
+      - 'tests/immutable-release-*'
+      - 'tests/release-startup-benchmark.spec.mjs'
+      - 'src/**'
+      - '*.html'
+      - '*.css'
+      - 'content/**'
+      - 'assets/**'
+      - '.github/workflows/immutable-release-verification.yml'
+permissions:
+  contents: read
+jobs:
+  staged-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/immutable-release-build.test.mjs
+      - name: Assemble current and retained release without publishing
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/hub-prior"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/hub-prior"
+          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/hub-prior" "$RUNNER_TEMP/hub-prior-output"
+          node scripts/build-immutable-release.mjs "$PWD" "$RUNNER_TEMP/hub-candidate" "$RUNNER_TEMP/hub-prior-output"
+          node scripts/build-immutable-release.mjs "$RUNNER_TEMP/hub-prior" "$RUNNER_TEMP/hub-rollback" "$RUNNER_TEMP/hub-candidate"
+          du -sh "$RUNNER_TEMP/hub-candidate" "$RUNNER_TEMP/hub-rollback"
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - name: Verify Chromium and WebKit through pinned browser image
+        run: |
+          docker run --rm --network host --volume "$PWD:/work" --workdir /work \
+            --volume "$RUNNER_TEMP/hub-candidate:/candidate:ro" --env HUB_RELEASE_TEST_DIR=/candidate \
+            --volume "$RUNNER_TEMP/hub-prior:/baseline:ro" --env HUB_RELEASE_BASELINE=/baseline \
+            mcr.microsoft.com/playwright:v1.56.1-noble node --test tests/immutable-release-browser.spec.mjs tests/release-startup-benchmark.spec.mjs

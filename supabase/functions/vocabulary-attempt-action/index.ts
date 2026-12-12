@@ -213,7 +213,10 @@ Deno.serve(async (req: Request) => {
     const { data:profile, error:profileError } = await adminClient.from('profiles').select('role, active').eq('id', callerData.user.id).single();
     if (profileError || !profile?.active) return json({ error:'Active account required' }, 403);
 
-    const input = validateVocabularyAttempt(await req.json());
+    const requestBody = await req.json();
+    if (requestBody?.expectedStudentId != null && requestBody.expectedStudentId !== callerData.user.id)
+      return json({ ok:false, error:'Pending progress belongs to another account.', code:'account_mismatch' }, 403);
+    const input = validateVocabularyAttempt(requestBody);
     const staff = profile.role === 'teacher' || profile.role === 'admin';
     if (input.preview && !staff) return json({ error:'Teacher or admin preview required' }, 403);
     if (!input.preview && profile.role !== 'student') return json({ error:'Student account required for mastery updates' }, 403);

@@ -49,3 +49,9 @@ input:focus{box-shadow:none;border-color:var(--c-blue)}
   background:none !important;border:0 !important;padding:0 !important;box-shadow:none !important;
   color:var(--c-muted) !important;font-weight:600 !important;font-style:italic;
 }
+
+/* Pending progress remains readable and actionable on narrow/mobile screens. */
+.vocab-sync-warning{display:flex;flex-direction:column;align-items:flex-start;gap:.45rem;min-width:0;overflow-wrap:break-word;line-height:1.45}
+.vocab-sync-warning button.vocab-link[data-action="retry-save"]{min-height:44px!important;min-block-size:44px!important;flex-shrink:0;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;padding:.55rem .85rem;border-radius:.45rem;max-width:100%;white-space:normal}
+.vocab-sync-warning__reason{font-size:.8rem;line-height:1.4}
+@media(max-width:480px){.vocab-sync-warning{padding:.85rem;margin-inline:0}.vocab-sync-warning [data-action="retry-save"]{width:100%;text-align:center}}
