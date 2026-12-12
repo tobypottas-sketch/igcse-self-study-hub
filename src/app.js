@@ -51,11 +51,11 @@ export async function bootApp(clientOverride = null) {
   root.innerHTML = '<div class="loading">Loading Self-Study Hub…</div>';
   let client;
   try { client = clientOverride ?? await getSupabaseClient(); }
-  catch {
-    renderError(root, 'The Self-Study service could not start. Check your connection and try again. (HUB-START-01)');
-    // Startup failed before the normal delegated click handler was registered.
-    // A full reload also clears a rejected module import/client promise.
-    root.querySelector('[data-action="retry"]')?.addEventListener('click', () => window.location.reload(), { once: true });
+  catch (error) {
+    const code = ['HUB-START-01-DEPENDENCY','HUB-START-01-EXPORT','HUB-START-01-INIT'].includes(error?.code) ? error.code : 'HUB-START-01';
+    renderError(root, 'The Self-Study service could not start. Try again. If this continues, tell your teacher the code '+code+'.');
+    // Retry only initialisation, not the document or an OAuth callback URL.
+    root.querySelector('[data-action="retry"]')?.addEventListener('click', () => void bootApp(), { once: true });
     return;
   }
 

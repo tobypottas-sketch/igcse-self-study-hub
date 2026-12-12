@@ -87,3 +87,24 @@ test('slow startup watchdog keeps the shell visible then recovers', async () => 
  assert.equal(element('hub-startup-slow').hidden,true);
  assert.equal(element('hub-startup-error').hidden,true);
 });
+
+for (const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]) {
+ test(name+' connection library retries a failed import without page reload',async t=>{
+  let vendorRequests=0,documents=0;
+  const source=readFileSync(new URL('../src/supabase.js',import.meta.url),'utf8');
+  const server=createServer((req,res)=>{
+   const url=new URL(req.url,'http://localhost');
+   if(url.pathname==='/'){documents++;res.setHeader('Content-Type','text/html');return res.end('<main id="status"></main><script type="module">import {getSupabaseClient} from "/src/supabase.js"; const client=await getSupabaseClient(); document.querySelector("#status").textContent=client.ready?"Ready":"Failed";</script>');}
+   res.setHeader('Content-Type','text/javascript');
+   if(url.pathname==='/src/supabase.js')return res.end(source);
+   if(url.pathname==='/src/config.js')return res.end('export function getSupabaseConfig(){return {url:"https://example.invalid",publishableKey:"test"};}');
+   if(url.pathname==='/src/vendor/supabase-2.117.3.js'){vendorRequests++;if(vendorRequests===1){res.statusCode=503;return res.end('Unavailable');}return res.end('export function createClient(){return {ready:true};}');}
+   res.statusCode=404;res.end('Not found');
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const browser=await engine.launch();t.after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));});
+  const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='Ready');
+  assert.equal(vendorRequests,2);assert.equal(documents,1);
+ });
+}
