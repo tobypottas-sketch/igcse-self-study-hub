@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {join,dirname} from 'node:path';
+import {tmpdir} from 'node:os';
+import {buildRelease} from '../scripts/build-immutable-release.mjs';
+test('immutable release URLs are deterministic, canonical and old documents retain matching dependency bytes',t=>{
+ const temp=mkdtempSync(join(tmpdir(),'hub-release-'));t.after(()=>rmSync(temp,{recursive:true,force:true}));
+ const root=join(temp,'src'),first=join(temp,'first'),second=join(temp,'second');
+ const put=(path,value)=>{const full=join(root,path);mkdirSync(dirname(full),{recursive:true});writeFileSync(full,value);};
+ put('index.html','<script type="module" src="src/app.js?v=manual"></script><link href="styles.css?v=1" rel="stylesheet"><a href="vocabulary.html">go</a>');
+ put('vocabulary.html','<script type="module">import "./src/app.js?v=legacy";</script>');
+ put('src/app.js','import "./shared.js?v=one"; import("./shared.js?v=two");');
+ put('src/shared.js','export const revision=1;');put('styles.css','body{}');
+ const a=buildRelease({root,output:first});
+ assert.equal(buildRelease({root,output:join(temp,'repeat')}).version,a.version);
+ const entry=readFileSync(join(first,'index.html'),'utf8');
+ assert.match(entry,new RegExp('releases/'+a.version+'/src/app.js'));
+ assert.match(entry,/href="vocabulary.html"/);
+ assert.equal(readFileSync(join(first,'releases',a.version,'src/app.js'),'utf8'),'import "./shared.js"; import("./shared.js");');
+ put('src/shared.js','export const revision=2;');
+ const b=buildRelease({root,output:second,retain:[first]});assert.notEqual(a.version,b.version);assert.equal(b.retained,1);
+ assert.equal(readFileSync(join(second,'releases',a.version,'src/shared.js'),'utf8'),'export const revision=1;');
+ assert.equal(readFileSync(join(second,'releases',b.version,'src/shared.js'),'utf8'),'export const revision=2;');
+ assert.match(readFileSync(join(second,'vocabulary.html'),'utf8'),new RegExp('releases/'+b.version+'/src/app.js'));
+});
