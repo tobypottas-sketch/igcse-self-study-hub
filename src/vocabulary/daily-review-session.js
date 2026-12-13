@@ -23,7 +23,7 @@ export function createDailyReviewSession({invoke,newId=()=>crypto.randomUUID(),j
  restore();
  function view(){return {phase,total:questions.length,completed:results.length,correct:results.filter(r=>r.correct).length,
   question:questions[index]?{...questions[index]}:null,feedback:phase==='feedback'?{...results.at(-1)}:null,
-  busy,error,canRetry:!!pending};}
+  busy,error,canRetry:!!pending,reinforcement:results.filter(r=>!r.correct).map(r=>r.correctWord)};}
  async function load(){
   if(busy||phase!=='idle')return false;
   busy=true;error=null;
@@ -60,9 +60,9 @@ export function createDailyReviewSession({invoke,newId=()=>crypto.randomUUID(),j
  }
  return {view,load,submit,retry:send,next};
 }
-export function createDailyReviewTransport(client){
+export function createDailyReviewTransport(client,{sandbox=false}={}){
  return async body=>{
-  const {data,error}=await client.functions.invoke('vocabulary-retention-action',{body});
+  const {data,error}=await client.functions.invoke(sandbox?'vocabulary-retention-sandbox':'vocabulary-retention-action',{body});
   if(error||!data||data.error)throw Error('Review unavailable');
   return data;
  };
