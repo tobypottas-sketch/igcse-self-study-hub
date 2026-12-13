@@ -21,6 +21,8 @@ create table private.vocabulary_retention_assignments (
  issued_at timestamptz not null default clock_timestamp(),
  content_id text not null check(length(content_id)>0),
  content_version integer not null check(content_version>0),
+ prompt_snapshot text not null check(length(prompt_snapshot)>0),
+ answer_snapshot text not null check(length(answer_snapshot)>0),
  policy_version integer not null check(policy_version=1),
  foreign key(student_id,occurrence_id) references private.vocabulary_retention_state(student_id,occurrence_id) on delete cascade,
  unique(student_id,occurrence_id,scheduled_at),
@@ -72,7 +74,7 @@ begin
  raise exception 'REVIEW_BINDING_INVALID'; end if;
  if not exists(select 1 from public.profiles p where p.id=p_student and p.active and p.role::text='student')
  or not exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id where m.student_id=p_student and m.ended_at is null and c.active)
- or not exists(select 1 from public.vocabulary_unit_occurrences o where o.occurrence_id=a.occurrence_id and o.active and o.status='live') then
+ then
  raise exception 'REVIEW_INELIGIBLE'; end if;
  select * into s from private.vocabulary_retention_state where student_id=p_student and occurrence_id=a.occurrence_id for update;
  if not found then raise exception 'REVIEW_STALE'; end if;
@@ -81,6 +83,7 @@ begin
  if r.attempt_id=p_attempt and r.response_fingerprint=p_fingerprint then return r; end if;
  raise exception 'REVIEW_ALREADY_SETTLED';
  end if;
+ if not exists(select 1 from public.vocabulary_unit_occurrences o where o.occurrence_id=a.occurrence_id and o.active and o.status='live') then raise exception 'REVIEW_INELIGIBLE'; end if;
  at_time:=clock_timestamp();
  if s.due_at<>a.scheduled_at or s.policy_version<>a.policy_version or at_time<s.due_at or at_time<a.issued_at or at_time<s.last_exposure_at then raise exception 'REVIEW_STALE'; end if;
  if p_correct and p_independent and p_productive then
