@@ -7,7 +7,7 @@ const actor='00000000-0000-4000-8000-000000000001',reviewId='00000000-0000-4000-
 const now=new Date('2026-12-14T00:00:00Z');
 function fixture(overrides={}){
  let assignment;
- const store={isPilotStudent:async()=>true,rateAllow:async()=>true,dueCandidates:async()=>[{active:true,policyVersion:1,occurrenceId:'o1',dueAt:now.toISOString()}],
+ const store={isPilotStudent:async()=>true,rateAllow:async()=>true,prepare:async()=>{},dueCandidates:async()=>[{active:true,policyVersion:1,occurrenceId:'o1',dueAt:now.toISOString()}],
  loadCatalogue:async()=>({occurrence:{active:true,status:'live',occurrence_id:'o1',sense_id:'s1',vocabulary_id:'v1'},item:{vocabulary_id:'v1',term:'sustainable',senses:[{senseId:'s1',meaning:'Able to continue without exhausting resources.'}]}}),
  issue:async(studentId,row,material)=>assignment={reviewId,studentId,occurrenceId:row.occurrenceId,contentId:material.contentId,contentVersion:material.contentVersion,promptSnapshot:'Able to continue without exhausting resources.',answerSnapshot:material.answer},
  loadAssignment:async()=>assignment,settle:async(a,b,c,e)=>({correct:e.correct,outcome:e.correct?'independent_success':'review_failure'}),...overrides};
