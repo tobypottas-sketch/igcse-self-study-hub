@@ -9,7 +9,7 @@ export function createRetentionStore(client){
  function assignment(row){
   if(!row)return null;
   return {reviewId:row.review_id,studentId:row.student_id,occurrenceId:row.occurrence_id,
-    contentId:row.content_id,contentVersion:row.content_version,scheduledAt:row.scheduled_at};
+    contentId:row.content_id,contentVersion:row.content_version,scheduledAt:row.scheduled_at,promptSnapshot:row.prompt_snapshot,answerSnapshot:row.answer_snapshot};
  }
  return {
   async isPilotStudent(actor){return (await rpc('retention_pilot_eligible',{p_student:actor}))===true;},
@@ -23,7 +23,7 @@ export function createRetentionStore(client){
   },
   async issue(actor,row,material){
    return assignment(await rpc('retention_issue',{p_student:actor,p_occurrence:row.occurrenceId,p_due:row.dueAt,
-    p_content_id:material.contentId,p_content_version:material.contentVersion}));
+    p_content_id:material.contentId,p_content_version:material.contentVersion,p_prompt:material.prompt,p_answer:material.answer}));
   },
   async loadAssignment(actor,reviewId){
    return assignment(await rpc('retention_assignment',{p_student:actor,p_review:reviewId}));
