@@ -1,7 +1,7 @@
 -- Disposable fixture only. Never run against a live project.
 create role anon;
 create role authenticated;
-create role service_role;
+create role service_role bypassrls;
 create schema private;
 create table public.profiles(id uuid primary key,role text not null,active boolean not null);
 create table public.classes(id uuid primary key,active boolean not null);
@@ -11,9 +11,7 @@ create table public.vocabulary_unit_occurrences(occurrence_id text primary key,v
 create table public.activity_events(attempt_id uuid unique,user_id uuid,app_key text,event_type text,occurred_at timestamptz,metadata jsonb);
 create table public.vocabulary_adaptive_challenges(challenge_id uuid primary key,student_id uuid,assistance_used boolean);
 create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,student_id uuid,challenge_id uuid,correct boolean,typed boolean,assisted boolean);
-\ir ../../docs/vocabulary/daily-review-persistence-candidate.sql
-\ir ../../docs/vocabulary/daily-review-rpc-candidate.sql
-\ir ../../docs/vocabulary/daily-review-seed-candidate.sql
+\ir ../../supabase/migrations/20261213123342_vocabulary_retention_pilot_foundation.sql
 do $$
 declare
  a uuid:='00000000-0000-4000-8000-000000000001';
@@ -56,7 +54,7 @@ begin
  exception when others then if sqlerrm not in ('REVIEW_BINDING_INVALID','REVIEW_DAILY_SLOT_REQUIRED') then raise; end if; end;
  if has_function_privilege('anon','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE')
  or has_function_privilege('authenticated','public.retention_catalogue(uuid,text)','EXECUTE')
- or has_function_privilege('service_role','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE') then raise exception 'candidate privileges exposed'; end if;
+ or not has_function_privilege('service_role','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE') then raise exception 'migration role privileges incorrect'; end if;
  if has_table_privilege('authenticated','private.vocabulary_retention_evidence','SELECT') then raise exception 'evidence exposed'; end if;
  update private.vocabulary_retention_pilot set enabled=false where student_id=a;
  if public.retention_assignment(a,rid) is not null then raise exception 'revoked pilot access'; end if;
@@ -117,4 +115,16 @@ begin
  if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seed replay changed state'; end if;
  if not exists(select 1 from private.vocabulary_retention_state where student_id=st and seed_attempt_id=attempt and seed_source='historical' and seed_cutoff=cutoff and last_review_at is null and last_exposure_at=cutoff+interval '30 minutes') then raise exception 'seed provenance or exposure missing'; end if;
  if exists(select 1 from private.vocabulary_retention_assignments where student_id=st) then raise exception 'seed fabricated review'; end if;
+end $$;
+
+-- Durable rate cap; check denial without consuming a new slot or evidence.
+do $$
+declare st uuid:='00000000-0000-4000-8000-000000000088'; i integer;
+begin
+ for i in 1..60 loop
+ if not public.retention_rate_allow(st) then raise exception 'unexpected rate rejection'; end if;
+ end loop;
+ if public.retention_rate_allow(st) then raise exception 'rate cap bypassed'; end if;
+ update private.vocabulary_retention_rate set minute_key=minute_key-interval '1 minute' where student_id=st;
+ if not public.retention_rate_allow(st) then raise exception 'rate window did not roll over'; end if;
 end $$;
