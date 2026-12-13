@@ -80,8 +80,8 @@
   width:100%;max-width:136px;
 }
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-art img{
-  display:block;width:100%;height:auto;aspect-ratio:1.82;object-fit:contain;
-  border-radius:11px;box-shadow:0 5px 14px rgba(33,58,97,.18);
+  display:block;width:100%;height:auto;aspect-ratio:auto;object-fit:contain;
+  border-radius:0;box-shadow:none;background:transparent;
 }
 #vocabularyApp .vocab-shell--home .vocab-rewards-dashboard .vocab-student-identity__title-label{
   font-size:.72rem;font-weight:800;
