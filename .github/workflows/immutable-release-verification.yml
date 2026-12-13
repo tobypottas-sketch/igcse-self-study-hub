@@ -42,4 +42,4 @@ jobs:
           docker run --rm --network host --volume "$PWD:/work" --workdir /work \
             --volume "$RUNNER_TEMP/hub-candidate:/candidate:ro" --env HUB_RELEASE_TEST_DIR=/candidate \
             --volume "$RUNNER_TEMP/hub-prior:/baseline:ro" --env HUB_RELEASE_BASELINE=/baseline \
-            mcr.microsoft.com/playwright:v1.56.1-noble node --test tests/immutable-release-browser.spec.mjs tests/release-startup-benchmark.spec.mjs
+            mcr.microsoft.com/playwright:v1.56.1-noble node --test tests/immutable-release-browser.spec.mjs tests/immutable-release-recovery.spec.mjs tests/release-startup-benchmark.spec.mjs

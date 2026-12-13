@@ -53,7 +53,7 @@
           return url.searchParams.has(key) || new URLSearchParams(url.hash.slice(1)).has(key);
         });
       }
-      function freshNavigation(automatic) {
+      function freshNavigation(automatic, release) {
         if (completed || recovering) return false;
         try {
           var url = new URL(window.location.href);
@@ -68,6 +68,7 @@
           }
           recovering = true;
           url.searchParams.set(recoveryKey, String(Date.now()));
+          if (release) url.searchParams.set('hub_release', release);
           window.location.replace(url.href);
           return true;
         } catch (_) {
@@ -118,8 +119,11 @@
           return;
         }
         slow.hidden = false;
-        window.setTimeout(function () {
-          if (!completed && !recovering && !freshNavigation(true)) showError('HUB-START-02');
+        window.setTimeout(async function () {
+          var awareness = window.HubReleaseAwareness;
+          var manifest = awareness ? await awareness.check(true) : null;
+          var release = manifest && manifest.version !== awareness.loaded ? manifest.version : null;
+          if (!completed && !recovering && !freshNavigation(true, release)) showError('HUB-START-02');
         }, 500 * Math.pow(2, attempt));
       }
 
@@ -133,6 +137,7 @@
           if (url.searchParams.has(recoveryKey)) {
             url.searchParams.delete(recoveryKey);
             url.searchParams.delete('hub_retry_count');
+            url.searchParams.delete('hub_release');
             window.history.replaceState(window.history.state, '', url.href);
           }
         } catch (_) { /* restricted browser history must not block startup */ }

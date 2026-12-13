@@ -70,6 +70,9 @@ export function buildRelease({root,output,retain=[]}){
    // Inline module scripts can import a local entry directly; resolve against the original root.
    html=html.replace(moduleRefs,(_m,a,b,c)=>a+asset(b)+c);
    html=html.replace(/data-release="[^"]*"/g,'data-release="'+version+'"');
+   // Inline a tiny release monitor so retired assets cannot prevent version discovery.
+   const awareness = join(root,'src/release-awareness.js');
+   if(existsSync(awareness)) html=html.replace(/<\/head>/i,()=>'<meta name="hub-release" content="'+version+'">\n<script>\n'+readFileSync(awareness,'utf8')+'\n</script>\n</head>');
    write(path,html);
  }
  write(base+'/release.json',JSON.stringify({version,files:published},null,2)+'\n');
