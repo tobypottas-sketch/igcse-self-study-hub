@@ -13,6 +13,7 @@ const lit=v=>v===null?'null':typeof v==='boolean'||typeof v==='number'?String(v)
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const rpcArgs={
  retention_pilot_eligible:['p_student'],
+ retention_rate_allow:['p_student'],
  retention_due_candidates:['p_student'],
  retention_catalogue:['p_student','p_occurrence'],
  retention_issue:['p_student','p_occurrence','p_due','p_content_id','p_content_version','p_prompt','p_answer'],
@@ -57,16 +58,6 @@ const reset=()=>{
 };
 let browser;
 try{
- // Fixture-only grants: production candidate continues to deny all RPC grants.
- sql(`alter role service_role bypassrls;
- grant usage on schema private to service_role;
- grant select on public.profiles,public.classes,public.student_class_memberships,public.vocabulary_items,public.vocabulary_unit_occurrences to service_role;
- grant select on private.vocabulary_retention_pilot to service_role;
- grant update on private.vocabulary_retention_pilot to service_role;
- grant select,update on private.vocabulary_retention_state to service_role;
- grant select,insert on private.vocabulary_retention_assignments,private.vocabulary_retention_evidence,private.vocabulary_retention_daily_slots to service_role;
- grant execute on function public.retention_pilot_eligible(uuid),public.retention_due_candidates(uuid),public.retention_catalogue(uuid,text),public.retention_issue(uuid,text,timestamptz,text,integer,text,text),public.retention_assignment(uuid,uuid),public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean),private.settle_vocabulary_retention(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean) to service_role;`);
-
  browser=await chromium.launch();
  await mkdir('test-results/daily-review',{recursive:true});
  const unauth=await fetch(origin+'/api',{method:'POST',body:'{"action":"queue"}',headers:{Authorization:'Bearer wrong'}});
