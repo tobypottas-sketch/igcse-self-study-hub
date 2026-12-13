@@ -4,6 +4,7 @@ create role authenticated;
 create role service_role;
 create table public.profiles(id uuid primary key,active boolean,role text,must_change_password boolean);
 create table public.classes(id uuid primary key,active boolean);
+create table public.teacher_classes(teacher_id uuid,class_id uuid);
 create table public.student_class_memberships(student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
 \i docs/vocabulary/supervised-assessment-persistence-candidate.sql
 do $$
@@ -37,4 +38,39 @@ begin
  exception when raise_exception then if sqlerrm<>'SESSION_CLOSED' then raise; end if; end;
  if has_function_privilege('authenticated','public.assessment_candidate_submit(uuid,uuid,uuid)','EXECUTE')
  or has_table_privilege('authenticated','assessment_candidate.items','SELECT') then raise exception 'client grants'; end if;
+end $$;
+do $$
+declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); absent uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid; q uuid; snapshot jsonb;
+begin
+ insert into profiles values(teacher,true,'teacher',false),(student,true,'student',false),(absent,true,'student',false),(outsider,true,'teacher',false);
+ insert into classes values(c,true);
+ insert into teacher_classes values(teacher,c);
+ insert into student_class_memberships values(student,c,now()-interval '1 day',null),(absent,c,now()-interval '1 day',null);
+ s:=public.assessment_candidate_create(teacher,c,'Synthetic lifecycle',300,'[{"type":"spelling","prompt":"honour","teacherWord":"honour","accepted":["honour"],"occurrenceKey":"synthetic","catalogueVersion":"v1"}]');
+ begin
+ perform public.assessment_candidate_manage(outsider,s,'ready');
+ raise exception 'EXPECTED_ACCESS_DENIED';
+ exception when raise_exception then if sqlerrm<>'ACCESS_DENIED' then raise; end if; end;
+ perform public.assessment_candidate_manage(teacher,s,'ready');
+ begin
+ perform public.assessment_candidate_manage(teacher,s,'live');
+ raise exception 'EXPECTED_INVALID_TRANSITION';
+ exception when raise_exception then if sqlerrm<>'INVALID_TRANSITION' then raise; end if; end;
+ insert into assessment_candidate.approved_classes values(c,now(),teacher);
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->'questions'<>'null'::jsonb then raise exception 'waiting leaked'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'live');
+ snapshot:=public.assessment_candidate_student(student,s,true);
+ if snapshot::text like '%honour%' then raise exception 'answer leaked'; end if;
+ q:=(snapshot->'questions'->0->>'id')::uuid;
+ perform public.assessment_candidate_save(student,s,q,'honour',1);
+ update assessment_candidate.sessions set opened_at=now()-interval '2 minutes',deadline_at=now()-interval '1 minute' where id=s;
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->>'state'<>'closed' or snapshot->'result'<>'null'::jsonb then raise exception 'deadline or release gate'; end if;
+ if (select count(*) from assessment_candidate.submissions where session_id=s)<>1 then raise exception 'absent score'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'released');
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->'result'->>'finalisation'<>'deadline' or (snapshot->'result'->>'score')::int<>1 then raise exception 'released result'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'archive');
+ if not exists(select 1 from assessment_candidate.submissions where session_id=s) then raise exception 'archive destroyed evidence'; end if;
 end $$;
