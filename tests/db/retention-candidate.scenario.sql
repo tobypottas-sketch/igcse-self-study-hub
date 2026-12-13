@@ -32,10 +32,10 @@ begin
  if jsonb_array_length(public.retention_due_candidates(a))<>1 then raise exception 'due queue wrong'; end if;
  if jsonb_array_length(public.retention_due_candidates(b))<>0 then raise exception 'cross student queue'; end if;
  if public.retention_catalogue(b,'o') is not null then raise exception 'cross student content'; end if;
- r:=public.retention_issue(a,'o',d,h,1);
+ r:=public.retention_issue(a,'o',d,h,1,'Able to continue without exhausting resources.','sustainable');
  if r is null then raise exception 'assignment absent'; end if;
  rid:=(r->>'review_id')::uuid;
- if public.retention_issue(a,'o',d,h,1) is distinct from r then raise exception 'assignment replay changed'; end if;
+ if public.retention_issue(a,'o',d,h,1,'Able to continue without exhausting resources.','sustainable') is distinct from r then raise exception 'assignment replay changed'; end if;
  if public.retention_assignment(b,rid) is not null then raise exception 'cross student assignment'; end if;
  result:=public.retention_settle(a,rid,attempt,'digest',h,1,true,true,true);
  if result->>'outcome' is distinct from 'independent_success' then raise exception 'wrong result'; end if;
@@ -68,10 +68,10 @@ begin
  insert into public.vocabulary_unit_occurrences values('cap-'||i,'v','s',true,'live');
  insert into private.vocabulary_retention_state(student_id,occurrence_id,due_at,last_exposure_at,seed_attempt_id,seed_source)
  values(b,'cap-'||i,d,d-interval '1 day',gen_random_uuid(),'historical');
- r:=public.retention_issue(b,'cap-'||i,d,h,1);
+ r:=public.retention_issue(b,'cap-'||i,d,h,1,'Able to continue without exhausting resources.','sustainable');
  if (i<=10 and r is null) or (i=11 and r is not null) then raise exception 'daily allocation boundary failed: %',i; end if;
  end loop;
- if public.retention_issue(b,'cap-1',d,h,1) is null then raise exception 'existing slot not resumable'; end if;
+ if public.retention_issue(b,'cap-1',d,h,1,'Able to continue without exhausting resources.','sustainable') is null then raise exception 'existing slot not resumable'; end if;
  if (select count(*) from private.vocabulary_retention_daily_slots where student_id=b)<>10 then raise exception 'slot replay consumed capacity'; end if;
  if jsonb_array_length(public.retention_due_candidates(b))<>10 then raise exception 'daily queue includes unallocated target'; end if;
 end $$;
