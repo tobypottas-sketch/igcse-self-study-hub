@@ -4,7 +4,9 @@ on:
     paths:
       - 'docs/vocabulary/daily-review-*.sql'
       - 'supabase/migrations/*_vocabulary_retention_pilot_foundation.sql'
+      - 'supabase/migrations/*_vocabulary_retention_admin_sandbox.sql'
       - 'supabase/functions/vocabulary-retention-action/**'
+      - 'supabase/functions/vocabulary-retention-sandbox/**'
       - 'supabase/functions/_shared/vocabulary-retention-*.js'
       - 'tests/vocabulary-retention-*.test.js'
       - 'tests/db/retention-candidate.scenario.sql'
