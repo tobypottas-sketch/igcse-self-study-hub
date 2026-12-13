@@ -49,7 +49,7 @@ begin
  begin
  perform public.retention_settle(b,rid,c,'other',h,1,true,true,true);
  raise exception 'expected cross student rejection';
- exception when others then if sqlerrm<>'REVIEW_BINDING_INVALID' then raise; end if; end;
+ exception when others then if sqlerrm not in ('REVIEW_BINDING_INVALID','REVIEW_DAILY_SLOT_REQUIRED') then raise; end if; end;
  if has_function_privilege('anon','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE')
  or has_function_privilege('authenticated','public.retention_catalogue(uuid,text)','EXECUTE')
  or has_function_privilege('service_role','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE') then raise exception 'candidate privileges exposed'; end if;
@@ -58,3 +58,19 @@ begin
  if public.retention_assignment(a,rid) is not null then raise exception 'revoked pilot access'; end if;
 end $$;
 select 'retention SQL candidate scenario passed' as result;
+
+-- A student with eleven due targets receives at most ten daily slots.
+do $$
+declare b uuid:='00000000-0000-4000-8000-000000000002'; d timestamptz:=clock_timestamp()-interval '2 days'; h text:=repeat('b',64); r jsonb; i integer;
+begin
+ for i in 1..11 loop
+ insert into public.vocabulary_unit_occurrences values('cap-'||i,'v','s',true,'live');
+ insert into private.vocabulary_retention_state(student_id,occurrence_id,due_at,last_exposure_at,seed_attempt_id,seed_source)
+ values(b,'cap-'||i,d,d-interval '1 day',gen_random_uuid(),'historical');
+ r:=public.retention_issue(b,'cap-'||i,d,h,1);
+ if (i<=10 and r is null) or (i=11 and r is not null) then raise exception 'daily allocation boundary failed: %',i; end if;
+ end loop;
+ if public.retention_issue(b,'cap-1',d,h,1) is null then raise exception 'existing slot not resumable'; end if;
+ if (select count(*) from private.vocabulary_retention_daily_slots where student_id=b)<>10 then raise exception 'slot replay consumed capacity'; end if;
+ if jsonb_array_length(public.retention_due_candidates(b))<>10 then raise exception 'daily queue includes unallocated target'; end if;
+end $$;
