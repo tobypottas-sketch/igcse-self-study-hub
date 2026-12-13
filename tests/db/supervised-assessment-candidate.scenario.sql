@@ -1,0 +1,40 @@
+\set ON_ERROR_STOP on
+create role anon;
+create role authenticated;
+create role service_role;
+create table public.profiles(id uuid primary key,active boolean,role text,must_change_password boolean);
+create table public.classes(id uuid primary key,active boolean);
+create table public.student_class_memberships(student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
+\i docs/vocabulary/supervised-assessment-persistence-candidate.sql
+do $$
+declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); q uuid:=gen_random_uuid(); receipt jsonb;
+begin
+ insert into profiles values(teacher,true,'teacher',false),(student,true,'student',false),(outsider,true,'student',false);
+ insert into classes values(c,true);
+ insert into student_class_memberships values(student,c,now()-interval '1 day',null);
+ insert into assessment_candidate.sessions(id,class_key,teacher_id,title,state,duration_seconds,opened_at,deadline_at)
+ values(s,c::text,teacher,'Synthetic test','live',300,now()-interval '1 minute',now()+interval '4 minutes');
+ insert into assessment_candidate.items(session_id,item_id,ordinal,family,public_prompt,accepted_answers,catalogue_version,occurrence_key)
+ values(s,q,1,'spelling','Word 1','["honour"]','synthetic','sense-1');
+ insert into assessment_candidate.eligibility(session_id,student_id) values(s,student),(s,outsider);
+ if assessment_candidate.student_allowed(s,student) then raise exception 'default gate failed'; end if;
+ insert into assessment_candidate.approved_classes values(c,now(),teacher);
+ if not assessment_candidate.student_allowed(s,student) or assessment_candidate.student_allowed(s,outsider) then raise exception 'class gate failed'; end if;
+ perform public.assessment_candidate_save(student,s,q,' HONOUR ',2);
+ perform public.assessment_candidate_save(student,s,q,'wrong',1);
+ if (select answer from assessment_candidate.saved_answers where session_id=s and student_id=student)<>' HONOUR ' then raise exception 'stale overwrite'; end if;
+ begin
+ perform public.assessment_candidate_save(student,s,q,'different',2);
+ raise exception 'EXPECTED_REPLAY_CONFLICT';
+ exception when raise_exception then if sqlerrm<>'REPLAY_CONFLICT' then raise; end if; end;
+ receipt:=public.assessment_candidate_submit(student,s,gen_random_uuid());
+ if receipt ? 'score' or receipt ? 'item_results' then raise exception 'unreleased score'; end if;
+ if (select score from assessment_candidate.submissions where session_id=s and student_id=student)<>1 then raise exception 'marking error'; end if;
+ if public.assessment_candidate_submit(student,s,gen_random_uuid())<>receipt then raise exception 'idempotency error'; end if;
+ begin
+ perform public.assessment_candidate_save(student,s,q,'wrong',3);
+ raise exception 'EXPECTED_SESSION_CLOSED';
+ exception when raise_exception then if sqlerrm<>'SESSION_CLOSED' then raise; end if; end;
+ if has_function_privilege('authenticated','public.assessment_candidate_submit(uuid,uuid,uuid)','EXECUTE')
+ or has_table_privilege('authenticated','assessment_candidate.items','SELECT') then raise exception 'client grants'; end if;
+end $$;

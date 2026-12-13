@@ -1,0 +1,40 @@
+name: Supervised assessment candidate
+on:
+  pull_request:
+    paths:
+      - 'supabase/functions/_shared/supervised-assessment-*.js'
+      - 'tests/supervised-assessment-*.test.js'
+      - 'tests/db/supervised-assessment-candidate.scenario.sql'
+      - 'docs/vocabulary/supervised-assessment-persistence-candidate.sql'
+      - '.github/workflows/supervised-assessment-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  assessment-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/supervised-assessment-*.test.js
+      - run: psql -X -v ON_ERROR_STOP=1 -f tests/db/supervised-assessment-candidate.scenario.sql
