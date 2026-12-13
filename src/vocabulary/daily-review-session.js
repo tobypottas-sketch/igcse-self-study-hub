@@ -26,7 +26,8 @@ export function createDailyReviewSession({invoke,newId=()=>crypto.randomUUID()})
    if(result?.reviewId!==pending.reviewId||typeof result.correct!=='boolean'||
     !['independent_success','reinforcement','review_failure'].includes(result.outcome)||
     (result.outcome==='review_failure')===result.correct)throw Error('Invalid review receipt');
-   results.push({reviewId:result.reviewId,correct:result.correct,outcome:result.outcome});
+   if(typeof result.correctWord!=='string'||!result.correctWord.trim())throw Error('Invalid corrective feedback');
+   results.push({reviewId:result.reviewId,correct:result.correct,outcome:result.outcome,correctWord:result.correctWord});
    pending=null;phase='feedback';return true;
   }catch{error='Your answer could not be confirmed. Retry the same submission.';return false;}
   finally{busy=false;}
