@@ -13,7 +13,7 @@ export function mountDailyReview(root,{session,onBack}){
   if(v.phase==='empty')body='<h2>You are up to date</h2><p>No eligible reviews are due in this session.</p>';
   if(v.phase==='question'||v.phase==='feedback'){
    body='<p class="sandbox-review-progress">Question '+Math.min(v.total,v.completed+(v.phase==='question'?1:0))+' of '+v.total+'</p><progress max="'+v.total+'" value="'+v.completed+'" aria-label="Review progress"></progress><h2>'+esc(v.question?.prompt)+'</h2>';
-   if(v.phase==='feedback')body+='<div role="status" class="sandbox-review-feedback"><strong>'+(v.feedback.correct?'Correct — well recalled.':'Not quite. This word will return for reinforcement.')+'</strong></div><button class="button button--primary" type="button" data-next>Continue</button>';
+   if(v.phase==='feedback')body+='<div role="status" class="sandbox-review-feedback"><strong>'+(v.feedback.correct?'Correct — well recalled.':'Not quite. The word is '+esc(v.feedback.correctWord)+'. It will return for reinforcement.')+'</strong></div><button class="button button--primary" type="button" data-next>Continue</button>';
    else if(v.canRetry)body+='<p>Your first response is awaiting confirmation.</p><button type="button" class="button button--primary" data-retry'+disabled+'>'+(v.busy?'Confirming…':'Retry submission')+'</button>';
    else body+='<form data-answer><label for="daily-review-answer">Type the word</label><input id="daily-review-answer" name="answer" required maxlength="500" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(draft)+'"'+disabled+'><button type="submit" class="button button--primary"'+disabled+'>Check answer</button></form>';
   }
