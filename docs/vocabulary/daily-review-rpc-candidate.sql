@@ -37,7 +37,11 @@ language sql stable security invoker set search_path='' as $$
  and a.occurrence_id=s.occurrence_id and a.scheduled_at=s.due_at)
  or (select count(*) from private.vocabulary_retention_daily_slots sl where sl.student_id=p_student
  and sl.school_day=(statement_timestamp() at time zone 'Asia/Shanghai')::date)<10)
- order by s.due_at,s.occurrence_id limit 10) q
+ order by exists(select 1 from private.vocabulary_retention_daily_slots sl
+ join private.vocabulary_retention_assignments a using(review_id)
+ where sl.student_id=p_student and sl.school_day=(statement_timestamp() at time zone 'Asia/Shanghai')::date
+ and a.occurrence_id=s.occurrence_id and a.scheduled_at=s.due_at) desc,
+ s.due_at,s.occurrence_id limit 10) q
 $$;
 create function public.retention_catalogue(p_student uuid,p_occurrence text) returns jsonb
 language sql stable security invoker set search_path='' as $$
@@ -103,3 +107,35 @@ revoke all on function public.retention_pilot_eligible(uuid),public.retention_du
 -- verify the JS content hash against locked catalogue rows, verify daily budget concurrency,
 -- ingest all tracked intervening exposures atomically, test grants/roles and concurrent replays.
 -- No production grant, migration, seed or activation.
+
+-- Candidate: observed TARGET exposure from committed vocabulary question attempts.
+-- This does not cover distractors, displayed but unanswered questions, battles,
+-- writing, or encounters outside the Hub. Never label these as exposure-free.
+-- The existing activity_events RLS prohibits browser vocabulary question inserts.
+-- Keep the pilot row -> retention state lock order shared with issue/settle.
+create function private.retention_observe_committed_attempt() returns trigger
+language plpgsql security invoker set search_path='' as $$
+declare target record; observed_at timestamptz;
+begin
+ if new.app_key is distinct from 'vocabulary_paraphrase'
+ or new.event_type is distinct from 'question_attempt'
+ or new.attempt_id is null then return new; end if;
+ perform 1 from private.vocabulary_retention_pilot where student_id=new.user_id and enabled for update;
+ if not found then return new; end if;
+ if not public.retention_pilot_eligible(new.user_id) then return new; end if;
+ select vocabulary_id,sense_id into target from public.vocabulary_unit_occurrences
+ where occurrence_id=new.metadata->>'occurrence_id' and vocabulary_id=new.metadata->>'target_id'
+ and active and status='live';
+ if not found then return new; end if;
+ -- Use the event timestamp, not a new timestamp generated on a duplicate replay.
+ -- Cap future timestamps defensively; out-of-order observations cannot move backwards.
+ observed_at:=least(new.occurred_at,clock_timestamp());
+ update private.vocabulary_retention_state s set last_exposure_at=greatest(s.last_exposure_at,observed_at)
+ from public.vocabulary_unit_occurrences o
+ where s.student_id=new.user_id and s.occurrence_id=o.occurrence_id
+ and o.vocabulary_id=target.vocabulary_id and o.sense_id=target.sense_id;
+ return new;
+end $$;
+revoke all on function private.retention_observe_committed_attempt() from public,anon,authenticated,service_role;
+create trigger retention_observe_committed_attempt after insert on public.activity_events
+for each row execute function private.retention_observe_committed_attempt();
