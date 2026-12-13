@@ -10,6 +10,7 @@ export function createDailyReviewService({enabled=false,authenticate,store,clock
   const actor=await authenticate(authorization);
   if(!uuid(actor))return response(401,{error:'AUTH_REQUIRED'});
   if(!await store.isPilotStudent(actor))return response(403,{error:'REVIEW_NOT_ELIGIBLE'});
+  if(!await store.rateAllow(actor))return response(429,{error:'REVIEW_RATE_LIMITED'});
   if(!body||typeof body!=='object'||Array.isArray(body))return response(400,{error:'INVALID_REQUEST'});
   const keys=Object.keys(body).sort().join(',');
   if(body.action==='queue'&&keys==='action'){
