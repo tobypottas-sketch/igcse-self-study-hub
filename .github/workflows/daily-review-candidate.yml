@@ -5,6 +5,8 @@ on:
       - 'docs/vocabulary/daily-review-*.sql'
       - 'supabase/migrations/*_vocabulary_retention_pilot_foundation.sql'
       - 'supabase/migrations/*_vocabulary_retention_admin_sandbox.sql'
+      - 'supabase/migrations/*_vocabulary_retention_teacher_analytics.sql'
+      - 'src/reporting/vocabulary-retention-report.js'
       - 'supabase/functions/vocabulary-retention-action/**'
       - 'supabase/functions/vocabulary-retention-sandbox/**'
       - 'supabase/functions/_shared/vocabulary-retention-*.js'
