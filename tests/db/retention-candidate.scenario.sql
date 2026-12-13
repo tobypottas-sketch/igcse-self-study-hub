@@ -9,8 +9,11 @@ create table public.student_class_memberships(student_id uuid,class_id uuid,ende
 create table public.vocabulary_items(vocabulary_id text primary key,term text,senses jsonb,status text);
 create table public.vocabulary_unit_occurrences(occurrence_id text primary key,vocabulary_id text,sense_id text,active boolean,status text);
 create table public.activity_events(attempt_id uuid unique,user_id uuid,app_key text,event_type text,occurred_at timestamptz,metadata jsonb);
+create table public.vocabulary_adaptive_challenges(challenge_id uuid primary key,student_id uuid,assistance_used boolean);
+create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,student_id uuid,challenge_id uuid,correct boolean,typed boolean,assisted boolean);
 \ir ../../docs/vocabulary/daily-review-persistence-candidate.sql
 \ir ../../docs/vocabulary/daily-review-rpc-candidate.sql
+\ir ../../docs/vocabulary/daily-review-seed-candidate.sql
 do $$
 declare
  a uuid:='00000000-0000-4000-8000-000000000001';
@@ -87,4 +90,31 @@ begin
  if (select due_at from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1')<>d then raise exception 'ordinary exposure changed due date'; end if;
  insert into public.activity_events values(gen_random_uuid(),b,'vocabulary_paraphrase','question_attempt',exposure-interval '1 day','{"occurrence_id":"cap-1","target_id":"v"}');
  if (select last_exposure_at from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1')<>exposure then raise exception 'older event moved exposure backwards'; end if;
+end $$;
+
+-- Historical seed is conservative, fixed-cutoff, pilot-only, sense-deduplicated,
+-- and does not fabricate review evidence.
+do $$
+declare st uuid:='00000000-0000-4000-8000-000000000088';
+ challenge uuid:=gen_random_uuid(); attempt uuid:=gen_random_uuid();
+ cutoff timestamptz:=clock_timestamp()-interval '1 hour';
+ meta jsonb:='{"occurrence_id":"seed-o","target_id":"seed-v","question_type":"type_word_from_definition","outcome":"correct","attempt_number":1,"support_level":"none","retry_used":false,"recovery":false}';
+begin
+ insert into public.profiles values(st,'student',true);
+ insert into public.student_class_memberships values(st,'00000000-0000-4000-8000-000000000003',null);
+ insert into public.vocabulary_items values('seed-v','commute','[]','live');
+ insert into public.vocabulary_unit_occurrences values('seed-o','seed-v','s',true,'live'),('seed-o2','seed-v','s',true,'live');
+ insert into public.activity_events values(attempt,st,'vocabulary_paraphrase','question_attempt',cutoff-interval '2 days',meta);
+ if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded nonpilot'; end if;
+ insert into private.vocabulary_retention_pilot values(st,true);
+ if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded unverified legacy attempt'; end if;
+ insert into public.vocabulary_adaptive_challenges values(challenge,st,false);
+ insert into public.vocabulary_adaptive_attempts values(attempt,st,challenge,true,true,true);
+ if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded assisted attempt'; end if;
+ update public.vocabulary_adaptive_attempts set assisted=false where attempt_id=attempt;
+ insert into public.activity_events values(gen_random_uuid(),st,'vocabulary_paraphrase','question_attempt',cutoff+interval '30 minutes',meta||'{"occurrence_id":"seed-o2"}');
+ if private.retention_seed_historical(st,cutoff)<>1 then raise exception 'qualifying historical evidence not seeded'; end if;
+ if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seed replay changed state'; end if;
+ if not exists(select 1 from private.vocabulary_retention_state where student_id=st and seed_attempt_id=attempt and seed_source='historical' and seed_cutoff=cutoff and last_review_at is null and last_exposure_at=cutoff+interval '30 minutes') then raise exception 'seed provenance or exposure missing'; end if;
+ if exists(select 1 from private.vocabulary_retention_assignments where student_id=st) then raise exception 'seed fabricated review'; end if;
 end $$;
