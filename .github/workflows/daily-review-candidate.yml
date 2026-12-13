@@ -12,6 +12,8 @@ on:
       - 'src/admin/sandbox-shop.js'
       - 'admin-sandbox.css'
       - 'tests/retention-sandbox-browser.mjs'
+      - 'tests/retention-server-browser.mjs'
+      - 'tests/fixtures/retention-server.html'
       - 'tests/fixtures/retention-sandbox.html'
       - '.github/workflows/daily-review-candidate.yml'
   workflow_dispatch:
@@ -20,7 +22,7 @@ permissions:
 jobs:
   retention-candidate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
@@ -50,6 +52,15 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f tests/db/retention-candidate.scenario.sql
       - name: Concurrent database allocation and replay
         run: bash tests/db/retention-concurrency.sh
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - name: Server-backed isolated browser journey
+        run: node tests/retention-server-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: daily-review-server-browser-evidence
+          path: test-results/daily-review/
   retention-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
