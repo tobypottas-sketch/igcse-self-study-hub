@@ -19,7 +19,7 @@ psql -X -v ON_ERROR_STOP=1 -c "begin; select 1 from private.vocabulary_retention
 lock=$!
 pids=()
 for i in $(seq 1 20); do
-  psql -X -At -v ON_ERROR_STOP=1 -c "select public.retention_issue('$student','race-$i','2020-01-02',repeat('a',64),1)" > "$tmp/issue-$i" &
+  psql -X -At -v ON_ERROR_STOP=1 -c "select public.retention_issue('$student','race-$i','2020-01-02',repeat('a',64),1,'Able to continue without exhausting resources.','sustainable')" > "$tmp/issue-$i" &
   pids+=("$!")
 done
 wait "$lock"
