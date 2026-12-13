@@ -149,7 +149,7 @@ export async function bootApp(clientOverride = null) {
           const existing=document.querySelector('link[data-sp-usage-style]');
           if(existing?.sheet){resolve();return;}
           const link=existing??document.createElement('link');
-          link.rel='stylesheet';link.href='vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2-calendar-v1';
+          link.rel='stylesheet';link.href=new URL('../vocabulary-staff-usage.css',import.meta.url).href;
           link.dataset.spUsageStyle='true';
           link.addEventListener('load',resolve,{once:true});
           link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});
