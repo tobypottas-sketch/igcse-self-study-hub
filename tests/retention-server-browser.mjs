@@ -15,6 +15,7 @@ const types={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const rpcArgs={
  retention_pilot_eligible:['p_student'],
  retention_rate_allow:['p_student'],
+ retention_seed_live:['p_student'],
  retention_due_candidates:['p_student'],
  retention_catalogue:['p_student','p_occurrence'],
  retention_issue:['p_student','p_occurrence','p_due','p_content_id','p_content_version','p_prompt','p_answer'],
