@@ -40,3 +40,7 @@ from per_student;
 -- use ON CONFLICT (student_id,occurrence_id) DO NOTHING, never overwrite existing state,
 -- use stage=0, seed_source='historical', last_review_at=NULL, and create NO review receipts.
 -- Do not treat missing intervening exposure outside tracked activities as zero exposure.
+-- The above broad audit is provisional. It includes recognition and client
+-- first-response declarations. It is not the insertion eligibility query.
+-- The conservative seed candidate requires typed definition recall with an
+-- authoritative adaptive attempt, and does not seed from these broad counts.
