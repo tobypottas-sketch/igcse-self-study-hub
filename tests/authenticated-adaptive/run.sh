@@ -63,7 +63,7 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/rewards-verified-wallet-sync.s
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/hotfix-teacher-class-row-access.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 deno cache --node-modules-dir=none \
-  supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund,reward-production,battles}/index.ts
+  supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund,reward-production,battles,retention-action,retention-sandbox}/index.ts
 # The production source intentionally has no private bank. Stage a public-data
 # fixture outside the checkout for this loopback-only test stack.
 node --input-type=module -e '
@@ -73,14 +73,16 @@ node --input-type=module -e '
   await writeFile(process.argv[1], JSON.stringify(privateBank), {mode:0o600});
 ' "$scratch/battle-fixture-bank.json"
 battle_bundle=$(node scripts/stage-private-battle-function.mjs "$scratch/battle-fixture-bank.json")
-export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544,"vocabulary-reward-cohort-audit":4545,"vocabulary-reward-cohort-fund":4546,"vocabulary-reward-production":4547,"vocabulary-battles":4548}'
-for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544 vocabulary-reward-cohort-audit:4545 vocabulary-reward-cohort-fund:4546 vocabulary-reward-production:4547 vocabulary-battles:4548; do
+# Local-only enable flag; the production endpoint remains disabled.
+export VOCABULARY_RETENTION_PILOT_ENABLED=true
+export EDGE_PORTS='{"vocabulary-adaptive-action":4541,"vocabulary-attempt-action":4542,"vocabulary-merit-atomic":4543,"vocabulary-reward-wallet-sync":4544,"vocabulary-reward-cohort-audit":4545,"vocabulary-reward-cohort-fund":4546,"vocabulary-reward-production":4547,"vocabulary-battles":4548,"vocabulary-retention-action":4549,"vocabulary-retention-sandbox":4550}'
+for route in vocabulary-adaptive-action:4541 vocabulary-attempt-action:4542 vocabulary-merit-atomic:4543 vocabulary-reward-wallet-sync:4544 vocabulary-reward-cohort-audit:4545 vocabulary-reward-cohort-fund:4546 vocabulary-reward-production:4547 vocabulary-battles:4548 vocabulary-retention-action:4549 vocabulary-retention-sandbox:4550; do
   entry="supabase/functions/${route%:*}/index.ts"
   if [ "${route%:*}" = vocabulary-battles ]; then entry="$battle_bundle/$entry"; fi
   PORT="${route#*:}" deno run --node-modules-dir=none --allow-env --allow-net --allow-read --no-prompt tests/authenticated-adaptive/serve.ts "$entry" >"/tmp/${route%:*}.log" 2>&1 &
   pids+=("$!")
 done
-for port in 4541 4542 4543 4544 4545 4546 4547 4548; do
+for port in 4541 4542 4543 4544 4545 4546 4547 4548 4549 4550; do
   for _ in {1..45}; do
     if curl -fsS -X OPTIONS "http://127.0.0.1:$port" >/dev/null; then break; fi
     sleep 2
@@ -103,6 +105,7 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-
 
 # Run after the existing pilot and benchmarks to avoid changing their synthetic cohorts.
 node --test tests/authenticated-adaptive/durable-progress.spec.mjs
+node --test tests/authenticated-adaptive/retention.spec.mjs
 
 # Rehearse an additive function-only rollback after the synthetic settlement tests.
 # Never run this against a hosted database. Verify the old definition and ACL and ensure rows remain intact.
