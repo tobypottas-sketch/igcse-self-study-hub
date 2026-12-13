@@ -1,7 +1,7 @@
 // Transport candidate, intentionally not registered as a production Edge Function.
 import {createDailyReviewService} from './vocabulary-retention-service.js';
 import {createRetentionStore} from './vocabulary-retention-store.js';
-export function createRetentionHttpHandler({enabled=false,authClient,adminClient,allowedOrigin,clock}={}){
+export function createRetentionHttpHandler({enabled=false,authClient,adminClient,allowedOrigin,clock,sandbox=false}={}){
  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
  function reply(status,body,origin){
   const h={...headers};
@@ -27,7 +27,7 @@ export function createRetentionHttpHandler({enabled=false,authClient,adminClient
    let body;try{body=JSON.parse(raw);}catch{return reply(400,{error:'INVALID_REQUEST'},origin);}
    const service=createDailyReviewService({enabled:true,clock,
     authenticate:async()=>{const {data,error}=await authClient.auth.getUser(bearer[1]);return error?null:data?.user?.id;},
-    store:createRetentionStore(adminClient)});
+    store:createRetentionStore(adminClient,{sandbox})});
    const result=await service({authorization:bearer[1],body});
    return reply(result.status,result.body,origin);
   }catch{return reply(503,{error:'REVIEW_UNAVAILABLE'},origin);}
