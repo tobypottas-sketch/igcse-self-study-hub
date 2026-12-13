@@ -8,6 +8,7 @@ create table public.classes(id uuid primary key,active boolean not null);
 create table public.student_class_memberships(student_id uuid,class_id uuid,ended_at timestamptz);
 create table public.vocabulary_items(vocabulary_id text primary key,term text,senses jsonb,status text);
 create table public.vocabulary_unit_occurrences(occurrence_id text primary key,vocabulary_id text,sense_id text,active boolean,status text);
+create table public.activity_events(attempt_id uuid unique,user_id uuid,app_key text,event_type text,occurred_at timestamptz,metadata jsonb);
 \ir ../../docs/vocabulary/daily-review-persistence-candidate.sql
 \ir ../../docs/vocabulary/daily-review-rpc-candidate.sql
 do $$
@@ -73,4 +74,17 @@ begin
  if public.retention_issue(b,'cap-1',d,h,1) is null then raise exception 'existing slot not resumable'; end if;
  if (select count(*) from private.vocabulary_retention_daily_slots where student_id=b)<>10 then raise exception 'slot replay consumed capacity'; end if;
  if jsonb_array_length(public.retention_due_candidates(b))<>10 then raise exception 'daily queue includes unallocated target'; end if;
+end $$;
+
+-- Ordinary attempts update the observed exposure timestamp, not the due schedule.
+do $$
+declare b uuid:='00000000-0000-4000-8000-000000000002';
+ d timestamptz; exposure timestamptz:=clock_timestamp()-interval '1 minute';
+begin
+ select due_at into d from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1';
+ insert into public.activity_events values(gen_random_uuid(),b,'vocabulary_paraphrase','question_attempt',exposure,'{"occurrence_id":"cap-1","target_id":"v"}');
+ if (select last_exposure_at from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-2')<>exposure then raise exception 'same-sense exposure not tracked'; end if;
+ if (select due_at from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1')<>d then raise exception 'ordinary exposure changed due date'; end if;
+ insert into public.activity_events values(gen_random_uuid(),b,'vocabulary_paraphrase','question_attempt',exposure-interval '1 day','{"occurrence_id":"cap-1","target_id":"v"}');
+ if (select last_exposure_at from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1')<>exposure then raise exception 'older event moved exposure backwards'; end if;
 end $$;
