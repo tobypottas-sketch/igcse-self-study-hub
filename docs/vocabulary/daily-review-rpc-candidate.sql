@@ -15,6 +15,15 @@ language sql stable security invoker set search_path='' as $$
  and exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id
  where m.student_id=p.id and m.ended_at is null and c.active))
 $$;
+-- Daily allocation includes resumed assignments; China school calendar.
+create table private.vocabulary_retention_daily_slots (
+ student_id uuid not null references public.profiles(id) on delete cascade,
+ school_day date not null,
+ review_id uuid not null references private.vocabulary_retention_assignments(review_id) on delete cascade,
+ primary key(student_id,school_day,review_id)
+);
+alter table private.vocabulary_retention_daily_slots enable row level security;
+revoke all on private.vocabulary_retention_daily_slots from public,anon,authenticated;
 create function public.retention_due_candidates(p_student uuid) returns jsonb
 language sql stable security invoker set search_path='' as $$
  select coalesce(jsonb_agg(to_jsonb(q) order by q.due_at,q.occurrence_id),'[]'::jsonb)
@@ -22,6 +31,12 @@ language sql stable security invoker set search_path='' as $$
  from private.vocabulary_retention_state s join public.vocabulary_unit_occurrences o using(occurrence_id)
  where s.student_id=p_student and public.retention_pilot_eligible(p_student)
  and o.active and o.status='live' and s.due_at<=statement_timestamp()
+ and (exists(select 1 from private.vocabulary_retention_daily_slots sl
+ join private.vocabulary_retention_assignments a on a.review_id=sl.review_id
+ where sl.student_id=p_student and sl.school_day=(statement_timestamp() at time zone 'Asia/Shanghai')::date
+ and a.occurrence_id=s.occurrence_id and a.scheduled_at=s.due_at)
+ or (select count(*) from private.vocabulary_retention_daily_slots sl where sl.student_id=p_student
+ and sl.school_day=(statement_timestamp() at time zone 'Asia/Shanghai')::date)<10)
  order by s.due_at,s.occurrence_id limit 10) q
 $$;
 create function public.retention_catalogue(p_student uuid,p_occurrence text) returns jsonb
@@ -36,19 +51,27 @@ language sql stable security invoker set search_path='' as $$
 $$;
 create function public.retention_issue(p_student uuid,p_occurrence text,p_due timestamptz,p_content_id text,p_content_version integer)
 returns jsonb language plpgsql security invoker set search_path='' as $$
-declare s private.vocabulary_retention_state%rowtype; a private.vocabulary_retention_assignments%rowtype;
+declare s private.vocabulary_retention_state%rowtype; a private.vocabulary_retention_assignments%rowtype; day_key date;
 begin
  if not public.retention_pilot_eligible(p_student) then return null; end if;
+ -- Serialize allocation across all occurrences for this student.
+ perform 1 from private.vocabulary_retention_pilot where student_id=p_student and enabled for update;
+ if not found then return null; end if;
+ day_key:=(clock_timestamp() at time zone 'Asia/Shanghai')::date;
  if p_content_version is distinct from 1 or p_content_id is null or p_content_id !~ '^[0-9a-f]{64}$' then return null; end if;
  select * into s from private.vocabulary_retention_state where student_id=p_student and occurrence_id=p_occurrence for update;
  if not found or s.due_at is distinct from p_due or s.due_at>clock_timestamp()
  or public.retention_catalogue(p_student,p_occurrence) is null then return null; end if;
+ if (select count(*) from private.vocabulary_retention_daily_slots where student_id=p_student and school_day=day_key)>=10
+ and not exists(select 1 from private.vocabulary_retention_daily_slots sl join private.vocabulary_retention_assignments old on old.review_id=sl.review_id
+ where sl.student_id=p_student and sl.school_day=day_key and old.occurrence_id=p_occurrence and old.scheduled_at=p_due) then return null; end if;
  insert into private.vocabulary_retention_assignments(student_id,occurrence_id,scheduled_at,content_id,content_version,policy_version)
  values(p_student,p_occurrence,s.due_at,p_content_id,p_content_version,s.policy_version)
  on conflict(student_id,occurrence_id,scheduled_at) do nothing;
  select * into a from private.vocabulary_retention_assignments where student_id=p_student
  and occurrence_id=p_occurrence and scheduled_at=s.due_at;
  if a.content_id is distinct from p_content_id or a.content_version is distinct from p_content_version then return null; end if;
+ insert into private.vocabulary_retention_daily_slots values(p_student,day_key,a.review_id) on conflict do nothing;
  return to_jsonb(a);
 end $$;
 create function public.retention_assignment(p_student uuid,p_review uuid) returns jsonb
@@ -62,6 +85,12 @@ returns jsonb language plpgsql security invoker set search_path='' as $$
 declare r private.vocabulary_retention_evidence%rowtype;
 begin
  if not public.retention_pilot_eligible(p_student) then raise exception 'REVIEW_INELIGIBLE'; end if;
+ perform 1 from private.vocabulary_retention_pilot where student_id=p_student and enabled for update;
+ if not found then raise exception 'REVIEW_INELIGIBLE'; end if;
+ if not exists(select 1 from private.vocabulary_retention_evidence e join private.vocabulary_retention_assignments a using(review_id)
+ where e.review_id=p_review and a.student_id=p_student)
+ and not exists(select 1 from private.vocabulary_retention_daily_slots where student_id=p_student and review_id=p_review
+ and school_day=(clock_timestamp() at time zone 'Asia/Shanghai')::date) then raise exception 'REVIEW_DAILY_SLOT_REQUIRED'; end if;
  if p_independent is distinct from true or p_productive is distinct from true then raise exception 'REVIEW_FIRST_RESPONSE_REQUIRED'; end if;
  r:=private.settle_vocabulary_retention(p_student,p_review,p_attempt,p_fingerprint,p_content_id,p_content_version,p_correct,p_independent,p_productive);
  return jsonb_build_object('correct',r.correct,'outcome',r.outcome);
@@ -71,6 +100,6 @@ revoke all on function public.retention_pilot_eligible(uuid),public.retention_du
  public.retention_assignment(uuid,uuid),public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)
  from public,anon,authenticated,service_role;
 -- Release blockers: coordinate content changes and pilot revocation with settlement;
--- verify the JS content hash against locked catalogue rows, enforce daily budget across sessions,
+-- verify the JS content hash against locked catalogue rows, verify daily budget concurrency,
 -- ingest all tracked intervening exposures atomically, test grants/roles and concurrent replays.
 -- No production grant, migration, seed or activation.
