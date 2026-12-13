@@ -1,0 +1,79 @@
+name: Publish verified Daily Review Sandbox (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-retention-sandbox-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.before == '96b51f3a14e400257213c32dbbd447ce4089dc9c'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TARGET: 96b51f3a14e400257213c32dbbd447ce4089dc9c
+      PRIOR: b6f6024a0717def450e32f3851b129bc6a559a7b
+      LIVE: https://tobypottas-sketch.github.io/igcse-self-study-hub/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact source and live predecessor
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$TARGET" HEAD
+          git merge-base --is-ancestor "$PRIOR" HEAD
+          git diff --exit-code "$TARGET" HEAD -- . ':!.github/workflows/publish-retention-sandbox-once.yml'
+          curl --fail --silent --show-error --max-time 30 "${LIVE}release.json?guard=$(date +%s)" > "$RUNNER_TEMP/live.json"
+          node -e 'const m=require(process.argv[1]); if(m.version!=="c345d04b027dd92b057dc2c3") process.exit(1)' "$RUNNER_TEMP/live.json"
+      - name: Assemble verified target and previous release
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
+          git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
+          git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
+          node "$RUNNER_TEMP/prior/scripts/build-immutable-release.mjs" "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
+          node "$RUNNER_TEMP/target/scripts/build-immutable-release.mjs" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+          node -e 'const m=require(process.argv[1]); if(m.version!=="b76bf6f2befab7464aab7e39"||!m.retained.includes("c345d04b027dd92b057dc2c3")) process.exit(1)' "$RUNNER_TEMP/pages/release.json"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  verify:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify live manifest and immutable application files
+        run: |
+          set -euo pipefail
+          base=https://tobypottas-sketch.github.io/igcse-self-study-hub/
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 "${base}release.json?verify=$(date +%s)" > manifest.json && node -e 'const m=require("./manifest.json");if(m.version!=="b76bf6f2befab7464aab7e39"||!m.retained.includes("c345d04b027dd92b057dc2c3"))process.exit(1)'; then
+              curl -fsS --max-time 15 "${base}admin-sandbox.html?verify=$(date +%s)" > index.actual.html
+              if grep -q 'name="hub-release" content="b76bf6f2befab7464aab7e39"' index.actual.html && curl -fsS --max-time 15 "${base}releases/b76bf6f2befab7464aab7e39/src/admin/sandbox-shop.js" -o sandbox.actual.js && grep -q "createDailyReviewTransport" sandbox.actual.js && curl -fsS --max-time 15 "${base}releases/c345d04b027dd92b057dc2c3/src/app.js" -o /dev/null; then
+                echo 'Production manifest, entry document, current and retained modules verified.'
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          exit 1
