@@ -146,3 +146,25 @@ end $$;
 revoke all on function private.retention_observe_committed_attempt() from public,anon,authenticated,service_role;
 create trigger retention_observe_committed_attempt after insert on public.activity_events
 for each row execute function private.retention_observe_committed_attempt();
+
+-- Durable per-student rate window. One row per student, no request log.
+create table private.vocabulary_retention_rate (
+ student_id uuid primary key references public.profiles(id) on delete cascade,
+ minute_key timestamptz not null,
+ requests integer not null check(requests between 1 and 60)
+);
+alter table private.vocabulary_retention_rate enable row level security;
+revoke all on private.vocabulary_retention_rate from public,anon,authenticated;
+create function public.retention_rate_allow(p_student uuid) returns boolean
+language plpgsql security invoker set search_path='' as $$
+declare minute_now timestamptz:=date_trunc('minute',statement_timestamp()); n integer;
+begin
+ if not public.retention_pilot_eligible(p_student) then return false; end if;
+ insert into private.vocabulary_retention_rate(student_id,minute_key,requests) values(p_student,minute_now,1)
+ on conflict(student_id) do update set minute_key=greatest(private.vocabulary_retention_rate.minute_key,excluded.minute_key),
+ requests=case when private.vocabulary_retention_rate.minute_key<excluded.minute_key then 1 else private.vocabulary_retention_rate.requests+1 end
+ where private.vocabulary_retention_rate.minute_key<excluded.minute_key or private.vocabulary_retention_rate.requests<60
+ returning requests into n;
+ return n is not null;
+end $$;
+revoke all on function public.retention_rate_allow(uuid) from public,anon,authenticated,service_role;
