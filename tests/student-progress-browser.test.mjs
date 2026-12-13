@@ -290,7 +290,7 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.locator('[data-staff-usage]').waitFor();
         assert.equal(await page.locator('[data-staff-usage]').getByText('Outside Fixture',{exact:true}).count(),0);
         await page.getByLabel('Find a student').fill('Alex');
-        await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+        await page.getByRole('button',{name:'Spotlight: Alex Fixture',exact:true}).click();
         assert.ok(await page.locator('.vocab-usage-detail').isVisible());
         const spotlight=page.locator('.vocab-usage-detail');
         assert.equal(await spotlight.locator('h3').textContent(),'Alex Fixture');
@@ -325,7 +325,21 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await spotlight.count(),0);
         assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),usageReads);
         await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+        await page.locator('.sp-individual-dashboard').waitFor();
+        assert.equal(await page.locator('.sp-workspace h1').textContent(),'Alex Fixture');
+        await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
         assert.equal(await page.getByLabel('Find a student').inputValue(),'Alex');
+        assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),usageReads);
+        // A forged ID cannot open an unauthorised student, even through the delegated action.
+        await page.evaluate(()=>{const link=document.querySelector('[data-action="staff-usage-open-student"]');const original=link.dataset.value;link.dataset.value='outside-student';link.click();link.dataset.value=original;});
+        assert.ok(await page.locator('[data-staff-usage]').isVisible());
+        await page.getByLabel('Find a student').fill('');
+        await page.getByRole('button',{name:/All students/}).click();
+        await page.getByRole('button',{name:'Bela Fixture',exact:true}).click();
+        await page.locator('.sp-individual-dashboard').waitFor();
+        assert.equal(await page.locator('.sp-workspace h1').textContent(),'Bela Fixture');
+        await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
+        assert.equal(await page.locator('[data-action="staff-usage-view"][data-value="all"]').getAttribute('aria-pressed'),'true');
         await page.getByRole('button',{name:'7 days',exact:true}).click();
         assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
         // Completed usage stays available across navigation without new event reads.
