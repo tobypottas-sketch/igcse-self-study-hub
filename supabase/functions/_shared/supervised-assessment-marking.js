@@ -15,7 +15,7 @@ export function validateAssessment(items) {
 }
 export function publicAssessment(items) {
   validateAssessment(items);
-  return items.map(({id,type,prompt}) => ({id,type,prompt}));
+  return items.map(({id,type,prompt},index) => ({id,type,prompt:type === 'spelling' ? `Word ${index+1}` : prompt}));
 }
 // Caller must authenticate, load immutable server-owned items, enforce deadline,
 // and atomically settle the first submission. Never accept items from a student.
@@ -36,3 +36,4 @@ export function markAssessment(items, responses) {
   });
   return {score:results.filter(r=>r.correct).length,total:items.length,results};
 }
+

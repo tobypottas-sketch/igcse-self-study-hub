@@ -19,3 +19,8 @@ test('reject forged, duplicate and malformed responses',()=>{
 test('reject invalid marking schemes',()=>{
  for(const bad of [[],[items[0],items[0]],[{...items[0],accepted:[]}],[{...items[0],accepted:[' ']}],[{...items[0],type:'unknown'}]]) assert.throws(()=>validateAssessment(bad));
 });
+
+test('dictation projection cannot accidentally expose teacher word or example',()=>{
+ const privateItem={id:'opaque-id',type:'spelling',prompt:'honour',accepted:['honour'],example:'Show honour.'};
+ assert.deepEqual(publicAssessment([privateItem]),[{id:'opaque-id',type:'spelling',prompt:'Word 1'}]);
+});
