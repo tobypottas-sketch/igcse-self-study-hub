@@ -74,7 +74,7 @@ begin
  from public.vocabulary_unit_occurrences o join public.vocabulary_items i using(vocabulary_id)
  cross join lateral jsonb_array_elements(i.senses) sense
  where o.occurrence_id=p_occurrence and o.active and o.status='live' and i.status='live'
- and sense->>'senseId'=o.sense_id for share of o,i;
+ and sense->>'senseId'=o.sense_id;
  if not found or coalesce(prompt_text,'')='' or coalesce(answer_text,'')='' or prompt_text is distinct from p_prompt or answer_text is distinct from p_answer then return null; end if;
  insert into private.vocabulary_retention_assignments(student_id,occurrence_id,scheduled_at,content_id,content_version,policy_version,prompt_snapshot,answer_snapshot)
  values(p_student,p_occurrence,s.due_at,p_content_id,p_content_version,s.policy_version,prompt_text,answer_text)
