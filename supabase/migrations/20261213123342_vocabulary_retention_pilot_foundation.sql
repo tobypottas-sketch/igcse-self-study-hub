@@ -74,7 +74,7 @@ begin
  select * into a from private.vocabulary_retention_assignments where review_id=p_review and student_id=p_student;
  if not found or a.content_id is distinct from p_content_id or a.content_version is distinct from p_content_version then
  raise exception 'REVIEW_BINDING_INVALID'; end if;
- if not exists(select 1 from public.profiles p where p.id=p_student and p.active and p.role::text='student')
+ if not exists(select 1 from public.profiles p where p.id=p_student and p.active and not p.must_change_password and p.role::text='student')
  or not exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id where m.student_id=p_student and m.ended_at is null and c.active)
  then
  raise exception 'REVIEW_INELIGIBLE'; end if;
@@ -104,7 +104,8 @@ revoke all on function private.settle_vocabulary_retention(uuid,uuid,uuid,text,t
 -- No service_role grants in this candidate. Validate the full release contract first.
 create table private.vocabulary_retention_pilot (
  student_id uuid primary key references public.profiles(id) on delete cascade,
- enabled boolean not null default false
+ enabled boolean not null default false,
+ enabled_at timestamptz not null default clock_timestamp()
 );
 alter table private.vocabulary_retention_pilot enable row level security;
 revoke all on private.vocabulary_retention_pilot from public,anon,authenticated;
@@ -113,7 +114,7 @@ create function public.retention_pilot_eligible(p_student uuid) returns boolean
 language sql stable security invoker set search_path='' as $$
  select exists(select 1 from private.vocabulary_retention_pilot t
  join public.profiles p on p.id=t.student_id
- where t.student_id=p_student and t.enabled and p.active and p.role::text='student'
+ where t.student_id=p_student and t.enabled and p.active and not p.must_change_password and p.role::text='student'
  and exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id
  where m.student_id=p.id and m.ended_at is null and c.active))
 $$;
@@ -246,7 +247,7 @@ begin
  return new;
 end $$;
 revoke all on function private.retention_observe_committed_attempt() from public,anon,authenticated,service_role;
-create trigger retention_observe_committed_attempt after insert on public.activity_events
+create trigger zz_retention_observe_committed_attempt after insert on public.activity_events
 for each row execute function private.retention_observe_committed_attempt();
 
 -- Durable per-student rate window. One row per student, no request log.
@@ -276,11 +277,11 @@ revoke all on function public.retention_rate_allow(uuid) from public,anon,authen
 -- challenge in addition to the typed-definition task and first response flags.
 -- No production privileges or writes are authorised.
 alter table private.vocabulary_retention_state add column seed_cutoff timestamptz;
-create function private.retention_seed_historical(p_student uuid,p_cutoff timestamptz)
+create function private.retention_seed_qualifying(p_student uuid,p_cutoff timestamptz,p_source text,p_after timestamptz)
 returns integer language plpgsql security invoker set search_path='' as $$
 declare inserted integer; snapshot_time timestamptz;
 begin
- if p_cutoff is null or p_cutoff>clock_timestamp() then raise exception 'INVALID_SEED_CUTOFF'; end if;
+ if p_source not in ('historical','live') or p_cutoff is null or p_cutoff>clock_timestamp() then raise exception 'INVALID_SEED_CUTOFF'; end if;
  perform 1 from private.vocabulary_retention_pilot where student_id=p_student and enabled for update;
  if not found or not public.retention_pilot_eligible(p_student) then return 0; end if;
  snapshot_time:=clock_timestamp();
@@ -293,7 +294,7 @@ begin
   and o.vocabulary_id=e.metadata->>'target_id' and o.active and o.status='live'
   join public.vocabulary_items i on i.vocabulary_id=o.vocabulary_id and i.status='live'
   where e.user_id=p_student and e.app_key='vocabulary_paraphrase' and e.event_type='question_attempt'
-  and e.occurred_at<=p_cutoff and a.correct and a.typed and not a.assisted and not c.assistance_used
+  and e.occurred_at<=p_cutoff and (p_after is null or e.occurred_at>=p_after) and c.status='completed_verified' and a.correct and a.typed and not a.assisted and not c.assistance_used
   and e.metadata->>'question_type'='type_word_from_definition'
   and e.metadata->>'outcome'='correct' and e.metadata->>'attempt_number'='1'
   and e.metadata->>'support_level'='none' and e.metadata->>'retry_used'='false' and e.metadata->>'recovery'='false'
@@ -310,7 +311,7 @@ begin
   from qualifying q
  )
  insert into private.vocabulary_retention_state(student_id,occurrence_id,policy_version,stage,due_at,last_exposure_at,seed_attempt_id,seed_source,seed_cutoff)
- select p_student,q.occurrence_id,1,0,q.latest_exposure+interval '24 hours',q.latest_exposure,q.attempt_id,'historical',p_cutoff
+ select p_student,q.occurrence_id,1,0,q.latest_exposure+interval '24 hours',q.latest_exposure,q.attempt_id,p_source,p_cutoff
  from observed q
  where not exists(select 1 from private.vocabulary_retention_state s join public.vocabulary_unit_occurrences o using(occurrence_id)
  where s.student_id=p_student and o.vocabulary_id=q.vocabulary_id and o.sense_id=q.sense_id)
@@ -318,7 +319,23 @@ begin
  get diagnostics inserted=row_count;
  return inserted;
 end $$;
+revoke all on function private.retention_seed_qualifying(uuid,timestamptz,text,timestamptz) from public,anon,authenticated,service_role;
+create function private.retention_seed_historical(p_student uuid,p_cutoff timestamptz) returns integer
+language sql security invoker set search_path='' as $$
+ select private.retention_seed_qualifying(p_student,p_cutoff,'historical',null)
+$$;
 revoke all on function private.retention_seed_historical(uuid,timestamptz) from public,anon,authenticated,service_role;
+-- Lazy live seeding only from completed, unassisted adaptive challenges since
+-- explicit pilot enrollment. No lock is added to adaptive settlement.
+create function public.retention_seed_live(p_student uuid) returns integer
+language plpgsql security invoker set search_path='' as $$
+declare started timestamptz;
+begin
+ select enabled_at into started from private.vocabulary_retention_pilot where student_id=p_student and enabled for update;
+ if not found then return 0; end if;
+ return private.retention_seed_qualifying(p_student,clock_timestamp(),'live',started);
+end $$;
+revoke all on function public.retention_seed_live(uuid) from public,anon,authenticated,service_role;
 -- Grant only trusted service-role access to the exposed RPC contract. Browser
 -- roles remain explicitly revoked. Historical seed remains DBA-only.
 grant usage on schema private to service_role;
@@ -328,3 +345,6 @@ grant select,update on private.vocabulary_retention_state to service_role;
 grant select,insert on private.vocabulary_retention_assignments,private.vocabulary_retention_evidence,private.vocabulary_retention_daily_slots to service_role;
 grant select,insert,update on private.vocabulary_retention_rate to service_role;
 grant execute on function public.retention_pilot_eligible(uuid),public.retention_rate_allow(uuid),public.retention_due_candidates(uuid),public.retention_catalogue(uuid,text),public.retention_issue(uuid,text,timestamptz,text,integer,text,text),public.retention_assignment(uuid,uuid),public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean),private.settle_vocabulary_retention(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean) to service_role;
+grant select on public.activity_events,public.vocabulary_adaptive_attempts,public.vocabulary_adaptive_challenges to service_role;
+grant insert on private.vocabulary_retention_state to service_role;
+grant execute on function public.retention_seed_live(uuid),private.retention_seed_qualifying(uuid,timestamptz,text,timestamptz) to service_role;
