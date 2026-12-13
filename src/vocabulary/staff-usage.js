@@ -164,7 +164,7 @@ function dailyChart(daily,days,now=new Date(),zone='Asia/Shanghai') {
     buckets.map(row=>'<div class="vocab-usage-bar'+(row.attempts?'':' is-empty')+'" title="'+escapeHtml(row.range)+': '+number(row.attempts)+' attempts"><strong>'+number(row.attempts)+'</strong><span class="vocab-usage-bar__track"><i style="height:'+Math.round(row.attempts/max*100)+'%"></i></span><small>'+escapeHtml(row.label)+(row.current?' <span class="vocab-usage-today">Today included</span>':'')+'</small></div>').join('')+'</div>';
 }
 const usageRowModels=new WeakMap();
-const tableRow=(s,index)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'"><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button></td>'+
+const tableRow=(s,index,embedded)=>'<tr data-vocab-usage-student-row data-activity="'+(s.lastActive===null?'inactive':'active')+'" data-name="'+escapeHtml(s.name.toLowerCase())+'"><td class="vocab-student-number" data-student-number>'+(index+1)+'</td><td><button class="vocab-usage-student-link" data-action="'+(embedded?'staff-usage-open-student':'staff-usage-student')+'" data-value="'+escapeHtml(s.id)+'">'+escapeHtml(s.name)+'</button>'+(embedded?' <button type="button" class="vu-row-spotlight" data-action="staff-usage-student" data-value="'+escapeHtml(s.id)+'" aria-label="Spotlight: '+escapeHtml(s.name)+'">Spotlight</button>':'')+'</td>'+
     '<td>'+number(s.attempts)+'</td><td>'+formatDuration(s.seconds)+'</td><td>'+number(s.wordsLearning)+'</td><td>'+number(s.wordsSecure)+'</td><td>'+
     escapeHtml(s.lastActive?new Date(s.lastActive).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'No recorded practice')+'</td></tr>';
 
@@ -234,6 +234,7 @@ export function renderVocabularyStaffUsage(root,model,{days=30,classId='all',stu
     '<div class="vocab-usage-student-footer"><button type="button" class="vocab-usage-more-students" data-action="staff-usage-more-students" hidden>Show next 10 students</button></div></section>'+
     '<details class="vocab-usage-foot"><summary>About these figures</summary><p>Date buckets use '+escapeHtml(usageTimeZone(model)==='Asia/Shanghai'?'China time (Asia/Shanghai)':'UTC until the reporting migration is deployed')+'. Today is incomplete. Summary totals retain their existing reporting windows. Activity totals use the selected reporting period; question attempts include retries, and recorded time may omit short intervals. Vocabulary statuses describe current learning evidence, independent of the date filter—not attainment grades. Students belonging to more than one class are counted once in combined totals.</p></details></section>';
   const panel=root.querySelector('[data-staff-usage]');
+  panel.dataset.embedded=String(embedded);
   usageRowModels.set(panel,usage.students);
   updateVocabularyUsageStudentRows(root);
 }
@@ -261,7 +262,7 @@ export function updateVocabularyUsageStudentRows(root,{view=null,query=null,more
   const matches=students.filter(row=>(state.studentView==='all'||(row.lastActive===null?'inactive':'active')===state.studentView)&&row.name.toLowerCase().includes(q));
   const matched=matches.length,shown=Math.min(activeLimit,matched);
   const body=panel.querySelector('tbody');
-  if(body)body.innerHTML=matches.slice(0,shown).map(tableRow).join('');
+  if(body)body.innerHTML=matches.slice(0,shown).map((s,i)=>tableRow(s,i,state.embedded==='true')).join('');
   for(const tab of panel.querySelectorAll('[data-action="staff-usage-view"]')){
     const selected=tab.dataset.value===state.studentView;
     tab.classList.toggle('is-selected',selected);

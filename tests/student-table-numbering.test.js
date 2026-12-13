@@ -56,8 +56,8 @@ test('polished diagnostic page and staff usage number the currently displayed ro
  assert.match(polished,/page\*PAGE_SIZE\+index\+1/);
  assert.match(polished,/rows\.map\(\(row,index\)=>/);
  assert.match(polished,/colspan="7"/);
- assert.match(usage,/const tableRow=\(s,index\)=>/);
- assert.match(usage,/matches\.slice\(0,shown\)\.map\(tableRow\)/);
+ assert.match(usage,/const tableRow=\(s,index,embedded\)=>/);
+ assert.match(usage,/matches\.slice\(0,shown\)\.map\(\(s,i\)=>tableRow\(s,i,/);
  assert.match(usage,/\(index\+1\)/);
  assert.match(usage,/class="vocab-student-number" data-student-number/);
 });

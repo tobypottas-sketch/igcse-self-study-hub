@@ -298,3 +298,8 @@
 .vocab-usage-today{display:block;font-weight:700;color:#176d75;font-size:.62rem}
 .vocab-usage-shell .vocab-usage-chart{height:150px}
 @media(max-width:570px){.vocab-usage-shell .vocab-usage-bar small{min-height:46px;overflow-wrap:normal}.vocab-usage-today{font-size:.58rem}.vocab-usage-shell .vocab-usage-chart{height:155px}}
+
+/* Secondary usage preview, distinct from individual-record navigation. */
+.vu-row-spotlight { background: transparent; border: 0; color: #476b78; font: inherit; font-size: .75rem; text-decoration: none; padding: .35rem; cursor: pointer; }
+.vu-row-spotlight:hover { text-decoration: underline; }
+.vu-row-spotlight:focus-visible, .vocab-usage-student-link:focus-visible { outline: 2px solid #176d80; outline-offset: 3px; }

@@ -104,7 +104,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
         const periods=[7,30,0];
         const data={role:'teacher',asOf:args.p_as_of,windowDays:0,classes,
           profiles:learners.map(([id,display_name])=>({id,display_name,wordsLearning:120,wordsSecure:60})),
-          memberships:learners.map(([student_id])=>({student_id,class_id:'assigned'})),
+          memberships:learners.flatMap(([student_id],i)=>[{student_id,class_id:classFor(i).id},...(i===1?[{student_id,class_id:'assigned'}]:[])]),
           totals:periods.flatMap(days=>learners.map(([id])=>[days,id,days?12:240,0,days?1:2,activityDate])),
           daily:periods.flatMap(days=>[null,'assigned'].flatMap(classId=>[
             ...(days?[]:[[days,classId,'2025-01-01',benchmark*228,0,benchmark]]),
@@ -290,7 +290,7 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.locator('[data-staff-usage]').waitFor();
         assert.equal(await page.locator('[data-staff-usage]').getByText('Outside Fixture',{exact:true}).count(),0);
         await page.getByLabel('Find a student').fill('Alex');
-        await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+        await page.getByRole('button',{name:'Spotlight: Alex Fixture',exact:true}).click();
         assert.ok(await page.locator('.vocab-usage-detail').isVisible());
         const spotlight=page.locator('.vocab-usage-detail');
         assert.equal(await spotlight.locator('h3').textContent(),'Alex Fixture');
@@ -325,7 +325,29 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await spotlight.count(),0);
         assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),usageReads);
         await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+        await page.locator('.sp-individual-dashboard').waitFor();
+        assert.equal(await page.locator('.sp-workspace h1').textContent(),'Alex Fixture');
+        await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
         assert.equal(await page.getByLabel('Find a student').inputValue(),'Alex');
+        assert.equal(await page.evaluate(()=>window.progressFixture.usageQueries),usageReads);
+        // A forged ID cannot open an unauthorised student, even through the delegated action.
+        await page.evaluate(()=>{const link=document.querySelector('[data-action="staff-usage-open-student"]');const original=link.dataset.value;link.dataset.value='outside-student';link.click();link.dataset.value=original;});
+        assert.ok(await page.locator('[data-staff-usage]').isVisible());
+        await page.getByLabel('Find a student').fill('');
+        await page.getByRole('button',{name:/Not yet active/}).click();
+        await page.setViewportSize({width:390,height:844});
+        await page.getByRole('button',{name:'Bela Fixture',exact:true}).click();
+        await page.locator('.sp-individual-dashboard').waitFor();
+        assert.equal(await page.locator('.sp-workspace h1').textContent(),'Bela Fixture');
+        await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
+        assert.equal(await page.locator('[data-action="staff-usage-view"][data-value="inactive"]').getAttribute('aria-pressed'),'true');
+        await page.setViewportSize(originalViewport);
+        await page.getByRole('button',{name:/All students/}).click();
+        await page.getByRole('button',{name:'Bela Fixture',exact:true}).click();
+        await page.locator('.sp-individual-dashboard').waitFor();
+        assert.equal(await page.locator('.sp-workspace h1').textContent(),'Bela Fixture');
+        await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
+        assert.equal(await page.locator('[data-action="staff-usage-view"][data-value="all"]').getAttribute('aria-pressed'),'true');
         await page.getByRole('button',{name:'7 days',exact:true}).click();
         assert.equal(await page.getByRole('button',{name:'7 days',exact:true}).getAttribute('aria-pressed'),'true');
         // Completed usage stays available across navigation without new event reads.
@@ -443,13 +465,31 @@ browserTest('reporting summary keeps school-size period, search and detail inter
         await page.getByRole('button',{name:'Close detail'}).click();
         await action(overviewButton,classReady);
         const warm=await action(usageButton,usageReady);
-        const counts=await counters();
+        let counts=await counters();
         let responsiveness;
         if(!benchmarkRoot){
           assert.equal(startUsage.requests-overviewCounts.requests,1);
           assert.deepEqual(historicalCounts,startUsage);
           assert.deepEqual(counts,startUsage);
           assert.equal(await page.locator('[data-vocab-usage-student-row]').count(),10);
+          await page.getByLabel('Select a class').selectOption('assigned');
+          await page.getByRole('button',{name:'Show next 10 students'}).click();
+          assert.equal(await page.locator('[data-vocab-usage-student-row]').count(),20);
+          const chosen=page.locator('[data-action="staff-usage-open-student"]').nth(15);
+          await chosen.scrollIntoViewIfNeeded();
+          const name=await chosen.textContent();
+          const y=await page.evaluate(()=>window.scrollY);
+          const id=await chosen.getAttribute('data-value');
+          const open=await action('[data-action="staff-usage-open-student"][data-value="'+id+'"]','.sp-individual-dashboard');
+          assert.equal(await page.locator('.sp-workspace h1').textContent(),name);
+          await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
+          assert.equal(await page.getByLabel('Select a class').inputValue(),'assigned');
+          assert.equal(await page.locator('[data-vocab-usage-student-row]').count(),20);
+          assert.ok(Math.abs((await page.evaluate(()=>window.scrollY))-y)<10);
+          assert.equal(await chosen.textContent(),name);
+          console.log('Usage student navigation acknowledgement',open.acknowledgement);
+          await page.getByLabel('Select a class').selectOption('all');
+          counts=await counters();
           await page.getByLabel('Find a student').fill('Learner '+(count-1));
           await page.getByRole('button',{name:'Learner '+(count-1),exact:true}).waitFor();
           await action('[data-action="sp-refresh"]','[data-sp-usage-mount] [role="status"]');
@@ -541,6 +581,19 @@ browserTest('cold administrator All Classes includes all four populated classes 
     assert.ok(await page.getByText('5 classes · 1000 students',{exact:true}).isVisible());
     if(!baseline)assert.ok(result.occurrenceReads<=2);
     console.log('Cold administrator All Classes fixture',JSON.stringify(result));
+    if(!baseline){
+      await page.getByRole('button',{name:'Vocabulary Usage',exact:true}).click();
+      await page.locator('[data-staff-usage]').waitFor();
+      await page.getByLabel('Select a class').selectOption('additional1');
+      await page.getByLabel('Find a student').fill('Learner 1');
+      await page.getByRole('button',{name:'Learner 1',exact:true}).click();
+      await page.locator('.sp-individual-dashboard').waitFor();
+      assert.equal(await page.locator('.sp-workspace h1').textContent(),'Learner 1');
+      await page.getByRole('button',{name:'‹ Back to Vocabulary Usage'}).click();
+      assert.equal(await page.getByLabel('Select a class').inputValue(),'additional1');
+      assert.equal(await page.getByLabel('Find a student').inputValue(),'Learner 1');
+      assert.equal(await page.getByRole('button',{name:'All Classes',exact:true}).getAttribute('aria-pressed'),'true');
+    }
   }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
 

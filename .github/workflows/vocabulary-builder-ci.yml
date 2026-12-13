@@ -68,6 +68,13 @@ jobs:
           name: adaptive-visual-screenshots
           path: ${{ runner.temp }}/adaptive-visual
           if-no-files-found: ignore
+      - name: Verify Student Progress browser navigation (Chromium required)
+        run: |
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/student-progress-browser.test.mjs | tee /tmp/student-progress-browser.log
+          grep -Fx '# skipped 0' /tmp/student-progress-browser.log
+        shell: bash
       - run: npm test
       - name: Verify Vocabulary metadata against PostgreSQL constraints
         if: ${{ !cancelled() }}
