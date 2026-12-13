@@ -3,16 +3,20 @@ create role anon;
 create role authenticated;
 create role service_role bypassrls;
 create schema private;
-create table public.profiles(id uuid primary key,role text not null,active boolean not null,must_change_password boolean not null default false);
+create table public.profiles(id uuid primary key,role text not null,active boolean not null,must_change_password boolean not null default false,display_name text not null default 'Synthetic learner');
 create table public.classes(id uuid primary key,active boolean not null);
-create table public.student_class_memberships(student_id uuid,class_id uuid,ended_at timestamptz);
+create table public.student_class_memberships(student_id uuid,class_id uuid,ended_at timestamptz,started_at timestamptz not null default '2020-01-01');
+create table public.teacher_classes(teacher_id uuid,class_id uuid);
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.test_actor',true),'')::uuid $$;
 create table public.vocabulary_items(vocabulary_id text primary key,term text,senses jsonb,status text);
 create table public.vocabulary_unit_occurrences(occurrence_id text primary key,vocabulary_id text,sense_id text,active boolean,status text);
 create table public.activity_events(attempt_id uuid unique,user_id uuid,app_key text,event_type text,occurred_at timestamptz,metadata jsonb);
-create table public.vocabulary_adaptive_challenges(challenge_id uuid primary key,student_id uuid,assistance_used boolean);
+create table public.vocabulary_adaptive_challenges(challenge_id uuid primary key,student_id uuid,assistance_used boolean,status text);
 create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,student_id uuid,challenge_id uuid,correct boolean,typed boolean,assisted boolean);
 \ir ../../supabase/migrations/20261213123342_vocabulary_retention_pilot_foundation.sql
 \ir ../../supabase/migrations/20261213123556_vocabulary_retention_admin_sandbox.sql
+\ir ../../supabase/migrations/20261213124200_vocabulary_retention_teacher_analytics.sql
 do $$
 declare
  a uuid:='00000000-0000-4000-8000-000000000001';
@@ -107,7 +111,7 @@ begin
  if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded nonpilot'; end if;
  insert into private.vocabulary_retention_pilot values(st,true);
  if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded unverified legacy attempt'; end if;
- insert into public.vocabulary_adaptive_challenges values(challenge,st,false);
+ insert into public.vocabulary_adaptive_challenges values(challenge,st,false,'completed_verified');
  insert into public.vocabulary_adaptive_attempts values(attempt,st,challenge,true,true,true);
  if private.retention_seed_historical(st,cutoff)<>0 then raise exception 'seeded assisted attempt'; end if;
  update public.vocabulary_adaptive_attempts set assisted=false where attempt_id=attempt;
@@ -136,4 +140,57 @@ do $$
 begin
  if has_function_privilege('authenticated','public.retention_sandbox_catalogue(uuid,text)','EXECUTE') or has_table_privilege('authenticated','private.vocabulary_retention_sandbox_reviews','SELECT') then raise exception 'sandbox exposed'; end if;
  if public.retention_sandbox_pilot_eligible('00000000-0000-4000-8000-000000000002') then raise exception 'student eligible for admin sandbox'; end if;
+end $$;
+
+-- Simulated China-day rollover: a prior-day allocation cannot authorize a new
+-- response until it is allocated again. The next day has its own ten slots.
+do $$
+declare b uuid:='00000000-0000-4000-8000-000000000002'; rid uuid; d timestamptz; h text:=repeat('b',64);
+begin
+ if ('2026-12-13 15:59:59+00'::timestamptz at time zone 'Asia/Shanghai')::date<>'2026-12-13'::date
+ or ('2026-12-13 16:00:00+00'::timestamptz at time zone 'Asia/Shanghai')::date<>'2026-12-14'::date then raise exception 'China midnight conversion failed'; end if;
+ select review_id into rid from private.vocabulary_retention_assignments where student_id=b and occurrence_id='cap-1';
+ select due_at into d from private.vocabulary_retention_state where student_id=b and occurrence_id='cap-1';
+ update private.vocabulary_retention_daily_slots set school_day=school_day-1 where student_id=b;
+ begin
+ perform public.retention_settle(b,rid,gen_random_uuid(),'digest',h,1,true,true,true);
+ raise exception 'old slot was accepted';
+ exception when others then if sqlerrm<>'REVIEW_DAILY_SLOT_REQUIRED' then raise; end if; end;
+ if (public.retention_issue(b,'cap-1',d,h,1,'Able to continue without exhausting resources.','sustainable')->>'review_id')::uuid is distinct from rid then raise exception 'rollover did not resume assignment'; end if;
+ if (select count(*) from private.vocabulary_retention_daily_slots where student_id=b and school_day=(clock_timestamp() at time zone 'Asia/Shanghai')::date)<>1 then raise exception 'new day did not allocate exactly one slot'; end if;
+ delete from public.profiles where id=b;
+ if exists(select 1 from private.vocabulary_retention_state where student_id=b) or exists(select 1 from private.vocabulary_retention_assignments where student_id=b) or exists(select 1 from private.vocabulary_retention_daily_slots where student_id=b) then raise exception 'account deletion did not cascade'; end if;
+end $$;
+-- Live seed only adopts qualifying completed adaptive evidence after allowlisting.
+do $$
+declare st uuid:='00000000-0000-4000-8000-000000000087'; ch uuid:=gen_random_uuid(); att uuid:=gen_random_uuid();
+begin
+ insert into public.profiles values(st,'student',true);
+ insert into public.student_class_memberships values(st,'00000000-0000-4000-8000-000000000003',null);
+ insert into private.vocabulary_retention_pilot(student_id,enabled,enabled_at) values(st,true,clock_timestamp()-interval '2 days');
+ insert into public.vocabulary_adaptive_challenges values(ch,st,false,'open');
+ insert into public.activity_events values(att,st,'vocabulary_paraphrase','question_attempt',clock_timestamp()-interval '1 day','{"occurrence_id":"seed-o","target_id":"seed-v","question_type":"type_word_from_definition","outcome":"correct","attempt_number":1,"support_level":"none","retry_used":false,"recovery":false}');
+ insert into public.vocabulary_adaptive_attempts values(att,st,ch,true,true,false);
+ if public.retention_seed_live(st)<>0 then raise exception 'live seed accepted unfinished challenge'; end if;
+ update public.vocabulary_adaptive_challenges set status='completed_verified' where challenge_id=ch;
+ if public.retention_seed_live(st)<>1 or public.retention_seed_live(st)<>0 then raise exception 'live seed replay failed'; end if;
+ if not exists(select 1 from private.vocabulary_retention_state where student_id=st and seed_source='live' and last_review_at is null) then raise exception 'live provenance wrong'; end if;
+end $$;
+
+-- Class report uses genuine evidence only and honors assigned-class access.
+do $$
+declare teacher uuid:='00000000-0000-4000-8000-000000000086'; outsider uuid:='00000000-0000-4000-8000-000000000085'; class_id uuid:='00000000-0000-4000-8000-000000000003'; report jsonb;
+begin
+ insert into public.profiles values(teacher,'teacher',true),(outsider,'teacher',true);
+ insert into public.teacher_classes values(teacher,class_id);
+ update private.vocabulary_retention_pilot set enabled=true where student_id='00000000-0000-4000-8000-000000000001';
+ perform set_config('app.test_actor',teacher::text,true);
+ report:=public.vocabulary_retention_class_report(class_id,clock_timestamp()-interval '1 day',clock_timestamp()+interval '1 day',true);
+ if report->>'attempts'<>'1' or report->>'correct'<>'1' or report->>'participating'<>'1' then raise exception 'report denominators wrong: %',report; end if;
+ perform set_config('app.test_actor',outsider::text,true);
+ begin
+ perform public.vocabulary_retention_class_report(class_id,clock_timestamp()-interval '1 day',clock_timestamp()+interval '1 day',false);
+ raise exception 'unassigned teacher gained access';
+ exception when sqlstate '42501' then null; end;
+ if has_function_privilege('anon','public.vocabulary_retention_class_report(uuid,timestamptz,timestamptz,boolean)','EXECUTE') then raise exception 'anonymous report access'; end if;
 end $$;
