@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/build-immutable-release.mjs'
+      - 'scripts/release-awareness.js'
       - 'tests/immutable-release-*'
       - 'tests/release-startup-benchmark.spec.mjs'
       - 'src/**'

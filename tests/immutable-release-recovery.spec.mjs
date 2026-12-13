@@ -8,7 +8,7 @@ import {chromium, webkit} from 'playwright';
 import {buildRelease} from '../scripts/build-immutable-release.mjs';
 
 const html = readFileSync(new URL('../index.html',import.meta.url),'utf8');
-const awareness = readFileSync(new URL('../src/release-awareness.js',import.meta.url),'utf8');
+const awareness = readFileSync(new URL('../scripts/release-awareness.js',import.meta.url),'utf8');
 const prefix = '/igcse-self-study-hub/';
 for (const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]) {
  test(name+' five release transitions, stale entry repair, active work and offline safety',async t=>{
@@ -17,7 +17,8 @@ for (const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]) {
   const root=join(temp,'source');mkdirSync(join(root,'src'),{recursive:true});
   // Real watchdog, monitor and immutable builder with a synthetic work/session fixture.
   writeFileSync(join(root,'index.html'),html);
-  writeFileSync(join(root,'src/release-awareness.js'),awareness);
+  mkdirSync(join(root,'scripts'));
+  writeFileSync(join(root,'scripts/release-awareness.js'),awareness);
   const builds=[];
   for(let n=0;n<6;n++){
    writeFileSync(join(root,'src/app.js'),`document.querySelector('#app').innerHTML='<input id="answer"><span id="ready">${n}</span>'; window.dispatchEvent(new Event('hub:startup-complete'));`);

@@ -25,7 +25,9 @@ export function buildRelease({root,output,retain=[]}){
  const entries=paths.filter(p=>/^[^/]+\.html$/.test(p));
  if(!entries.includes('index.html'))throw Error('Missing Hub entry.');
  const hashes=Object.fromEntries(paths.map(path=>[path,hash(readFileSync(join(root,path)))]));
- const version=hash(JSON.stringify({builder:hash(readFileSync(fileURLToPath(import.meta.url))),files:hashes})).slice(0,24);
+ const awareness = join(root,'scripts/release-awareness.js');
+ const awarenessSource = existsSync(awareness) ? readFileSync(awareness,'utf8') : '';
+ const version=hash(JSON.stringify({builder:hash(readFileSync(fileURLToPath(import.meta.url))),awareness:hash(awarenessSource),files:hashes})).slice(0,24);
  const base='releases/'+version;
  const retained=new Set();
  for(const previous of retain){
@@ -71,8 +73,7 @@ export function buildRelease({root,output,retain=[]}){
    html=html.replace(moduleRefs,(_m,a,b,c)=>a+asset(b)+c);
    html=html.replace(/data-release="[^"]*"/g,'data-release="'+version+'"');
    // Inline a tiny release monitor so retired assets cannot prevent version discovery.
-   const awareness = join(root,'src/release-awareness.js');
-   if(existsSync(awareness)) html=html.replace(/<\/head>/i,()=>'<meta name="hub-release" content="'+version+'">\n<script>\n'+readFileSync(awareness,'utf8')+'\n</script>\n</head>');
+   if(awarenessSource) html=html.replace(/<\/head>/i,()=>'<meta name="hub-release" content="'+version+'">\n<script>\n'+awarenessSource+'\n</script>\n</head>');
    write(path,html);
  }
  write(base+'/release.json',JSON.stringify({version,files:published},null,2)+'\n');
