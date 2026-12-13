@@ -48,3 +48,19 @@ wait "$b" || rb=$?
 grep -q REVIEW_ALREADY_SETTLED "$tmp"/conflict*
 [[ "$(psql -X -At -c "select count(*) from private.vocabulary_retention_evidence where review_id='$review'")" = 1 ]]
 echo 'Concurrent allocation, identical replay, conflicting replay passed'
+# Hold an ordinary-practice transaction open after its trigger updates exposure.
+# Settlement must block on the same student and observe the committed timestamp.
+review=$(psql -X -At -c "select a.review_id from private.vocabulary_retention_assignments a left join private.vocabulary_retention_evidence e using(review_id) where a.student_id='$student' and e.review_id is null limit 1")
+psql -X -At -v ON_ERROR_STOP=1 -c "begin; insert into public.activity_events values(gen_random_uuid(),'$student','vocabulary_paraphrase','question_attempt','2020-01-01 12:00+00','{\"occurrence_id\":\"race-1\",\"target_id\":\"v\"}'); select pg_sleep(2); commit;" > "$tmp/exposure" &
+a=$!
+# Wait for PostgreSQL to report the open transaction sleeping, rather than
+# guessing from shell scheduling.
+for i in $(seq 1 100); do
+  [[ "$(psql -X -At -c "select count(*) from pg_stat_activity where wait_event='PgSleep' and query like 'begin; insert into public.activity_events%'")" = 1 ]] && break
+  sleep .05
+done
+psql -X -At -v ON_ERROR_STOP=1 -c "select public.retention_settle('$student','$review',gen_random_uuid(),'exposure',repeat('a',64),1,true,true,true)" > "$tmp/exposure-settle" &
+b=$!
+wait "$a"; wait "$b"
+[[ "$(psql -X -At -c "select count(*) from private.vocabulary_retention_evidence where review_id='$review' and prior_exposure_at='2020-01-01 12:00+00'")" = 1 ]]
+echo 'Concurrent ordinary exposure and review settlement passed'
