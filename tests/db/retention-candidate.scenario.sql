@@ -1,0 +1,60 @@
+-- Disposable fixture only. Never run against a live project.
+create role anon;
+create role authenticated;
+create role service_role;
+create schema private;
+create table public.profiles(id uuid primary key,role text not null,active boolean not null);
+create table public.classes(id uuid primary key,active boolean not null);
+create table public.student_class_memberships(student_id uuid,class_id uuid,ended_at timestamptz);
+create table public.vocabulary_items(vocabulary_id text primary key,term text,senses jsonb,status text);
+create table public.vocabulary_unit_occurrences(occurrence_id text primary key,vocabulary_id text,sense_id text,active boolean,status text);
+\ir ../../docs/vocabulary/daily-review-persistence-candidate.sql
+\ir ../../docs/vocabulary/daily-review-rpc-candidate.sql
+do $$
+declare
+ a uuid:='00000000-0000-4000-8000-000000000001';
+ b uuid:='00000000-0000-4000-8000-000000000002';
+ c uuid:='00000000-0000-4000-8000-000000000003';
+ attempt uuid:='00000000-0000-4000-8000-000000000004';
+ h text:=repeat('a',64);
+ d timestamptz:=clock_timestamp()-interval '2 days';
+ r jsonb; rid uuid; result jsonb;
+begin
+ insert into public.profiles values(a,'student',true),(b,'student',true);
+ insert into public.classes values(c,true);
+ insert into public.student_class_memberships values(a,c,null),(b,c,null);
+ insert into public.vocabulary_items values('v','sustainable','[{"senseId":"s","meaning":"Able to continue without exhausting resources."}]','live');
+ insert into public.vocabulary_unit_occurrences values('o','v','s',true,'live');
+ insert into private.vocabulary_retention_state(student_id,occurrence_id,due_at,last_exposure_at,seed_attempt_id,seed_source) values(a,'o',d,d-interval '1 day',attempt,'historical');
+ if public.retention_pilot_eligible(a) then raise exception 'pilot default must be off'; end if;
+ insert into private.vocabulary_retention_pilot values(a,true),(b,true);
+ if jsonb_array_length(public.retention_due_candidates(a))<>1 then raise exception 'due queue wrong'; end if;
+ if jsonb_array_length(public.retention_due_candidates(b))<>0 then raise exception 'cross student queue'; end if;
+ if public.retention_catalogue(b,'o') is not null then raise exception 'cross student content'; end if;
+ r:=public.retention_issue(a,'o',d,h,1);
+ if r is null then raise exception 'assignment absent'; end if;
+ rid:=(r->>'review_id')::uuid;
+ if public.retention_issue(a,'o',d,h,1) is distinct from r then raise exception 'assignment replay changed'; end if;
+ if public.retention_assignment(b,rid) is not null then raise exception 'cross student assignment'; end if;
+ result:=public.retention_settle(a,rid,attempt,'digest',h,1,true,true,true);
+ if result->>'outcome' is distinct from 'independent_success' then raise exception 'wrong result'; end if;
+ if public.retention_settle(a,rid,attempt,'digest',h,1,true,true,true) is distinct from result then raise exception 'settlement replay changed'; end if;
+ if (select count(*) from private.vocabulary_retention_evidence)<>1 then raise exception 'duplicate evidence'; end if;
+ if (select stage from private.vocabulary_retention_state where student_id=a and occurrence_id='o')<>1 then raise exception 'stage wrong'; end if;
+ if jsonb_array_length(public.retention_due_candidates(a))<>0 then raise exception 'settled item still due'; end if;
+ begin
+ perform public.retention_settle(a,rid,c,'other',h,1,true,true,true);
+ raise exception 'expected conflicting replay rejection';
+ exception when others then if sqlerrm<>'REVIEW_ALREADY_SETTLED' then raise; end if; end;
+ begin
+ perform public.retention_settle(b,rid,c,'other',h,1,true,true,true);
+ raise exception 'expected cross student rejection';
+ exception when others then if sqlerrm<>'REVIEW_BINDING_INVALID' then raise; end if; end;
+ if has_function_privilege('anon','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE')
+ or has_function_privilege('authenticated','public.retention_catalogue(uuid,text)','EXECUTE')
+ or has_function_privilege('service_role','public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)','EXECUTE') then raise exception 'candidate privileges exposed'; end if;
+ if has_table_privilege('authenticated','private.vocabulary_retention_evidence','SELECT') then raise exception 'evidence exposed'; end if;
+ update private.vocabulary_retention_pilot set enabled=false where student_id=a;
+ if public.retention_assignment(a,rid) is not null then raise exception 'revoked pilot access'; end if;
+end $$;
+select 'retention SQL candidate scenario passed' as result;
