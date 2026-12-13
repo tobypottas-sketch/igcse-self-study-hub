@@ -1,5 +1,5 @@
-import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1';
-import { createAttemptPersistence } from './attempt-persistence.js';
+import { renderVocabularyQuestion } from './views.js?v=unit10-bank-count-v1-adaptive-visual-r1-exam-v1-skills-v2-pathway-alignment-v1-durable-p0-v1';
+import { createAttemptPersistence } from './attempt-persistence.js?v=durable-p0-v1';
 import { encodeSlotAnswer, decodeSlotAnswer } from '../../supabase/functions/_shared/vocabulary-engine.js';
 
 // Context Mastery is marked as a slot answer, so its single box travels as an encoded one-slot answer.

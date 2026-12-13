@@ -26,7 +26,7 @@ test('staff preview uses the real shared activity flow but suppresses persistenc
   assert.match(sessionTargets, /planNextActivity\(/);
   assert.match(sessionTargets, /buildActivity\(/);
   assert.equal((sessionTargets.match(/buildActivity\(/g) ?? []).length, 1, 'shared generation has one builder call site');
-  assert.match(app, /if\s*\(!state\.preview\)\s+void\s+persistVocabularyAttempt\(/);
+  assert.match(app, /if\s*\(!state\.preview\)\s*\{\s*try\s*\{\s*void\s+persistVocabularyAttempt\(/);
   assert.match(app, /if\s*\(!state\.preview\).*trackVocabularyEvent/s);
 });
 

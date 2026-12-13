@@ -317,3 +317,15 @@ test('Context Continue avoids repeating the preceding ten-question set', async (
   expect(firstSources).not.toContain(await page.locator('.vocab-question-context').textContent());
   await expect(page.locator('[data-vocab-sync-warning]')).toHaveCount(0);
 });
+
+test('mobile pending-progress warning stays within viewport and exposes a usable recovery control',async({page})=>{
+  await page.setViewportSize({width:360,height:740});
+  const {mockVocabularyStudent}=await import('./fixtures-vocabulary-student.mjs');
+  await mockVocabularyStudent(page,'failed');
+  await page.locator('[data-choice-answer="leisure time"]').click();
+  const warning=page.locator('[data-vocab-sync-warning]');
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText('VOC-SAVE-CONNECTION');
+  const metrics=await warning.evaluate(node=>{const box=node.getBoundingClientRect(),action=node.querySelector('[data-action="retry-save"]').getBoundingClientRect();return {left:box.left,right:box.right,viewport:innerWidth,height:action.height,scroll:node.scrollWidth,width:node.clientWidth};});
+  expect(metrics.left).toBeGreaterThanOrEqual(0);expect(metrics.right).toBeLessThanOrEqual(metrics.viewport+1);expect(metrics.scroll).toBeLessThanOrEqual(metrics.width+1);expect(metrics.height).toBeGreaterThanOrEqual(44);
+});

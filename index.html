@@ -24,10 +24,11 @@
 </head>
 <body>
   <main id="app" aria-live="polite"><div class="loading">Loading Self-Study Hub…</div></main>
+  <p id="hub-startup-slow" role="status" hidden style="text-align:center;padding:12px">Still connecting. Please wait a little longer.</p>
   <section id="hub-startup-error" class="auth-shell" hidden style="display:none">
     <div class="auth-card">
       <h1>Unable to start the Hub</h1>
-      <p class="notice" role="alert">The Hub could not load all its files. Try again. If this continues, tell your teacher the code <span id="hub-startup-code"></span>.</p>
+      <p class="notice" role="alert"><span id="hub-startup-message">The Hub could not load all its files. Try again. If this continues, tell your teacher the code</span> <span id="hub-startup-code"></span>.</p>
       <p id="hub-startup-details"></p>
       <button class="button" id="hub-startup-retry" type="button">Try again</button>
     </div>
@@ -39,6 +40,8 @@
       var errorPanel = document.getElementById('hub-startup-error');
       var errorCode = document.getElementById('hub-startup-code');
       var details = document.getElementById('hub-startup-details');
+      var slow = document.getElementById('hub-startup-slow');
+      var message = document.getElementById('hub-startup-message');
       var retry = document.getElementById('hub-startup-retry');
       var completed = false;
       var recovering = false;
@@ -64,9 +67,11 @@
           return false;
         }
       }
+      // Slow networks are not proof of a missing module. Keep the actual startup alive and visible.
+      var slowTimeout = window.setTimeout(function () { if (!completed) slow.hidden = false; }, 20000);
       var timeout = window.setTimeout(function () {
-        showError('HUB-START-03');
-      }, 20000);
+        if (!completed) showError('HUB-START-03');
+      }, 90000);
 
       function browserLabel() {
         var ua = navigator.userAgent || '';
@@ -81,6 +86,10 @@
       }
 
       function showError(code) {
+        slow.hidden = true;
+        message.textContent = code === 'HUB-START-03'
+          ? 'The Hub is taking too long to start. Try again. If this continues, tell your teacher the code'
+          : 'The Hub could not load all its files. Try again. If this continues, tell your teacher the code';
         errorCode.textContent = code;
         var build = document.getElementById('hub-build');
         details.textContent = 'Browser: ' + browserLabel() + ' · Release: ' + (build ? build.getAttribute('data-release') || 'unknown' : 'unknown');
@@ -92,12 +101,15 @@
       function onScriptError(event) {
         if (!event.target || event.target.id !== 'hub-app-entry') return;
         window.clearTimeout(timeout);
+        window.clearTimeout(slowTimeout);
         if (!freshNavigation(true)) showError('HUB-START-02');
       }
 
       function finishStartup() {
         completed = true;
         window.clearTimeout(timeout);
+        window.clearTimeout(slowTimeout);
+        slow.hidden = true;
         try {
           var url = new URL(window.location.href);
           if (url.searchParams.has(recoveryKey)) {

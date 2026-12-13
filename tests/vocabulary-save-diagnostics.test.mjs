@@ -12,10 +12,13 @@ test('blocked persistence halts answer acceptance and Next until the same queued
   assert.match(next,/if \(attempts\(\)\.blocked && !await attempts\(\)\.retry\(\)\)/);
   assert.doesNotMatch(next,/reset\(|force:/);
 });
-test('warning displays the server rejection without unsafely injecting message HTML',()=>{
-  assert.match(app,/state\.saveError = error instanceof Error \? error\.message/);
-  assert.match(app,/detail\.textContent = `Save error:/);
-  assert.match(app,/Stop answering new questions; keep this tab open/);
+test('warning displays bounded recovery guidance without injecting server rejection HTML',()=>{
+  assert.match(app,/state\.saveError = progressRecoveryMessage\(error\)/);
+  assert.match(app,/\.textContent = text\.message/);
+  assert.match(app,/\.textContent = 'Reference: '\+text\.reference/);
+  assert.doesNotMatch(app,/warning\.innerHTML[^\n]*\$\{/);
+  assert.match(app,/Progress not yet confirmed/);
+  assert.match(app,/Try saving again/);
   assert.match(app,/function clearSyncWarning\(\) \{ state\.saveError = null/);
 });
 test('edge worker logs errors by account but not answer contents',()=>{

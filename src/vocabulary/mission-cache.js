@@ -40,3 +40,32 @@ export function markTargetComplete(userKey, slot, occurrenceId, { storage = glob
 }
 export const usedToObject = map => Object.fromEntries([...(map ?? new Map())].map(([id, list]) => [id, [...list]]));
 export const usedFromObject = object => new Map(Object.entries(object && typeof object === 'object' ? object : {}).map(([id, list]) => [id, Array.isArray(list) ? list.filter(x => typeof x === 'string') : []]));
+
+// Settlement intentions outlive the short-lived question-layout cache. They contain no answers.
+// Each account/mission has its own key, so saving in one tab cannot overwrite another mission.
+export function createMissionSettlementJournal(userKey, storage = globalThis.localStorage) {
+  if (!userKey || !storage) throw new Error('Device storage is unavailable.');
+  const prefix = 'vocab.settlement.v1.' + encodeURIComponent(userKey) + '.';
+  const key = id => prefix + id;
+  return {
+    write(missionId, slot) {
+      const record = { owner:userKey, missionId, slot, queuedAt:Date.now() };
+      if (storage.getItem(key(missionId)) === null) storage.setItem(key(missionId),JSON.stringify(record));
+    },
+    read() {
+      const records=[];
+      for(let index=0;index<storage.length;index++){
+        const name=storage.key(index);
+        if(!name?.startsWith(prefix))continue;
+        const raw=storage.getItem(name);
+        if(raw===null)continue;
+        let record;
+        try{record=JSON.parse(raw);}catch{throw new Error('Pending mission needs teacher support.');}
+        if(record.owner!==userKey||key(record.missionId)!==name||typeof record.missionId!=='string'||!record.slot||!Number.isFinite(record.queuedAt))throw new Error('Pending mission needs teacher support.');
+        records.push(record);
+      }
+      return records.sort((a,b)=>a.queuedAt-b.queuedAt);
+    },
+    remove(missionId){storage.removeItem(key(missionId));}
+  };
+}

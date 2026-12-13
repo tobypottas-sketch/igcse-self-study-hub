@@ -1,11 +1,11 @@
 import { publishedVocabularyMembers } from './helpers/published-vocabulary-members.mjs';
 
 // Network boundary fixture: real router, controller, renderer, planner and marking run in-browser.
-export async function mockVocabularyStudent(page, saveMode = 'success', { homeworkLink = false } = {}) {
+export async function mockVocabularyStudent(page, saveMode = 'success', { homeworkLink = false, baseUrl = 'http://127.0.0.1:4173/', startActivity = true } = {}) {
   await page.route('**/src/supabase.js', route => route.fulfill({ contentType:'text/javascript', body:`
-    import unit from '/content/vocabulary/releases/unit-01.js';
-    import { validateVocabularyAttempt } from '/supabase/functions/vocabulary-attempt-action/validation.js';
-    import { freshPathwayProgress, applyPathwayAttempt } from '/src/vocabulary/pathway-progress.js';
+    import unit from '${new URL('content/vocabulary/releases/unit-01.js',baseUrl).pathname}';
+    import { validateVocabularyAttempt } from '${new URL('supabase/functions/vocabulary-attempt-action/validation.js',baseUrl).pathname}';
+    import { freshPathwayProgress, applyPathwayAttempt } from '${new URL('src/vocabulary/pathway-progress.js',baseUrl).pathname}';
     const pathwayHistory = {};
     const snake = row => Object.fromEntries(Object.entries(row).map(([key,value]) => [key.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), value]));
     const tables = {
@@ -20,7 +20,7 @@ export async function mockVocabularyStudent(page, saveMode = 'success', { homewo
     window.vocabularyAttempts = [];
     window.settleVocabularySave = null;
     const client = {
-      auth:{ getUser:async () => ({ data:{ user:{ id:'navigation-student' } } }) },
+      auth:{ getUser:async () => ({ data:{ user:{ id:'navigation-student' } } }), getSession:async()=>({data:{session:{user:{id:'navigation-student'},access_token:'synthetic-fixture-token'}}}) },
       from(name) {
         const query = { then(resolve) { resolve({ data:tables[name] ?? [] }); } };
         for (const method of ['select','eq','in','order','single','insert']) query[method] = () => query;
@@ -49,8 +49,8 @@ export async function mockVocabularyStudent(page, saveMode = 'success', { homewo
     };
     export async function getSupabaseClient() { return client; }
   ` }));
-  await page.goto('http://127.0.0.1:4173/vocabulary.html' + (homeworkLink ? '?unit=1&pathway=context' : ''));
-  if (homeworkLink) return;
+  await page.goto(new URL('vocabulary.html',baseUrl).href + (homeworkLink ? '?unit=1&pathway=context' : ''));
+  if (homeworkLink || !startActivity) return;
   await page.locator('[data-action="open-unit"][data-unit="1"]').click();
   await page.locator('[data-action="open-pathway"][data-pathway="context"]').click();
   await page.locator('[data-action="start-recommended"][data-pathway="context"]').click();

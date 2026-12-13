@@ -17,7 +17,7 @@ import * as matchSetView from '../src/vocabulary/match-set-view.js';
 import * as engagementCopy from '../src/vocabulary/engagement-copy.js';
 import * as engagementModel from '../src/vocabulary/engagement-model.js';
 import { buildActivity } from '../src/vocabulary/activity-factory.js';
-import { createAttemptPersistence } from '../src/vocabulary/attempt-persistence.js';
+import { createAttemptPersistence, createAttemptJournal, progressRecoveryMessage } from '../src/vocabulary/attempt-persistence.js';
 import { buildSessionFinishModel } from '../src/vocabulary/session-finish-model.js';
 import * as setProgress from '../src/vocabulary/set-progress.js';
 import { setsFromCoverage } from '../src/vocabulary/pathway-sets.js';
@@ -41,7 +41,7 @@ for (const row of unit.contexts) (content.contextsByOccurrence[row.occurrenceId]
 function controller(stage = 'recognise', priorSuccess = false) {
   const state = {content,currentUnitNumber:1,currentUnitTitle:'Unit 1',preview:false,globalMastery:{},unitMastery:{},
     recentActivities:new Map(),usedContentIds:new Map(),recoveryNeeded:new Set(),queue:[],
-    unitCache:new Map(),units:[],setRows:[],setStep:null,missionCorrect:new Set(),client:{rpc(){}}};
+    unitCache:new Map(),units:[],setRows:[],setStep:null,missionCorrect:new Set(),userKey:'continue-history-student',client:{rpc(){},auth:{getSession:async()=>({data:{session:{user:{id:'continue-history-student'},access_token:'synthetic-token'}}})}}};
   const server = createSetServer({rows:[dbRow({pathwayId:'context',setNumber:1,stage})]});
   const stages = ['recognise','match','apply','recall','mastery'];
   for (const target of content.occurrences) {
@@ -51,7 +51,9 @@ function controller(stage = 'recognise', priorSuccess = false) {
     state.unitMastery[target.occurrenceId] = {status:'building',contextualEvidence:{pathwayProgress:{context:progress}}};
   }
   const saved = [];
-  const context = vm.createContext({state,crypto,loadPathwaySets:async () => server.rows(),loadSetMembers:async () => null,compareSetMembership:pathwaySets.compareSetMembership,MEMBERSHIP:pathwaySets.MEMBERSHIP,acquireMission,startVocabularyMission:async (_c,args) => server.start(args),derivePresentationNonce:missionSeedLib.derivePresentationNonce,orderMissionTargets:missionSeedLib.orderMissionTargets,...missionCache,MISSION_SIZE:10,setsFromCoverage,...setProgress,createAttemptPersistence,Date,Map,Set,console,root:{},window:{clearInterval(){},setInterval(){return 1;}},
+  const disk=new Map();
+  const storage={get length(){return disk.size;},key:i=>[...disk.keys()][i]??null,getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v),removeItem:k=>disk.delete(k)};
+  const context = vm.createContext({state,crypto,loadPathwaySets:async () => server.rows(),loadSetMembers:async () => null,compareSetMembership:pathwaySets.compareSetMembership,MEMBERSHIP:pathwaySets.MEMBERSHIP,acquireMission,startVocabularyMission:async (_c,args) => server.start(args),derivePresentationNonce:missionSeedLib.derivePresentationNonce,orderMissionTargets:missionSeedLib.orderMissionTargets,...missionCache,createMissionSettlementJournal:id=>missionCache.createMissionSettlementJournal(id,storage),loadMission:(u,s)=>missionCache.loadMission(u,s,{storage}),saveMission:(u,s,e)=>missionCache.saveMission(u,s,e,{storage}),clearMission:(u,s)=>missionCache.clearMission(u,s,{storage}),MISSION_SIZE:10,setsFromCoverage,...setProgress,createAttemptPersistence,createAttemptJournal:id=>createAttemptJournal(id,()=>storage),progressRecoveryMessage,Date,Map,Set,console,root:{},window:{clearInterval(){},setInterval(){return 1;}},
     ...sessions,...targets,...pathways,...placement,...engine,...matchSetLogic,...matchSetView,...engagementCopy, ...engagementModel, VOCABULARY_PATHWAYS:[], servedByAnyLivePathway:() => true, registeredPathwayCoverage:() => null, playCue:() => false, setSoundEnabled:value => value === true, soundEnabled:() => false, loadVocabularyMissions:async () => [], loadMeritAwardCount:async () => null, newAchievements:() => [], markAchievementsSeen() {}, renderAchievementsSheet:() => "", recordVocabularyMission:async (_c,missionId) => server.record(missionId,saved), renderEngagementStrip:() => "", installMatchDrag() {}, playCompletionSequence() {}, loadSeenContent:() => new Map(), saveSeenContent() {}, _unused() {}, playCompletionSequence() {}, matchDragJustEnded:() => false,deriveLearningStage,buildSupportStep,buildSessionFinishModel,
     renderVocabularyQuestion(){},renderSessionSummary(){},renderVocabularyUnit(){},supportiveFeedback(){return '';},
     trackVocabularyEvent:async () => {},

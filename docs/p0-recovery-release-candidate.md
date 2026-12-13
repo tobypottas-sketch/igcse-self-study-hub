@@ -1,0 +1,15 @@
+# P0 release candidate — cache and settlement safety
+
+## Release build
+`node scripts/build-immutable-release.mjs SOURCE OUTPUT [PREVIOUS_OUTPUT...]` builds immutable release directories using a digest of the public source bytes and builder, canonicalises relative module version queries inside the immutable graph, and links root HTML to one release namespace. The source tree is unchanged. The prior release is verified byte-for-byte against its manifest before retention. Root legacy assets remain during transition. The production URL and OAuth callback stay at their existing root locations.
+
+The first complete staged build was 711 MiB with one retained release and legacy root files. Retain only the previous active release and current release, monitor artifact size, and do not publish an oversized candidate. Legacy and retired-release cached entries remain an operational recovery concern: test the bounded retry and document the rollback URI. Do not delete pending progress storage during releases.
+
+## Deployment gate
+The branch is a candidate only. Before changing Pages source settings or publishing, verify exact-head CI (including isolated authenticated expiry recovery and staged browser tests), check current production head and migration compatibility, confirm old clients work with the additive backend, and prepare rollback. Pages must serve the staged artifact, not a partial copy from a mutable working tree. The current branch-based Pages publishing settings must be verified and intentionally migrated to an artifact-based deployment when the release is approved; do not silently switch production settings from a PR test. Keep the last published release's Git SHA and immutable manifest for retention and rollback.
+
+## Historical reconciliation
+Aggregate read-only review (UTC 2026-12-05 through 2026-12-12 00:10): 17 unsettled missions had at least ten distinct attempted targets. Four abandoned missions met original basic completion and consistency rules and matched current membership, but each later settled the same set/stage. One further abandoned mission had ten finished targets but 48 attempts (above the existing limit of 40); twelve had fewer than ten finished targets. None were eligible for automatic historical credit. No student records were changed. Never restore credit from a client screenshot, browser cache or inferred score. The expired-open recovery migration intentionally excludes abandoned and superseded work; do not bypass that restriction for these candidates.
+
+## Evidence limitations
+A blank earlier Match answer reproduces the exact observed save error and can block a subsequent valid Tokyo recovery answer. The actual rejected historical payload is not available. A failed same-origin vendor-module import reproduces a startup failure and bounded retry; the historic client's specific trigger remains unverified. CI network faults are simulated and do not prove availability on real mainland-China devices. Restricted storage intentionally fails closed rather than pretending work is durable.

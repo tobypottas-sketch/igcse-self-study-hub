@@ -52,9 +52,19 @@ jobs:
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - name: Start local Hub
         run: python3 -m http.server 4173 >/tmp/igcse-hub-http.log 2>&1 &
+      # Run fault-injection cases serially so one worker's simulated stalled module
+      # cannot contend with another worker's startup on the same local HTTP server.
       - name: Run WebKit smoke tests in the pinned Playwright image
         run: |
           docker run --rm --network host --env CI \
             --volume "$PWD:/work" --workdir /work \
             mcr.microsoft.com/playwright:v1.56.1-noble \
-            ./node_modules/.bin/playwright test tests/external-cdn-resilience.spec.mjs tests/startup-watchdog.spec.mjs --browser=webkit --reporter=line
+            ./node_modules/.bin/playwright test tests/external-cdn-resilience.spec.mjs tests/startup-watchdog.spec.mjs --browser=webkit --workers=1 --trace=retain-on-failure --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: webkit-startup-failure-evidence
+          path: |
+            test-results/
+            /tmp/igcse-hub-http.log
+          if-no-files-found: warn

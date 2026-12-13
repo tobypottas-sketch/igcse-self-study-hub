@@ -71,5 +71,5 @@ test('answer feedback is calculated locally before server persistence', () => {
   assert.match(appSource, /function\s+handleAnswer\s*\(/);
   assert.doesNotMatch(appSource, /async\s+function\s+handleAnswer\s*\(/);
   assert.match(appSource, /const result\s*=\s*markVocabularyAttemptLocally\(/);
-  assert.match(appSource, /if\s*\(!state\.preview\)\s+void\s+persistVocabularyAttempt\(/);
+  assert.match(appSource, /if\s*\(!state\.preview\)\s*\{\s*try\s*\{\s*void\s+persistVocabularyAttempt\(/);
 });
