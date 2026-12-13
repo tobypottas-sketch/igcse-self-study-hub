@@ -75,7 +75,7 @@ async function openShop(browser,origin,width,mode,theme='afterlight'){
     const popup=page.locator('dialog.sn-dialog[open]');
     await page.locator('[data-student-notifications] [data-sn-count]:not([hidden])').waitFor();
     assert.equal(await popup.count(),0,'sandbox must not block dashboard automatically');
-    await page.waitForFunction(()=>[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].length===6&&[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].every(i=>i.complete&&i.naturalWidth>0));
+    await page.waitForFunction(()=>[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].length===7&&[...document.querySelectorAll('.sandbox-hero-art,.sandbox-tile-art')].every(i=>i.complete&&i.naturalWidth>0));
     for(const selector of ['.sandbox-tile','.sandbox-tool','.sandbox-topbar a']){
       for(const control of await page.locator(selector).all())await control.click({trial:true});
     }
