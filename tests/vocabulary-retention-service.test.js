@@ -9,7 +9,7 @@ function fixture(overrides={}){
  let assignment;
  const store={isPilotStudent:async()=>true,dueCandidates:async()=>[{active:true,policyVersion:1,occurrenceId:'o1',dueAt:now.toISOString()}],
  loadCatalogue:async()=>({occurrence:{active:true,status:'live',occurrence_id:'o1',sense_id:'s1',vocabulary_id:'v1'},item:{vocabulary_id:'v1',term:'sustainable',senses:[{senseId:'s1',meaning:'Able to continue without exhausting resources.'}]}}),
- issue:async(studentId,row,material)=>assignment={reviewId,studentId,occurrenceId:row.occurrenceId,contentId:material.contentId,contentVersion:material.contentVersion},
+ issue:async(studentId,row,material)=>assignment={reviewId,studentId,occurrenceId:row.occurrenceId,contentId:material.contentId,contentVersion:material.contentVersion,promptSnapshot:'Able to continue without exhausting resources.',answerSnapshot:material.answer},
  loadAssignment:async()=>assignment,settle:async(a,b,c,e)=>({correct:e.correct,outcome:e.correct?'independent_success':'review_failure'}),...overrides};
  return createDailyReviewService({enabled:true,authenticate:async()=>actor,store,clock:()=>now});
 }
@@ -32,4 +32,13 @@ test('other student assignment cannot settle',async()=>{
 });
 test('client cannot submit correctness or independence claims',async()=>{
  const service=fixture();assert.equal((await service({body:{action:'respond',reviewId,attemptId,answer:'x',correct:true}})).status,400);
+});
+
+test('corrective feedback uses the issued snapshot even after catalogue edits',async()=>{
+ let changed=false;
+ const service=fixture({loadCatalogue:async()=>({occurrence:{active:true,status:'live',occurrence_id:'o1',sense_id:'s1',vocabulary_id:'v1'},item:{vocabulary_id:'v1',term:changed?'renewable':'sustainable',senses:[{senseId:'s1',meaning:'Able to continue without exhausting resources.'}]}})});
+ assert.equal((await service({body:{action:'queue'}})).body.questions.length,1);
+ changed=true;
+ const r=await service({body:{action:'respond',reviewId,attemptId,answer:'sustainable'}});
+ assert.equal(r.body.correct,true);assert.equal(r.body.correctWord,'sustainable');
 });
