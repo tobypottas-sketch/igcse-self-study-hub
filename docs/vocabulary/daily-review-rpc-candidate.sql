@@ -2,7 +2,8 @@
 -- No service_role grants in this candidate. Validate the full release contract first.
 create table private.vocabulary_retention_pilot (
  student_id uuid primary key references public.profiles(id) on delete cascade,
- enabled boolean not null default false
+ enabled boolean not null default false,
+ enabled_at timestamptz not null default clock_timestamp()
 );
 alter table private.vocabulary_retention_pilot enable row level security;
 revoke all on private.vocabulary_retention_pilot from public,anon,authenticated;
@@ -11,7 +12,7 @@ create function public.retention_pilot_eligible(p_student uuid) returns boolean
 language sql stable security invoker set search_path='' as $$
  select exists(select 1 from private.vocabulary_retention_pilot t
  join public.profiles p on p.id=t.student_id
- where t.student_id=p_student and t.enabled and p.active and p.role::text='student'
+ where t.student_id=p_student and t.enabled and p.active and not p.must_change_password and p.role::text='student'
  and exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id
  where m.student_id=p.id and m.ended_at is null and c.active))
 $$;
@@ -144,7 +145,7 @@ begin
  return new;
 end $$;
 revoke all on function private.retention_observe_committed_attempt() from public,anon,authenticated,service_role;
-create trigger retention_observe_committed_attempt after insert on public.activity_events
+create trigger zz_retention_observe_committed_attempt after insert on public.activity_events
 for each row execute function private.retention_observe_committed_attempt();
 
 -- Durable per-student rate window. One row per student, no request log.
