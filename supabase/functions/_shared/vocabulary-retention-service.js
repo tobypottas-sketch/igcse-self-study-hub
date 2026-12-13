@@ -38,7 +38,7 @@ export function createDailyReviewService({enabled=false,authenticate,store,clock
    const evidence=await markRetentionRecall({assignment,material:material.privateMaterial,rawAnswer:body.answer,
     attemptContext:{firstAttempt:true,supportLevel:'none',retryUsed:false,recovery:false}});
    const receipt=await store.settle(actor,assignment,body.attemptId,evidence);
-   return response(200,{correct:receipt.correct,outcome:receipt.outcome,reviewId:assignment.reviewId});
+   return response(200,{correct:receipt.correct,outcome:receipt.outcome,reviewId:assignment.reviewId,correctWord:material.privateMaterial.answer});
   }
   return response(400,{error:'INVALID_REQUEST'});
  };
