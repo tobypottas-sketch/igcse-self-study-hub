@@ -1,0 +1,61 @@
+// Candidate transport; not deployed. Only server-side identity is passed to RPCs.
+const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const keys=(o,allowed)=>Object.keys(o).every(k=>allowed.includes(k));
+export function createAssessmentHandler({enabled=false,authClient,adminClient,allowedOrigin}={}){
+ return async req=>{
+  const origin=req.headers.get('origin');
+  const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
+  if(origin===allowedOrigin)headers['Access-Control-Allow-Origin']=origin;
+  const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});
+  if(origin&&origin!==allowedOrigin)return reply(403,{error:'ORIGIN_DENIED'});
+  if(!enabled)return reply(404,{error:'ASSESSMENT_DISABLED'});
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, content-type, apikey, x-client-info'}});
+  if(req.method!=='POST')return reply(405,{error:'METHOD_NOT_ALLOWED'});
+  const token=/^Bearer ([^\s]+)$/i.exec(req.headers.get('authorization')??'')?.[1];
+  if(!token)return reply(401,{error:'AUTH_REQUIRED'});
+  try{
+   const reader=req.body?.getReader();if(!reader)return reply(400,{error:'INVALID_REQUEST'});
+   let size=0,raw='';const decoder=new TextDecoder('utf-8',{fatal:true});
+   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+    if(size>65536){await reader.cancel();return reply(413,{error:'PAYLOAD_TOO_LARGE'});}raw+=decoder.decode(value,{stream:true});}
+   raw+=decoder.decode();
+   let body;try{body=JSON.parse(raw);}catch{return reply(400,{error:'INVALID_REQUEST'});}
+   if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'INVALID_REQUEST'});
+   const {data,error}=await authClient.auth.getUser(token);
+   const actor=data?.user?.id;
+   if(error||!uuid(actor))return reply(401,{error:'AUTH_REQUIRED'});
+   let rpc,args={p_actor:actor};
+   switch(body.action){
+    case 'list':
+     if(!keys(body,['action','classId'])||(body.classId!=null&&!uuid(body.classId)))break;
+     rpc='list';args.p_class=body.classId??null;break;
+    case 'status':case 'start':
+     if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
+     rpc='student';args.p_session=body.sessionId;args.p_start=body.action==='start';break;
+    case 'save':
+     if(!keys(body,['action','sessionId','itemId','answer','revision'])||!uuid(body.sessionId)||!uuid(body.itemId)||
+        typeof body.answer!=='string'||body.answer.length>500||!Number.isSafeInteger(body.revision)||body.revision<1||body.revision>2147483647)break;
+     rpc='save';Object.assign(args,{p_session:body.sessionId,p_item:body.itemId,p_answer:body.answer,p_revision:body.revision});break;
+    case 'submit':
+     if(!keys(body,['action','sessionId','requestId'])||!uuid(body.sessionId)||!uuid(body.requestId))break;
+     rpc='submit';Object.assign(args,{p_session:body.sessionId,p_request:body.requestId});break;
+    case 'teacher-report':
+     if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
+     rpc='teacher_report';args.p_session=body.sessionId;break;
+    case 'manage':
+     if(!keys(body,['action','sessionId','transition'])||!uuid(body.sessionId)||
+        !['ready','live','closed','released','archive'].includes(body.transition))break;
+     rpc='manage';Object.assign(args,{p_session:body.sessionId,p_action:body.transition});break;
+    // Creation deliberately omitted until the authoritative catalogue resolver
+    // and moderated form storage can be wired to the generator.
+   }
+   if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
+   const result=await adminClient.rpc('assessment_candidate_'+rpc,args);
+   if(result.error){
+    const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
+    return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
+   }
+   return reply(200,result.data);
+  }catch{return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});}
+ };
+}
