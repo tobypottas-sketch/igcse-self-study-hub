@@ -1,0 +1,43 @@
+name: Daily Review candidate integration
+on:
+  pull_request:
+    paths:
+      - 'docs/vocabulary/daily-review-*.sql'
+      - 'supabase/functions/_shared/vocabulary-retention-*.js'
+      - 'tests/vocabulary-retention-*.test.js'
+      - 'tests/db/retention-candidate.scenario.sql'
+      - '.github/workflows/daily-review-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  retention-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Targeted retention unit tests
+        run: node --test tests/vocabulary-retention-*.test.js
+      - name: Disposable SQL candidate lifecycle
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/db/retention-candidate.scenario.sql
