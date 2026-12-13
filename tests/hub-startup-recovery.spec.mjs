@@ -20,7 +20,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
    }
    if(url.pathname==='/src/startup-fixture-dependency.js'){
     requests++;
-    if(mode==='always'||(mode==='once'&&requests===1)){res.statusCode=503;return res.end('Unavailable');}
+    if(mode==='always'||(mode==='once'&&requests<=2)){res.statusCode=503;return res.end('Unavailable');}
     res.setHeader('Content-Type','text/javascript');return res.end('export const ready=true;');
    }
    res.setHeader('Content-Type',url.pathname.endsWith('.css')?'text/css':'text/javascript');res.end('');
@@ -32,15 +32,16 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   const page=await browser.newPage();
   await page.goto(origin+'/?keep=1').catch(()=>{});
   await page.waitForFunction(()=>document.querySelector('#app')?.textContent==='Ready'&&!document.querySelector('#app').hidden);
-  assert.equal(documents,2);
+  assert.equal(documents,3);
   assert.equal(new URL(page.url()).searchParams.get('keep'),'1');
   assert.equal(new URL(page.url()).searchParams.has('hub_retry'),false);
+  assert.equal(new URL(page.url()).searchParams.has('hub_retry_count'),false);
   await page.close();
   mode='always';documents=0;requests=0;
   const failed=await browser.newPage();
   await failed.goto(origin+'/').catch(()=>{});
   await failed.locator('#hub-startup-error').waitFor({state:'visible'});
-  assert.equal(documents,2);
+  assert.equal(documents,4);
   assert.equal(await failed.locator('#hub-startup-code').textContent(),'HUB-START-02');
   assert.match(await failed.locator('#hub-startup-details').textContent(),/Release: 2026\.12\.11-r1/);
   const previous=failed.url();
@@ -48,7 +49,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   await failed.waitForTimeout(10);
   await failed.locator('#hub-startup-retry').click();
   await failed.waitForFunction(()=>document.querySelector('#app')?.textContent==='Ready'&&!document.querySelector('#app').hidden);
-  assert.equal(documents,3);
+  assert.equal(documents,5);
   assert.notEqual(failed.url(),previous);
   await failed.close();
   mode='always';documents=0;requests=0;

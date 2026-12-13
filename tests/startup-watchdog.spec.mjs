@@ -10,12 +10,14 @@ async function freezeClock(page) {
   await page.clock.pauseAt(new Date(time.getTime() + 60_000));
 }
 
-test('main module failure immediately shows diagnostics and retry recovers', async ({ page, browserName }) => {
-  await freezeClock(page);
+test('main module failure exhausts bounded retries then manual retry recovers', async ({ page, browserName }) => {
   let fail = true;
-  await page.route('**/src/app.js?*', route => fail ? route.abort('internetdisconnected') : route.continue());
+  let failedRequests = 0;
+  await page.route('**/src/app.js?*', route => { if (fail) { failedRequests++; return route.abort('internetdisconnected'); } return route.continue(); });
   await page.goto(base, { waitUntil: 'domcontentloaded' });
-  await expect(panel(page)).toBeVisible();
+  await expect(panel(page)).toBeVisible({ timeout: 20000 });
+  expect(failedRequests).toBe(4);
+  expect(new URL(page.url()).searchParams.get('hub_retry_count')).toBe('3');
   await expect(page.getByRole('alert')).toContainText('HUB-START-02');
 
   const product = browserName === 'webkit' ? 'Safari' : 'Chrome';
@@ -34,7 +36,6 @@ test('main module failure immediately shows diagnostics and retry recovers', asy
   expect(new URL(page.url()).searchParams.has('hub_retry')).toBe(true);
 
   fail = false;
-  await page.clock.resume();
   await panel(page).getByRole('button', { name: 'Try again' }).click();
   await expect(microsoft(page)).toBeVisible();
   await expect(panel(page)).toBeHidden();

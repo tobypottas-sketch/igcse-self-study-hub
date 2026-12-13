@@ -53,13 +53,22 @@
           return url.searchParams.has(key) || new URLSearchParams(url.hash.slice(1)).has(key);
         });
       }
-      function freshNavigation(automatic) {
+      function freshNavigation(automatic, release) {
         if (completed || recovering) return false;
         try {
           var url = new URL(window.location.href);
-          if (automatic && (url.searchParams.has(recoveryKey) || callbackPending(url) || navigator.onLine === false)) return false;
+          if (automatic && (callbackPending(url) || navigator.onLine === false)) return false;
+          if (automatic) {
+            var attempts = Number(url.searchParams.get('hub_retry_count') || (url.searchParams.has(recoveryKey) ? 1 : 0));
+            if (!Number.isInteger(attempts) || attempts < 0 || attempts >= 3) return false;
+            url.searchParams.set('hub_retry_count', String(attempts + 1));
+            // A unique navigation URL avoids reusing a cached entry document.
+          } else {
+            url.searchParams.delete('hub_retry_count');
+          }
           recovering = true;
           url.searchParams.set(recoveryKey, String(Date.now()));
+          if (release) url.searchParams.set('hub_release', release);
           window.location.replace(url.href);
           return true;
         } catch (_) {
@@ -102,7 +111,20 @@
         if (!event.target || event.target.id !== 'hub-app-entry') return;
         window.clearTimeout(timeout);
         window.clearTimeout(slowTimeout);
-        if (!freshNavigation(true)) showError('HUB-START-02');
+        // Back off briefly so a transient connection or deployment can recover.
+        var current = new URL(window.location.href);
+        var attempt = Number(current.searchParams.get('hub_retry_count') || (current.searchParams.has(recoveryKey) ? 1 : 0));
+        if (callbackPending(current) || navigator.onLine === false || !Number.isInteger(attempt) || attempt < 0 || attempt >= 3) {
+          showError('HUB-START-02');
+          return;
+        }
+        slow.hidden = false;
+        window.setTimeout(async function () {
+          var awareness = window.HubReleaseAwareness;
+          var manifest = awareness ? await awareness.check(true) : null;
+          var release = manifest && manifest.version !== awareness.loaded ? manifest.version : null;
+          if (!completed && !recovering && !freshNavigation(true, release)) showError('HUB-START-02');
+        }, 500 * Math.pow(2, attempt));
       }
 
       function finishStartup() {
@@ -114,6 +136,8 @@
           var url = new URL(window.location.href);
           if (url.searchParams.has(recoveryKey)) {
             url.searchParams.delete(recoveryKey);
+            url.searchParams.delete('hub_retry_count');
+            url.searchParams.delete('hub_release');
             window.history.replaceState(window.history.state, '', url.href);
           }
         } catch (_) { /* restricted browser history must not block startup */ }
