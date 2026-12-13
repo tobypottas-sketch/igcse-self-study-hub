@@ -24,7 +24,7 @@ test('queue emits only public prompt and review identifier; response uses server
  const service=fixture(),q=await service({body:{action:'queue'}});
  assert.equal(q.status,200);assert.deepEqual(Object.keys(q.body.questions[0]).sort(),['prompt','questionType','reviewId']);
  const r=await service({body:{action:'respond',reviewId,attemptId,answer:'Sustainable.'}});
- assert.deepEqual(r.body,{correct:true,outcome:'independent_success',reviewId});
+ assert.deepEqual(r.body,{correct:true,outcome:'independent_success',reviewId,correctWord:'sustainable'});
 });
 test('other student assignment cannot settle',async()=>{
  const service=fixture({loadAssignment:async()=>({reviewId,studentId:'other'})});
