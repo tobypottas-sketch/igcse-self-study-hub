@@ -14,6 +14,7 @@ export function createDailyReviewService({enabled=false,authenticate,store,clock
   if(!body||typeof body!=='object'||Array.isArray(body))return response(400,{error:'INVALID_REQUEST'});
   const keys=Object.keys(body).sort().join(',');
   if(body.action==='queue'&&keys==='action'){
+   await store.prepare(actor);
    const now=clock();
    const rows=selectDueReviews(await store.dueCandidates(actor,now),now);
    const questions=[];
