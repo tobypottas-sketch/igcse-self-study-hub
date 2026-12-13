@@ -53,9 +53,9 @@ language sql stable security invoker set search_path='' as $$
  where s.student_id=p_student and s.occurrence_id=p_occurrence and public.retention_pilot_eligible(p_student)
  and o.active and o.status='live' and i.status='live'
 $$;
-create function public.retention_issue(p_student uuid,p_occurrence text,p_due timestamptz,p_content_id text,p_content_version integer)
+create function public.retention_issue(p_student uuid,p_occurrence text,p_due timestamptz,p_content_id text,p_content_version integer,p_prompt text,p_answer text)
 returns jsonb language plpgsql security invoker set search_path='' as $$
-declare s private.vocabulary_retention_state%rowtype; a private.vocabulary_retention_assignments%rowtype; day_key date;
+declare s private.vocabulary_retention_state%rowtype; a private.vocabulary_retention_assignments%rowtype; day_key date; prompt_text text; answer_text text;
 begin
  if not public.retention_pilot_eligible(p_student) then return null; end if;
  -- Serialize allocation across all occurrences for this student.
@@ -69,8 +69,15 @@ begin
  if (select count(*) from private.vocabulary_retention_daily_slots where student_id=p_student and school_day=day_key)>=10
  and not exists(select 1 from private.vocabulary_retention_daily_slots sl join private.vocabulary_retention_assignments old on old.review_id=sl.review_id
  where sl.student_id=p_student and sl.school_day=day_key and old.occurrence_id=p_occurrence and old.scheduled_at=p_due) then return null; end if;
- insert into private.vocabulary_retention_assignments(student_id,occurrence_id,scheduled_at,content_id,content_version,policy_version)
- values(p_student,p_occurrence,s.due_at,p_content_id,p_content_version,s.policy_version)
+ -- Bind the issued material to an immutable server-side snapshot.
+ select trim(sense->>'meaning'),trim(i.term) into prompt_text,answer_text
+ from public.vocabulary_unit_occurrences o join public.vocabulary_items i using(vocabulary_id)
+ cross join lateral jsonb_array_elements(i.senses) sense
+ where o.occurrence_id=p_occurrence and o.active and o.status='live' and i.status='live'
+ and sense->>'senseId'=o.sense_id for share of o,i;
+ if not found or coalesce(prompt_text,'')='' or coalesce(answer_text,'')='' or prompt_text is distinct from p_prompt or answer_text is distinct from p_answer then return null; end if;
+ insert into private.vocabulary_retention_assignments(student_id,occurrence_id,scheduled_at,content_id,content_version,policy_version,prompt_snapshot,answer_snapshot)
+ values(p_student,p_occurrence,s.due_at,p_content_id,p_content_version,s.policy_version,prompt_text,answer_text)
  on conflict(student_id,occurrence_id,scheduled_at) do nothing;
  select * into a from private.vocabulary_retention_assignments where student_id=p_student
  and occurrence_id=p_occurrence and scheduled_at=s.due_at;
@@ -100,7 +107,7 @@ begin
  return jsonb_build_object('correct',r.correct,'outcome',r.outcome);
 end $$;
 revoke all on function public.retention_pilot_eligible(uuid),public.retention_due_candidates(uuid),
- public.retention_catalogue(uuid,text),public.retention_issue(uuid,text,timestamptz,text,integer),
+ public.retention_catalogue(uuid,text),public.retention_issue(uuid,text,timestamptz,text,integer,text,text),
  public.retention_assignment(uuid,uuid),public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)
  from public,anon,authenticated,service_role;
 -- Release blockers: coordinate content changes and pilot revocation with settlement;
