@@ -3,7 +3,7 @@ create role anon;
 create role authenticated;
 create role service_role bypassrls;
 create schema private;
-create table public.profiles(id uuid primary key,role text not null,active boolean not null);
+create table public.profiles(id uuid primary key,role text not null,active boolean not null,must_change_password boolean not null default false);
 create table public.classes(id uuid primary key,active boolean not null);
 create table public.student_class_memberships(student_id uuid,class_id uuid,ended_at timestamptz);
 create table public.vocabulary_items(vocabulary_id text primary key,term text,senses jsonb,status text);
@@ -12,6 +12,7 @@ create table public.activity_events(attempt_id uuid unique,user_id uuid,app_key 
 create table public.vocabulary_adaptive_challenges(challenge_id uuid primary key,student_id uuid,assistance_used boolean);
 create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,student_id uuid,challenge_id uuid,correct boolean,typed boolean,assisted boolean);
 \ir ../../supabase/migrations/20261213123342_vocabulary_retention_pilot_foundation.sql
+\ir ../../supabase/migrations/20261213123556_vocabulary_retention_admin_sandbox.sql
 do $$
 declare
  a uuid:='00000000-0000-4000-8000-000000000001';
@@ -127,4 +128,12 @@ begin
  if public.retention_rate_allow(st) then raise exception 'rate cap bypassed'; end if;
  update private.vocabulary_retention_rate set minute_key=minute_key-interval '1 minute' where student_id=st;
  if not public.retention_rate_allow(st) then raise exception 'rate window did not roll over'; end if;
+end $$;
+
+-- Browser roles cannot call the admin sandbox RPCs, and students cannot
+-- use them even via the trusted service adapter.
+do $$
+begin
+ if has_function_privilege('authenticated','public.retention_sandbox_catalogue(uuid,text)','EXECUTE') or has_table_privilege('authenticated','private.vocabulary_retention_sandbox_reviews','SELECT') then raise exception 'sandbox exposed'; end if;
+ if public.retention_sandbox_pilot_eligible('00000000-0000-4000-8000-000000000002') then raise exception 'student eligible for admin sandbox'; end if;
 end $$;
