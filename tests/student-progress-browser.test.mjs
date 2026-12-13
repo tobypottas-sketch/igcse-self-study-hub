@@ -311,7 +311,10 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
           assert.equal(palette.subtitle,'rgb(76, 107, 120)');
         };
         await assertSpotlightPalette();
-        assert.equal(await page.locator('link[data-sp-usage-style]').getAttribute('href'),'vocabulary-staff-usage.css?v=student-pages-v1-spotlight-v2-calendar-v1');
+        assert.equal(await page.locator('link[data-sp-usage-style]').getAttribute('href'),new URL('vocabulary-staff-usage.css',page.url()).href);
+        const rowSpotlight=page.getByRole('button',{name:'Spotlight: Alex Fixture',exact:true});
+        const rowStyle=await rowSpotlight.evaluate(el=>({background:getComputedStyle(el).backgroundColor,radius:getComputedStyle(el).borderRadius,fontWeight:getComputedStyle(el).fontWeight}));
+        assert.deepEqual(rowStyle,{background:'rgb(237, 246, 245)',radius:'999px',fontWeight:'700'});
         for(const selector of ['.sp-unified-nav']){
           assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
         }
