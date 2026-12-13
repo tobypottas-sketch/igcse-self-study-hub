@@ -13,6 +13,7 @@ export function createRetentionStore(client){
  }
  return {
   async isPilotStudent(actor){return (await rpc('retention_pilot_eligible',{p_student:actor}))===true;},
+  async rateAllow(actor){return (await rpc('retention_rate_allow',{p_student:actor}))===true;},
   async dueCandidates(actor){
    const rows=await rpc('retention_due_candidates',{p_student:actor});
    if(!Array.isArray(rows))throw new Error('REVIEW_STORAGE_ERROR');
