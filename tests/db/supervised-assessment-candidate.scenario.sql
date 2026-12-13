@@ -71,6 +71,14 @@ begin
  perform public.assessment_candidate_manage(teacher,s,'released');
  snapshot:=public.assessment_candidate_student(student,s,false);
  if snapshot->'result'->>'finalisation'<>'deadline' or (snapshot->'result'->>'score')::int<>1 then raise exception 'released result'; end if;
+ snapshot:=public.assessment_candidate_teacher_report(teacher,s);
+ if snapshot->'items'->0->>'teacherWord'<>'honour' then raise exception 'teacher preview'; end if;
+ if jsonb_array_length(snapshot->'roster')<>2 then raise exception 'roster missing'; end if;
+ begin
+ perform public.assessment_candidate_teacher_report(outsider,s);
+ raise exception 'EXPECTED_ACCESS_DENIED';
+ exception when raise_exception then if sqlerrm<>'ACCESS_DENIED' then raise; end if; end;
+ if public.assessment_candidate_list(student,null)::text like '%honour%' then raise exception 'list answer leak'; end if;
  perform public.assessment_candidate_manage(teacher,s,'archive');
  if not exists(select 1 from assessment_candidate.submissions where session_id=s) then raise exception 'archive destroyed evidence'; end if;
 end $$;

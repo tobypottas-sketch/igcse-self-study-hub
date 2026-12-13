@@ -323,3 +323,58 @@ end $$;
 revoke all on function public.assessment_candidate_student(uuid,uuid,boolean) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_student(uuid,uuid,boolean) to service_role;
 commit;
+
+begin;
+create function public.assessment_candidate_teacher_report(p_actor uuid,p_session uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; roster jsonb; teacher_items jsonb;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state='live' and clock_timestamp()>=s.deadline_at then
+  perform assessment_candidate.finalise_saved(p_session,'deadline');
+  update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=p_session returning * into s;
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object('studentId',e.student_id,
+  'startedAt',e.started_at,'status',case when r.finalisation='manual' then 'submitted'
+   when r.session_id is not null then 'incomplete'
+   when e.started_at is not null and s.state='live' then 'participating'
+   when e.started_at is not null then 'incomplete' else 'not_started' end,
+  'submittedAt',r.submitted_at,'score',r.score,'total',r.total,'finalisation',r.finalisation,
+  'lastSavedAt',(select max(a.saved_at) from assessment_candidate.saved_answers a where a.session_id=p_session and a.student_id=e.student_id))
+ order by e.student_id),'[]') into roster
+ from assessment_candidate.eligibility e left join assessment_candidate.submissions r
+ on r.session_id=e.session_id and r.student_id=e.student_id where e.session_id=p_session;
+ select coalesce(jsonb_agg(jsonb_build_object('id',i.item_id,'ordinal',i.ordinal,'type',i.family,
+ 'prompt',i.public_prompt,'teacherWord',i.teacher_word,'teacherExample',i.teacher_example,'accepted',i.accepted_answers)
+ order by i.ordinal),'[]') into teacher_items from assessment_candidate.items i where i.session_id=p_session;
+ return jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,
+ 'serverTime',clock_timestamp(),'archivedAt',s.archived_at,'roster',roster,'items',teacher_items);
+end $$;
+revoke all on function public.assessment_candidate_teacher_report(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_teacher_report(uuid,uuid) to service_role;
+
+create function public.assessment_candidate_list(p_actor uuid,p_class uuid default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare result jsonb;
+begin
+ if p_class is not null then
+  if not assessment_candidate.teacher_allowed(p_class,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'state',s.state,
+   'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,'archivedAt',s.archived_at)
+   order by s.scheduled_at desc nulls last,s.id),'[]') into result
+  from assessment_candidate.sessions s where s.class_key=p_class::text;
+ else
+  select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,
+   'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,
+   'submitted',r.session_id is not null) order by s.scheduled_at desc nulls last,s.id),'[]') into result
+  from assessment_candidate.sessions s
+  join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
+  left join assessment_candidate.submissions r on r.session_id=s.id and r.student_id=p_actor
+  where s.state<>'draft' and s.archived_at is null and assessment_candidate.student_allowed(s.id,p_actor);
+ end if;
+ return result;
+end $$;
+revoke all on function public.assessment_candidate_list(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_list(uuid,uuid) to service_role;
+commit;
