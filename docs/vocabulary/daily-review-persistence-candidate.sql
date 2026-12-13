@@ -72,7 +72,7 @@ begin
  select * into a from private.vocabulary_retention_assignments where review_id=p_review and student_id=p_student;
  if not found or a.content_id is distinct from p_content_id or a.content_version is distinct from p_content_version then
  raise exception 'REVIEW_BINDING_INVALID'; end if;
- if not exists(select 1 from public.profiles p where p.id=p_student and p.active and p.role::text='student')
+ if not exists(select 1 from public.profiles p where p.id=p_student and p.active and not p.must_change_password and p.role::text='student')
  or not exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id where m.student_id=p_student and m.ended_at is null and c.active)
  then
  raise exception 'REVIEW_INELIGIBLE'; end if;
