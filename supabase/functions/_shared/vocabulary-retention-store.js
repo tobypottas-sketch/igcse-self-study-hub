@@ -1,8 +1,8 @@
 // Candidate RPC adapter. Requires the reviewed database RPC contract; not deployed.
 // Only instantiate with a server-owned Supabase client.
-export function createRetentionStore(client){
+export function createRetentionStore(client,{sandbox=false}={}){
  async function rpc(name,args){
-  const {data,error}=await client.rpc(name,args);
+  const {data,error}=await client.rpc(sandbox?name.replace(/^retention_/,'retention_sandbox_'):name,args);
   if(error)throw new Error('REVIEW_STORAGE_ERROR');
   return data;
  }
