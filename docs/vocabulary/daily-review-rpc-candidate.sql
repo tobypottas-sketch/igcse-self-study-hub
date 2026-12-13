@@ -1,0 +1,76 @@
+-- Draft companion to daily-review-persistence-candidate.sql. Isolated DB only.
+-- No service_role grants in this candidate. Validate the full release contract first.
+create table private.vocabulary_retention_pilot (
+ student_id uuid primary key references public.profiles(id) on delete cascade,
+ enabled boolean not null default false
+);
+alter table private.vocabulary_retention_pilot enable row level security;
+revoke all on private.vocabulary_retention_pilot from public,anon,authenticated;
+
+create function public.retention_pilot_eligible(p_student uuid) returns boolean
+language sql stable security invoker set search_path='' as $$
+ select exists(select 1 from private.vocabulary_retention_pilot t
+ join public.profiles p on p.id=t.student_id
+ where t.student_id=p_student and t.enabled and p.active and p.role::text='student'
+ and exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id
+ where m.student_id=p.id and m.ended_at is null and c.active))
+$$;
+create function public.retention_due_candidates(p_student uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(q) order by q.due_at,q.occurrence_id),'[]'::jsonb)
+ from (select s.occurrence_id,s.policy_version,s.due_at,o.active
+ from private.vocabulary_retention_state s join public.vocabulary_unit_occurrences o using(occurrence_id)
+ where s.student_id=p_student and public.retention_pilot_eligible(p_student)
+ and o.active and o.status='live' and s.due_at<=statement_timestamp()
+ order by s.due_at,s.occurrence_id limit 10) q
+$$;
+create function public.retention_catalogue(p_student uuid,p_occurrence text) returns jsonb
+language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('occurrence',jsonb_build_object('occurrence_id',o.occurrence_id,
+ 'vocabulary_id',o.vocabulary_id,'sense_id',o.sense_id,'active',o.active,'status',o.status),
+ 'item',jsonb_build_object('vocabulary_id',i.vocabulary_id,'term',i.term,'senses',i.senses))
+ from private.vocabulary_retention_state s join public.vocabulary_unit_occurrences o using(occurrence_id)
+ join public.vocabulary_items i on i.vocabulary_id=o.vocabulary_id
+ where s.student_id=p_student and s.occurrence_id=p_occurrence and public.retention_pilot_eligible(p_student)
+ and o.active and o.status='live' and i.status='live'
+$$;
+create function public.retention_issue(p_student uuid,p_occurrence text,p_due timestamptz,p_content_id text,p_content_version integer)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare s private.vocabulary_retention_state%rowtype; a private.vocabulary_retention_assignments%rowtype;
+begin
+ if not public.retention_pilot_eligible(p_student) then return null; end if;
+ if p_content_version is distinct from 1 or p_content_id is null or p_content_id !~ '^[0-9a-f]{64}$' then return null; end if;
+ select * into s from private.vocabulary_retention_state where student_id=p_student and occurrence_id=p_occurrence for update;
+ if not found or s.due_at is distinct from p_due or s.due_at>clock_timestamp()
+ or public.retention_catalogue(p_student,p_occurrence) is null then return null; end if;
+ insert into private.vocabulary_retention_assignments(student_id,occurrence_id,scheduled_at,content_id,content_version,policy_version)
+ values(p_student,p_occurrence,s.due_at,p_content_id,p_content_version,s.policy_version)
+ on conflict(student_id,occurrence_id,scheduled_at) do nothing;
+ select * into a from private.vocabulary_retention_assignments where student_id=p_student
+ and occurrence_id=p_occurrence and scheduled_at=s.due_at;
+ if a.content_id is distinct from p_content_id or a.content_version is distinct from p_content_version then return null; end if;
+ return to_jsonb(a);
+end $$;
+create function public.retention_assignment(p_student uuid,p_review uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+ select to_jsonb(a) from private.vocabulary_retention_assignments a where a.student_id=p_student
+ and a.review_id=p_review and public.retention_pilot_eligible(p_student)
+$$;
+create function public.retention_settle(p_student uuid,p_review uuid,p_attempt uuid,p_fingerprint text,
+ p_content_id text,p_content_version integer,p_correct boolean,p_independent boolean,p_productive boolean)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare r private.vocabulary_retention_evidence%rowtype;
+begin
+ if not public.retention_pilot_eligible(p_student) then raise exception 'REVIEW_INELIGIBLE'; end if;
+ if p_independent is distinct from true or p_productive is distinct from true then raise exception 'REVIEW_FIRST_RESPONSE_REQUIRED'; end if;
+ r:=private.settle_vocabulary_retention(p_student,p_review,p_attempt,p_fingerprint,p_content_id,p_content_version,p_correct,p_independent,p_productive);
+ return jsonb_build_object('correct',r.correct,'outcome',r.outcome);
+end $$;
+revoke all on function public.retention_pilot_eligible(uuid),public.retention_due_candidates(uuid),
+ public.retention_catalogue(uuid,text),public.retention_issue(uuid,text,timestamptz,text,integer),
+ public.retention_assignment(uuid,uuid),public.retention_settle(uuid,uuid,uuid,text,text,integer,boolean,boolean,boolean)
+ from public,anon,authenticated,service_role;
+-- Release blockers: coordinate content changes and pilot revocation with settlement;
+-- verify the JS content hash against locked catalogue rows, enforce daily budget across sessions,
+-- ingest all tracked intervening exposures atomically, test grants/roles and concurrent replays.
+-- No production grant, migration, seed or activation.
