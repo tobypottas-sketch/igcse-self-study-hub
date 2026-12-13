@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'docs/vocabulary/daily-review-*.sql'
+      - 'supabase/migrations/*_vocabulary_retention_pilot_foundation.sql'
+      - 'supabase/functions/vocabulary-retention-action/**'
       - 'supabase/functions/_shared/vocabulary-retention-*.js'
       - 'tests/vocabulary-retention-*.test.js'
       - 'tests/db/retention-candidate.scenario.sql'
@@ -48,7 +50,7 @@ jobs:
           node-version: '22'
       - name: Targeted retention unit tests
         run: node --test tests/vocabulary-retention-*.test.js
-      - name: Disposable SQL candidate lifecycle
+      - name: Disposable SQL migration lifecycle
         run: psql -X -v ON_ERROR_STOP=1 -f tests/db/retention-candidate.scenario.sql
       - name: Concurrent database allocation and replay
         run: bash tests/db/retention-concurrency.sh
