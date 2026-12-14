@@ -34,7 +34,7 @@ export function mountAssessmentStudent(root,{session,onBack=()=>{},pollMs=10000}
    function count(){const a=session.view().answers;const answered=s.questions.filter(q=>a[q.id]?.trim()).length;progressText.textContent=answered+' of '+s.questions.length+' answered';bar.value=answered;}
    s.questions.forEach((q,i)=>{
     const label=make('label',q.type==='spelling'?'Word '+(i+1):q.prompt,{for:'assessment-answer-'+i});
-    const input=make('input',null,{id:'assessment-answer-'+i,type:'text',maxlength:'500',autocomplete:'off',autocorrect:'off',autocapitalize:'none',spellcheck:'false'});
+    const input=make('input',null,{id:'assessment-answer-'+i,type:'text',maxlength:'500',autocomplete:'off',autocorrect:'off',autocapitalize:'none',spellcheck:'false',placeholder:'Type your answer here…'});
     input.value=v.answers[q.id]??'';
     input.addEventListener('input',()=>{session.edit(q.id,input.value);count();update();clearTimeout(saving);saving=setTimeout(()=>void session.flush().then(update),400);});
     const row=make('div',null,{class:'assessment-question'});row.append(label,input);fields.append(row);
@@ -44,7 +44,7 @@ export function mountAssessmentStudent(root,{session,onBack=()=>{},pollMs=10000}
    let confirming=false;
    form.onsubmit=async e=>{e.preventDefault();if(!confirming){confirming=true;confirmation.textContent='Check your answers. Select Confirm submission to finish.';submit.textContent='Confirm submission';return;}
     submit.disabled=true;clearTimeout(saving);const ok=await session.submit();if(ok)draw();else{submit.disabled=false;update();}};
-   form.append(progress,fields,confirmation,submit);body.append(form);count();
+   if(s.questions.some(q=>q.type==='spelling'))body.append(make('p','Teacher-led dictation · Listen to your teacher and type each word independently.',{class:'assessment-student-instruction'}));form.append(progress,fields,confirmation,submit);body.append(form);count();
   }
   update();
  }
