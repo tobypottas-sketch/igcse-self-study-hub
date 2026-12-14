@@ -542,8 +542,7 @@ async function main() {
     ? []
     : git(['diff', '--name-only', `${liveSourceSha}..${targetSha}`], repoRoot).split('\n').filter(Boolean);
 
-  const ciRuns = token ? await fetchWorkflowRunsForSha({ repo, token, targetSha }) : [];
-  const result = evaluateReleaseEligibility({
+  const evaluateForTarget = ciRuns => evaluateReleaseEligibility({
     targetSha,
     headSha,
     liveSourceSha,
@@ -562,6 +561,24 @@ async function main() {
     },
     mode: 'auto'
   });
+
+  let ciRuns = token ? await fetchWorkflowRunsForSha({ repo, token, targetSha }) : [];
+  let result = evaluateForTarget(ciRuns);
+
+  // If all watched required workflows passed and only non-watched path-matched push workflows remain
+  // in progress, poll within a bounded window so completion of a late path-matched workflow still deploys.
+  const requiredSet = new Set(REQUIRED_POST_MERGE_WORKFLOWS);
+  const pollMaxAttempts = Number(process.env.CI_POLL_MAX_ATTEMPTS || 30);
+  const pollIntervalMs = Number(process.env.CI_POLL_INTERVAL_MS || 20000);
+  for (let attempt = 1; attempt <= pollMaxAttempts && result.decision === 'wait' && token; attempt += 1) {
+    const missingReq = result.ci?.missingRequired || [];
+    const pendingList = result.ci?.inProgress || [];
+    const waitingOnWatched = missingReq.length > 0 || pendingList.some(r => requiredSet.has(r.name));
+    if (waitingOnWatched || pendingList.length === 0) break;
+    await new Promise(r => setTimeout(r, pollIntervalMs));
+    ciRuns = await fetchWorkflowRunsForSha({ repo, token, targetSha });
+    result = evaluateForTarget(ciRuns);
+  }
 
   writeGitHubOutputs({
     decision: result.decision,
