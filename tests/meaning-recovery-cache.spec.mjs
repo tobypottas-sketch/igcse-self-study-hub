@@ -29,6 +29,7 @@ const releaseModules = new Map([
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
   ['src/admin/classes.js', null],
+  ['src/vocabulary/ngsl-teacher-results.js', adaptiveVersion],
   ['src/views/admin.js', 'numbered-merits-v2'],
   ['src/vocabulary/merit-awards.js', adaptiveVersion + '-numbered-merits-v2'],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
