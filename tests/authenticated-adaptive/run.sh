@@ -109,6 +109,7 @@ node --test tests/authenticated-adaptive/retention.spec.mjs
 # Candidate assessment is exercised only inside this isolated stack, never
 # applied to hosted production. Actual Auth + PostgREST and simultaneous RPCs.
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-persistence-candidate.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-sandbox-parity.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 sleep 2
 node --test tests/authenticated-adaptive/assessment.spec.mjs

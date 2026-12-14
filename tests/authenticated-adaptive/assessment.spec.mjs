@@ -133,3 +133,85 @@ test('authenticated teacher and student browser journey using real transport and
   await student.getByText('1 / 1 · Submitted',{exact:true}).waitFor();
  }finally{await browser.close();}
 });
+
+test('actual Administrator Sandbox entry: full shared teacher and student workspaces with isolated hosted-style transport',{timeout:180000},async()=>{
+ const {chromium}=await import('playwright');
+ const {readFile,mkdir}=await import('node:fs/promises');
+ const {resolve,extname}=await import('node:path');
+ const administrator=await profile('parity-admin','admin');
+ const sandbox=createAssessmentHandler({enabled:true,sandboxOnly:true,authClient,adminClient:admin,allowedOrigin:'http://localhost:4180'});
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const dir=resolve('test-results/assessment-parity');await mkdir(dir,{recursive:true});
+ const root=resolve('.');
+ try{
+  const page=await browser.newPage({viewport:{width:1360,height:900},acceptDownloads:true});
+  await page.route('http://localhost:4180/**',async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==='/login-test')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body>Test sign-in</body></html>'});
+   if(path==='/src/config.js')return route.fulfill({contentType:'text/javascript',body:'export const getSupabaseConfig=()=>('+JSON.stringify({url:api,publishableKey:process.env.SUPABASE_ANON_KEY})+');'});
+   const file=resolve(root,'.'+path);if(!file.startsWith(root+'/'))return route.abort();
+   const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
+   try{return route.fulfill({contentType:types[extname(file)]??'application/octet-stream',body:await readFile(file)});}catch{return route.fulfill({status:404,body:'not found'});}
+  });
+  await page.route(api+'/functions/v1/supervised-assessment-action',async route=>{
+   const request=route.request();const response=await sandbox(new Request(request.url(),{method:request.method(),headers:request.headers(),...(request.method()!=='OPTIONS'?{body:request.postData()}: {})}));
+   await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+  });
+  await page.goto('http://localhost:4180/login-test');
+  await page.evaluate(async()=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);});
+  await page.goto('http://localhost:4180/admin-sandbox.html');
+  await page.getByRole('button',{name:'Assessment Centre sandbox'}).click();
+  await page.getByRole('heading',{name:'Assessment history'}).waitFor();
+  await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
+  const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
+  await classes.selectOption({label:'Synthetic G10 ESL B'});
+  await page.getByRole('button',{name:'Create assessment'}).click();
+  await page.getByLabel('Title',{exact:true}).fill('Parity spelling');
+  await page.getByLabel('Previously taught unit numbers').fill('');
+  await page.getByLabel('Older unit numbers').fill('');
+  await page.getByLabel('Spelling questions').fill('1');
+  await page.getByLabel('Meaning questions').fill('0');
+  await page.getByLabel('Context questions').fill('0');
+  await page.getByLabel('Vocabulary pathway (target pool)').selectOption('spelling_recall');
+  await page.getByRole('button',{name:'Load words from selected units'}).click();
+  await page.locator('.assessment-targets input[type=checkbox]').first().check();
+  await page.screenshot({path:dir+'/teacher-builder-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Generate draft'}).click();
+  await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.getByLabel('Edit title').fill('Parity spelling edited');
+  await page.getByRole('button',{name:'Save draft changes'}).click();
+  await page.getByRole('heading',{name:'Parity spelling edited'}).waitFor();
+  await page.getByRole('button',{name:'Set evidence phase'}).click();
+  const teacherWord=(await page.locator('.assessment-question strong').first().textContent()).replace(/^\d+\. /,'');
+  await page.getByRole('button',{name:'Confirm moderated form'}).click();
+  await page.getByRole('button',{name:'Start assessment'}).click();
+  await page.getByRole('button',{name:'Close assessment'}).waitFor();
+  await page.getByRole('button',{name:'Student experience'}).click();
+  await page.getByRole('button',{name:/Parity spelling edited/}).click();
+  await page.getByRole('button',{name:'Start assessment'}).click();
+  await page.getByLabel('Word 1').fill(teacherWord);
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:dir+'/student-mobile.png',fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.getByRole('button',{name:'Submit assessment'}).click();
+  await page.getByRole('button',{name:'Confirm submission'}).click();
+  await page.getByRole('heading',{name:'Responses received'}).waitFor();
+  await page.getByRole('button',{name:'Teacher workspace'}).click();
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.getByRole('button',{name:'Close assessment'}).click();
+  await page.getByRole('button',{name:'Release results'}).click();
+  await page.getByRole('button',{name:'Reuse as new draft'}).waitFor();
+  await page.getByRole('button',{name:'Reuse as new draft'}).click();
+  await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
+  await page.getByRole('button',{name:'All assessments'}).click();
+  await page.getByRole('button',{name:'Educational impact'}).click();
+  await page.getByRole('heading',{name:'Educational impact — released supervised evidence'}).waitFor();
+  await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1360,height:900});
+  await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export aggregate CSV'}).click();
+  assert.equal((await download).suggestedFilename(),'supervised-assessment-impact.csv');
+  assert.equal(sql(`select count(*) from assessment_candidate.sessions where teacher_id='${administrator.id}' and sandbox_owner is null`),'0');
+ }finally{await browser.close();}
+});
