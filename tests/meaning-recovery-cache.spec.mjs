@@ -29,7 +29,6 @@ const releaseModules = new Map([
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
   ['src/admin/classes.js', null],
-  ['src/vocabulary/ngsl-teacher-results.js', adaptiveVersion],
   ['src/views/admin.js', 'numbered-merits-v2'],
   ['src/vocabulary/merit-awards.js', adaptiveVersion + '-numbered-merits-v2'],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
@@ -105,7 +104,7 @@ const assessmentAndReviewOffStartup = [
   'src/assessment/session.js', 'src/assessment/student-centre.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js',
   'src/reporting/vocabulary-retention-report.js', 'src/vocabulary/daily-review-session.js',
-  'src/vocabulary/daily-review-view.js'
+  'src/vocabulary/daily-review-view.js', 'src/vocabulary/ngsl-teacher-results.js', 'src/vocabulary/ngsl-teacher-report-polished.js'
 ];
 const activeLearningOffStartup = [
   'src/reporting/active-learning-v2-coverage.js',
