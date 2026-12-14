@@ -1,0 +1,138 @@
+\set ON_ERROR_STOP on
+create role anon;
+create role authenticated;
+create role service_role;
+create table public.profiles(id uuid primary key,active boolean,role text,must_change_password boolean,display_name text);
+create table public.classes(id uuid primary key,active boolean);
+create table public.teacher_classes(teacher_id uuid,class_id uuid);
+create table public.student_class_memberships(student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
+create table public.activity_events(user_id uuid,app_key text,event_type text,attempt_id uuid,occurred_at timestamptz,metadata jsonb);
+create table public.vocabulary_unit_occurrences(occurrence_id text,unit_number integer);
+\i docs/vocabulary/supervised-assessment-persistence-candidate.sql
+do $$
+declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); q uuid:=gen_random_uuid(); receipt jsonb;
+begin
+ insert into profiles values(teacher,true,'teacher',false),(student,true,'student',false),(outsider,true,'student',false);
+ insert into classes values(c,true);
+ insert into student_class_memberships values(student,c,now()-interval '1 day',null);
+ insert into assessment_candidate.sessions(id,class_key,teacher_id,title,state,duration_seconds,opened_at,deadline_at)
+ values(s,c::text,teacher,'Synthetic test','live',300,now()-interval '1 minute',now()+interval '4 minutes');
+ insert into assessment_candidate.items(session_id,item_id,ordinal,family,public_prompt,accepted_answers,catalogue_version,occurrence_key)
+ values(s,q,1,'spelling','Word 1','["honour"]','synthetic','sense-1');
+ insert into assessment_candidate.eligibility(session_id,student_id) values(s,student),(s,outsider);
+ if assessment_candidate.student_allowed(s,student) then raise exception 'default gate failed'; end if;
+ insert into assessment_candidate.approved_classes values(c,now(),teacher);
+ if not assessment_candidate.student_allowed(s,student) or assessment_candidate.student_allowed(s,outsider) then raise exception 'class gate failed'; end if;
+ perform public.assessment_candidate_save(student,s,q,' HONOUR ',2);
+ perform public.assessment_candidate_save(student,s,q,'wrong',1);
+ if (select answer from assessment_candidate.saved_answers where session_id=s and student_id=student)<>' HONOUR ' then raise exception 'stale overwrite'; end if;
+ begin
+ perform public.assessment_candidate_save(student,s,q,'different',2);
+ raise exception 'EXPECTED_REPLAY_CONFLICT';
+ exception when raise_exception then if sqlerrm<>'REPLAY_CONFLICT' then raise; end if; end;
+ receipt:=public.assessment_candidate_submit(student,s,gen_random_uuid());
+ if receipt ? 'score' or receipt ? 'item_results' then raise exception 'unreleased score'; end if;
+ if (select score from assessment_candidate.submissions where session_id=s and student_id=student)<>1 then raise exception 'marking error'; end if;
+ if public.assessment_candidate_submit(student,s,gen_random_uuid())<>receipt then raise exception 'idempotency error'; end if;
+ begin
+ perform public.assessment_candidate_save(student,s,q,'wrong',3);
+ raise exception 'EXPECTED_SESSION_CLOSED';
+ exception when raise_exception then if sqlerrm<>'SESSION_CLOSED' then raise; end if; end;
+ if has_function_privilege('authenticated','public.assessment_candidate_submit(uuid,uuid,uuid)','EXECUTE')
+ or has_table_privilege('authenticated','assessment_candidate.items','SELECT') then raise exception 'client grants'; end if;
+end $$;
+do $$
+declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); absent uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid; q uuid; snapshot jsonb;
+begin
+ insert into profiles values(teacher,true,'teacher',false),(student,true,'student',false),(absent,true,'student',false),(outsider,true,'teacher',false);
+ insert into classes values(c,true);
+ insert into teacher_classes values(teacher,c);
+ insert into student_class_memberships values(student,c,now()-interval '1 day',null),(absent,c,now()-interval '1 day',null);
+ s:=public.assessment_candidate_create(teacher,c,'Synthetic lifecycle',300,'[{"type":"spelling","prompt":"honour","teacherWord":"honour","accepted":["honour"],"occurrenceKey":"synthetic","catalogueVersion":"v1"}]');
+ begin
+ perform public.assessment_candidate_manage(outsider,s,'ready');
+ raise exception 'EXPECTED_ACCESS_DENIED';
+ exception when raise_exception then if sqlerrm<>'ACCESS_DENIED' then raise; end if; end;
+ perform public.assessment_candidate_manage(teacher,s,'ready');
+ begin
+ perform public.assessment_candidate_manage(teacher,s,'live');
+ raise exception 'EXPECTED_INVALID_TRANSITION';
+ exception when raise_exception then if sqlerrm<>'INVALID_TRANSITION' then raise; end if; end;
+ insert into assessment_candidate.approved_classes values(c,now(),teacher);
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->'questions'<>'null'::jsonb then raise exception 'waiting leaked'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'live');
+ snapshot:=public.assessment_candidate_student(student,s,true);
+ if snapshot::text like '%honour%' then raise exception 'answer leaked'; end if;
+ q:=(snapshot->'questions'->0->>'id')::uuid;
+ perform public.assessment_candidate_save(student,s,q,'honour',1);
+ update assessment_candidate.sessions set opened_at=now()-interval '2 minutes',deadline_at=now()-interval '1 minute' where id=s;
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->>'state'<>'closed' or snapshot->'result'<>'null'::jsonb then raise exception 'deadline or release gate'; end if;
+ if (select count(*) from assessment_candidate.submissions where session_id=s)<>1 then raise exception 'absent score'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'released');
+ snapshot:=public.assessment_candidate_student(student,s,false);
+ if snapshot->'result'->>'finalisation'<>'deadline' or (snapshot->'result'->>'score')::int<>1 then raise exception 'released result'; end if;
+ snapshot:=public.assessment_candidate_teacher_report(teacher,s);
+ if snapshot->'items'->0->>'teacherWord'<>'honour' then raise exception 'teacher preview'; end if;
+ if jsonb_array_length(snapshot->'roster')<>2 then raise exception 'roster missing'; end if;
+ begin
+ perform public.assessment_candidate_teacher_report(outsider,s);
+ raise exception 'EXPECTED_ACCESS_DENIED';
+ exception when raise_exception then if sqlerrm<>'ACCESS_DENIED' then raise; end if; end;
+ if public.assessment_candidate_list(student,null)::text like '%honour%' then raise exception 'list answer leak'; end if;
+ perform public.assessment_candidate_manage(teacher,s,'archive');
+ if not exists(select 1 from assessment_candidate.submissions where session_id=s) then raise exception 'archive destroyed evidence'; end if;
+end $$;
+
+do $$
+declare t uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid; m uuid; q uuid;
+begin
+ insert into profiles(id,active,role,must_change_password) values(t,true,'teacher',false),(a,true,'student',false),(b,true,'student',false);
+ insert into classes values(c,true);
+ insert into teacher_classes values(t,c);
+ insert into student_class_memberships values(a,c,now()-interval '1 day',null),(b,c,now()-interval '1 day',null);
+ insert into assessment_candidate.approved_classes values(c,now(),t);
+ s:=public.assessment_candidate_create(t,c,'Test',300,'[{"type":"spelling","occurrenceKey":"word","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
+ perform public.assessment_candidate_edit(t,s,'Edited',120,null);
+ perform public.assessment_candidate_phase(t,s,'baseline');
+ select item_id into q from assessment_candidate.items where session_id=s;
+ perform public.assessment_candidate_edit_item(t,s,q,'Word 1','["honour","honor"]','Private example');
+ perform public.assessment_candidate_manage(t,s,'ready');
+ perform public.assessment_candidate_manage(t,s,'live');
+ select item_id into q from assessment_candidate.items where session_id=s;
+ perform public.assessment_candidate_save(a,s,q,'honour',1);
+ update assessment_candidate.sessions set opened_at=now()-interval '4 minutes',deadline_at=now()-interval '1 minute' where id=s;
+ if public.assessment_candidate_finalize_due(100)<1 then raise exception 'worker did not close'; end if;
+ if not exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=a and finalisation='deadline' and score=1) then raise exception 'deadline result absent'; end if;
+ if exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=b) then raise exception 'absent result fabricated'; end if;
+ perform public.assessment_candidate_manage(t,s,'released');
+ if jsonb_array_length(public.assessment_candidate_impact(t,c)->'forms')<>1 then raise exception 'impact form missing'; end if;
+ m:=public.assessment_candidate_copy(t,s,b);
+ if m<>public.assessment_candidate_copy(t,s,b) then raise exception 'makeup replay'; end if;
+ perform public.assessment_candidate_manage(t,m,'ready');
+ if (select count(*) from assessment_candidate.eligibility where session_id=m)<>1 or not exists(select 1 from assessment_candidate.eligibility where session_id=m and student_id=b) then raise exception 'makeup scope'; end if;
+ if exists(select 1 from assessment_candidate.items where session_id=m and item_id=q) then raise exception 'makeup item reused'; end if;
+end $$;
+do $$
+declare administrator uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); s uuid; q uuid; r jsonb;
+begin
+ insert into profiles(id,active,role,must_change_password) values(administrator,true,'admin',false),(other,true,'admin',false);
+ s:=public.assessment_candidate_sandbox_init(administrator);
+ if assessment_candidate.can_manage_session(s,other) then raise exception 'sandbox isolation'; end if;
+ perform public.assessment_candidate_manage(administrator,s,'ready');
+ perform public.assessment_candidate_manage(administrator,s,'live');
+ r:=public.assessment_candidate_student(administrator,s,true);
+ if r::text like '%honour%' or r::text like '%teacherWord%' then raise exception 'sandbox answer leak'; end if;
+ select item_id into q from assessment_candidate.items where session_id=s and ordinal=1;
+ perform public.assessment_candidate_save(administrator,s,q,'honour',1);
+ perform public.assessment_candidate_event(administrator,s,gen_random_uuid(),'blur');
+ if (select count(*) from assessment_candidate.integrity_events where session_id=s)<>1 then raise exception 'advisory event missing'; end if;
+ perform public.assessment_candidate_submit(administrator,s,gen_random_uuid());
+ perform public.assessment_candidate_manage(administrator,s,'closed');
+ perform public.assessment_candidate_manage(administrator,s,'released');
+ r:=public.assessment_candidate_student(administrator,s,false);
+ if (r->'result'->>'score')::integer<>1 then raise exception 'sandbox settlement'; end if;
+ if public.assessment_candidate_list(administrator,null)<>'[]'::jsonb then raise exception 'sandbox leakage'; end if;
+ if (public.assessment_candidate_sandbox_impact(administrator,s)->'attempts'->0->>'score')::int<>1 then raise exception 'sandbox impact invalid'; end if;
+end $$;

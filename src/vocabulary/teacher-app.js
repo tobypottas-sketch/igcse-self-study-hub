@@ -1,3 +1,4 @@
+import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from '../assessment/transport.js?v=assessment-centre-v1';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { escapeHtml } from '../views/html.js';
@@ -40,6 +41,7 @@ function renderClassChooser() {
     </div>
     <div class="vocab-dashboard-panels">
       <div class="vocab-dashboard-panel vocab-dashboard-panel--insights"><p class="vocab-dashboard-panel-label"><span aria-hidden="true">◈</span> LEARNING INSIGHTS</p><h2>Understand their progress</h2><div class="vocab-dashboard-tools">
+        ${ASSESSMENT_CENTRE_ENABLED?'<button type="button" class="vocab-dashboard-tool" data-action="teacher-open-assessment"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">✓</span><span><strong>Assessment Centre</strong><small>Independent supervised evidence</small></span><span aria-hidden="true">↗</span></button>':''}
         <button type="button" class="vocab-dashboard-tool vocab-dashboard-tool--strong" data-action="teacher-open-diagnostic" data-initial-class="all"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">◎</span><span><strong>Diagnostic results</strong><small>Vocabulary baseline and next steps</small></span><span aria-hidden="true">↗</span></button>
         <button type="button" class="vocab-dashboard-tool" data-action="teacher-open-usage"><span class="vocab-dashboard-tool-symbol" aria-hidden="true">▥</span><span><strong>Usage overview</strong><small>Open Student Progress · Vocabulary Usage</small></span><span aria-hidden="true">↗</span></button>
       </div></div>
@@ -375,7 +377,13 @@ function handleClick(event) {
   const target = event.target?.closest?.('[data-action]');
   const action = target?.dataset?.action;
   if (!action) return;
-  if (action === 'teacher-open-diagnostic') void openNGSLReport(target.dataset.initialClass??teacherState.currentClass?.id??'all').catch(showError);
+  if (action === 'teacher-open-assessment' && ASSESSMENT_CENTRE_ENABLED) {
+    void import('../assessment/teacher-view.js?v=assessment-centre-v1').then(({mountAssessmentTeacher})=>{
+      let cleanup;
+      cleanup=mountAssessmentTeacher(teacherState.root,{invoke:assessmentTransport(teacherState.client),classes:teacherState.data.classes,onBack:()=>{cleanup?.();renderClassChooser();}});
+    }).catch(showError);
+  }
+  else if (action === 'teacher-open-diagnostic') void openNGSLReport(target.dataset.initialClass??teacherState.currentClass?.id??'all').catch(showError);
   else if (action === 'ngsl-report-back') backFromNGSLReport();
   else if (action === 'teacher-open-usage') globalThis.location.assign('./?report=vocabulary');
   else if (action === 'teacher-manage-student-passwords') void openStaffStudentPasswords().catch(showError);

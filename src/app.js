@@ -1,3 +1,4 @@
+import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
@@ -649,6 +650,14 @@ export async function bootApp(clientOverride = null) {
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
       refreshHomeworkCount();
+      if(ASSESSMENT_CENTRE_ENABLED&&currentState.profile?.role==='student'){
+        const notice=root.querySelector('[data-assessment-notice]'),actor=currentState.profile.id;
+        if(notice)void assessmentTransport(client)({action:'list'}).then(rows=>{
+          if(!notice.isConnected||currentState.profile?.id!==actor)return;
+          const pending=rows.filter(row=>row.state==='ready'||row.state==='live'&&!row.submitted).length;
+          notice.textContent=pending?pending+' compulsory assessment'+(pending===1?'':'s')+' — open when instructed':'No current supervised assessment';
+        }).catch(()=>{});
+      }
       if(currentState.profile?.role==='student' && currentState.profile.active===true) {
         const account=currentState.profile.id,generation=notificationGeneration;
         const isCurrent=()=>generation===notificationGeneration&&currentState.view==='home'&&currentState.profile?.id===account;
@@ -802,6 +811,17 @@ export async function bootApp(clientOverride = null) {
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
+    if(action==='assessment-centre' && ASSESSMENT_CENTRE_ENABLED){
+      if(currentState.view!=='home'||currentState.profile?.role!=='student'||!currentState.profile.active)return;
+      stopMerits();clearStudentNotifications();
+      const mount=document.createElement('div');root.replaceChildren(mount);
+      let cleanup;
+      try{
+        const {mountStudentAssessmentCentre}=await import('./assessment/student-centre.js?v=assessment-centre-v1');
+        cleanup=await mountStudentAssessmentCentre(mount,{invoke:assessmentTransport(client),actorId:currentState.profile.id,onBack:()=>{cleanup?.();renderCurrentState();}});
+      }catch{renderError(root,'Assessment Centre unavailable. Return to the Hub and try again.');}
+      return;
+    }
     if (action === 'homework-centre') {
       if (!['home','student-progress'].includes(currentState.view) || !currentState.profile?.active) return;
       const staff = staffProgress();
