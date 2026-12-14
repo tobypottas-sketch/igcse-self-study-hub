@@ -12,7 +12,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  function input(label,type,value,attrs={}){const l=el('label',label),n=el('input',null,{type,...attrs});n.value=value;l.append(n);return [l,n];}
  async function list(){
   clearInterval(timer);active=null;const epoch=++viewEpoch;
-  body.replaceChildren();const label=el('label','Class'),select=el('select');
+  body.replaceChildren();const label=el('label','Class'),select=el('select',null,{'aria-label':'Class'});
   for(const c of classes){const o=el('option',c.className??c.name,{value:c.id});select.append(o);}select.value=classId??'';
   select.onchange=()=>{classId=select.value;onClassChange(classId);void list();};label.append(select);body.append(label);
   if(!classId){body.append(el('p','No assigned classes.'));return;}
@@ -81,7 +81,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const [cl,context]=input('Context questions','number','5',{min:'0',max:'100'});
   const [wl,wr]=input('Recent weight','number','50',{min:'0'});const [wpl,wp]=input('Previous weight','number','30',{min:'0'});const [wol,wo]=input('Older weight','number','20',{min:'0'});
   const submit=el('button','Generate draft',{type:'submit',class:'vocab-button vocab-button--primary'});
-  const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select');for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
+  const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select',null,{'aria-label':'Vocabulary pathway (target pool)'});for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
   const targets=el('fieldset',null,{class:'assessment-targets'});targets.append(el('legend','Optional fixed targets'));
   let choices=[];
   const load=btn('Load words from selected units',async()=>{

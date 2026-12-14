@@ -32,10 +32,10 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
    cleanup=mountAssessmentTeacher(mount,{invoke,classes,onBack:()=>show('teacher'),initialClassId:activeClass,onClassChange:id=>activeClass=id,sandbox:true});
   }else{
    const chooser=doc.createElement('label');chooser.textContent='Synthetic class ';
-   const select=doc.createElement('select');for(const c of classes){const o=doc.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
+   const select=doc.createElement('select');select.setAttribute('aria-label','Synthetic class');for(const c of classes){const o=doc.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
    select.value=activeClass??classes[0]?.id??'';activeClass=select.value;
    const learners=classes.find(c=>c.id===activeClass)?.learners??[];
-   const learnerLabel=doc.createElement('label');learnerLabel.textContent='Synthetic learner ';const ls=doc.createElement('select');for(const l of learners){const o=doc.createElement('option');o.value=l.id;o.textContent=l.name;ls.append(o);}ls.value=learners.some(l=>l.id===activeLearner)?activeLearner:learners[0]?.id??'';activeLearner=ls.value;learnerLabel.append(ls);learnerLabel.className='assessment-sandbox-class';
+   const learnerLabel=doc.createElement('label');learnerLabel.textContent='Synthetic learner ';const ls=doc.createElement('select');ls.setAttribute('aria-label','Synthetic learner');for(const l of learners){const o=doc.createElement('option');o.value=l.id;o.textContent=l.name;ls.append(o);}ls.value=learners.some(l=>l.id===activeLearner)?activeLearner:learners[0]?.id??'';activeLearner=ls.value;learnerLabel.append(ls);learnerLabel.className='assessment-sandbox-class';
    chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');mount.append(chooser,learnerLabel,studentRoot);
    select.onchange=()=>{activeClass=select.value;void show('student');};
    ls.onchange=()=>{activeLearner=ls.value;void show('student');};
