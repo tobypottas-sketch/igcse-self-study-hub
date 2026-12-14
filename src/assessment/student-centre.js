@@ -1,7 +1,9 @@
-import {createAssessmentSession,createAssessmentJournal} from './session.js';
-import {mountAssessmentStudent} from './student-view.js';
+import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
+import {createAssessmentSession,createAssessmentJournal} from './session.js?v=assessment-centre-v1';
+import {mountAssessmentStudent} from './student-view.js?v=assessment-centre-v1';
 export async function mountStudentAssessmentCentre(root,{invoke,actorId,onBack}){
  let cleanup=null;
+ loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument;
  async function list(){
   cleanup?.();cleanup=null;root.replaceChildren();

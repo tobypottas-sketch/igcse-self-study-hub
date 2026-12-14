@@ -1,6 +1,8 @@
+import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 // Candidate teacher workspace. Caller supplies authenticated transport and
 // the assigned class list. Only server RPCs can change lifecycle state.
 export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
+ loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument,el=(tag,text,attrs={})=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const shell=el('section',null,{class:'assessment-centre','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
  const btn=(text,callback)=>{const n=el('button',text,{type:'button',class:'vocab-button vocab-button--primary'});n.onclick=callback;return n;};

@@ -1,4 +1,4 @@
-import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from '../assessment/transport.js';
+import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from '../assessment/transport.js?v=assessment-centre-v1';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { saveVocabularyMerits } from './merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { escapeHtml } from '../views/html.js';
@@ -378,7 +378,7 @@ function handleClick(event) {
   const action = target?.dataset?.action;
   if (!action) return;
   if (action === 'teacher-open-assessment' && ASSESSMENT_CENTRE_ENABLED) {
-    void import('../assessment/teacher-view.js').then(({mountAssessmentTeacher})=>{
+    void import('../assessment/teacher-view.js?v=assessment-centre-v1').then(({mountAssessmentTeacher})=>{
       let cleanup;
       cleanup=mountAssessmentTeacher(teacherState.root,{invoke:assessmentTransport(teacherState.client),classes:teacherState.data.classes,onBack:()=>{cleanup?.();renderClassChooser();}});
     }).catch(showError);

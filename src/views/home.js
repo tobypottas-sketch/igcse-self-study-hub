@@ -1,4 +1,4 @@
-import { ASSESSMENT_CENTRE_ENABLED } from '../assessment/transport.js';
+import { ASSESSMENT_CENTRE_ENABLED } from '../assessment/transport.js?v=assessment-centre-v1';
 import { escapeHtml, safeHttpsUrl } from './html.js';
 import { DEFAULT_REGISTRY, catalogueEntry, skillOf, orderApps, skillStyle, skillSummaries } from './app-registry.js';
 

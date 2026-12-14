@@ -8,3 +8,14 @@ export function assessmentTransport(client){
   return data;
  };
 }
+
+// Keep assessment styling out of the shared startup cascade. On demand,
+ // insert before the accessibility layer when one is present.
+export function loadAssessmentStyles(doc){
+ if(doc.querySelector('link[data-assessment-style]'))return;
+ const link=doc.createElement('link');
+ link.rel='stylesheet';link.href=new URL('./assessment.css?v=assessment-centre-v1',import.meta.url).href;
+ link.setAttribute('data-assessment-style','');
+ const a11y=doc.querySelector('link[href*="vocabulary-a11y.css"]');
+ if(a11y)a11y.before(link);else doc.head.append(link);
+}

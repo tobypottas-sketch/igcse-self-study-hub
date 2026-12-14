@@ -1,4 +1,4 @@
-import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js';
+import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
@@ -809,7 +809,7 @@ export async function bootApp(clientOverride = null) {
       const mount=document.createElement('div');root.replaceChildren(mount);
       let cleanup;
       try{
-        const {mountStudentAssessmentCentre}=await import('./assessment/student-centre.js');
+        const {mountStudentAssessmentCentre}=await import('./assessment/student-centre.js?v=assessment-centre-v1');
         cleanup=await mountStudentAssessmentCentre(mount,{invoke:assessmentTransport(client),actorId:currentState.profile.id,onBack:()=>{cleanup?.();renderCurrentState();}});
       }catch{renderError(root,'Assessment Centre unavailable. Return to the Hub and try again.');}
       return;
