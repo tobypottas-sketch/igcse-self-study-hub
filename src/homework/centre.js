@@ -661,7 +661,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <label><span>${icon('search')} Search</span><input type="search" data-hw-search placeholder="Search assignments"></label>
       <label><span>${icon('filter')} Status</span><select data-hw-filter>${option('', 'All assignments')}${['Upcoming','Overdue','Completed','Cancelled','Archived'].map(s => option(s,s)).join('')}</select></label>
       <label><span>${icon('sort')} Sort</span><select data-hw-sort>${option('due','Deadline')}${option('new','Newest first')}${option('title','Title')}${option('overdue','Most overdue')}${option('lowest','Lowest completion')}${option('highest','Highest completion')}</select></label></div>
-      <div class="hw-view-tabs" aria-label="Assignment views"><button type="button" class="button" data-hw-view="" aria-pressed="true">All assignments</button><button type="button" class="button" data-hw-view="current" aria-pressed="false">Current</button><button type="button" class="button" data-hw-view="history" aria-pressed="false">History</button></div><div class="hw-results-heading"><h3>${icon('list')} <span data-hw-result-title>Assignments</span></h3><span data-hw-result-count></span></div><div data-hw-results class="hw-assignment-grid"></div></section>`;
+      <div class="hw-view-tabs" aria-label="Assignment views"><button type="button" class="button" data-hw-view="current" aria-pressed="true">Active</button><button type="button" class="button" data-hw-view="history" aria-pressed="false">History</button></div><div class="hw-results-heading"><h3>${icon('list')} <span data-hw-result-title>Assignments</span></h3><span data-hw-result-count></span></div><div data-hw-results class="hw-assignment-grid"></div></section>`;
     content.querySelector('[data-hw-create]').onclick = () => create();
     content.querySelector('[data-hw-refresh]').onclick = overview;
     const classFilter = content.querySelector('[data-hw-class]');
@@ -669,10 +669,14 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const statusFilter = content.querySelector('[data-hw-filter]');
     const sort = content.querySelector('[data-hw-sort]');
     const results = content.querySelector('[data-hw-results]');
-    let view = '';
+    let view = 'current';
     const tabs = [...content.querySelectorAll('[data-hw-view]')];
     const draw = () => {
       dismissOpenMenu();
+      const selectedStatus = statusFilter.value;
+      const availableStatuses = view === 'history' ? ['Cancelled','Archived'] : ['Upcoming','Overdue','Completed'];
+      statusFilter.innerHTML = option('', 'All statuses') + availableStatuses.map(s => option(s,s)).join('');
+      statusFilter.value = availableStatuses.includes(selectedStatus) ? selectedStatus : '';
       const scoped = assignments.filter(a=>!classFilter.value || a.class_id===classFilter.value);
       const current = scoped.filter(isCurrent);
       const total = current.reduce((n,a)=>n+countOf(a.summary,'assigned'),0);
@@ -715,14 +719,15 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       }).join('') || (assignments.length
         ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
         : `<div class="hw-empty hw-empty--first">${artwork('empty')}<div><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>${icon('plus')} Create your first assignment</button></div></div>`);
-      content.querySelector('[data-hw-result-title]').textContent = view === 'current' ? 'Current assignments' : view === 'history' ? 'Assignment history' : 'Assignments';
+      content.querySelector('[data-hw-result-title]').textContent = view === 'history' ? 'Assignment history' : 'Active assignments';
       content.querySelector('[data-hw-result-count]').textContent = visibleCount + (visibleCount === 1 ? ' assignment' : ' assignments');
+      content.querySelector('#hw-assignments span').textContent = visibleCount;
       for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.hwView===view));
       const first = results.querySelector('[data-hw-first]');
       if (first) first.onclick = () => create();
       const reset = results.querySelector('[data-hw-reset]');
       if (reset) reset.onclick = () => {
-        view = '';
+        view = 'current';
         classFilter.value = search.value = statusFilter.value = '';
         draw();
         search.focus();
