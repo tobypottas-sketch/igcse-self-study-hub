@@ -5,18 +5,47 @@ const engine=process.env.BROWSER==='webkit'?webkit:chromium;
 const browser=await engine.launch({headless:true,...(engine===chromium?{executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']}:{} )});
 await mkdir('test-results/assessment',{recursive:true});
 try{
- for(const width of [1280,390]){
-  const page=await browser.newPage({viewport:{width,height:800}});
+ for(const [width,height] of [[1440,900],[1280,800],[768,1024],[390,844]]){
+  const page=await browser.newPage({viewport:{width,height}});
   await page.goto('http://127.0.0.1:4173/tests/fixtures/supervised-assessment-student.html');
   await page.getByRole('button',{name:'Start assessment'}).click();
   const field=page.getByLabel('Word 1');
   await field.fill('sample');
-  await page.screenshot({path:'test-results/assessment/'+engine.name()+'-'+width+'.png',fullPage:true});
+  await page.screenshot({path:'test-results/assessment/'+engine.name()+'-05-student-'+width+'.png',fullPage:true});
   assert.equal(await field.getAttribute('spellcheck'),'false');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByRole('button',{name:'Submit assessment'}).click();
   await page.getByRole('button',{name:'Confirm submission'}).click();
   await page.getByRole('heading',{name:'Responses received'}).waitFor();
   await page.close();
+  const teacher=await browser.newPage({viewport:{width,height}});
+  const capture=async name=>{assert.equal(await teacher.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name+' horizontal overflow at '+width);await teacher.screenshot({path:'test-results/assessment/'+engine.name()+'-'+name+'-'+width+'.png',fullPage:true});};
+  await teacher.goto('http://127.0.0.1:4173/tests/fixtures/supervised-assessment-student.html?teacher');
+  await teacher.getByRole('button',{name:'Assessment templates',exact:true}).click();
+  await teacher.getByRole('button',{name:'Use Quick spelling test'}).waitFor();await capture('01-templates');
+  await teacher.getByRole('button',{name:'Use Quick spelling test'}).click();
+  await teacher.getByRole('button',{name:'Next step'}).waitFor();await capture('02-builder');
+  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
+  await teacher.getByRole('button',{name:'Unit 3 · Food'}).click();
+  await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
+  await teacher.getByRole('button',{name:'Load words from selected units'}).click();
+  await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).check();
+  await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
+  await teacher.getByRole('checkbox',{name:'revise · Unit 6'}).check();
+  await teacher.getByRole('button',{name:'Remove pedestrian'}).click();
+  assert.equal(await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).isChecked(),false);
+  await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
+  await capture('03-vocabulary');
+  await teacher.getByRole('button',{name:'Deselect all'}).click();
+  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'Generate draft'}).click();
+  await teacher.getByRole('heading',{name:'Private teacher question list'}).waitFor();await capture('04-moderation');
+  await teacher.getByRole('button',{name:'All assessments'}).click();
+  await teacher.getByRole('button',{name:'Educational impact'}).click();
+  await teacher.getByRole('button',{name:'Explore populated example dashboard'}).click();
+  await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();await capture('06-impact');
+  await teacher.close();
  }
 }finally{await browser.close();}
