@@ -52,3 +52,15 @@ test('empty class normalizes with empty students and teachers', () => {
   assert.deepEqual(rows[0].students, []);
   assert.deepEqual(rows[0].teachers, []);
 });
+
+test('current class roster excludes inactive accounts but directory retains them and reactivation restores eligibility', () => {
+  const classes = [{id:'c1',class_name:'Synthetic class',active:true}];
+  const profiles = Array.from({length:18}, (_,i)=>({id:'s'+i,role:'student',active:i<15,display_name:'Synthetic '+i}));
+  const memberships = profiles.map(p=>({student_id:p.id,class_id:'c1',ended_at:null}));
+  assert.equal(normalizeAdminClasses(classes,profiles,memberships)[0].students.length,15);
+  assert.equal(normalizeAdminAccounts(profiles,memberships,classes).length,18);
+  profiles[15].active=true;
+  assert.equal(normalizeAdminClasses(classes,profiles,memberships)[0].students.length,16);
+  memberships[15].ended_at='2026-12-14T00:00:00Z';
+  assert.equal(normalizeAdminClasses(classes,profiles,memberships)[0].students.length,15);
+});
