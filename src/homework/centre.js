@@ -65,7 +65,17 @@ function progressBar(count, target) {
 export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
   mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>← Hub home</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
-  mount.querySelector('[data-hw-back]').onclick = onBack;
+  let dismissOpenMenu = () => {};
+  const watchOutsideMenu = (container, closeMenu) => {
+    dismissOpenMenu();
+    const outside = event => { if (!container.contains(event.target)) closeMenu(); };
+    document.addEventListener('pointerdown', outside, true);
+    dismissOpenMenu = () => {
+      document.removeEventListener('pointerdown', outside, true);
+      dismissOpenMenu = () => {};
+    };
+  };
+  mount.querySelector('[data-hw-back]').onclick = event => { dismissOpenMenu(); onBack(event); };
   mount.querySelector('h1').focus();
   const content = mount.querySelector('[data-hw-content]');
   const centre = mount.querySelector('.hw-centre');
@@ -82,6 +92,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     errorBox.textContent = error.message;
   };
   const load = async callback => {
+    dismissOpenMenu();
     if (centre.classList.contains('hw-centre--create')) {
       centre.classList.remove('hw-centre--create');
       centre.querySelector('.hw-hero h1').focus();
@@ -524,11 +535,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const menuButton = content.querySelector('[data-hw-manage]');
     const menu = content.querySelector('#hw-manage-actions');
     if (menuButton) {
-      const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+      const closeMenu = () => { dismissOpenMenu(); menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
       menuButton.onclick = () => {
         if (!menu.hidden) { closeMenu(); return; }
         menu.hidden = false;
         menuButton.setAttribute('aria-expanded', 'true');
+        watchOutsideMenu(menuButton.parentElement, closeMenu);
       };
       menuButton.parentElement.onfocusout = event => { if (!menuButton.parentElement.contains(event.relatedTarget)) closeMenu(); };
       const openEdit = menu.querySelector('[data-hw-open-edit]');
@@ -660,6 +672,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     let view = '';
     const tabs = [...content.querySelectorAll('[data-hw-view]')];
     const draw = () => {
+      dismissOpenMenu();
       const scoped = assignments.filter(a=>!classFilter.value || a.class_id===classFilter.value);
       const current = scoped.filter(isCurrent);
       const total = current.reduce((n,a)=>n+countOf(a.summary,'assigned'),0);
@@ -717,6 +730,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       for (const button of results.querySelectorAll('[data-hw-id]')) button.onclick = () => detail(button.dataset.hwId);
       const menus = [...results.querySelectorAll('.hw-card-menu')];
       const close = menu => {
+        if (!menu.querySelector('.hw-card-menu-panel').hidden) dismissOpenMenu();
         menu.querySelector('.hw-card-menu-panel').hidden = true;
         menu.querySelector('.hw-menu-toggle').setAttribute('aria-expanded','false');
       };
@@ -727,7 +741,11 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         toggle.onclick = () => {
           const opening = panel.hidden;
           menus.forEach(close);
-          if (opening) { panel.hidden = false; toggle.setAttribute('aria-expanded','true'); }
+          if (opening) {
+            panel.hidden = false;
+            toggle.setAttribute('aria-expanded','true');
+            watchOutsideMenu(menu, () => close(menu));
+          }
         };
         menu.onkeydown = event => {
           if (event.key === 'Escape') { close(menu); toggle.focus(); }
