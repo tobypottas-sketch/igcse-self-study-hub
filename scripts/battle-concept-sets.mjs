@@ -170,8 +170,8 @@ export const battleConceptSets = {
     ['maintain', 'attain', 'fund', 'resembles']
   ],
   14: [
-    ['paramedic', 'nurse', 'surgeon', 'specialist'],
-    ['patient', 'casualty', 'incident', 'emergency'],
+    ['paramedic', 'nurse', 'surgeon', 'casualty'],
+    ['specialist', 'patient', 'incident', 'emergency'],
     ['treatment', 'procedure', 'diagnosis', 'prevention'],
     ['invention', 'discovery', 'breakthrough', 'era'],
     ['infection', 'disease', 'outbreak', 'household'],
