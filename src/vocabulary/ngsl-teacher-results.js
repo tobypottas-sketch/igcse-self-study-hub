@@ -30,11 +30,11 @@ export async function fetchNGSLClassResults(client,classes){
  // Read only names for students in classes the teacher is allowed to see.
  for(let i=0;i<authorisedIds.length;i+=100){
   const ids=authorisedIds.slice(i,i+100);
-  const {data:profiles,error:profileError}=await client.from('profiles').select('id,display_name,role').in('id',ids).eq('role','student');
+  const {data:profiles,error:profileError}=await client.from('profiles').select('id,display_name,role').in('id',ids).eq('role','student').eq('active',true);
   if(profileError)throw new Error('Student names could not be loaded.');
   for(const p of profiles??[])names.set(p.id,p.display_name||'Student');
  }
- const permitted=new Set(authorisedIds);
+ const permitted=new Set(names.keys());
  const results=new Map();
  for(const raw of data.results){
   const row=validResult(raw);
@@ -61,7 +61,7 @@ export async function fetchNGSLClassResults(client,classes){
    }
   }
  }catch{integrityAvailable=false;}
- return {classes,names,results,integrity,integrityAvailable};
+ return {classes:classes.map(c=>({...c,students:c.students.filter(s=>permitted.has(s.id))})),names,results,integrity,integrityAvailable};
 }
 const percent=(n,den)=>den?Math.round(n*100/den):0;
 function groupStats(completed){
