@@ -206,4 +206,23 @@ begin
  if (public.homework_read('00000000-0000-4000-8000-000000000101',null,false)->0->'students'->0->>'status') <> 'not_started'
    then raise exception 'Archived student status drifted'; end if;
 end $$;
+-- The production authorization helper is reused by homework_manage.
+-- In this synthetic fixture, change its test implementation to deny students.
+create or replace function private.homework_can_manage(uuid,uuid) returns boolean
+ language sql stable as $ select private.current_role() = 'teacher' $;
+do $
+begin
+  begin
+    perform public.homework_manage('00000000-0000-4000-8000-000000000102','archive');
+    raise exception 'Unauthorized student was able to archive assignment';
+  exception when insufficient_privilege then null; end;
+end $;
+select set_config('test.role','teacher',false);
+do $
+begin
+  perform public.homework_manage('00000000-0000-4000-8000-000000000102','archive');
+  if (select count(*) from private.homework_archive_snapshots
+      where assignment_id='00000000-0000-4000-8000-000000000102')<>1 then
+    raise exception 'Authorized teacher could not archive overlapping assignment'; end if;
+end $;
 select 'HOMEWORK_ARCHIVE_SYNTHETIC_PASS' as result;
