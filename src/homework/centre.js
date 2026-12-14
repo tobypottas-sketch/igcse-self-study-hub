@@ -636,7 +636,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!a.archived_at && (a.cancelled_at || Date.parse(a.due_at) < Date.now()) ? `<button type="button" class="hw-action-item" data-hw-card-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
           <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
@@ -682,6 +682,18 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         if(edit)edit.onclick=()=>{close(menu);editAssignment(a,overview,toggle);};
         panel.querySelector('[data-hw-card-view]').onclick = () => detail(a.id);
         panel.querySelector('[data-hw-card-duplicate]').onclick = () => create(a);
+        const archive = panel.querySelector('[data-hw-card-archive]');
+        if (archive) archive.onclick = async () => {
+          close(menu);
+          if (!window.confirm('Close and archive "' + a.title + '"? Further homework participation will end. Existing results will be retained in History.')) { toggle.focus(); return; }
+          toggle.disabled = true;
+          errorBox.hidden = true;
+          try {
+            await homeworkRpc(client, 'homework_manage', { p_id: a.id, p_action: 'archive' });
+            await overview();
+          } catch (error) { showError(error); toggle.focus(); }
+          finally { toggle.disabled = false; }
+        };
         const remove = panel.querySelector('[data-hw-card-delete]');
         if (remove) remove.onclick = () => deleteAssignment(a, remove);
       }
