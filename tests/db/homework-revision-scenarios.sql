@@ -226,3 +226,67 @@ begin
     raise exception 'Authorized teacher could not archive overlapping assignment'; end if;
 end $testclosure$;
 select 'HOMEWORK_ARCHIVE_SYNTHETIC_PASS' as result;
+
+
+-- Test candidate against the real homework progress and archive functions in this isolated fixture.
+alter table public.profiles add column role text not null default 'student';
+alter table public.classes add column active boolean not null default true;
+create temporary table original_archive_copy as select * from private.homework_archive_snapshots;
+\ir ../../docs/vocabulary/homework-active-membership-candidate.sql
+
+insert into public.classes(id,class_name) values ('10000000-0000-4000-8000-000000000001','Synthetic 18/15/3');
+insert into public.profiles(id,display_name,active,school_email)
+select ('20000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid, 'Synthetic '||n,n<=15,n||'@example.test'
+from generate_series(1,18) n;
+insert into public.student_class_memberships(id,class_id,student_id,ended_at)
+select ('30000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
+ '10000000-0000-4000-8000-000000000001',
+ ('20000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,null
+from generate_series(1,18) n;
+insert into public.homework_assignments(id,class_id,owner_id,title,unit_number,pathway_id,mission_target,assigned_at,due_at)
+values ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',
+ auth.uid(),'Synthetic active cohort',4,'meaning',1,now()-interval '2 days',now()-interval '1 day');
+insert into public.homework_recipients
+select '40000000-0000-4000-8000-000000000001',student_id,id
+from public.student_class_memberships where class_id='10000000-0000-4000-8000-000000000001';
+-- Twelve active completions and one inactive completion; actual progress SQL counts evidence.
+insert into public.vocabulary_mission_starts(mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,status,started_at)
+select ('50000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,
+ ('20000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,4,'pathway','meaning','mastery','completed',now()-interval '36 hours'
+from generate_series(1,16) n where n<=12 or n=16;
+insert into public.vocabulary_missions(mission_id,student_id,unit_number,mission_kind,pathway_id,pathway_stage,practice_family,score,set_number,completed_at)
+select mission_id,student_id,4,'pathway','meaning','mastery','general_practice',9,1,now()-interval '30 hours'
+from public.vocabulary_mission_starts where mission_id::text like '50000000-%';
+insert into public.vocabulary_pathway_sets
+select id,4,'meaning',1,'maintain',now()-interval '5 days' from public.profiles where id::text like '20000000-%';
+
+do $cohort$
+declare a uuid:='40000000-0000-4000-8000-000000000001'; c uuid:='10000000-0000-4000-8000-000000000001'; data jsonb; frozen jsonb;
+begin
+ data:=public.homework_read(a)->0;
+ if data->'summary'->>'assigned'<>'15' or data->'summary'->>'completed'<>'12'
+    or data->'summary'->>'overdue'<>'3' or data->'summary'->>'originally_assigned'<>'18'
+    or data->'summary'->>'inactive'<>'3' or jsonb_array_length(data->'students')<>18
+ then raise exception 'Incorrect 18/15/3 cohort: %',data->'summary'; end if;
+ if public.homework_mastered_count(c,4,'meaning',null)<>15
+    or (select count(*) from public.homework_mastered_students(c,4,'meaning',null))<>15
+ then raise exception 'Inactive students included in mastery'; end if;
+ update public.profiles set active=true where id='20000000-0000-4000-8000-000000000016';
+ data:=public.homework_read(a)->0;
+ if data->'summary'->>'assigned'<>'16' or data->'summary'->>'completed'<>'13'
+ then raise exception 'Reactivation did not restore cohort'; end if;
+ update public.student_class_memberships set ended_at=clock_timestamp() where student_id='20000000-0000-4000-8000-000000000016';
+ data:=public.homework_read(a)->0;
+ if data->'summary'->>'assigned'<>'15' or data->'summary'->>'completed'<>'12'
+    or data->'summary'->>'transferred'<>'1' then raise exception 'Transfer not excluded'; end if;
+ perform public.homework_manage(a,'archive');
+ frozen:=public.homework_read(a)->0;
+ if frozen->'summary' is distinct from data->'summary' or frozen->'students' is distinct from data->'students'
+ then raise exception 'New closure failed to preserve final eligible cohort and evidence'; end if;
+ update public.profiles set active=false where id::text like '20000000-%';
+ if public.homework_read(a)->0 is distinct from frozen then raise exception 'New archive drifted'; end if;
+ if exists(select 1 from original_archive_copy old join private.homework_archive_snapshots new using(assignment_id)
+   where old.summary is distinct from new.summary or old.students is distinct from new.students)
+ then raise exception 'Existing archive changed'; end if;
+end $cohort$;
+select 'HOMEWORK_ACTIVE_MEMBERSHIP_SYNTHETIC_PASS' as result;

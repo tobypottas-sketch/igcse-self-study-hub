@@ -78,9 +78,14 @@ export async function loadVocabularyTeacherClassList(client,profile) {
     profile.role==='teacher'?fetchAllRows(()=>client.from('teacher_classes').select('teacher_id,class_id',{count:'exact'}).eq('teacher_id',profile.id).order('class_id'),{label:'teacher assignments'}):Promise.resolve([])
   ]);
   const authorised=profile.role==='teacher'?new Set(assignments.map(row=>row.class_id)):null;
-  return {classes:classes.filter(row=>!authorised||authorised.has(row.id)).map(row=>({
+  const scoped=classes.filter(row=>!authorised||authorised.has(row.id));
+  const scopedIds=new Set(scoped.map(row=>row.id));
+  const studentIds=[...new Set(memberships.filter(m=>scopedIds.has(m.class_id)).map(m=>m.student_id))];
+  const profiles=await fetchAllRowsForIds(studentIds, ids=>client.from('profiles').select('id',{count:'exact'}).in('id',ids).eq('role','student').eq('active',true).order('id'),{label:'active authorised students'});
+  const eligible=new Set(profiles.map(row=>row.id));
+  return {classes:scoped.map(row=>({
     id:row.id,className:row.class_name,
-    students:[...new Set(memberships.filter(m=>m.class_id===row.id).map(m=>m.student_id))].map(id=>({id}))
+    students:[...new Set(memberships.filter(m=>m.class_id===row.id&&eligible.has(m.student_id)).map(m=>m.student_id))].map(id=>({id}))
   }))};
 }
 

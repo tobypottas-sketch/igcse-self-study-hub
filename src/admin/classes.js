@@ -51,7 +51,7 @@ export function normalizeAdminClasses(classes = [], profiles = [], memberships =
     students: activeMemberships
       .filter(link => link.class_id === item.id)
       .map(link => profilesById.get(link.student_id))
-      .filter(Boolean)
+      .filter(profile => profile?.role === 'student' && profile.active === true)
       .map(profile => ({ id: profile.id, displayName: profile.display_name, email: profile.school_email })),
     teachers: teacherClasses
       .filter(link => link.class_id === item.id)
