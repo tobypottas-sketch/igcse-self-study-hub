@@ -21,8 +21,8 @@ test('student directory is collapsed by default into named class sections includ
   const html=render(model);
   const details=[...html.matchAll(/<details class="admin-student-group" data-admin-student-group>/g)];
   assert.equal(details.length,3);
-  assert.match(html,/<strong>G9 ESL 1<\/strong><span class="admin-student-group__count">2 students/);
-  assert.match(html,/<strong>G9 ESL 2<\/strong><span class="admin-student-group__count">1 student/);
+  assert.match(html,/<strong>G9 ESL 1<\/strong><span class="admin-student-group__count">1 active · 1 inactive/);
+  assert.match(html,/<strong>G9 ESL 2<\/strong><span class="admin-student-group__count">1 active · 0 inactive/);
   assert.match(html,/<strong>Unassigned<\/strong>/);
   assert.doesNotMatch(html,/<details[^>]* data-admin-student-group[^>]* open/);
 });
