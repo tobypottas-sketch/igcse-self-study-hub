@@ -57,6 +57,11 @@ end $$;
 \ir ../../supabase/migrations/20261211170000_homework_pathway_revision.sql
 \ir ../../supabase/migrations/20261211170500_homework_mastered_warning.sql
 \ir ../../supabase/migrations/20261211190000_homework_mastered_students.sql
+create table public.homework_audit (
+ id bigint generated always as identity primary key, assignment_id uuid,
+ actor_id uuid, action text, occurred_at timestamptz default now(), detail jsonb
+);
+\ir ../../supabase/migrations/20261214110000_homework_close_archive_snapshot.sql
 
 select set_config('test.uid','00000000-0000-4000-8000-000000000001',false);
 select set_config('test.role','student',false);
@@ -153,3 +158,42 @@ begin
  if exists(select 1 from public.homework_mastered_students('00000000-0000-4000-8000-000000000010',4,'precision_use',array['00000000-0000-4000-8000-000000000002'::uuid])) then raise exception 'Recipient filter failed'; end if;
 end $$;
 select 'HOMEWORK_REVISION_SYNTHETIC_PASS' as result;
+
+-- Archive snapshot integrity: future due dates, late evidence, duplicates and transfers.
+select set_config('test.uid','00000000-0000-4000-8000-000000000020',false);
+select set_config('test.role','teacher',false);
+do $$
+declare a uuid := '00000000-0000-4000-8000-000000000101'; first_record jsonb; second_record jsonb;
+begin
+  first_record := public.homework_read(a,null,false)->0;
+  if first_record->'summary'->>'not_started' <> '1'
+    then raise exception 'Fixture must be incomplete before closure'; end if;
+  perform public.homework_manage(a,'archive');
+  if not exists (select 1 from private.homework_archive_snapshots where assignment_id=a)
+    then raise exception 'Archive did not persist snapshot'; end if;
+  perform public.homework_manage(a,'archive');
+  if (select count(*) from public.homework_audit where assignment_id=a and action='archive')<>1
+    then raise exception 'Duplicate closure created extra audit'; end if;
+  -- Simulate eventual deadline passing; fresh, valid vocabulary evidence; and membership transfer.
+  update public.homework_assignments set due_at=clock_timestamp()-interval '2 days' where id=a;
+  update public.student_class_memberships set ended_at=clock_timestamp()
+    where id='00000000-0000-4000-8000-000000000011';
+  second_record := public.homework_read(a,null,false)->0;
+  if second_record->'summary' is distinct from first_record->'summary'
+    then raise exception 'Frozen aggregate drifted following deadline and transfer'; end if;
+  if second_record->'students' is distinct from first_record->'students'
+    then raise exception 'Frozen per-student evidence drifted following deadline and transfer'; end if;
+  if (select archived_at from public.homework_assignments where id=
+     '00000000-0000-4000-8000-000000000102') is not null
+    then raise exception 'Closure unexpectedly affected overlapping assignment'; end if;
+end $$;
+select set_config('test.role','student',false);
+select set_config('test.uid','00000000-0000-4000-8000-000000000001',false);
+do $$
+begin
+ if public.homework_read(null,null,true)::text <> '0'
+   then raise exception 'Closed homework counted as outstanding'; end if;
+ if (public.homework_read('00000000-0000-4000-8000-000000000101',null,false)->0->'students'->0->>'status') <> 'not_started'
+   then raise exception 'Archived student status drifted'; end if;
+end $$;
+select 'HOMEWORK_ARCHIVE_SYNTHETIC_PASS' as result;
