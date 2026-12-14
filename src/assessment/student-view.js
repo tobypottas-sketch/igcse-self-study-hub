@@ -30,8 +30,8 @@ export function mountAssessmentStudent(root,{session,onBack=()=>{},pollMs=10000}
    body.append(make('h2','Ready to begin?'),make('p','Work independently. For dictation, listen to your teacher and type the word. Do not use spelling tools. One submission only.'),button('Start assessment',async()=>{await session.refresh(true);draw();}));
   }else{
    const form=make('form',null,{autocomplete:'off'}),fields=make('div',null,{class:'assessment-questions'});
-   const progress=make('p','',{role:'status'});
-   function count(){const a=session.view().answers;progress.textContent=s.questions.filter(q=>a[q.id]?.trim()).length+' of '+s.questions.length+' answered';}
+   const progress=make('div',null,{class:'assessment-student-progress'}),progressText=make('p','',{role:'status'}),bar=make('progress',null,{max:String(s.questions.length),value:'0','aria-label':'Questions answered'});progress.append(progressText,bar);
+   function count(){const a=session.view().answers;const answered=s.questions.filter(q=>a[q.id]?.trim()).length;progressText.textContent=answered+' of '+s.questions.length+' answered';bar.value=answered;}
    s.questions.forEach((q,i)=>{
     const label=make('label',q.type==='spelling'?'Word '+(i+1):q.prompt,{for:'assessment-answer-'+i});
     const input=make('input',null,{id:'assessment-answer-'+i,type:'text',maxlength:'500',autocomplete:'off',autocorrect:'off',autocapitalize:'none',spellcheck:'false'});

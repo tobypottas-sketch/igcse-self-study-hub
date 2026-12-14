@@ -97,7 +97,7 @@ test('authenticated teacher and student browser journey using real transport and
    await page.route('http://localhost:4179/**',async route=>{
     const p=new URL(route.request().url()).pathname;
     if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
-    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p))return route.abort();
+    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js')return route.abort();
     return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
    });
    await page.goto('http://localhost:4179/');
@@ -107,14 +107,13 @@ test('authenticated teacher and student browser journey using real transport and
   const staff=await pageFor(teacher,1280),student=await pageFor(learner,390);
   await staff.evaluate(async classId=>{const {mountAssessmentTeacher}=await import('/src/assessment/teacher-view.js');mountAssessmentTeacher(document.querySelector('#app'),{invoke:window.authenticatedAssessment,classes:[{id:classId,name:'Synthetic class'}]});},klass.id);
   await staff.getByRole('button',{name:'Create assessment'}).click();
-  await staff.getByLabel('Previously taught unit numbers').fill('');
-  await staff.getByLabel('Older unit numbers').fill('');
+  await staff.getByRole('button',{name:'Next step'}).click();
+  await staff.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await staff.getByRole('button',{name:'Next step'}).click();
   await staff.getByLabel('Spelling questions').fill('1');
   await staff.getByLabel('Meaning questions').fill('0');
   await staff.getByLabel('Context questions').fill('0');
-  await staff.getByLabel('Recent weight').fill('100');
-  await staff.getByLabel('Previous weight').fill('0');
-  await staff.getByLabel('Older weight').fill('0');
+  await staff.getByRole('button',{name:'Next step'}).click();
   await staff.getByRole('button',{name:'Generate draft'}).click();
   await staff.getByRole('button',{name:'Confirm moderated form'}).click();
   await staff.getByRole('button',{name:'Start assessment'}).click();
@@ -134,14 +133,14 @@ test('authenticated teacher and student browser journey using real transport and
  }finally{await browser.close();}
 });
 
-test('actual Administrator Sandbox entry: full shared teacher and student workspaces with isolated hosted-style transport',{timeout:180000},async()=>{
- const {chromium}=await import('playwright');
+for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox entry: '+engine+' full shared workspaces and isolated transport',{timeout:240000},async()=>{
+ const playwright=await import('playwright');
  const {readFile,mkdir}=await import('node:fs/promises');
  const {resolve,extname}=await import('node:path');
- const administrator=await profile('parity-admin','admin');
+ const administrator=await profile('parity-admin-'+engine,'admin');
  const sandbox=createAssessmentHandler({enabled:true,sandboxOnly:true,authClient,adminClient:admin,allowedOrigin:'http://localhost:4180'});
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
- const dir=resolve('test-results/assessment-parity');await mkdir(dir,{recursive:true});
+ const browser=await playwright[engine].launch({headless:true,...(engine==='chromium'?{args:['--no-sandbox']}:{})});
+ const dir=resolve('test-results/assessment-parity',engine);await mkdir(dir,{recursive:true});
  const root=resolve('.');
  try{
   const page=await browser.newPage({viewport:{width:1360,height:900},acceptDownloads:true});
@@ -164,26 +163,33 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
    try{return route.fulfill({contentType:types[extname(file)]??'application/octet-stream',body:await readFile(file)});}catch{return route.fulfill({status:404,body:'not found'});}
   });
   await page.goto('http://localhost:4180/login-test');
-  await page.evaluate(async()=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);});
+  await page.evaluate(async engine=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin-'+engine+'@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);},engine);
   await page.goto('http://localhost:4180/admin-sandbox.html');
   await page.getByRole('button',{name:'Assessment Centre sandbox'}).click();
-  await page.getByRole('heading',{name:'Assessment history'}).waitFor();
+  await page.getByRole('heading',{name:'Assessment history',exact:true}).waitFor();
   await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
   const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
   await classes.selectOption({label:'Synthetic G10 ESL B'});
-  await page.getByRole('button',{name:'Create assessment'}).click();
+  await page.getByRole('button',{name:'Assessment templates'}).click();
+  await page.getByRole('heading',{name:'Assessment templates'}).waitFor();
+  await page.screenshot({path:dir+'/templates-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Use Quick spelling test'}).click();
+  await page.screenshot({path:dir+'/builder-details-desktop.png',fullPage:true});
   await page.getByLabel('Title',{exact:true}).fill('Parity spelling');
-  await page.getByLabel('Previously taught unit numbers').fill('');
-  await page.getByLabel('Older unit numbers').fill('');
-  await page.getByLabel('Spelling questions').fill('1');
-  await page.getByLabel('Meaning questions').fill('0');
-  await page.getByLabel('Context questions').fill('0');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByLabel('Search vocabulary units').fill('transport');
+  await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
   await page.getByLabel('Vocabulary pathway (target pool)').selectOption('spelling_recall');
   await page.getByRole('button',{name:'Load words from selected units'}).click();
   await page.locator('.assessment-targets input[type=checkbox]').first().check();
   await page.screenshot({path:dir+'/teacher-builder-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByLabel('Spelling questions').fill('1');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.screenshot({path:dir+'/builder-review-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Generate draft'}).click();
   await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.screenshot({path:dir+'/teacher-moderation-desktop.png',fullPage:true});
   await page.getByLabel('Edit title').fill('Parity spelling edited');
   await page.getByRole('button',{name:'Save draft changes'}).click();
   await page.getByRole('heading',{name:'Parity spelling edited'}).waitFor();
@@ -199,6 +205,9 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByLabel('Word 1').fill(teacherWord);
   await page.screenshot({path:dir+'/student-desktop.png',fullPage:true});
+  await page.setViewportSize({width:768,height:1024});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:dir+'/student-tablet.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:dir+'/student-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -206,8 +215,10 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Confirm submission'}).click();
   await page.getByRole('heading',{name:'Responses received'}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
+  const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Assessment history',exact:true}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.getByText(/3 eligible · 1 submitted/).waitFor();
+  await page.screenshot({path:dir+'/teacher-monitoring-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'Close assessment'}).click();
   await page.getByRole('button',{name:'Release results'}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).waitFor();
@@ -220,6 +231,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
   await page.getByRole('button',{name:'Save item'}).click();
   await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.getByRole('button',{name:'Save as template'}).click();
+  await page.getByRole('heading',{name:'Assessment templates'}).waitFor();
+  await page.getByRole('button',{name:'Edit template'}).click();
+  await page.getByRole('button',{name:'Save draft changes'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Confirm moderated form'}).count(),0);
   await page.getByRole('button',{name:'All assessments'}).click();
   await page.getByRole('button',{name:'Student experience'}).click();
   await page.getByRole('button',{name:/Parity spelling edited · Submitted/}).click();
@@ -230,6 +246,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Explore populated example dashboard'}).click();
+  await page.getByText('Example delayed retention',{exact:true}).first().waitFor();
+  await page.screenshot({path:dir+'/impact-example-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Show sandbox assessment results'}).click();
+  await page.getByRole('button',{name:'Explore populated example dashboard'}).waitFor();
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export aggregate CSV'}).click();
   assert.equal((await download).suggestedFilename(),'supervised-assessment-impact.csv');
@@ -241,15 +262,24 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Create assessment'}).click();
   await page.getByLabel('Title',{exact:true}).fill('Parity mixed');
   await page.getByLabel('Duration (minutes)').fill('8');
-  await page.getByLabel('Previously taught unit numbers').fill('');
-  await page.getByLabel('Older unit numbers').fill('');
+  await page.getByLabel('Scheduled availability (optional, local time)').fill('2099-12-31T12:00');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await page.getByText('Advanced cumulative weighting',{exact:true}).click();
+  await page.getByLabel('Use cumulative weighting').check();
+  await page.getByLabel('Recent weight',{exact:true}).fill('90');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByText('Weights must total 100%, with units assigned to every weighted period.').waitFor();
+  await page.getByLabel('Recent weight',{exact:true}).fill('100');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByRole('button',{name:'Previous step'}).click();
+  assert.equal(await page.getByRole('button',{name:/Unit 4 · transport/i}).getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'Next step'}).click();
   await page.getByLabel('Spelling questions').fill('1');
   await page.getByLabel('Meaning questions').fill('1');
   await page.getByLabel('Context questions').fill('1');
-  await page.getByLabel('Recent weight').fill('100');
-  await page.getByLabel('Previous weight').fill('0');
-  await page.getByLabel('Older weight').fill('0');
-  await page.getByLabel('Scheduled availability (optional, local time)').fill('2099-12-31T12:00');
+  await page.screenshot({path:dir+'/builder-questions-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Next step'}).click();
   await page.getByRole('button',{name:'Generate draft'}).click();
   await page.getByRole('heading',{name:'Parity mixed'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Save item'}).count(),3);
