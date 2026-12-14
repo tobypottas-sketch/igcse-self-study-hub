@@ -600,3 +600,30 @@ test('exclude mastered students from the published recipient list',async({page})
   await page.getByRole('button',{name:'Publish homework',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args.p_students))).toEqual([['s2']]);
 });
+
+test('assignment menus dismiss on outside pointer interaction without changing homework', async ({ page }) => {
+  await open(page, { populated: true });
+  const toggle = page.getByRole('button', { name: 'Actions for Vocabulary review' });
+  const panel = toggle.locator('..').locator('.hw-card-menu-panel');
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await page.locator('.hw-hero h1').dispatchEvent('pointerdown', { pointerType: 'mouse' });
+  await expect(panel).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await panel.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await expect(panel).toBeVisible();
+  await panel.getByRole('button', { name: 'View details' }).click();
+  const detailToggle = page.getByRole('button', { name: 'Assignment actions' });
+  const detailPanel = page.locator('#hw-manage-actions');
+  await detailToggle.click();
+  await expect(detailPanel).toBeVisible();
+  await page.locator('.hw-hero h1').dispatchEvent('pointerdown', { pointerType: 'touch' });
+  await expect(detailPanel).toBeHidden();
+  await expect(detailToggle).toHaveAttribute('aria-expanded', 'false');
+  await detailToggle.click();
+  await detailToggle.press('Escape');
+  await expect(detailPanel).toBeHidden();
+  expect(await page.evaluate(() => window.homeworkCalls.filter(c => c.name === 'homework_manage').length)).toBe(0);
+});
