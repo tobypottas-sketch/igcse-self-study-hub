@@ -97,7 +97,7 @@ test('authenticated teacher and student browser journey using real transport and
    await page.route('http://localhost:4179/**',async route=>{
     const p=new URL(route.request().url()).pathname;
     if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
-    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/src/vocabulary/unit-themes.js')return route.abort();
+    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js')return route.abort();
     return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
    });
    await page.goto('http://localhost:4179/');
@@ -170,7 +170,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
   const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
   await classes.selectOption({label:'Synthetic G10 ESL B'});
-  await page.getByRole('button',{name:'Create assessment'}).click();
+  await page.getByRole('button',{name:'Assessment templates'}).click();
+  await page.getByRole('heading',{name:'Assessment templates'}).waitFor();
+  await page.screenshot({path:dir+'/templates-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Use Quick spelling test'}).click();
+  await page.screenshot({path:dir+'/builder-details-desktop.png',fullPage:true});
   await page.getByLabel('Title',{exact:true}).fill('Parity spelling');
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
@@ -181,8 +185,10 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByLabel('Spelling questions').fill('1');
   await page.getByRole('button',{name:'Next step'}).click();
+  await page.screenshot({path:dir+'/builder-review-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Generate draft'}).click();
   await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.screenshot({path:dir+'/teacher-moderation-desktop.png',fullPage:true});
   await page.getByLabel('Edit title').fill('Parity spelling edited');
   await page.getByRole('button',{name:'Save draft changes'}).click();
   await page.getByRole('heading',{name:'Parity spelling edited'}).waitFor();
@@ -208,6 +214,7 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Assessment history'}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.getByText(/3 eligible · 1 submitted/).waitFor();
+  await page.screenshot({path:dir+'/teacher-monitoring-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'Close assessment'}).click();
   await page.getByRole('button',{name:'Release results'}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).waitFor();
@@ -230,6 +237,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Explore populated example dashboard'}).click();
+  await page.getByText('Example delayed retention',{exact:true}).first().waitFor();
+  await page.screenshot({path:dir+'/impact-example-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'Show sandbox assessment results'}).click();
+  await page.getByRole('button',{name:'Explore populated example dashboard'}).waitFor();
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'Export aggregate CSV'}).click();
   assert.equal((await download).suggestedFilename(),'supervised-assessment-impact.csv');
