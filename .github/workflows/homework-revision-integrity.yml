@@ -37,7 +37,25 @@ jobs:
           node-version: 22
       - name: Revision identity and fail-closed tests
         run: node --test tests/homework-revision.test.mjs tests/homework-progress.test.mjs
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - name: Generate migration in isolated checkout
+        run: |
+          supabase migration new --help
+          supabase migration new homework_active_membership
+          migration=$(find supabase/migrations -name '*_homework_active_membership.sql')
+          test "$(printf '%s\n' "$migration" | wc -l)" -eq 1
+          test -f "$migration"
+          cp docs/vocabulary/homework-active-membership-candidate.sql "$migration"
+          sed -i "s|../../docs/vocabulary/homework-active-membership-candidate.sql|../../$migration|" tests/db/homework-revision-scenarios.sql
+          echo "Generated migration: $migration"
       - name: Isolated PostgreSQL integration — no student data
         run: |
           createdb homework_revision_fixture
           psql -v ON_ERROR_STOP=1 -d homework_revision_fixture -f tests/db/homework-revision-scenarios.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-homework-active-membership-migration
+          path: supabase/migrations/*_homework_active_membership.sql
+          if-no-files-found: error
