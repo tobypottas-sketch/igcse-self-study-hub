@@ -253,3 +253,17 @@
 .assessment-centre:not(.assessment-teacher) form>button{grid-column:1;justify-self:end}
 @media(max-width:1050px){.assessment-impact-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.assessment-impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.assessment-section-heading{align-items:flex-start;flex-direction:column}.assessment-vocabulary-layout,.assessment-impact-grid,.assessment-centre:not(.assessment-teacher) form{grid-template-columns:1fr}.assessment-centre:not(.assessment-teacher) .assessment-student-progress{grid-column:1;grid-row:1;position:static}.assessment-centre:not(.assessment-teacher) .assessment-questions{grid-row:2}.assessment-impact-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.assessment-vocabulary-pane .assessment-units{grid-template-columns:1fr}.assessment-template-card{min-height:0}.assessment-centre:not(.assessment-teacher) .assessment-question{padding:16px}}
+
+.assessment-vocabulary-pane .assessment-targets{grid-template-columns:minmax(0,1fr);gap:0}
+.assessment-moderation-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,1fr);gap:18px;margin-top:20px;align-items:start}
+.assessment-moderation-panel{border:1px solid var(--ac-line);border-radius:18px;background:#fff;padding:18px;min-width:0;box-shadow:0 6px 20px #10283d09}
+.assessment-moderation-panel h3{margin:0 0 8px}
+.assessment-moderation-metric{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--ac-line);font-size:14px}
+.assessment-privacy-note{background:var(--ac-mint);padding:14px;border-radius:12px;color:var(--ac-teal)!important}
+.assessment-moderation-item{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+.assessment-student-instruction{background:var(--ac-mint);color:var(--ac-teal)!important;padding:12px 16px;border-radius:12px}
+.assessment-centre:not(.assessment-teacher) header{position:relative;overflow:hidden;isolation:isolate}
+.assessment-centre:not(.assessment-teacher) header:after{content:"";position:absolute;z-index:-1;width:300px;height:130px;border:28px solid #a5dfd42b;border-radius:50%;right:10%;top:-80px;transform:rotate(-24deg)}
+@media(max-width:950px){.assessment-moderation-layout{grid-template-columns:1fr}.assessment-moderation-summary{grid-row:1}}
+@media(max-width:760px){.assessment-moderation-item{grid-template-columns:1fr}.assessment-moderation-panel{padding:12px}}
+@media print{.assessment-impact-grid,.assessment-impact-metrics{display:block}.assessment-impact-metrics .assessment-stat{break-inside:avoid;display:block;padding:10px;margin-bottom:8px}.assessment-stat .assessment-icon-tile{display:none}}
