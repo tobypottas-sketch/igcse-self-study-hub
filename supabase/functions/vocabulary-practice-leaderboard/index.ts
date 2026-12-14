@@ -55,7 +55,7 @@ Deno.serve(async req=>{
   if(!myMemberships?.length)return reply({ok:true,scope,period,rows:[],me:null,className:null,empty:'You are not assigned to a class yet.'});
   const classIds=[...new Set(myMemberships.map(x=>x.class_id))];
   const [membershipResult,classesResult]=await Promise.all([
-   scope==='school'?admin.from('student_class_memberships').select('student_id,class_id').is('ended_at',null):admin.from('student_class_memberships').select('student_id,class_id').is('ended_at',null).in('class_id',classIds),
+   scope==='school'?admin.from('student_class_memberships').select('student_id,class_id,classes!inner(active)').is('ended_at',null).eq('classes.active',true):admin.from('student_class_memberships').select('student_id,class_id').is('ended_at',null).in('class_id',classIds),
    admin.from('classes').select('id,class_name,active').in('id',classIds)
   ]);
   if(membershipResult.error||classesResult.error)return reply({ok:false,error:'Class data unavailable'},503);
