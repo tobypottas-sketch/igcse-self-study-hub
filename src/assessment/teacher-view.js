@@ -8,6 +8,9 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  const shell=el('section',null,{class:'assessment-centre assessment-teacher','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
  const templatePrefix='[Template] ';
  const presets=[['Quick spelling test',10,0,0,7],['Vocabulary meaning check',0,10,0,7],['Vocabulary in context',0,0,10,10],['Mixed vocabulary assessment',10,5,5,15],['Cumulative vocabulary review',10,5,5,15],['Custom assessment',5,5,5,10]];
+ const presetDescriptions=['A short, focused spelling assessment.','Check understanding of word meanings.','Assess vocabulary use in context.','A balanced mix of spelling, meaning and context.','A broader review across taught vocabulary.','Create a tailored assessment for your class.'];
+ const iconPaths=[['M3 19L10 5l7 14M6 14h8','M18 12c5-2 5 7 0 7m4-7v7'],['M12 5v15M12 5C8 2 4 4 3 5v14c3-2 6-2 9 1 3-3 6-3 9-1V5c-2-2-6-3-9 0'],['M4 4h16v12H9l-5 4z','M8 10h.1M12 10h.1M16 10h.1'],['M3 8l9-5 9 5-9 5z','M3 12l9 5 9-5M3 16l9 5 9-5'],['M4 20V13h4v7zM10 20V9h4v11zM16 20V4h4v16z'],['M4 6h16M4 12h16M4 18h16','M8 3v6M15 9v6M10 15v6']];
+ function presetIcon(index){const tile=el('span',null,{class:'assessment-icon-tile','aria-hidden':'true'}),ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');for(const d of iconPaths[index]){const p=doc.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p);}tile.append(svg);return tile;}
  const btn=(text,callback,primary=false)=>{const n=el('button',text,{type:'button',class:primary?'assessment-primary':'assessment-secondary'});n.onclick=()=>callback();return n;};
  header.append(el('h1',sandbox?'Teacher workspace':'Assessment Centre'));if(!sandbox)header.append(btn('Back',onBack));shell.append(header,status,body);root.replaceChildren(shell);
  function dismissMenus(event){for(const menu of shell.querySelectorAll('details.assessment-actions[open]'))if(!menu.contains(event.target))menu.open=false;}
@@ -40,8 +43,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  async function templates(){
   clearInterval(timer);active=null;const epoch=++viewEpoch;
   body.replaceChildren(btn('All assessments',list),el('h2','Assessment templates'),el('p','Start with a question distribution or reuse a previously moderated assessment. Copies remain drafts until moderation.'));
-  const cards=el('div',null,{class:'assessment-impact-grid'});body.append(cards);
-  for(const preset of presets){const [name,sp,me,co,mins]=preset,card=el('article',null,{class:'assessment-question assessment-impact-card'});card.append(el('h3',name),el('p',sp+' spelling · '+me+' meaning · '+co+' context · '+mins+' minutes'),btn('Use '+name,()=>form(preset),true));cards.append(card);}
+  const cards=el('div',null,{class:'assessment-template-grid'});body.append(cards);
+  for(const [index,preset] of presets.entries()){const [name,sp,me,co,mins]=preset,card=el('article',null,{class:'assessment-template-card'}),action=btn('Use template →',()=>form(preset),true);action.setAttribute('aria-label','Use '+name);card.append(presetIcon(index),el('h3',name),el('p',presetDescriptions[index]),el('p',sp+' spelling · '+me+' meaning · '+co+' context · '+mins+' minutes',{class:'assessment-template-meta'}),action);cards.append(card);}
   const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
   body.append(el('h3','Saved templates and reusable assessments'));
   if(!rows.length)body.append(el('p','No saved assessments in this class yet.'));
@@ -113,7 +116,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const [wpl,wp]=input('Previous weight','number','0',{min:'0',max:'100'});
   const [wol,wo]=input('Older weight','number','0',{min:'0',max:'100'});
   const presetRow=el('div',null,{class:'assessment-presets'});
-  for(const [name,sp,me,co,mins] of presets){const p=btn(name,()=>{title.value=name;spelling.value=sp;meaning.value=me;context.value=co;duration.value=mins;for(const x of presetRow.children)x.setAttribute('aria-pressed',String(x===p));if(name==='Cumulative vocabulary review'){advanced.open=true;cumulative.checked=true;}});p.setAttribute('aria-pressed',String(name===presets[0][0]));presetRow.append(p);}
+  for(const [name,sp,me,co,mins] of presets){const p=btn(name,()=>{title.value=name;spelling.value=sp;meaning.value=me;context.value=co;duration.value=mins;for(const x of presetRow.children)x.setAttribute('aria-pressed',String(x===p));if(name==='Cumulative vocabulary review'){advanced.open=true;cumulative.checked=true;}});p.setAttribute('aria-pressed',String(name===presets[0][0]));p.prepend(presetIcon(presets.findIndex(x=>x[0]===name)));presetRow.append(p);}
   panels[0].append(el('h3','Choose a starting point'),presetRow,el('h3','Assessment details'),tl,dl,schedLabel,el('p','Leave the schedule blank to start manually when the class is ready.'));
   const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select',null,{'aria-label':'Vocabulary pathway (target pool)'});
   for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
