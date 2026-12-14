@@ -25,7 +25,7 @@ export const IGNORED_WORKFLOW_NAMES = Object.freeze([
 ]);
 
 const PUBLISHABLE_FRONTEND_RE = /^(?:src\/|content\/|assets\/|[^/]+\.(?:html|css)$|\.nojekyll$|scripts\/build-immutable-release\.mjs$|scripts\/release-awareness\.js$)/;
-const MIGRATION_RE = /^supabase\/(?:migrations|sql|diagnostic)\//;
+const MIGRATION_RE = /^supabase\/(?:migrations\/|(?:sql|diagnostic)\/.+\.sql$)/i;
 const EDGE_FUNCTION_RE = /^supabase\/functions\//;
 const CONTENT_SQL_RE = /^docs\/vocabulary-content-updates\//;
 const DESTRUCTIVE_SQL_RE = /\b(?:DROP\s+(?:TABLE|COLUMN|SCHEMA|VIEW|FUNCTION|POLICY)|TRUNCATE\s+TABLE|DELETE\s+FROM|ALTER\s+TABLE\s+\S+\s+DROP\b)/i;
@@ -542,9 +542,9 @@ async function main() {
     ? []
     : git(['diff', '--name-only', `${liveSourceSha}..${targetSha}`], repoRoot).split('\n').filter(Boolean);
 
-  const evaluateForTarget = ciRuns => evaluateReleaseEligibility({
+  const evaluateForTarget = (ciRuns, latestHeadSha = headSha) => evaluateReleaseEligibility({
     targetSha,
-    headSha,
+    headSha: latestHeadSha,
     liveSourceSha,
     liveVersion: resolved.version,
     liveHasExplicitSourceSha: Boolean(liveManifest?.sourceCommitSha),
@@ -566,7 +566,8 @@ async function main() {
   let result = evaluateForTarget(ciRuns);
 
   // If all watched required workflows passed and only non-watched path-matched push workflows remain
-  // in progress, poll within a bounded window so completion of a late path-matched workflow still deploys.
+  // in progress, poll within a bounded window so completion of a late path-matched workflow still deploys,
+  // while re-checking origin/main so a superseded commit is never published.
   const requiredSet = new Set(REQUIRED_POST_MERGE_WORKFLOWS);
   const pollMaxAttempts = Number(process.env.CI_POLL_MAX_ATTEMPTS || 30);
   const pollIntervalMs = Number(process.env.CI_POLL_INTERVAL_MS || 20000);
@@ -576,8 +577,16 @@ async function main() {
     const waitingOnWatched = missingReq.length > 0 || pendingList.some(r => requiredSet.has(r.name));
     if (waitingOnWatched || pendingList.length === 0) break;
     await new Promise(r => setTimeout(r, pollIntervalMs));
+    let latestHeadSha = headSha;
+    try {
+      const remoteLine = git(['ls-remote', 'origin', 'refs/heads/main'], repoRoot);
+      const remoteSha = remoteLine.split(/\s+/)[0];
+      if (isValidSha(remoteSha)) latestHeadSha = remoteSha;
+    } catch {
+      // Fall back to local checkout HEAD if remote ref lookup is unavailable.
+    }
     ciRuns = await fetchWorkflowRunsForSha({ repo, token, targetSha });
-    result = evaluateForTarget(ciRuns);
+    result = evaluateForTarget(ciRuns, latestHeadSha);
   }
 
   writeGitHubOutputs({

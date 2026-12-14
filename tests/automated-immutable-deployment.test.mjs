@@ -339,10 +339,14 @@ test('13. backend-dependent and destructive backend releases are blocked from au
   assert.equal(destructiveRes.decision, 'block');
   assert.equal(destructiveRes.code, 'HIGH_RISK_BACKEND_APPROVAL_REQUIRED');
 
-  // Docs-only changes skip cleanly without unnecessary deploy
-  const docsOnly = classifyReleaseChanges(['docs/notes.md', 'tests/foo.test.mjs']);
+  // Docs-only changes (including diagnostic READMEs) skip cleanly without blocking frontend releases
+  const docsOnly = classifyReleaseChanges(['docs/notes.md', 'tests/foo.test.mjs', 'supabase/diagnostic/README.md']);
   assert.equal(docsOnly.category, 'non_publishable');
   assert.equal(docsOnly.eligibleForAutoPublish, false);
+
+  const frontendPlusDiagDoc = classifyReleaseChanges(['src/app.js', 'supabase/diagnostic/README.md']);
+  assert.equal(frontendPlusDiagDoc.category, 'frontend_only');
+  assert.equal(frontendPlusDiagDoc.eligibleForAutoPublish, true);
 
   // Blind frontend rollback across backend changes is refused
   const unsafeRollback = planRollback({
