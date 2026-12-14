@@ -6,6 +6,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument,el=(tag,text,attrs={})=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;};
  const shell=el('section',null,{class:'assessment-centre assessment-teacher','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
+ const templatePrefix='[Template] ';
  const presets=[['Quick spelling test',10,0,0,7],['Vocabulary meaning check',0,10,0,7],['Vocabulary in context',0,0,10,10],['Mixed vocabulary assessment',10,5,5,15],['Cumulative vocabulary review',10,5,5,15],['Custom assessment',5,5,5,10]];
  const btn=(text,callback,primary=false)=>{const n=el('button',text,{type:'button',class:primary?'assessment-primary':'assessment-secondary'});n.onclick=()=>callback();return n;};
  header.append(el('h1',sandbox?'Teacher workspace':'Assessment Centre'));if(!sandbox)header.append(btn('Back',onBack));shell.append(header,status,body);root.replaceChildren(shell);
@@ -22,7 +23,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   select.onchange=()=>{classId=select.value;onClassChange(classId);void list();};label.append(select);toolbar.append(label);body.append(toolbar);
   if(!classId){body.append(el('p','No assigned classes.'));return;}
   const create=btn('Create assessment',form,true);toolbar.append(btn('Assessment templates',templates),btn('Educational impact',()=>impact()),create);
-  const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
+  const loaded=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!loaded)return;
+  const rows=loaded.filter(row=>!row.title.startsWith(templatePrefix));
   const summary=el('div',null,{class:'assessment-summary'});
   const groups=[['Drafts',r=>r.state==='draft'],['Upcoming',r=>r.state==='ready'],['Active',r=>r.state==='live'],['Completed',r=>['closed','released'].includes(r.state)]];
   for(const [name,test] of groups){const tile=el('article',null,{class:'assessment-stat'});tile.append(el('small',name),el('strong',String(rows.filter(test).length)));summary.append(tile);}
@@ -41,9 +43,9 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const cards=el('div',null,{class:'assessment-impact-grid'});body.append(cards);
   for(const preset of presets){const [name,sp,me,co,mins]=preset,card=el('article',null,{class:'assessment-question assessment-impact-card'});card.append(el('h3',name),el('p',sp+' spelling · '+me+' meaning · '+co+' context · '+mins+' minutes'),btn('Use '+name,()=>form(preset),true));cards.append(card);}
   const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
-  body.append(el('h3','Reuse existing assessments'));
+  body.append(el('h3','Saved templates and reusable assessments'));
   if(!rows.length)body.append(el('p','No saved assessments in this class yet.'));
-  for(const row of rows){const card=el('article',null,{class:'assessment-history-card'});card.append(el('strong',row.title),el('span',row.state),btn('Reuse '+row.title,async()=>{const id=await call({action:'copy',sessionId:row.id});if(typeof id==='string'&&!disposed&&epoch===viewEpoch)await report(id);}));body.append(card);}
+  for(const row of rows){const card=el('article',null,{class:'assessment-history-card'});card.append(el('strong',row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),el('span',row.title.startsWith(templatePrefix)?'Saved template':row.state),btn('Reuse '+(row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),()=>reuse(row.id,row.title)));if(row.title.startsWith(templatePrefix))card.append(btn('Edit template',()=>report(row.id)));body.append(card);}
  }
  async function impact(start=null,end=null,example=false){
   clearInterval(timer);active=null;const epoch=++viewEpoch;
@@ -78,7 +80,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const names=el('select',null,{class:'assessment-private-report'});names.append(el('option','All students',{value:''}));for(const row of data.studentSeries??[])names.append(el('option',row.name??'Student',{value:row.id}));
   const individuals=el('div',null,{class:'assessment-private-report'});function renderIndividuals(){individuals.replaceChildren();for(const row of (data.studentSeries??[]).filter(r=>!names.value||r.id===names.value)){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',row.name??'Student'));for(const result of row.results)item.append(el('p',label(result.formId)+': '+(result.score==null?result.status.replaceAll('_',' '):result.score+' / '+result.total)));individuals.append(item);}}names.onchange=renderIndividuals;renderIndividuals();body.append(names,individuals);
   body.append(el('h3','Delayed assessment by vocabulary unit'));
-  for(const g of data.retentionByUnit??[])body.append(el('p','Unit '+g.key+': '+fmt(g.accuracy)+' ('+g.correct+'/'+g.total+')'));
+  const unitFilter=el('select',null,{'aria-label':'Retention vocabulary unit'}),retentionCharts=el('div',null,{class:'assessment-impact-grid'});unitFilter.append(el('option','All units',{value:''}));for(const g of data.retentionByUnit??[])unitFilter.append(el('option','Unit '+g.key,{value:g.key}));function renderRetention(){retentionCharts.replaceChildren();for(const g of (data.retentionByUnit??[]).filter(g=>!unitFilter.value||String(g.key)===unitFilter.value))retentionCharts.append(chart('Unit '+g.key+' ('+g.correct+'/'+g.total+')',g.accuracy));if(!retentionCharts.children.length)retentionCharts.append(el('p','No delayed vocabulary evidence available.'));}unitFilter.onchange=renderRetention;renderRetention();body.append(unitFilter,retentionCharts);
   if(!data.comparisons.length)body.append(el('p','No comparable released baseline and follow-up yet.'));
   const methods=el('details',null,{class:'assessment-methods'});methods.append(el('summary','Evidence methodology and limitations'));for(const l of data.limitations)methods.append(el('p',l));body.append(el('p','Descriptive evidence only; observed differences do not establish causation.',{class:'assessment-evidence-note'}),methods);
   body.append(btn('Print report',()=>doc.defaultView.print()),btn('Export aggregate CSV',()=>{
@@ -115,6 +117,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   panels[0].append(el('h3','Choose a starting point'),presetRow,el('h3','Assessment details'),tl,dl,schedLabel,el('p','Leave the schedule blank to start manually when the class is ready.'));
   const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select',null,{'aria-label':'Vocabulary pathway (target pool)'});
   for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
+  const unitSearch=el('input',null,{type:'search',placeholder:'Search vocabulary units','aria-label':'Search vocabulary units'});
   const unitGrid=el('div',null,{class:'assessment-units'}),advanced=el('details',null,{class:'assessment-advanced'}),ages=el('div',null,{class:'assessment-age-grid'}),cumulative=el('input',null,{type:'checkbox'}),cumulativeLabel=el('label','Use cumulative weighting');cumulativeLabel.prepend(cumulative);
   const targets=el('fieldset',null,{class:'assessment-targets'}),search=el('input',null,{type:'search',placeholder:'Search loaded words','aria-label':'Search vocabulary targets'}),targetCount=el('p','No fixed targets selected',{role:'status'});
   targets.append(el('legend','Individual vocabulary targets'));
@@ -132,6 +135,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    if(!live.length)unitGrid.append(el('p','No live vocabulary units available.'));
    for(const unit of live){const control=btn('Unit '+unit+' · '+(UNIT_REGISTRY[unit]?.title??'Vocabulary'),()=>{if(selectedUnits.has(unit))selectedUnits.delete(unit);else selectedUnits.set(unit,'recent');control.setAttribute('aria-pressed',String(selectedUnits.has(unit)));redrawAges();invalidate();});control.setAttribute('aria-pressed','false');unitGrid.append(control);}
   }
+  unitSearch.oninput=()=>{for(const button of unitGrid.querySelectorAll('button[aria-pressed]'))button.hidden=!button.textContent.toLowerCase().includes(unitSearch.value.toLowerCase());};
   void discoverUnits();
   advanced.append(el('summary','Advanced cumulative weighting'),cumulativeLabel,el('p','Assign selected units to teaching periods and allocate percentages. Total must equal 100%.'),ages,wl,wpl,wol);
   pathway.onchange=invalidate;
@@ -139,7 +143,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    for(const word of rows){const label=el('label','Unit '+word.unit+' · '+word.term),box=el('input',null,{type:'checkbox'});box.value=word.id;box.checked=prior.has(word.id);box.onchange=updateTargetCount;label.prepend(box);targets.append(label);choices.push(box);}filterWords();updateTargetCount();});
   function filterWords(){for(const box of choices)box.parentElement.hidden=!box.parentElement.textContent.toLowerCase().includes(search.value.toLowerCase());}search.oninput=filterWords;
   const targetTools=el('div',null,{class:'assessment-toolbar'});targetTools.append(load,search,btn('Select all',()=>{for(const box of choices)if(!box.parentElement.hidden)box.checked=true;updateTargetCount();}),btn('Deselect all',()=>{for(const box of choices)box.checked=false;updateTargetCount();}));
-  panels[1].append(el('h3','Select vocabulary units'),unitGrid,pathwayLabel,advanced,el('h3','Optional exact words'),el('p','Leave all unchecked to sample automatically. If you select words, select exactly one per question.'),targetTools,targetCount,targets);
+  panels[1].append(el('h3','Select vocabulary units'),unitSearch,unitGrid,pathwayLabel,advanced,el('h3','Optional exact words'),el('p','Leave all unchecked to sample automatically. If you select words, select exactly one per question.'),targetTools,targetCount,targets);
   const total=()=>[spelling,meaning,context].reduce((n,x)=>n+Number(x.value),0),questionSummary=el('p',null,{class:'assessment-total'});
   function refreshCount(){questionSummary.textContent=total()+' questions · '+duration.value+' minutes';}for(const x of [spelling,meaning,context,duration])x.addEventListener('input',refreshCount);
   panels[2].append(el('h3','Question distribution'),el('p','Set a quantity to zero to omit that question type.'),sl,ml,cl,questionSummary);
@@ -158,19 +162,25 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    if(disposed||epoch!==viewEpoch)return;if(typeof result==='string')await report(result);else submit.disabled=false;
   };
  }
+ async function reuse(id,title){
+  const copied=await call({action:'copy',sessionId:id});if(typeof copied!=='string'||disposed)return;
+  if(title.startsWith(templatePrefix)){const result=await call({action:'teacher-report',sessionId:copied});if(!result)return;const edited=await call({action:'edit',sessionId:copied,title:title.slice(templatePrefix.length).slice(0,190)+' — copy',durationSeconds:result.durationSeconds,scheduledAt:null});if(!edited)return;}
+  await report(copied);
+ }
  async function report(id){
   clearInterval(timer);active=id;++viewEpoch;
   const r=await call({action:'teacher-report',sessionId:id});
   if(disposed||active!==id||!r)return;
-  body.replaceChildren(btn('All assessments',list),el('h2',r.title),el('p','Status: '+r.state));
+  body.replaceChildren(btn('All assessments',list),el('h2',r.title.startsWith(templatePrefix)?r.title.slice(templatePrefix.length):r.title),el('p',r.title.startsWith(templatePrefix)?'Saved template':'Status: '+r.state));
   const detail=el('div',null,{class:'assessment-summary'});for(const [label,value] of [['Questions',r.items.length],['Duration',r.durationSeconds/60+' min'],['Availability',r.scheduledAt?new Date(r.scheduledAt).toLocaleString('en-GB'):'Teacher controlled']]){const metric=el('article',null,{class:'assessment-stat'});metric.append(el('small',label),el('strong',String(value)));detail.append(metric);}body.append(detail);
   const transition={draft:['ready','Confirm moderated form'],ready:['live','Start assessment'],live:['closed','Close assessment'],closed:['released','Release results'],released:['archive','Archive assessment']}[r.state];
-  if(transition&&!r.archivedAt)body.append(btn(transition[1],async()=>{const updated=await call({action:'manage',sessionId:id,transition:transition[0]});if(updated)await report(id);},true));
-  body.append(btn('Reuse as new draft',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied==='string')await report(copied);}));
+  if(transition&&!r.archivedAt&&!r.title.startsWith(templatePrefix))body.append(btn(transition[1],async()=>{const updated=await call({action:'manage',sessionId:id,transition:transition[0]});if(updated)await report(id);},true));
+  body.append(btn('Reuse as new draft',()=>reuse(id,r.title)));
+  if(!r.title.startsWith(templatePrefix))body.append(btn('Save as template',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied!=='string')return;const updated=await call({action:'edit',sessionId:copied,title:templatePrefix+r.title.slice(0,200-templatePrefix.length),durationSeconds:r.durationSeconds,scheduledAt:null});if(updated)await templates();}));
   if(r.state==='draft'){
-   const edit=el('form',null,{class:'assessment-builder'});const [tl,t]=input('Edit title','text',r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});const [sc,sch]=input('Scheduled availability','datetime-local',r.scheduledAt?new Date(new Date(r.scheduledAt).getTime()-new Date(r.scheduledAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'');
+   const edit=el('form',null,{class:'assessment-builder'});const [tl,t]=input('Edit title','text',r.title.startsWith(templatePrefix)?r.title.slice(templatePrefix.length):r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});const [sc,sch]=input('Scheduled availability','datetime-local',r.scheduledAt?new Date(new Date(r.scheduledAt).getTime()-new Date(r.scheduledAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'');
    edit.append(tl,dl,sc,el('button','Save draft changes',{type:'submit'}));
-   edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:t.value,durationSeconds:Number(d.value)*60,scheduledAt:sch.value?new Date(sch.value).toISOString():null}))await report(id);};body.append(edit);
+   edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:r.title.startsWith(templatePrefix)?templatePrefix+t.value.slice(0,200-templatePrefix.length):t.value,durationSeconds:Number(d.value)*60,scheduledAt:sch.value?new Date(sch.value).toISOString():null}))await report(id);};body.append(edit);
    if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));phase.value=r.phase??'baseline';body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
   }
   body.append(el('h3','Private teacher question list'));
