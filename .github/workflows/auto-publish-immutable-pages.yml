@@ -1,0 +1,149 @@
+name: Automated immutable Pages deployment
+on:
+  workflow_run:
+    workflows:
+      - Vocabulary Builder CI
+      - Runtime Smoke
+      - Diagnostic exposure guard
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  evaluate-and-build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      decision: ${{ steps.eval.outputs.decision }}
+      code: ${{ steps.eval.outputs.code }}
+      target_sha: ${{ steps.eval.outputs.target_sha }}
+      previous_sha: ${{ steps.eval.outputs.previous_sha }}
+      previous_version: ${{ steps.eval.outputs.previous_version }}
+      target_version: ${{ steps.assemble.outputs.target_version }}
+      retained_version: ${{ steps.assemble.outputs.retained_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Evaluate release eligibility, CI gates and backend safeguards
+        id: eval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LIVE_SITE_URL: https://tobypottas-sketch.github.io/igcse-self-study-hub/
+          TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+        run: node scripts/release-automation.mjs
+      - name: Assemble immutable release with previous-release retention
+        id: assemble
+        if: steps.eval.outputs.decision == 'publish'
+        env:
+          TARGET: ${{ steps.eval.outputs.target_sha }}
+          PRIOR: ${{ steps.eval.outputs.previous_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ && "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$TARGET" HEAD
+          git merge-base --is-ancestor "$PRIOR" HEAD
+          mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
+          git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
+          git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
+          prior_builder="$RUNNER_TEMP/prior/scripts/build-immutable-release.mjs"
+          target_builder="$RUNNER_TEMP/target/scripts/build-immutable-release.mjs"
+          [[ -f "$prior_builder" ]] || prior_builder="$PWD/scripts/build-immutable-release.mjs"
+          [[ -f "$target_builder" ]] || target_builder="$PWD/scripts/build-immutable-release.mjs"
+          node "$prior_builder" "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          node "$target_builder" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output" \
+            --source-sha "$TARGET" \
+            --previous-sha "$PRIOR" \
+            --published-at "$PUBLISHED_AT"
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!/^[a-f0-9]{24}$/.test(manifest.version)) throw new Error("Invalid built version");
+            if (manifest.sourceCommitSha !== process.env.TARGET) throw new Error("sourceCommitSha mismatch");
+            if (manifest.previousSourceCommitSha !== process.env.PRIOR) throw new Error("previousSourceCommitSha mismatch");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `target_version=${manifest.version}\nretained_version=${manifest.retained[0] || ""}\n`);
+          ' "$RUNNER_TEMP/pages/release.json"
+      - uses: actions/configure-pages@v5
+        if: steps.eval.outputs.decision == 'publish'
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.eval.outputs.decision == 'publish'
+        with:
+          path: ${{ runner.temp }}/pages
+
+  deploy:
+    needs: evaluate-and-build
+    if: needs.evaluate-and-build.outputs.decision == 'publish'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify:
+    needs: [evaluate-and-build, deploy]
+    if: needs.evaluate-and-build.outputs.decision == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Independently verify deployed immutable production release
+        env:
+          LIVE_SITE_URL: https://tobypottas-sketch.github.io/igcse-self-study-hub/
+          EXPECTED_VERSION: ${{ needs.evaluate-and-build.outputs.target_version }}
+          EXPECTED_SOURCE_SHA: ${{ needs.evaluate-and-build.outputs.target_sha }}
+          EXPECTED_PREVIOUS_VERSION: ${{ needs.evaluate-and-build.outputs.retained_version }}
+        run: |
+          set -euo pipefail
+          if node scripts/verify-production-release.mjs \
+            --base-url "$LIVE_SITE_URL" \
+            --version "$EXPECTED_VERSION" \
+            --source-sha "$EXPECTED_SOURCE_SHA" \
+            --previous-version "$EXPECTED_PREVIOUS_VERSION" \
+            --attempts 15 \
+            --delay-ms 10000; then
+            {
+              echo "## Production Deployment Verified"
+              echo ""
+              echo "- **Status:** SUCCESS"
+              echo "- **Source Commit SHA:** \`${EXPECTED_SOURCE_SHA}\`"
+              echo "- **Release Version:** \`${EXPECTED_VERSION}\`"
+              echo "- **Retained Previous Release:** \`${EXPECTED_PREVIOUS_VERSION}\` (source \`${{ needs.evaluate-and-build.outputs.previous_sha }}\`)"
+              echo "- **Production URL:** ${LIVE_SITE_URL}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Production Verification FAILED"
+              echo ""
+              echo "- **Target SHA:** \`${EXPECTED_SOURCE_SHA}\` (version \`${EXPECTED_VERSION}\`)"
+              echo "- **Previous Verified SHA for Rollback:** \`${{ needs.evaluate-and-build.outputs.previous_sha }}\` (version \`${EXPECTED_PREVIOUS_VERSION}\`)"
+              echo "- **Recovery:** Inspect the verification diagnostics above. If safe with the deployed backend, dispatch \`publish-immutable-pages.yml\` in \`rollback\` mode targeting \`${{ needs.evaluate-and-build.outputs.previous_sha }}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

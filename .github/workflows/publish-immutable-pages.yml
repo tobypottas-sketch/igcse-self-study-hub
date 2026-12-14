@@ -2,14 +2,28 @@ name: Publish verified immutable Pages release
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Operation mode: publish (backend-verified/emergency) or rollback'
+        required: true
+        default: 'publish'
+        type: choice
+        options:
+          - publish
+          - rollback
       target_sha:
-        description: 'Verified target commit SHA (main history)'
+        description: 'Verified target commit SHA in main history (or rollback target SHA)'
         required: true
       previous_sha:
-        description: 'Previously published source commit SHA (main history)'
+        description: 'Previously published source commit SHA (leave blank to auto-resolve from live release.json)'
+        required: false
+        default: ''
+      backend_verified:
+        description: 'Confirm backend changes are deployed & compatible (required for backend releases or cross-backend rollback)'
         required: true
+        default: false
+        type: boolean
       confirmation:
-        description: 'Type VERIFIED to confirm backend and exact-head release gates'
+        description: 'Type VERIFIED to confirm manual release or rollback'
         required: true
 permissions:
   contents: read
@@ -21,6 +35,11 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.confirmation == 'VERIFIED'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      target_sha: ${{ steps.assemble.outputs.target_sha }}
+      previous_sha: ${{ steps.assemble.outputs.previous_sha }}
+      target_version: ${{ steps.assemble.outputs.target_version }}
+      retained_version: ${{ steps.assemble.outputs.retained_version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,30 +47,94 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Assemble verified target and previous release
+      - name: Validate SHAs, rollback compatibility and assemble immutable release
+        id: assemble
         env:
+          MODE: ${{ inputs.mode }}
           TARGET: ${{ inputs.target_sha }}
-          PRIOR: ${{ inputs.previous_sha }}
+          PRIOR_INPUT: ${{ inputs.previous_sha }}
+          BACKEND_VERIFIED: ${{ inputs.backend_verified }}
+          LIVE_SITE_URL: https://tobypottas-sketch.github.io/igcse-self-study-hub/
         run: |
           set -euo pipefail
-          [[ "$TARGET" =~ ^[0-9a-f]{40}$ && "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$TARGET" HEAD
+          PRIOR="$PRIOR_INPUT"
+          if [[ -z "$PRIOR" ]]; then
+            PRIOR="$(node --input-type=module -e '
+              import { execFileSync } from "node:child_process";
+              import { resolveLiveProductionSha, buildVersionForGitCommit } from "./scripts/release-automation.mjs";
+              const res = await fetch(process.env.LIVE_SITE_URL + "release.json?t=" + Date.now());
+              if (!res.ok) throw new Error("Unable to fetch live release.json");
+              const liveManifest = await res.json();
+              const commits = execFileSync("git", ["rev-list", "--first-parent", "-n", "25", "HEAD"], { encoding: "utf8" }).trim().split("\n");
+              const r = resolveLiveProductionSha({
+                liveManifest,
+                candidateCommits: commits,
+                buildVersionForCommit: sha => buildVersionForGitCommit(sha, process.cwd())
+              });
+              if (!r.ok) throw new Error(r.code + ": " + r.reason);
+              console.log(r.sourceCommitSha);
+            ')"
+          fi
+          [[ "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$PRIOR" HEAD
+
+          if [[ "$MODE" == "rollback" ]]; then
+            node --input-type=module -e '
+              import { execFileSync } from "node:child_process";
+              import { planRollback } from "./scripts/release-automation.mjs";
+              const target = process.env.TARGET;
+              const live = process.env.PRIOR;
+              const changed = execFileSync("git", ["diff", "--name-only", `${target}..${live}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+              const plan = planRollback({
+                rollbackTargetSha: target,
+                liveSourceSha: live,
+                isTargetAncestorOfHead: true,
+                isLiveAncestorOfHead: true,
+                changedFilesBetweenTargetAndLive: changed,
+                backendCompatibleOverride: process.env.BACKEND_VERIFIED === "true"
+              });
+              if (!plan.ok) {
+                console.error(plan.code + ": " + plan.reason);
+                process.exit(1);
+              }
+            '
+          fi
+
           mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
           git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
           git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
-          # Rebuild with the builder that actually belonged to each verified source commit.
-          # The first legacy release has no builder; use the transition builder in that case.
           prior_builder="$RUNNER_TEMP/prior/scripts/build-immutable-release.mjs"
           target_builder="$RUNNER_TEMP/target/scripts/build-immutable-release.mjs"
           [[ -f "$prior_builder" ]] || prior_builder="$PWD/scripts/build-immutable-release.mjs"
           [[ -f "$target_builder" ]] || target_builder="$PWD/scripts/build-immutable-release.mjs"
           node "$prior_builder" "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
-          node "$target_builder" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          # Always run current metadata-aware builder when target builder supports --source-sha; legacy targets gracefully accept positional args.
+          if grep -q -- '--source-sha' "$target_builder"; then
+            node "$target_builder" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output" \
+              --source-sha "$TARGET" \
+              --previous-sha "$PRIOR" \
+              --published-at "$PUBLISHED_AT"
+          else
+            node "$target_builder" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+          fi
+          node -e '
+            const fs = require("node:fs");
+            const m = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, [
+              `target_sha=${process.env.TARGET}`,
+              `previous_sha=${process.env.PRIOR}`,
+              `target_version=${m.version}`,
+              `retained_version=${(m.retained && m.retained[0]) || ""}`
+            ].join("\n") + "\n");
+          ' "$RUNNER_TEMP/pages/release.json"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/pages
+
   deploy:
     needs: build
     runs-on: ubuntu-24.04
@@ -64,3 +147,29 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: [build, deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Independently verify deployed release
+        env:
+          LIVE_SITE_URL: https://tobypottas-sketch.github.io/igcse-self-study-hub/
+          EXPECTED_VERSION: ${{ needs.build.outputs.target_version }}
+          EXPECTED_PREVIOUS_VERSION: ${{ needs.build.outputs.retained_version }}
+        run: |
+          set -euo pipefail
+          node scripts/verify-production-release.mjs \
+            --base-url "$LIVE_SITE_URL" \
+            --version "$EXPECTED_VERSION" \
+            --previous-version "$EXPECTED_PREVIOUS_VERSION" \
+            --attempts 15 \
+            --delay-ms 10000

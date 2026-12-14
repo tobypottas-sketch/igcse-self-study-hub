@@ -16,8 +16,11 @@ const moduleRefs = /((?:\b(?:import|export)\s+(?:[^;\n]*?\bfrom\s*)?|\bimport\s*
 export function canonicalizeImports(source){
  return source.replace(moduleRefs,(_m,before,path,after)=>before+path+after);
 }
-export function buildRelease({root,output,retain=[]}){
+const validSha = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+export function buildRelease({root,output,retain=[],sourceCommitSha=null,previousSourceCommitSha=null,publishedAt=null}){
  root=resolve(root);output=resolve(output);
+ if(sourceCommitSha!==null&&!validSha(sourceCommitSha))throw Error('Invalid sourceCommitSha: expected 40-character lowercase hex SHA.');
+ if(previousSourceCommitSha!==null&&!validSha(previousSourceCommitSha))throw Error('Invalid previousSourceCommitSha: expected 40-character lowercase hex SHA.');
  if(output===root||output.startsWith(root+'/src/')||output.startsWith(root+'/content/')||output.startsWith(root+'/assets/'))throw Error('Use an isolated output directory.');
  if(existsSync(output)&&readdirSync(output).length)throw Error('Release output must be empty; refusing stale retained files.');
  if(retain.length>1)throw Error('Only one previous active release may be retained.');
@@ -76,14 +79,28 @@ export function buildRelease({root,output,retain=[]}){
    if(awarenessSource) html=html.replace(/<\/head>/i,()=>'<meta name="hub-release" content="'+version+'">\n<script>\n'+awarenessSource+'\n</script>\n</head>');
    write(path,html);
  }
- write(base+'/release.json',JSON.stringify({version,files:published},null,2)+'\n');
- write('release.json',JSON.stringify({version,retained:[...retained],entryPages:entries},null,2)+'\n');
+ const releaseMetadata = {
+   ...(sourceCommitSha ? { sourceCommitSha } : {}),
+   ...(previousSourceCommitSha ? { previousSourceCommitSha } : {}),
+   ...(publishedAt ? { publishedAt } : {})
+ };
+ write(base+'/release.json',JSON.stringify({version,...releaseMetadata,files:published},null,2)+'\n');
+ write('release.json',JSON.stringify({version,...releaseMetadata,retained:[...retained],entryPages:entries},null,2)+'\n');
  function size(dir){return readdirSync(dir,{withFileTypes:true}).reduce((total,entry)=>total+(entry.isDirectory()?size(join(dir,entry.name)):statSync(join(dir,entry.name)).size),0);}
  const bytes=size(output);if(bytes>900000000)throw Error('Pages candidate exceeds conservative 900 MB published-site budget: '+bytes);
- return {version,files:paths.length,entries:entries.length,retained:retained.size,bytes};
+ return {version,...releaseMetadata,files:paths.length,entries:entries.length,retained:retained.size,bytes};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const [root,output,...retain]=process.argv.slice(2);
- if(!root||!output)throw Error('Usage: node scripts/build-immutable-release.mjs SOURCE OUTPUT [PREVIOUS_OUTPUT...]');
- console.log(JSON.stringify(buildRelease({root,output,retain})));
+ const args=process.argv.slice(2);
+ let sourceCommitSha=null,previousSourceCommitSha=null,publishedAt=null;
+ const positional=[];
+ for(let i=0;i<args.length;i++){
+   if(args[i]==='--source-sha'&&args[i+1]){sourceCommitSha=args[++i];continue;}
+   if(args[i]==='--previous-sha'&&args[i+1]){previousSourceCommitSha=args[++i];continue;}
+   if(args[i]==='--published-at'&&args[i+1]){publishedAt=args[++i];continue;}
+   positional.push(args[i]);
+ }
+ const [root,output,...retain]=positional;
+ if(!root||!output)throw Error('Usage: node scripts/build-immutable-release.mjs SOURCE OUTPUT [PREVIOUS_OUTPUT...] [--source-sha SHA] [--previous-sha SHA] [--published-at ISO]');
+ console.log(JSON.stringify(buildRelease({root,output,retain,sourceCommitSha,previousSourceCommitSha,publishedAt})));
 }
