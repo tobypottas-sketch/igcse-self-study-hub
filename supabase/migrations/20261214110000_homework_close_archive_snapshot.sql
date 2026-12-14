@@ -25,7 +25,7 @@ AS $function$
     where (p_assignment is null or a.id = p_assignment)
       and (p_class is null or a.class_id = p_class)
       and case when actor.role = 'student' then
-        a.cancelled_at is null and exists (
+        exists (
           select 1 from public.homework_recipients r where r.student_id = actor.id and r.assignment_id = a.id)
       else not p_count_only and private.homework_can_manage(a.class_id, a.owner_id) end
       and (not p_count_only or (a.archived_at is null and exists (
