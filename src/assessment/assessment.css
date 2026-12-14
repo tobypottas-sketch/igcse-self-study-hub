@@ -117,3 +117,83 @@
 @media print{@page{size:A4;margin:14mm}.assessment-toolbar,.assessment-steps,.assessment-centre header button{display:none!important}.assessment-centre{padding:0;margin:0;color:#193448;max-width:none}.assessment-impact-grid{display:block}.assessment-impact-card{margin:12px 0;break-inside:avoid}.assessment-methods>*{display:block!important}.assessment-synthetic-warning{border:2px solid #b58222}.assessment-evidence-note{break-inside:avoid}}
 
 .assessment-row-actions{display:flex;align-items:center;gap:6px;justify-content:flex-end}.assessment-actions{position:relative}.assessment-actions summary{list-style:none;cursor:pointer;border:1px solid #c8d5dc;border-radius:8px;padding:8px 12px;line-height:22px;font-weight:700}.assessment-actions summary::-webkit-details-marker{display:none}.assessment-actions[open]>button{position:absolute;right:0;top:calc(100% + 4px);z-index:5;width:max-content!important;box-shadow:0 5px 20px #19344826}.assessment-actions>summary:focus-visible{outline:3px solid #12806f;outline-offset:2px}@media(max-width:600px){.assessment-row-actions{grid-column:1/-1;justify-content:flex-end}}
+
+/* Signature Edition — scoped shared assessment presentation. */
+.assessment-centre,.assessment-sandbox-shell{--ac-navy:#10283d;--ac-teal:#095c55;--ac-line:#d9e2e7;--ac-muted:#536577;--ac-surface:#f8f7f5;--ac-mint:#d9f3e9;--ac-sky:#e5f0f7;--ac-lavender:#e7eafb;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
+.assessment-sandbox-shell{max-width:1440px;background:var(--ac-surface);border-radius:22px;padding:clamp(16px,2.4vw,32px)}
+.assessment-sandbox-nav{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#10283d 0%,#095c55 100%);border-radius:18px;padding:24px 28px;box-shadow:0 12px 28px #10283d1c}
+.assessment-sandbox-nav:before,.assessment-sandbox-nav:after{content:"";position:absolute;z-index:-1;pointer-events:none;border:42px solid #a5dfd41c;border-radius:50%;width:440px;height:220px;right:-100px;top:-130px;transform:rotate(-24deg)}
+.assessment-sandbox-nav:after{right:-160px;top:-90px;border-width:24px}
+.assessment-sandbox-title h1{font-size:clamp(25px,3vw,32px);letter-spacing:-.035em;font-weight:700;line-height:1.15}
+.assessment-sandbox-title small{font-size:12px;letter-spacing:.035em;text-transform:none;color:#d9f3e9}
+.assessment-sandbox-nav button{border-radius:12px;min-height:44px;padding:10px 16px;background:#ffffff12;border-color:#ffffff66}
+.assessment-sandbox-nav button[aria-pressed=true]{background:#d9f3e9;color:#10283d;border-color:#d9f3e9}
+.assessment-centre{background:var(--ac-surface);border:1px solid var(--ac-line);border-radius:18px;box-shadow:0 8px 30px #10283d09;padding:clamp(16px,2.3vw,32px)}
+.assessment-teacher{max-width:1440px}
+.assessment-centre h1{font-size:clamp(25px,3vw,30px);font-weight:700;letter-spacing:-.035em}
+.assessment-centre h2{font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-.025em;margin:24px 0 10px}
+.assessment-centre h3{font-size:17px;line-height:1.3;font-weight:650;letter-spacing:-.012em}
+.assessment-centre p{font-size:15px;line-height:1.5;color:var(--ac-muted)}
+.assessment-teacher header{border-bottom-color:var(--ac-line);padding-bottom:18px}
+.assessment-centre button:not(.vocab-button),.assessment-centre button.vocab-button{min-height:44px;border-radius:10px;padding:10px 15px;font-size:14px;font-weight:650;line-height:1.35;transition:background .15s,border-color .15s,box-shadow .15s}
+.assessment-centre button.assessment-primary,.assessment-centre button.vocab-button--primary{background:#095c55;border-color:#095c55;color:white;box-shadow:0 3px 8px #095c5520}
+.assessment-centre button.assessment-primary:hover:not(:disabled),.assessment-centre button.vocab-button--primary:hover:not(:disabled){background:#074a45;border-color:#074a45;filter:none}
+.assessment-centre button.assessment-secondary,.assessment-centre button:not(.vocab-button):not(.assessment-primary){border-color:#b9c8d1;color:var(--ac-navy);background:white}
+.assessment-centre :focus-visible,.assessment-sandbox-nav :focus-visible{outline:3px solid #12806f;outline-offset:3px}
+.assessment-centre select,.assessment-teacher input:not([type=checkbox]),.assessment-sandbox-class select{min-height:44px;border-radius:10px;border-color:#b8c8d1;background:white;color:var(--ac-navy);font-size:15px}
+.assessment-class-control{width:min(100%,268px)}
+.assessment-toolbar{gap:12px;margin:18px 0}
+.assessment-stat,.assessment-history-card,.assessment-question,.assessment-impact-card,.assessment-wizard,.assessment-review>div{background:#fff;border:1px solid var(--ac-line);border-radius:16px;box-shadow:0 4px 14px #10283d08}
+.assessment-stat{padding:18px;position:relative;overflow:hidden;isolation:isolate}
+.assessment-stat:after{content:"";position:absolute;z-index:-1;right:-25px;bottom:-40px;width:115px;height:100px;border-radius:50%;background:var(--ac-mint)}
+.assessment-stat:nth-child(even):after{background:var(--ac-sky)}
+.assessment-stat strong{font-size:28px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.assessment-stat small,.assessment-history-card small{font-size:13px;color:var(--ac-muted)}
+.assessment-history-card{padding:16px 18px}
+.assessment-empty{background:#fff;border-radius:18px;padding:36px 20px}
+.assessment-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:20px 0 30px}
+.assessment-template-card{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px;min-width:0;margin:0!important;background:#fff;border:1px solid var(--ac-line);border-radius:18px;box-shadow:0 8px 22px #10283d0c}
+.assessment-template-card:after{content:"";position:absolute;z-index:-1;pointer-events:none;width:180px;height:130px;bottom:-72px;right:-35px;background:var(--ac-mint);border-radius:50%;transform:rotate(-24deg)}
+.assessment-template-card:nth-child(3n):after{background:var(--ac-lavender)}
+.assessment-template-card:nth-child(3n+2):after{background:var(--ac-sky)}
+.assessment-template-card h3{margin:0;font-size:18px;overflow-wrap:anywhere}
+.assessment-template-card p{margin:0;font-size:14px}
+.assessment-template-card .assessment-template-meta{font-size:13px;font-weight:600;margin:4px 0 12px}
+.assessment-template-card button{margin-top:auto!important}
+.assessment-icon-tile{width:44px;height:44px;border-radius:12px;display:inline-grid;place-items:center;background:var(--ac-mint);color:var(--ac-teal);flex:none}
+.assessment-icon-tile svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.assessment-template-card:nth-child(3n) .assessment-icon-tile{background:var(--ac-lavender);color:#384679}
+.assessment-template-card:nth-child(3n+2) .assessment-icon-tile{background:var(--ac-sky);color:#24576d}
+.assessment-wizard{overflow:visible}
+.assessment-steps{gap:8px;padding:14px;border-radius:16px 16px 0 0;background:#edf2f2}
+.assessment-steps button{flex:1;min-width:0}
+.assessment-stage{padding:clamp(16px,2.5vw,30px);gap:18px}
+.assessment-presets{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.assessment-presets button{display:flex;align-items:center;gap:10px;padding:12px!important;min-height:74px!important}
+.assessment-presets button .assessment-icon-tile{width:36px;height:36px}
+.assessment-centre button[aria-pressed=true],.assessment-centre button[aria-current=step]{background:#d9f3e9!important;border-color:#095c55!important;color:#095c55!important;box-shadow:inset 0 0 0 1px #095c55}
+.assessment-units{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.assessment-units button{padding:14px!important;min-height:60px!important}
+.assessment-targets{border-color:var(--ac-line);border-radius:14px;padding:16px;max-height:340px}
+.assessment-targets label{background:#f8f7f5;border-radius:8px;padding:9px}
+.assessment-targets label:has(input:checked){background:#d9f3e9}
+.assessment-advanced,.assessment-methods{border-radius:12px;background:#f1f5f5;padding:16px}
+.assessment-wizard-footer{padding:16px;border-radius:0 0 16px 16px}
+.assessment-total{background:#d9f3e9;border-radius:12px;padding:16px}
+.assessment-impact-grid{gap:16px}
+.assessment-impact-card{padding:20px}
+.assessment-chart-row{gap:7px;margin:10px 0}
+.assessment-chart-row meter{height:18px}
+.assessment-chart-row meter::-webkit-meter-bar{background:#e5f0f7;border:0;border-radius:8px}
+.assessment-chart-row meter::-webkit-meter-optimum-value{background:#095c55;border-radius:8px}
+.assessment-centre:not(.assessment-teacher){max-width:900px}
+.assessment-centre:not(.assessment-teacher) header{background:linear-gradient(115deg,#10283d,#095c55);color:white;padding:20px;border-radius:14px}
+.assessment-centre:not(.assessment-teacher) header h1{color:white}
+.assessment-clock{background:#d9f3e9;color:#095c55;border-radius:12px;padding:10px 16px;font-variant-numeric:tabular-nums}
+.assessment-student-progress{padding:16px;background:white;border:1px solid var(--ac-line);border-radius:14px}
+.assessment-centre:not(.assessment-teacher) .assessment-question{padding:20px;gap:14px}
+.assessment-question input{border-radius:10px;border-color:#b8c8d1}
+@media(max-width:1050px){.assessment-template-grid,.assessment-presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.assessment-template-grid,.assessment-presets{grid-template-columns:1fr}.assessment-sandbox-nav{padding:18px}.assessment-stage{grid-template-columns:1fr}.assessment-template-card{padding:18px}.assessment-steps button{flex:1 1 40%}.assessment-centre{padding:16px}.assessment-stat strong{font-size:23px}}
+@media(prefers-reduced-motion:reduce){.assessment-centre *, .assessment-sandbox-nav *{transition:none!important;animation:none!important}}
+@media print{.assessment-centre,.assessment-sandbox-shell{background:white;box-shadow:none;border:0;padding:0}.assessment-stat:after,.assessment-template-card:after{display:none}.assessment-stat,.assessment-impact-card{box-shadow:none;break-inside:avoid}}
