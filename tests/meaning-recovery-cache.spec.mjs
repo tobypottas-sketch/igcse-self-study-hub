@@ -28,6 +28,7 @@ const releaseModules = new Map([
   ['src/vocabulary/foundational-interactions.js','durable-p0-v1'],
   ['src/views/login.js', 'public-demo-v1'],
   ['src/return-target.js', null],
+  ['src/admin/classes.js', null],
   ['src/views/admin.js', 'numbered-merits-v2'],
   ['src/vocabulary/merit-awards.js', adaptiveVersion + '-numbered-merits-v2'],
   ['src/reporting/usage-link.js', 'unified-reporting-v1'],
@@ -79,6 +80,7 @@ const releaseModules = new Map([
   ['src/vocabulary/games/games-data-unit-11.js', null],
   ['src/vocabulary/games/games-data-unit-12.js', null],
   ['src/vocabulary/games/games-data-unit-13.js', null],
+  ['src/vocabulary/games/games-data-unit-14.js', null],
   ['src/vocabulary/unit-themes.js', null]
 ]);
 const edgeOnly = 'src/vocabulary/merit-atomic-evaluation.js';
