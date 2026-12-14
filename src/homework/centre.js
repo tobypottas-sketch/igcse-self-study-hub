@@ -34,7 +34,7 @@ const completedOf = summary => countOf(summary,'completed') + countOf(summary,'c
 const rateOf = summary => countOf(summary,'assigned') ? Math.round(100 * completedOf(summary) / countOf(summary,'assigned')) : 0;
 const isCurrent = a => !a.archived_at && !a.cancelled_at;
 const needsAttention = s => ['overdue','not_started','in_progress'].includes(s.status);
-const eligibleRecipient = (assignment, student) => !isCurrent(assignment) || (student.current_eligible !== false && student.active !== false && !student.transferred_at);
+const eligibleRecipient = (assignment, student) => student.current_eligible !== false && (!isCurrent(assignment) || (student.active !== false && !student.transferred_at));
 const populationNote = summary => Number.isInteger(summary?.originally_assigned) && summary.originally_assigned !== summary.assigned ? `${summary.originally_assigned} originally assigned · ${countOf(summary,'inactive')} inactive · ${countOf(summary,'transferred')} transferred · ${countOf(summary,'excluded')} excluded in total` : '';
 const statusRank = s => ({overdue:0,not_started:1,in_progress:2,completed_late:3,completed:4}[s] ?? 5);
 const assignmentStatus = a => a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
@@ -528,7 +528,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       </div>
       <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
       <tbody>${students.map(student => `<tr data-status="${h(student.status)}" data-eligible="${eligibleRecipient(assignment,student)}">
-        <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred', !eligibleRecipient(assignment,student) && 'Excluded from current totals'].filter(Boolean).join(' · '))}</small></th>
+        <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred', !eligibleRecipient(assignment,student) && (isCurrent(assignment) ? 'Excluded from current totals' : 'Excluded at closure')].filter(Boolean).join(' · '))}</small></th>
         <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target)}</td>
         <td data-label="Status"><span class="hw-status" data-state="${h(student.status)}">${h(labels[student.status] ?? 'Unavailable')}</span></td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
