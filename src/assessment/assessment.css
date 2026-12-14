@@ -267,3 +267,84 @@
 @media(max-width:950px){.assessment-moderation-layout{grid-template-columns:1fr}.assessment-moderation-summary{grid-row:1}}
 @media(max-width:760px){.assessment-moderation-item{grid-template-columns:1fr}.assessment-moderation-panel{padding:12px}}
 @media print{.assessment-impact-grid,.assessment-impact-metrics{display:block}.assessment-impact-metrics .assessment-stat{break-inside:avoid;display:block;padding:10px;margin-bottom:8px}.assessment-stat .assessment-icon-tile{display:none}}
+
+/* Signature refinement: evidence, private moderation and learner focus. */
+.assessment-impact-dashboard{display:grid;gap:18px;min-width:0}
+.assessment-impact-heading{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.assessment-impact-heading>div{flex:1;min-width:180px}
+.assessment-impact-heading h2{margin:0;font-size:clamp(26px,3vw,36px);letter-spacing:-.035em}
+.assessment-impact-heading p{margin:4px 0;font-size:14px;color:var(--ac-muted)}
+.assessment-impact-dashboard .assessment-impact-metrics{gap:12px;margin:0}
+.assessment-impact-dashboard .assessment-stat{display:grid;grid-template-columns:38px minmax(0,1fr);gap:6px 10px;padding:17px;align-items:center;min-height:126px}
+.assessment-impact-dashboard .assessment-stat .assessment-icon-tile{grid-row:1/3;width:38px;height:38px}
+.assessment-impact-dashboard .assessment-stat strong{grid-column:2;line-height:1.1;font-size:clamp(20px,2.5vw,32px);letter-spacing:-.035em}
+.assessment-impact-dashboard .assessment-stat small:last-child{grid-column:1/-1;font-size:12px}
+.assessment-impact-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
+.assessment-impact-panel{min-width:0;background:#fff;border:1px solid var(--ac-line);border-radius:18px;padding:20px;box-shadow:0 5px 14px #10283d0a}
+.assessment-impact-panel>h3{margin:0;font-size:19px;letter-spacing:-.02em}
+.assessment-impact-panel .assessment-impact-subtitle{margin:4px 0 18px;color:var(--ac-muted);font-size:13px}
+.assessment-impact-panel .assessment-impact-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:0}
+.assessment-impact-panel .assessment-impact-card{margin:0;padding:14px;border:1px solid var(--ac-line);border-radius:12px;background:#f8fbfa;box-shadow:none;min-width:0}
+.assessment-impact-panel .assessment-impact-card h3{font-size:15px;overflow-wrap:anywhere}
+.assessment-impact-panel .assessment-impact-card p{font-size:12px;color:var(--ac-muted);margin:0}
+.assessment-impact-panel .assessment-chart-row{min-width:0;gap:6px}
+.assessment-impact-panel .assessment-chart-row span{font-size:12px}
+.assessment-impact-panel .assessment-chart-row meter{height:14px}
+.assessment-impact-panel .assessment-chart-row meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,#138577,#095c55)}
+.assessment-impact-panel select{width:100%;margin-bottom:12px}
+.assessment-impact-dashboard .assessment-methods{margin:0;background:#fff;border:1px solid var(--ac-line);border-radius:16px;padding:18px 22px}
+.assessment-impact-dashboard .assessment-methods summary{font-size:18px;font-weight:750;color:var(--ac-navy);cursor:pointer}
+.assessment-impact-dashboard .assessment-methods p{font-size:13px;line-height:1.6;margin:8px 0;color:var(--ac-muted)}
+.assessment-impact-dashboard .assessment-evidence-note{margin:0;font-size:13px;color:var(--ac-muted)}
+.assessment-moderation-layout{gap:20px;grid-template-columns:minmax(0,2.8fr) minmax(240px,1fr)}
+.assessment-moderation-panel{padding:22px}
+.assessment-moderation-heading{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.assessment-moderation-heading h3,.assessment-moderation-heading p{margin:0}
+.assessment-moderation-heading h3{font-size:20px;letter-spacing:-.025em}
+.assessment-moderation-heading p{font-size:13px;color:var(--ac-muted)}
+.assessment-moderation-item{grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);background:#fff;padding:20px;border:1px solid var(--ac-line);border-radius:14px;box-shadow:0 3px 12px #10283d08}
+.assessment-moderation-overview{padding-right:16px;border-right:1px solid var(--ac-line);gap:9px}
+.assessment-moderation-overview strong{font-size:19px;line-height:1.35;color:var(--ac-navy)}
+.assessment-moderation-kicker{justify-self:start;font-size:11px;padding:6px 10px;background:var(--ac-mint);border-radius:999px}
+.assessment-accepted-answer{padding:9px 12px;border-radius:9px;background:#e8f8f1;color:#095c55;font-weight:650;font-size:13px}
+.assessment-moderation-fields{gap:10px}
+.assessment-moderation-fields label{font-size:12px}
+.assessment-moderation-fields button{justify-self:end;margin:0}
+.assessment-moderation-summary{position:sticky;top:12px}
+.assessment-moderation-metric strong{font-variant-numeric:tabular-nums;color:var(--ac-navy)}
+.assessment-moderation-summary .assessment-privacy-note{margin-top:18px;line-height:1.5;font-size:13px}
+.assessment-student-signature header small{font-size:11px;letter-spacing:.1em;color:#c4eee3;font-weight:750}
+.assessment-student-signature header h1{margin-top:5px}
+.assessment-student-signature .assessment-clock:empty{display:none}
+.assessment-student-signature .assessment-clock:not(:empty):after{content:' remaining';font-size:12px}
+.assessment-student-signature .assessment-questions{min-width:0;background:#fff;border:1px solid var(--ac-line);border-radius:20px;padding:clamp(14px,3vw,28px);box-shadow:0 6px 24px #10283d0b}
+.assessment-student-signature .assessment-questions .assessment-question{background:#fff;border:0;box-shadow:none;gap:20px;padding:18px 8px 30px;min-height:260px}
+.assessment-student-signature .assessment-question[hidden]{display:none!important}
+.assessment-student-kicker{color:var(--ac-teal);font-weight:750;letter-spacing:.08em;border-bottom:1px solid var(--ac-line);padding-bottom:14px}
+.assessment-student-signature .assessment-question label{font-size:clamp(22px,2.6vw,32px)!important;line-height:1.35;overflow-wrap:anywhere}
+.assessment-student-hint{font-size:16px;color:var(--ac-muted);margin:0}
+.assessment-student-signature .assessment-question input{border:2px solid #7dada6;border-radius:12px;min-height:62px;padding:16px;color:var(--ac-navy)}
+.assessment-student-signature .assessment-question input:focus{border-color:var(--ac-teal)}
+.assessment-student-signature .assessment-student-progress{display:grid;gap:10px;border-radius:20px}
+.assessment-student-progress small{font-size:11px;font-weight:750;letter-spacing:.06em;color:var(--ac-muted)}
+.assessment-student-time{font-size:36px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ac-navy)}
+.assessment-student-rule{height:1px;background:var(--ac-line);margin:9px 0}
+.assessment-student-progress h3,.assessment-student-progress p{margin:0}
+.assessment-student-progress progress{width:100%;height:12px;accent-color:#095c55}
+.assessment-student-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.assessment-student-dots span{width:10px;height:10px;background:#e1e7e7;border-radius:50%;box-sizing:border-box}
+.assessment-student-dots .answered{background:#095c55}
+.assessment-student-dots .current{background:white;border:2px solid #095c55}
+.assessment-student-nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--ac-line);padding-top:16px}
+.assessment-student-nav button{margin:0!important;flex:0 1 auto}
+.assessment-student-nav button:first-child{margin-right:auto!important}
+.assessment-student-nav button:disabled{opacity:.45;cursor:default}
+@media(max-width:1050px){.assessment-impact-panels{grid-template-columns:repeat(2,minmax(0,1fr))}.assessment-impact-panel:last-child{grid-column:1/-1}}
+@media(max-width:950px){.assessment-moderation-layout{grid-template-columns:1fr}.assessment-moderation-summary{position:static}}
+@media(max-width:760px){.assessment-impact-panels{grid-template-columns:1fr}.assessment-impact-panel:last-child{grid-column:auto}.assessment-impact-panel,.assessment-moderation-panel{padding:14px}.assessment-impact-dashboard .assessment-stat{grid-template-columns:1fr;padding:12px;min-height:110px}.assessment-impact-dashboard .assessment-stat .assessment-icon-tile,.assessment-impact-dashboard .assessment-stat strong,.assessment-impact-dashboard .assessment-stat small:last-child{grid-column:1;grid-row:auto}.assessment-moderation-item{grid-template-columns:1fr;padding:14px}.assessment-moderation-overview{border-right:0;border-bottom:1px solid var(--ac-line);padding:0 0 12px}.assessment-student-signature .assessment-questions .assessment-question{min-height:210px}.assessment-student-nav button{flex:1 1 120px}.assessment-student-nav button:first-child{margin-right:0!important}}
+@media print{.assessment-impact-panels{display:block}.assessment-impact-panel{break-inside:avoid;margin-bottom:12px}}
+
+.assessment-impact-actions{display:flex;flex-wrap:wrap;gap:6px;flex:0 1 auto!important;min-width:0!important}
+.assessment-impact-actions button{margin:0}
+.assessment-impact-breakdown summary{cursor:pointer;font-size:12px;color:var(--ac-teal);font-weight:650}
+.assessment-impact-breakdown .assessment-chart-row{margin-top:9px}

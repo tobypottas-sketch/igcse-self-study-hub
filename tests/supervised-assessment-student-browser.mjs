@@ -11,6 +11,12 @@ try{
   await page.getByRole('button',{name:'Start assessment'}).click();
   const field=page.getByLabel('Word 1');
   await field.fill('sample');
+  await page.getByRole('button',{name:'Next question'}).click();
+  await page.getByLabel('Type the word matching the definition.').fill('example');
+  await page.getByRole('button',{name:'Previous'}).click();
+  assert.equal(await field.inputValue(),'sample');
+  assert.equal(await page.getByRole('progressbar').getAttribute('aria-label'),'Questions answered');
+  assert.equal(await page.locator('progress').evaluate(p=>p.value),2);
   await page.screenshot({path:'test-results/assessment/'+engine.name()+'-05-student-'+width+'.png',fullPage:true});
   assert.equal(await field.getAttribute('spellcheck'),'false');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -45,7 +51,7 @@ try{
   await teacher.getByRole('button',{name:'All assessments'}).click();
   await teacher.getByRole('button',{name:'Educational impact'}).click();
   await teacher.getByRole('button',{name:'Explore populated example dashboard'}).click();
-  await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();await capture('06-impact');
+  await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();assert.equal(await teacher.locator('.assessment-impact-panel').count(),3);await capture('06-impact');
   await teacher.close();
  }
 }finally{await browser.close();}
