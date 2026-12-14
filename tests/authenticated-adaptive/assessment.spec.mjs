@@ -133,14 +133,14 @@ test('authenticated teacher and student browser journey using real transport and
  }finally{await browser.close();}
 });
 
-test('actual Administrator Sandbox entry: full shared teacher and student workspaces with isolated hosted-style transport',{timeout:180000},async()=>{
- const {chromium}=await import('playwright');
+for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox entry: '+engine+' full shared workspaces and isolated transport',{timeout:240000},async()=>{
+ const playwright=await import('playwright');
  const {readFile,mkdir}=await import('node:fs/promises');
  const {resolve,extname}=await import('node:path');
- const administrator=await profile('parity-admin','admin');
+ const administrator=await profile('parity-admin-'+engine,'admin');
  const sandbox=createAssessmentHandler({enabled:true,sandboxOnly:true,authClient,adminClient:admin,allowedOrigin:'http://localhost:4180'});
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
- const dir=resolve('test-results/assessment-parity');await mkdir(dir,{recursive:true});
+ const browser=await playwright[engine].launch({headless:true,...(engine==='chromium'?{args:['--no-sandbox']}:{})});
+ const dir=resolve('test-results/assessment-parity',engine);await mkdir(dir,{recursive:true});
  const root=resolve('.');
  try{
   const page=await browser.newPage({viewport:{width:1360,height:900},acceptDownloads:true});
@@ -163,7 +163,7 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
    try{return route.fulfill({contentType:types[extname(file)]??'application/octet-stream',body:await readFile(file)});}catch{return route.fulfill({status:404,body:'not found'});}
   });
   await page.goto('http://localhost:4180/login-test');
-  await page.evaluate(async()=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);});
+  await page.evaluate(async engine=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin-'+engine+'@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);},engine);
   await page.goto('http://localhost:4180/admin-sandbox.html');
   await page.getByRole('button',{name:'Assessment Centre sandbox'}).click();
   await page.getByRole('heading',{name:'Assessment history'}).waitFor();
@@ -177,6 +177,7 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.screenshot({path:dir+'/builder-details-desktop.png',fullPage:true});
   await page.getByLabel('Title',{exact:true}).fill('Parity spelling');
   await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByLabel('Search vocabulary units').fill('transport');
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
   await page.getByLabel('Vocabulary pathway (target pool)').selectOption('spelling_recall');
   await page.getByRole('button',{name:'Load words from selected units'}).click();
@@ -204,6 +205,9 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByLabel('Word 1').fill(teacherWord);
   await page.screenshot({path:dir+'/student-desktop.png',fullPage:true});
+  await page.setViewportSize({width:768,height:1024});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.screenshot({path:dir+'/student-tablet.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:dir+'/student-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -227,6 +231,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
   await page.getByRole('button',{name:'Save item'}).click();
   await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.getByRole('button',{name:'Save as template'}).click();
+  await page.getByRole('heading',{name:'Assessment templates'}).waitFor();
+  await page.getByRole('button',{name:'Edit template'}).click();
+  await page.getByRole('button',{name:'Save draft changes'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Confirm moderated form'}).count(),0);
   await page.getByRole('button',{name:'All assessments'}).click();
   await page.getByRole('button',{name:'Student experience'}).click();
   await page.getByRole('button',{name:/Parity spelling edited · Submitted/}).click();
