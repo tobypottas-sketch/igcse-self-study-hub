@@ -93,6 +93,16 @@ export async function bootApp(clientOverride = null) {
   // Detached DOM preserves controls and avoids duplicate IDs or hidden selectors.
   const renderedReports=new Map();
   const clearRenderedReports=()=>renderedReports.clear();
+  const invalidateRosterReporting=()=>{
+    activityLoadPromise=null;
+    activityGeneration++;
+    progressGeneration++;
+    clearReportingData();
+    clearRenderedReports();
+    progressState=null;
+    if(cachedHomeState)cachedHomeState={...cachedHomeState,activityDashboard:null};
+    currentState={...currentState,activityDashboard:null};
+  };
   const reportIdentity=()=>JSON.stringify([currentState.profile?.id,currentState.profile?.role,progressState?.scope]);
   const saveRenderedReport=()=>{
     const dataSavedAt=usageSection()?progressState?.usageSavedAt:progressState?.snapshotSavedAt;
@@ -329,8 +339,9 @@ export async function bootApp(clientOverride = null) {
     if (force || activityCacheScope !== key) activityLoadPromise = null;
     activityCacheScope=key;
     if (!activityLoadPromise) {
-      activityLoadPromise = loadTeacherActivityData(client,{assignedActorId:scope==='mine'?actor.id:null})
-        .catch(error => { activityLoadPromise = null; throw error; });
+      const pending = loadTeacherActivityData(client,{assignedActorId:scope==='mine'?actor.id:null})
+        .catch(error => { if(activityLoadPromise===pending)activityLoadPromise = null; throw error; });
+      activityLoadPromise=pending;
     }
     return activityLoadPromise;
   };
@@ -758,12 +769,15 @@ export async function bootApp(clientOverride = null) {
         const displayName = String(data.get('displayName') ?? '').trim();
         const email = String(data.get('email') ?? '').trim();
         const result = kind === 'admin-create-student' ? await createStudentAccount(client, { displayName, email, classId:String(data.get('classId') ?? '') }) : await createTeacherAccount(client, { displayName, email });
+        invalidateRosterReporting();
         await renderAdminSection('accounts', { credential:{ displayName, email, temporaryPassword:result.temporaryPassword }, notice:`${kind === 'admin-create-student' ? 'Student' : 'Teacher'} account created.` }, true);
       } else if (kind === 'admin-create-class') {
         await createClass(client, String(data.get('className') ?? '').trim());
+        invalidateRosterReporting();
         await renderAdminSection('classes', { notice:'Class created.', credential:null }, true);
       } else if (kind === 'admin-assign-teacher') {
         await assignTeacherToClass(client, String(data.get('teacherId') ?? ''), String(data.get('classId') ?? ''));
+        invalidateRosterReporting();
         await renderAdminSection('classes', { notice:'Teacher assigned.', credential:null }, true);
       } else if (kind === 'admin-transfer-student') {
         const studentId = String(data.get('studentId') ?? '');
@@ -771,7 +785,7 @@ export async function bootApp(clientOverride = null) {
         const account = (currentState.accounts ?? []).find(item => item.id === studentId);
         if (account?.currentClassId === newClassId) throw new Error('Student is already in that class.');
         await transferStudent(client, studentId, newClassId);
-        activityLoadPromise = null;
+        invalidateRosterReporting();
         await renderAdminSection('classes', { notice:'Student moved. Previous class membership was retained in history.', credential:null }, true);
       } else if (kind === 'admin-preview-import') {
         const classId = String(data.get('classId') ?? '');
@@ -1073,6 +1087,7 @@ export async function bootApp(clientOverride = null) {
       renderCachedAdminSection('accounts', { credential:null, notice:`${active ? 'Reactivating' : 'Deactivating'} account…` });
       try {
         await setAccountActive(client, userId, active);
+        invalidateRosterReporting();
         renderCachedAdminSection('accounts', { credential:null, notice:`Account ${active ? 'reactivated' : 'deactivated'}.` });
         refreshAdminCacheInBackground();
       } catch (error) {
@@ -1101,7 +1116,7 @@ export async function bootApp(clientOverride = null) {
       renderCachedAdminSection('accounts', { credential:null, notice:`Deleting ${roleLabel}…` });
       try {
         await deleteAccount(client, userId);
-        activityLoadPromise = null;
+        invalidateRosterReporting();
         renderCachedAdminSection('accounts', { credential:null, notice:`${roleLabel === 'teacher' ? 'Teacher' : 'Student'} deleted permanently. Historical analytics were retained anonymously.` });
         refreshAdminCacheInBackground();
       } catch (error) {
@@ -1112,7 +1127,7 @@ export async function bootApp(clientOverride = null) {
       if (target.disabled) return;
       if (typeof globalThis.confirm === 'function' && !globalThis.confirm('Remove this teacher from the class?')) return;
       await runButtonAction(target, async () => {
-        try { await unassignTeacherFromClass(client, target.dataset.teacherId, target.dataset.classId); activityLoadPromise = null; await renderAdminSection('classes', { notice:'Teacher removed from class.', credential:null }, true); }
+        try { await unassignTeacherFromClass(client, target.dataset.teacherId, target.dataset.classId); invalidateRosterReporting(); await renderAdminSection('classes', { notice:'Teacher removed from class.', credential:null }, true); }
         catch (error) { await renderAdminSection('classes', { notice:error instanceof Error ? error.message : 'Unable to remove teacher.' }); }
       });
     } else if (action === 'admin-edit-class') {
@@ -1139,7 +1154,7 @@ export async function bootApp(clientOverride = null) {
       renderCachedAdminSection('classes', { notice:'Renaming class…', credential:null });
       try {
         await renameClass(client, classId, className);
-        activityLoadPromise = null;
+        invalidateRosterReporting();
         renderCachedAdminSection('classes', { notice:'Class name updated.', credential:null });
         refreshAdminCacheInBackground();
       } catch (error) {
@@ -1166,7 +1181,7 @@ export async function bootApp(clientOverride = null) {
       renderCachedAdminSection('classes', { notice:'Deleting class…', credential:null });
       try {
         await retireClass(client, classId);
-        activityLoadPromise = null;
+        invalidateRosterReporting();
         renderCachedAdminSection('classes', { notice:'Class deleted.', credential:null });
         refreshAdminCacheInBackground();
       } catch (error) {
@@ -1179,7 +1194,7 @@ export async function bootApp(clientOverride = null) {
       await runButtonAction(target, async () => {
         try {
           const result = await bulkProvisionStudents(client, preview.classId, preview.validRows);
-          activityLoadPromise = null;
+          invalidateRosterReporting();
           await renderAdminSection('import', { importPreview:null, bulkResult:result, lastImportClassId:preview.classId, notice:`${result.created?.length ?? 0} student account${result.created?.length === 1 ? '' : 's'} created${result.failed?.length ? `; ${result.failed.length} failed.` : '.'}` }, true);
         } catch (error) { await renderAdminSection('import', { notice:error instanceof Error ? error.message : 'Bulk import failed.' }); }
       });
@@ -1192,7 +1207,7 @@ export async function bootApp(clientOverride = null) {
           const priorCreated = currentState.bulkResult?.created ?? [];
           const result = await bulkProvisionStudents(client, classId, failedRows.map(row => ({ displayName:row.displayName, email:row.email })));
           const bulkResult = { created:[...priorCreated, ...(result.created ?? [])], failed:result.failed ?? [] };
-          activityLoadPromise = null;
+          invalidateRosterReporting();
           await renderAdminSection('import', { importPreview:null, bulkResult, lastImportClassId:classId, notice:`Retry created ${result.created?.length ?? 0} account${result.created?.length === 1 ? '' : 's'}${result.failed?.length ? `; ${result.failed.length} still failed.` : '.'}` }, true);
         } catch (error) { await renderAdminSection('import', { notice:error instanceof Error ? error.message : 'Retry failed.' }); }
       });
