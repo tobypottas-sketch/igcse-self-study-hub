@@ -916,3 +916,15 @@
 .hw-edit-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid #dbe7e8;background:#f7fafb}
 .hw-edit-error{margin:0;padding:10px;border-radius:8px;background:#fff0ed;color:#92392e;font-size:.86rem}
 @media(max-width:480px){.hw-edit-header,.hw-edit-body,.hw-edit-footer{padding:14px}.hw-edit-footer .button{flex:1}.hw-centre .hw-manage-actions.hw-card-menu-panel{width:min(17rem,calc(100vw - 40px))}}
+
+/* Teacher assignment cards: compact hierarchy, with eligibility details one click away. */
+.hw-centre--staff .hw-assignment-card .hw-card-top h3 { font-size:1.02rem; line-height:1.28; margin:0; }
+.hw-centre--staff .hw-assignment-card .hw-card-title { font-weight:750; letter-spacing:-.015em; }
+.hw-centre--staff .hw-assignment-card .hw-card-date { font-size:.76rem; color:#526c7b; margin:.22rem 0 .45rem; }
+.hw-centre--staff .hw-assignment-card .hw-class-name { margin:.45rem 0 .2rem; align-items:center; }
+.hw-centre--staff .hw-assignment-card .hw-card-requirements { font-size:.76rem; color:#526c7b; line-height:1.4; }
+.hw-centre--staff .hw-eligibility-note { align-self:flex-start; display:inline-flex; gap:.3rem; align-items:center; padding:.16rem 0; border:0; background:transparent; color:#526c7b; font:inherit; font-size:.73rem; cursor:pointer; text-align:left; }
+.hw-centre--staff .hw-eligibility-note:hover { color:#007f75; text-decoration:underline; }
+.hw-centre--staff .hw-eligibility-note:focus-visible { outline:2px solid #007f75; outline-offset:3px; border-radius:3px; }
+.hw-centre--staff .hw-eligibility-note span { color:#007f75; }
+.hw-centre--staff .hw-assignment-card .hw-card-footer { border-top:1px solid #e2eaee; padding-top:.5rem; }

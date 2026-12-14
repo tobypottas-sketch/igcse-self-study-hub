@@ -35,7 +35,17 @@ const rateOf = summary => countOf(summary,'assigned') ? Math.round(100 * complet
 const isCurrent = a => !a.archived_at && !a.cancelled_at;
 const needsAttention = s => ['overdue','not_started','in_progress'].includes(s.status);
 const eligibleRecipient = (assignment, student) => student.current_eligible !== false && (!isCurrent(assignment) || (student.active !== false && !student.transferred_at));
-const populationNote = summary => Number.isInteger(summary?.originally_assigned) && summary.originally_assigned !== summary.assigned ? `${summary.originally_assigned} originally assigned · ${countOf(summary,'inactive')} inactive · ${countOf(summary,'transferred')} transferred · ${countOf(summary,'excluded')} excluded in total` : '';
+const populationNote = summary => Number.isInteger(summary?.originally_assigned) && summary.originally_assigned !== summary.assigned ? [`${summary.originally_assigned} originally assigned`, ...['inactive','transferred'].filter(key=>countOf(summary,key)>0).map(key=>`${countOf(summary,key)} ${key}`), `${countOf(summary,'excluded')} excluded in total`].join(' · ') : '';
+const compactPopulationNote = summary => {
+  const excluded = countOf(summary,'excluded');
+  if (!excluded) return '';
+  const reason = countOf(summary,'inactive') === excluded ? ' inactive' : countOf(summary,'transferred') === excluded ? ' transferred' : '';
+  return `${excluded}${reason} student${excluded===1?'':'s'} excluded`;
+};
+const compactTitle = title => {
+  const match = /^(.*?)\s+\(((?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\s+\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+(?:\s+\d{4})?)\)$/i.exec(title);
+  return match ? [match[1], match[2]+' '+match[3]] : [title,''];
+};
 const statusRank = s => ({overdue:0,not_started:1,in_progress:2,completed_late:3,completed:4}[s] ?? 5);
 const assignmentStatus = a => a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
   : countOf(a.summary,'assigned') && completedOf(a.summary) === countOf(a.summary,'assigned') ? 'Completed'
@@ -84,10 +94,10 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
   const errorBox = mount.querySelector('.hw-error');
   let classes;
   let catalogue;
-  const requirements = assignment => {
+  const requirements = (assignment, compact = false) => {
     const unit = catalogue.find(unit => unit.unit_number === assignment.unit_number);
     const pathway = VOCABULARY_PATHWAYS.find(path => path.id === assignment.pathway_id);
-    return `Unit ${assignment.unit_number}${unit ? ' — ' + unit.title : ''} · ${pathway?.label ?? assignment.pathway_id} · ${assignment.mission_target} missions`;
+    return `Unit ${assignment.unit_number}${unit && !compact ? ' — ' + unit.title : ''} · ${pathway?.label ?? assignment.pathway_id} · ${assignment.mission_target} ${assignment.mission_target === 1 ? 'mission' : 'missions'}`;
   };
   const showError = error => {
     errorBox.hidden = false;
@@ -709,15 +719,18 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             (statusFilter.value && status !== statusFilter.value) ||
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
+        const [cardTitle, cardDate] = compactTitle(a.title);
+        const eligibilityNote = compactPopulationNote(summary);
+        const secondary = [['in_progress','in progress'],['not_started','not started'],['completed_late','late']].filter(([key])=>countOf(summary,key)>0);
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!a.archived_at ? `<button type="button" class="hw-action-item" data-hw-card-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
-          <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p>${populationNote(summary)?`<p>${h(populationNote(summary))}</p>`:''}<p>${h(requirements(a))}</p></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(cardTitle)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!a.archived_at ? `<button type="button" class="hw-action-item" data-hw-card-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
+          ${cardDate?`<p class="hw-card-date">${h(cardDate)}</p>`:'' }<p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} student${assigned===1?'':'s'}</span></p><p class="hw-card-requirements">${h(requirements(a,true))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
           ${miniStat('Outstanding',Math.max(0,remaining),'people','attention')}
           ${miniStat('Overdue',countOf(summary,'overdue'),'calendar','danger')}
-          </div><div class="hw-card-secondary"><span>${countOf(summary,'in_progress')} in progress</span><span>${countOf(summary,'not_started')} not started</span><span>${countOf(summary,'completed_late')} late</span></div></div></div>
-          <div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">${a.archived_at ? 'Closed '+h(dateLabel(a.archived_at))+' · China time' : 'China time'}</span></div></article>`;
+          </div>${secondary.length?`<div class="hw-card-secondary">${secondary.map(([key,label])=>`<span>${countOf(summary,key)} ${label}</span>`).join('')}</div>`:''}</div></div>
+          ${eligibilityNote?`<button type="button" class="hw-eligibility-note" data-hw-id="${h(a.id)}" aria-label="View eligibility details for ${h(a.title)}">${h(eligibilityNote)} <span aria-hidden="true">›</span></button>`:''}<div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">${a.archived_at ? 'Closed '+h(dateLabel(a.archived_at))+' · China time' : 'China time'}</span></div></article>`;
       }).join('') || (assignments.length
         ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
         : `<div class="hw-empty hw-empty--first">${artwork('empty')}<div><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>${icon('plus')} Create your first assignment</button></div></div>`);
