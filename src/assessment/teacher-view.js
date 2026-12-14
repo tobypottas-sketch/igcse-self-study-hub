@@ -35,6 +35,16 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   }
   body.append(el('h3','Matched baseline comparisons'));
   for(const c of data.comparisons)body.append(el('p',label(c.baselineId)+' → '+label(c.followupId)+': '+(c.changePercentagePoints==null?'Not available':c.changePercentagePoints.toFixed(1)+' percentage points')+'; paired n='+c.paired+'; missing '+c.missing));
+  for(const c of data.comparisons){
+   if(c.confidence95)body.append(el('p','Descriptive 95% interval: '+c.confidence95.lower.toFixed(1)+' to '+c.confidence95.upper.toFixed(1)+' percentage points.'));
+   for(const b of c.attainmentBands??[])body.append(el('p','Baseline '+b.name+' group: n='+b.n+'; '+fmt(b.baseline)+' → '+fmt(b.final)));
+   if(c.attainmentGap)body.append(el('p','Higher–lower attainment gap change: '+c.attainmentGap.change.toFixed(1)+' percentage points'));
+   for(const g of c.usageGroups??[])body.append(el('p',g.name+': n='+g.n+'; baseline '+fmt(g.baseline)+' → '+fmt(g.final)));
+  }
+  body.append(el('h3','Delayed assessment by observed Hub exposure gap'));
+  for(const g of data.retentionByObservedGap??[])body.append(el('p',g.key+': '+fmt(g.accuracy)+' ('+g.correct+'/'+g.total+')'));
+  body.append(el('h3','Delayed assessment by vocabulary unit'));
+  for(const g of data.retentionByUnit??[])body.append(el('p','Unit '+g.key+': '+fmt(g.accuracy)+' ('+g.correct+'/'+g.total+')'));
   if(!data.comparisons.length)body.append(el('p','No comparable released baseline and follow-up yet.'));
   for(const l of data.limitations)body.append(el('p',l));
   body.append(btn('Print report',()=>doc.defaultView.print()),btn('Export aggregate CSV',()=>{
@@ -42,6 +52,10 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
    const lines=csv.map(r=>r.map(encode).join(','));
    lines.push('', ['Baseline','Follow-up','Phase','Paired','Missing','Change percentage points','Sensitivity lower','Sensitivity upper'].map(encode).join(','));
    for(const c of data.comparisons)lines.push([label(c.baselineId),label(c.followupId),c.phase,c.paired,c.missing,c.changePercentagePoints,c.missingSensitivity?.lower,c.missingSensitivity?.upper].map(encode).join(','));
+   lines.push('', ['Retention unit','Correct','Total','Accuracy %'].map(encode).join(','));
+   for(const g of data.retentionByUnit??[])lines.push([g.key,g.correct,g.total,g.accuracy].map(encode).join(','));
+   lines.push('', ['Observed exposure gap','Correct','Total','Accuracy %'].map(encode).join(','));
+   for(const g of data.retentionByObservedGap??[])lines.push([g.key,g.correct,g.total,g.accuracy].map(encode).join(','));
    lines.push('',...data.limitations.map(l=>encode(l)));
    const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
    const a=el('a',null,{href:url,download:'supervised-assessment-impact.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

@@ -6,6 +6,8 @@ create table public.profiles(id uuid primary key,active boolean,role text,must_c
 create table public.classes(id uuid primary key,active boolean);
 create table public.teacher_classes(teacher_id uuid,class_id uuid);
 create table public.student_class_memberships(student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
+create table public.activity_events(user_id uuid,app_key text,event_type text,attempt_id uuid,occurred_at timestamptz,metadata jsonb);
+create table public.vocabulary_unit_occurrences(occurrence_id text,unit_number integer);
 \i docs/vocabulary/supervised-assessment-persistence-candidate.sql
 do $$
 declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); q uuid:=gen_random_uuid(); receipt jsonb;
@@ -93,6 +95,7 @@ begin
  insert into assessment_candidate.approved_classes values(c,now(),t);
  s:=public.assessment_candidate_create(t,c,'Test',300,'[{"type":"spelling","occurrenceKey":"word","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
  perform public.assessment_candidate_edit(t,s,'Edited',120,null);
+ perform public.assessment_candidate_phase(t,s,'baseline');
  perform public.assessment_candidate_manage(t,s,'ready');
  perform public.assessment_candidate_manage(t,s,'live');
  select item_id into q from assessment_candidate.items where session_id=s;
@@ -101,6 +104,8 @@ begin
  if public.assessment_candidate_finalize_due(100)<1 then raise exception 'worker did not close'; end if;
  if not exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=a and finalisation='deadline' and score=1) then raise exception 'deadline result absent'; end if;
  if exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=b) then raise exception 'absent result fabricated'; end if;
+ perform public.assessment_candidate_manage(t,s,'released');
+ if jsonb_array_length(public.assessment_candidate_impact(t,c)->'forms')<>1 then raise exception 'impact form missing'; end if;
  m:=public.assessment_candidate_copy(t,s,b);
  if m<>public.assessment_candidate_copy(t,s,b) then raise exception 'makeup replay'; end if;
  perform public.assessment_candidate_manage(t,m,'ready');

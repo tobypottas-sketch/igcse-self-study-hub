@@ -3,7 +3,17 @@
 const families = ['spelling', 'meaning', 'context'];
 const mean = values => values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
 const percent = (n,d) => d ? 100*n/d : null;
-export function summarizeSupervisedImpact({cohort,forms,attempts}) {
+function interval(values){
+ if(values.length<2)return null;
+ const m=mean(values),df=values.length-1;
+ const t=[0,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+ const se=Math.sqrt(values.reduce((a,v)=>a+(v-m)**2,0)/df/values.length);
+ const radius=(t[df]??2.042)*se;
+ return {lower:m-radius,upper:m+radius,method:'Paired student-level t interval (descriptive)'};
+}
+const usageMap=rows=>new Map(rows.map(r=>[r.studentId,r.practiceDays]));
+
+export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retention=[]}) {
   if (!Array.isArray(cohort) || !Array.isArray(forms) || !Array.isArray(attempts)) throw new Error('INVALID_REPORT');
   const students = new Set(cohort);
   if (students.size !== cohort.length || cohort.some(x=>typeof x!=='string'||!x)) throw new Error('INVALID_COHORT');
@@ -43,26 +53,44 @@ export function summarizeSupervisedImpact({cohort,forms,attempts}) {
   }
   function compare(baseline,followup) {
     if(baseline.benchmark!==followup.benchmark) return null;
-    const paired=[];
+    const paired=[];const exposure=usageMap(usage);
     const baselineCohort=baseline.eligibleIds??cohort;
     const n=baselineCohort.length;
     for(const id of baselineCohort){
       const a=byForm.get(baseline.id).get(id),b=byForm.get(followup.id).get(id);
-      if(a?.status==='submitted'&&b?.status==='submitted') paired.push([percent(a.score,a.total),percent(b.score,b.total)]);
+      if(a?.status==='submitted'&&b?.status==='submitted') paired.push([percent(a.score,a.total),percent(b.score,b.total),id]);
     }
     const differences=paired.map(([a,b])=>b-a);
+    const bands=[['lower',0,40],['middle',40,70],['higher',70,101]].map(([name,lo,hi])=>{
+      const group=paired.filter(p=>p[0]>=lo&&p[0]<hi);
+      return {name,n:group.length,baseline:mean(group.map(p=>p[0])),final:mean(group.map(p=>p[1])),change:mean(group.map(p=>p[1]-p[0]))};
+    });
+    const usageGroups=[['0 observed days',0,1],['1–4 observed days',1,5],['5+ observed days',5,Infinity]].map(([name,lo,hi])=>{
+      const group=paired.filter(p=>Number.isInteger(exposure.get(p[2]))&&exposure.get(p[2])>=lo&&exposure.get(p[2])<hi);
+      return {name,n:group.length,baseline:mean(group.map(p=>p[0])),final:mean(group.map(p=>p[1])),change:mean(group.map(p=>p[1]-p[0]))};
+    });
+    const low=bands[0],high=bands[2];
+    const gap=low.n&&high.n?{baseline:high.baseline-low.baseline,final:high.final-low.final,change:(high.final-low.final)-(high.baseline-low.baseline)}:null;
     return {baselineId:baseline.id,followupId:followup.id,phase:followup.phase,
       paired:paired.length,missing:n-paired.length,baselineAverage:mean(paired.map(p=>p[0])),
-      followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),
+      followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),confidence95:interval(differences),attainmentBands:bands,attainmentGap:gap,usageGroups,
       // Worst/best-case bounds on full-cohort mean change, not a confidence interval.
       missingSensitivity:n?{
         lower:(differences.reduce((a,b)=>a+b,0)-100*(n-paired.length))/n,
         upper:(differences.reduce((a,b)=>a+b,0)+100*(n-paired.length))/n
       }:null};
   }
-  return {forms:forms.map(report),comparisons:forms.filter(f=>f.phase==='baseline').flatMap(b=>
+  const aggregate=key=>{
+    const groups=new Map();
+    for(const row of retention){
+      if(!ids.has(row.formId)||typeof row.correct!=='boolean')throw new Error('INVALID_RETENTION');
+      const k=String(row[key]??'unknown');const g=groups.get(k)??{key:k,total:0,correct:0};g.total++;if(row.correct)g.correct++;groups.set(k,g);
+    }
+    return [...groups.values()].map(g=>({...g,accuracy:percent(g.correct,g.total)}));
+  };
+  return {retentionByUnit:aggregate('unit'),retentionByObservedGap:aggregate('gap'),forms:forms.map(report),comparisons:forms.filter(f=>f.phase==='baseline').flatMap(b=>
     forms.filter(f=>f.phase!=='baseline').map(f=>compare(b,f)).filter(Boolean)),
     limitations:['Paired descriptive changes do not establish causation.',
       'Missing outcomes are not zero. Sensitivity bounds are worst/best cases, not confidence intervals.',
-      'Benchmark equivalence requires teacher moderation; observed external exposure is unknown.']};
+      'Benchmark equivalence requires teacher moderation; external exposure is unknown.', 'Usage groups are descriptive observed Hub exposure over the class reporting window, not randomised comparisons.', 'Attainment bands use fixed baseline thresholds (under 40%, 40–69%, 70%+).']};
 }

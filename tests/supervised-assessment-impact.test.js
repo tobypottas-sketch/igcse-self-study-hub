@@ -33,3 +33,10 @@ test('class transfers do not inflate baseline or follow-up eligibility',()=>{
  assert.equal(result.forms[1].eligible,3);
  assert.equal(result.comparisons[0].missing,1);
 });
+test('observed exposure and unit retention stay separate from supervised paired evidence',()=>{
+ const result=summarize({...input,usage:[{studentId:'s1',practiceDays:5}],retention:[{formId:'f',unit:4,gap:'unknown',correct:false},{formId:'f',unit:4,gap:'7_13d',correct:true}]});
+ assert.equal(result.comparisons[0].usageGroups[2].n,1);
+ assert.equal(result.comparisons[0].confidence95,null);
+ assert.equal(result.retentionByUnit[0].accuracy,50);
+ assert.equal(result.retentionByObservedGap.find(g=>g.key==='unknown').accuracy,0);
+});

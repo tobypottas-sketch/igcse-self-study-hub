@@ -524,13 +524,38 @@ declare result jsonb;
 begin
  if not assessment_candidate.teacher_allowed(p_class,p_actor) then raise exception 'ACCESS_DENIED'; end if;
  with selected as (
-  select s.id,s.title,s.evidence_phase,s.released_at,
+  select s.id,s.title,s.evidence_phase,s.released_at,s.opened_at,
    (select count(*) from assessment_candidate.items i where i.session_id=s.id) total,
    (select md5(jsonb_agg(jsonb_build_array(i.family,i.occurrence_key,i.catalogue_version,i.public_prompt,i.accepted_answers) order by i.ordinal)::text)
     from assessment_candidate.items i where i.session_id=s.id) benchmark
   from assessment_candidate.sessions s where s.class_key=p_class::text and s.sandbox_owner is null and s.state='released' and s.evidence_phase is not null and s.makeup_of is null
  ), cohort as (
   select distinct e.student_id from assessment_candidate.eligibility e join selected s on s.id=e.session_id
+ ), exposure_window as (
+  select min(opened_at) filter(where evidence_phase='baseline') start_at,max(opened_at) end_at from selected
+ ), usage as (
+  select c.student_id,count(distinct (e.occurred_at at time zone 'Asia/Shanghai')::date) practice_days
+  from cohort c cross join exposure_window w left join public.activity_events e
+   on e.user_id=c.student_id and e.app_key='vocabulary_paraphrase' and e.event_type='question_attempt'
+    and e.attempt_id is not null and e.occurred_at>=w.start_at and e.occurred_at<w.end_at
+  group by c.student_id
+ ), retention as (
+  select s.id form_id, e.student_id,i.occurrence_key,o.unit_number,
+   (item->>'correct')::boolean correct,
+   case when exposure.last_at is null then 'unknown'
+    when s.opened_at-exposure.last_at<interval '1 day' then 'under_1d'
+    when s.opened_at-exposure.last_at<interval '7 days' then '1_6d'
+    when s.opened_at-exposure.last_at<interval '14 days' then '7_13d'
+    when s.opened_at-exposure.last_at<interval '28 days' then '14_27d' else '28d_plus' end as gap
+  from selected s join assessment_candidate.eligibility e on e.session_id=s.id
+  join assessment_candidate.submissions r on r.session_id=s.id and r.student_id=e.student_id and r.finalisation='manual'
+  cross join lateral jsonb_array_elements(r.item_results) item
+  join assessment_candidate.items i on i.session_id=s.id and i.item_id::text=item->>'id'
+  left join public.vocabulary_unit_occurrences o on o.occurrence_id=i.occurrence_key
+  left join lateral (select max(a.occurred_at) last_at from public.activity_events a
+   where a.user_id=e.student_id and a.app_key='vocabulary_paraphrase' and a.event_type='question_attempt'
+   and a.attempt_id is not null and a.metadata->>'occurrence_id'=i.occurrence_key and a.occurred_at<s.opened_at) exposure on true
+  where s.evidence_phase='delayed'
  ), attempts as (
   select e.session_id,e.student_id,case when r.finalisation='manual' then 'submitted' when e.started_at is not null then 'incomplete' else 'not_started' end status,
    case when r.finalisation='manual' then r.score end score,
@@ -541,6 +566,8 @@ begin
  )
  select jsonb_build_object(
   'cohort',(select coalesce(jsonb_agg(student_id),'[]') from cohort),
+  'usage',(select coalesce(jsonb_agg(jsonb_build_object('studentId',student_id,'practiceDays',practice_days)),'[]') from usage),
+  'retention',(select coalesce(jsonb_agg(jsonb_build_object('formId',form_id,'unit',unit_number,'gap',gap,'correct',correct)),'[]') from retention),
   'forms',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'phase',evidence_phase,'total',total,'benchmark',benchmark,'eligibleIds',(select coalesce(jsonb_agg(e.student_id),'[]') from assessment_candidate.eligibility e where e.session_id=selected.id)) order by released_at,id),'[]') from selected),
   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('formId',session_id,'studentId',student_id,'status',status,'score',score,'total',total,'items',items,'released',true,'source','supervised')),'[]') from attempts)
  ) into result;
