@@ -25,7 +25,7 @@ export const IGNORED_WORKFLOW_NAMES = Object.freeze([
 ]);
 
 const PUBLISHABLE_FRONTEND_RE = /^(?:src\/|content\/|assets\/|[^/]+\.(?:html|css)$|\.nojekyll$|scripts\/build-immutable-release\.mjs$|scripts\/release-awareness\.js$)/;
-const MIGRATION_RE = /^supabase\/migrations\//;
+const MIGRATION_RE = /^supabase\/(?:migrations|sql|diagnostic)\//;
 const EDGE_FUNCTION_RE = /^supabase\/functions\//;
 const CONTENT_SQL_RE = /^docs\/vocabulary-content-updates\//;
 const DESTRUCTIVE_SQL_RE = /\b(?:DROP\s+(?:TABLE|COLUMN|SCHEMA|VIEW|FUNCTION|POLICY)|TRUNCATE\s+TABLE|DELETE\s+FROM|ALTER\s+TABLE\s+\S+\s+DROP\b)/i;
@@ -176,19 +176,27 @@ export function resolveLiveProductionSha({
   }
 
   // Transition fallback for legacy immutable releases published before sourceCommitSha was recorded.
+  // Select the oldest contiguous matching commit so newer backend-only/migration-only commits
+  // with an identical frontend version hash are never mistaken for the deployed commit.
   if (typeof buildVersionForCommit === 'function') {
+    let matchedSha = null;
     for (const sha of candidateCommits) {
       if (!isValidSha(sha)) continue;
       if (!isAncestorOfHead(sha)) continue;
       const builtVersion = buildVersionForCommit(sha);
       if (builtVersion === liveManifest.version) {
-        return {
-          ok: true,
-          sourceCommitSha: sha,
-          version: liveManifest.version,
-          resolution: 'history_match'
-        };
+        matchedSha = sha;
+      } else if (matchedSha) {
+        break;
       }
+    }
+    if (matchedSha) {
+      return {
+        ok: true,
+        sourceCommitSha: matchedSha,
+        version: liveManifest.version,
+        resolution: 'history_match'
+      };
     }
   }
 

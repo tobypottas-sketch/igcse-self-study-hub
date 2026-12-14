@@ -175,10 +175,11 @@ test('6. missing production metadata fails closed; legacy manifest resolves via 
 
   const legacyResolved = resolveLiveProductionSha({
     liveManifest: { version: 'a'.repeat(24) },
-    candidateCommits: [SHA_2, SHA_1],
-    buildVersionForCommit: sha => (sha === SHA_1 ? 'a'.repeat(24) : 'c'.repeat(24))
+    candidateCommits: [SHA_3, SHA_2, SHA_1],
+    buildVersionForCommit: sha => (sha === SHA_3 ? 'c'.repeat(24) : 'a'.repeat(24))
   });
   assert.equal(legacyResolved.ok, true);
+  // Must choose oldest contiguous match (SHA_1), not a newer migration-only commit (SHA_2)
   assert.equal(legacyResolved.sourceCommitSha, SHA_1);
   assert.equal(legacyResolved.resolution, 'history_match');
 });
@@ -304,6 +305,22 @@ test('13. backend-dependent and destructive backend releases are blocked from au
   });
   assert.equal(migrationRes.decision, 'block');
   assert.equal(migrationRes.code, 'BACKEND_VERIFICATION_REQUIRED');
+
+  const sqlRes = evaluateReleaseEligibility({
+    targetSha: SHA_2, headSha: SHA_2, liveSourceSha: SHA_1,
+    ciRuns: passingRuns(SHA_2),
+    changedFiles: ['src/app.js', 'supabase/sql/update_rpc.sql']
+  });
+  assert.equal(sqlRes.decision, 'block');
+  assert.equal(sqlRes.code, 'BACKEND_VERIFICATION_REQUIRED');
+
+  const diagSqlRes = evaluateReleaseEligibility({
+    targetSha: SHA_2, headSha: SHA_2, liveSourceSha: SHA_1,
+    ciRuns: passingRuns(SHA_2),
+    changedFiles: ['src/app.js', 'supabase/diagnostic/fix_policy.sql']
+  });
+  assert.equal(diagSqlRes.decision, 'block');
+  assert.equal(diagSqlRes.code, 'BACKEND_VERIFICATION_REQUIRED');
 
   const edgeFnRes = evaluateReleaseEligibility({
     targetSha: SHA_2, headSha: SHA_2, liveSourceSha: SHA_1,
