@@ -164,7 +164,10 @@ test('close upcoming assignment, cancel confirmation, and preserve current/histo
   await row.getByRole('button',{name:'Close & archive assignment'}).click();
   await page.getByRole('button',{name:'Close & archive',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Assignment closed and archived');
-  await page.getByRole('button',{name:'Current',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Active',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toHaveCount(0);
+  await expect(page.locator('[data-hw-filter] option[value="Archived"]')).toHaveCount(0);
+  await page.getByRole('button',{name:'Active',exact:true}).click();
   await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toHaveCount(0);
   await page.getByRole('button',{name:'History',exact:true}).click();
   await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toBeVisible();
@@ -276,7 +279,7 @@ test('homework cards use Usage Overview completion rings and current/history tab
   await expect(page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'}).locator('.hw-ring')).toContainText('50%');
   await page.getByRole('button',{name:'History',exact:true}).click();
   await expect(page.getByText('No matching assignments')).toBeVisible();
-  await page.getByRole('button',{name:'Current',exact:true}).click();
+  await page.getByRole('button',{name:'Active',exact:true}).click();
   await expect(page.locator('.hw-assignment-grid article')).toHaveCount(2);
   await verifyLayout(page);
 });
