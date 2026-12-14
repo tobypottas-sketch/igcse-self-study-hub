@@ -1,3 +1,4 @@
+import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js';
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
@@ -802,6 +803,17 @@ export async function bootApp(clientOverride = null) {
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
+    if(action==='assessment-centre' && ASSESSMENT_CENTRE_ENABLED){
+      if(currentState.view!=='home'||currentState.profile?.role!=='student'||!currentState.profile.active)return;
+      stopMerits();clearStudentNotifications();
+      const mount=document.createElement('div');root.replaceChildren(mount);
+      let cleanup;
+      try{
+        const {mountStudentAssessmentCentre}=await import('./assessment/student-centre.js');
+        cleanup=await mountStudentAssessmentCentre(mount,{invoke:assessmentTransport(client),actorId:currentState.profile.id,onBack:()=>{cleanup?.();renderCurrentState();}});
+      }catch{renderError(root,'Assessment Centre unavailable. Return to the Hub and try again.');}
+      return;
+    }
     if (action === 'homework-centre') {
       if (!['home','student-progress'].includes(currentState.view) || !currentState.profile?.active) return;
       const staff = staffProgress();

@@ -1,3 +1,4 @@
+import {resolveAssessmentDraft} from './supervised-assessment-catalogue.js';
 // Candidate transport; not deployed. Only server-side identity is passed to RPCs.
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const keys=(o,allowed)=>Object.keys(o).every(k=>allowed.includes(k));
@@ -46,8 +47,22 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
      if(!keys(body,['action','sessionId','transition'])||!uuid(body.sessionId)||
         !['ready','live','closed','released','archive'].includes(body.transition))break;
      rpc='manage';Object.assign(args,{p_session:body.sessionId,p_action:body.transition});break;
-    // Creation deliberately omitted until the authoritative catalogue resolver
-    // and moderated form storage can be wired to the generator.
+    case 'create': {
+     if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','scheduledAt'])||
+       !uuid(body.classId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||
+       !Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600||
+       !body.selection||typeof body.selection!=='object'||Array.isArray(body.selection))break;
+     // Verify class access before querying any catalogue material. The RPC
+     // repeats the access check atomically when writing the draft.
+     const scope=await adminClient.rpc('assessment_candidate_list',{p_actor:actor,p_class:body.classId});
+     if(scope.error)return reply(403,{error:'ACCESS_DENIED'});
+     let items;
+     try{items=await resolveAssessmentDraft({adminClient,selection:body.selection,counts:body.counts,weights:body.weights,
+       benchmark:body.benchmark??null,idFactory:()=>crypto.randomUUID()});}
+     catch{return reply(409,{error:'FORM_CONTENT_UNAVAILABLE'});}
+     rpc='create';Object.assign(args,{p_class:body.classId,p_title:body.title,p_duration:body.durationSeconds,
+       p_items:items,p_scheduled:body.scheduledAt??null});break;
+    }
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
    const result=await adminClient.rpc('assessment_candidate_'+rpc,args);

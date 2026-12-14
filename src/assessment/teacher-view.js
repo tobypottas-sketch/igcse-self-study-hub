@@ -1,0 +1,61 @@
+// Candidate teacher workspace. Caller supplies authenticated transport and
+// the assigned class list. Only server RPCs can change lifecycle state.
+export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
+ const doc=root.ownerDocument,el=(tag,text,attrs={})=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;};
+ const shell=el('section',null,{class:'assessment-centre','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
+ const btn=(text,callback)=>{const n=el('button',text,{type:'button',class:'vocab-button vocab-button--primary'});n.onclick=callback;return n;};
+ header.append(el('h1','Assessment Centre'),btn('Back',onBack));shell.append(header,status,body);root.replaceChildren(shell);
+ let classId=classes[0]?.id,disposed=false,timer=null,active=null;
+ async function call(payload){status.textContent='Working…';try{const value=await invoke(payload);status.textContent='';return value;}catch{status.textContent='Assessment unavailable. Check permissions, connection and content selection.';return undefined;}}
+ function input(label,type,value,attrs={}){const l=el('label',label),n=el('input',null,{type,...attrs});n.value=value;l.append(n);return [l,n];}
+ async function list(){
+  clearInterval(timer);active=null;
+  body.replaceChildren();const label=el('label','Class'),select=el('select');
+  for(const c of classes){const o=el('option',c.className??c.name,{value:c.id});select.append(o);}select.value=classId??'';
+  select.onchange=()=>{classId=select.value;void list();};label.append(select);body.append(label);
+  if(!classId){body.append(el('p','No assigned classes.'));return;}
+  const create=btn('Create assessment',form);body.append(create);
+  const rows=await call({action:'list',classId});if(disposed||!rows)return;
+  body.append(el('h2','Assessments'));
+  for(const row of rows){const article=el('article',null,{class:'assessment-question'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
+ }
+ function form(){
+  body.replaceChildren(el('h2','New assessment'));
+  const f=el('form',null,{class:'assessment-questions'});
+  const [tl,title]=input('Title','text','Vocabulary check',{required:'',maxlength:'200'});
+  const [dl,duration]=input('Duration (minutes)','number','7',{min:'1',max:'60',required:''});
+  const [rl,recent]=input('Recently taught unit numbers','text','4',{required:''});
+  const [pl,previous]=input('Previously taught unit numbers','text','3');
+  const [ol,older]=input('Older unit numbers','text','1,2');
+  const [sl,spelling]=input('Spelling questions','number','10',{min:'0',max:'100'});
+  const [ml,meaning]=input('Meaning questions','number','5',{min:'0',max:'100'});
+  const [cl,context]=input('Context questions','number','5',{min:'0',max:'100'});
+  const [wl,wr]=input('Recent weight','number','50',{min:'0'});const [wpl,wp]=input('Previous weight','number','30',{min:'0'});const [wol,wo]=input('Older weight','number','20',{min:'0'});
+  const submit=el('button','Generate draft',{type:'submit',class:'vocab-button vocab-button--primary'});
+  f.append(tl,dl,rl,pl,ol,sl,ml,cl,wl,wpl,wol,submit);
+  f.onsubmit=async e=>{e.preventDefault();const selection={};
+   for(const [field,age]of [[recent,'recent'],[previous,'previous'],[older,'older']])for(const value of field.value.split(',').map(v=>v.trim()).filter(Boolean)){if(selection[value]){status.textContent='Each unit must belong to one age group only.';return;}selection[value]=age;}
+   submit.disabled=true;
+   const result=await call({action:'create',classId,title:title.value,durationSeconds:Number(duration.value)*60,selection,counts:{spelling:Number(spelling.value),meaning:Number(meaning.value),context:Number(context.value)},weights:{recent:Number(wr.value),previous:Number(wp.value),older:Number(wo.value)}});
+   if(typeof result==='string')await report(result);else submit.disabled=false;
+  };
+  body.append(el('p','Drafts use live catalogue vocabulary. Moderate every item before making the assessment ready.'),f,btn('Cancel',list));
+ }
+ async function report(id){
+  clearInterval(timer);active=id;
+  const r=await call({action:'teacher-report',sessionId:id});
+  if(disposed||active!==id||!r)return;
+  body.replaceChildren(btn('All assessments',list),el('h2',r.title),el('p','Status: '+r.state));
+  const transition={draft:['ready','Confirm moderated form'],ready:['live','Start assessment'],live:['closed','Close assessment'],closed:['released','Release results'],released:['archive','Archive assessment']}[r.state];
+  if(transition&&!r.archivedAt)body.append(btn(transition[1],async()=>{const updated=await call({action:'manage',sessionId:id,transition:transition[0]});if(updated)await report(id);}));
+  body.append(el('h3','Private teacher question list'));
+  for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));body.append(item);}
+  body.append(el('h3','Participation'));
+  const counts={submitted:0,participating:0,incomplete:0,not_started:0};
+  for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;
+  body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started'));
+  if(r.state==='live')timer=setInterval(()=>{if(active===id)void report(id);},15000);
+ }
+ void list();
+ return ()=>{disposed=true;clearInterval(timer);root.replaceChildren();};
+}
