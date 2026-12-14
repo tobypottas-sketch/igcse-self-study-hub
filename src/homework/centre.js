@@ -34,6 +34,8 @@ const completedOf = summary => countOf(summary,'completed') + countOf(summary,'c
 const rateOf = summary => countOf(summary,'assigned') ? Math.round(100 * completedOf(summary) / countOf(summary,'assigned')) : 0;
 const isCurrent = a => !a.archived_at && !a.cancelled_at;
 const needsAttention = s => ['overdue','not_started','in_progress'].includes(s.status);
+const eligibleRecipient = (assignment, student) => !isCurrent(assignment) || (student.current_eligible !== false && student.active !== false && !student.transferred_at);
+const populationNote = summary => Number.isInteger(summary?.originally_assigned) && summary.originally_assigned !== summary.assigned ? `${summary.originally_assigned} originally assigned · ${countOf(summary,'inactive')} inactive · ${countOf(summary,'transferred')} transferred · ${countOf(summary,'excluded')} excluded in total` : '';
 const statusRank = s => ({overdue:0,not_started:1,in_progress:2,completed_late:3,completed:4}[s] ?? 5);
 const assignmentStatus = a => a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
   : countOf(a.summary,'assigned') && completedOf(a.summary) === countOf(a.summary,'assigned') ? 'Completed'
@@ -396,7 +398,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const editWarning=dialog.querySelector('[data-hw-edit-mastered-warning]');
     void (async()=>{
       const details=(await homeworkRpc(client,'homework_read',{p_assignment:assignment.id}))[0];
-      const recipients=details?.students?.map(student=>student.student_id) ?? [];
+      const recipients=details?.students?.filter(student=>eligibleRecipient(assignment,student)).map(student=>student.student_id) ?? [];
       if (!recipients.length || !dialog.isConnected) return;
       const response=await client.rpc('homework_mastered_count',{
         p_class:assignment.class_id,p_unit:assignment.unit_number,
@@ -488,15 +490,15 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const totals = assignment.summary ?? {};
     const complete = completedOf(totals);
     const students = [...(assignment.students ?? [])].sort((a,b) => statusRank(a.status)-statusRank(b.status) || a.display_name.localeCompare(b.display_name));
-    const attention = students.filter(needsAttention);
-    const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
+    const attention = students.filter(s=>eligibleRecipient(assignment,s)&&needsAttention(s));
+    const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned)+'%' : '—';
     const editable = !assignment.cancelled_at && !assignment.archived_at;
     const canArchive = !assignment.archived_at;
     const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
     content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><button class="button" data-hw-refresh>Refresh data</button></div>
       <section class="hw-detail-heading">
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
-        <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p>${assignment.archived_at ? `<p>${icon('archive')} Closed ${h(dateLabel(assignment.archived_at))} (China time)</p>` : ''}</div>
+        <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage} complete</strong></p>${assignment.archived_at ? `<p>${icon('archive')} Closed ${h(dateLabel(assignment.archived_at))} (China time)</p>` : ''}</div>
         <div class="hw-detail-tools"><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span>
           <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>
       <div id="hw-manage-actions" class="hw-manage-actions hw-card-menu-panel" hidden>
@@ -508,12 +510,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       ${canArchive ? `<button type="button" class="hw-action-item" data-hw-detail-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}</div></div>
       </section>
       <section class="hw-detail-summary" aria-label="Assignment completion">
-        ${metric('Assigned', totals.assigned ?? 0)}
-        ${metric('Completed', complete, 'good', `${percentage}% of recipients`)}
+        ${metric('Assigned', totals.assigned ?? 0,'',h(populationNote(totals)))}
+        ${metric('Completed', complete, 'good', `${percentage} of recipients`)}
         ${metric('Outstanding', Math.max(0,(totals.assigned ?? 0)-complete), 'attention')}
         ${metric('Overdue', totals.overdue ?? 0, 'danger')}
       </section>
-      <section class="hw-completion-panel" aria-label="Class completion"><div class="hw-completion-title"><h3>Class completion</h3><strong>${percentage}%</strong></div>
+      <section class="hw-completion-panel" aria-label="Class completion"><div class="hw-completion-title"><h3>Class completion</h3><strong>${percentage}</strong></div>
         <progress class="hw-assignment-progress" value="${complete}" max="${Math.max(1,totals.assigned ?? 0)}" aria-label="Class completion"></progress>
         ${statusBreakdown(totals)}</section>
       <section class="hw-attention-panel" aria-labelledby="hw-attention-heading"><div class="hw-page-tools"><div><h3 id="hw-attention-heading">${attention.length ? 'Needs attention' : 'No students needing attention'}</h3><p>${attention.length ? (assignment.archived_at || assignment.cancelled_at ? 'Incomplete work at closure or last recorded status.' : 'Students who have not completed this assignment.') : 'No outstanding student status to follow up.'}</p></div>
@@ -521,12 +523,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         ${attention.length ? `<div class="hw-attention-names">${attention.slice(0,8).map(s=>`<span data-state="${h(s.status)}">${h(s.display_name)} <small>${h(labels[s.status])}</small></span>`).join('')}${attention.length>8 ? `<button class="button" data-hw-show-attention>View all ${attention.length}</button>` : ''}</div>` : ''}<p class="hw-copy-feedback" role="status" data-hw-copy-feedback hidden></p></section>
       <section class="hw-student-panel" aria-labelledby="hw-student-heading"><div class="hw-page-tools"><h3 id="hw-student-heading">Student progress</h3><label class="hw-student-search"><span class="hw-sr">Search students</span><input type="search" data-hw-student-search placeholder="Search students"></label></div>
       <div class="hw-actions hw-detail-filters" aria-label="Filter students">
-        <button class="button" data-hw-status="" aria-pressed="true">${totals.assigned ?? 0} assigned</button><button class="button" data-hw-status="attention" aria-pressed="false">${attention.length} outstanding</button>
+        <button class="button" data-hw-status="" aria-pressed="true">${students.length} originally assigned</button><button class="button" data-hw-status="attention" aria-pressed="false">${attention.length} outstanding</button>
         ${Object.entries(labels).map(([status,label]) => `<button class="button" data-hw-status="${status}" aria-pressed="false">${totals[status] ?? 0} ${label.toLowerCase()}</button>`).join('')}
       </div>
       <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
-      <tbody>${students.map(student => `<tr data-status="${h(student.status)}">
-        <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred'].filter(Boolean).join(' · '))}</small></th>
+      <tbody>${students.map(student => `<tr data-status="${h(student.status)}" data-eligible="${eligibleRecipient(assignment,student)}">
+        <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred', !eligibleRecipient(assignment,student) && 'Excluded from current totals'].filter(Boolean).join(' · '))}</small></th>
         <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target)}</td>
         <td data-label="Status"><span class="hw-status" data-state="${h(student.status)}">${h(labels[student.status] ?? 'Unavailable')}</span></td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
@@ -563,7 +565,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const filterRows = () => {
       const query = studentSearch.value.trim().toLowerCase();
       for (const row of rows) {
-        const matches = !selectedStatus || (selectedStatus === 'attention' ? needsAttention({status:row.dataset.status}) : row.dataset.status === selectedStatus);
+        const matches = !selectedStatus || (row.dataset.eligible !== 'false' && (selectedStatus === 'attention' ? needsAttention({status:row.dataset.status}) : row.dataset.status === selectedStatus));
         row.hidden = !matches || !row.querySelector('th').textContent.toLowerCase().includes(query);
       }
       content.querySelector('[data-hw-none]').hidden = rows.some(row => !row.hidden);
@@ -627,7 +629,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       for (const a of [...assignments].sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))) {
         const student = a.students?.[0];
         const complete = Boolean(student?.completed_at);
-        const closed = Boolean(a.archived_at || a.cancelled_at || student?.transferred_at);
+        const closed = Boolean(a.archived_at || a.cancelled_at || student?.transferred_at || student?.current_eligible === false);
         const group = complete || closed ? 'completed' : student?.status === 'overdue' ? 'overdue' : 'upcoming';
         if (complete) finished++;
         const status=closed&&!complete?'Closed':labels[student?.status]??'Progress unavailable';
@@ -709,7 +711,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
           <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!a.archived_at ? `<button type="button" class="hw-action-item" data-hw-card-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
-          <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
+          <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p>${populationNote(summary)?`<p>${h(populationNote(summary))}</p>`:''}<p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
           ${miniStat('Outstanding',Math.max(0,remaining),'people','attention')}
