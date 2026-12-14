@@ -766,7 +766,16 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         if (remove) remove.onclick = () => deleteAssignment(a, remove);
       }
     };
-    for (const tab of tabs) tab.onclick = () => { view = tab.dataset.hwView; statusFilter.value = ''; draw(); };
+    for (const tab of tabs) tab.onclick = () => {
+      if (view === tab.dataset.hwView) return;
+      // Keep the results footprint when the next tab has fewer cards, so
+      // the browser cannot clamp the page (or enclosing scroller) upward.
+      results.style.minHeight = Math.ceil(results.getBoundingClientRect().height) + 'px';
+      results.style.alignContent = 'start';
+      view = tab.dataset.hwView;
+      statusFilter.value = '';
+      draw();
+    };
     search.oninput = draw;
     classFilter.onchange = statusFilter.onchange = sort.onchange = draw;
     draw();

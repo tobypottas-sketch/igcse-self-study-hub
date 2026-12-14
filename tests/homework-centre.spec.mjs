@@ -284,6 +284,22 @@ test('homework cards use Usage Overview completion rings and current/history tab
   await verifyLayout(page);
 });
 
+test('switching to shorter homework history preserves the visible tab position', async ({page}) => {
+  await page.setViewportSize({width:390,height:700});
+  await open(page,{populated:true});
+  const tabs = page.locator('.hw-view-tabs');
+  await tabs.evaluate(el => el.scrollIntoView({block:'start'}));
+  const before = await tabs.evaluate(el => el.getBoundingClientRect().top);
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  expect(scrollBefore).toBeGreaterThan(0);
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  await expect(page.getByText('No matching assignments')).toBeVisible();
+  await expect.poll(async () => Math.abs(await tabs.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2);
+  await page.getByRole('button',{name:'Active',exact:true}).click();
+  await expect(page.locator('.hw-assignment-grid article')).toHaveCount(2);
+  await expect.poll(async () => Math.abs(await tabs.evaluate(el => el.getBoundingClientRect().top) - before)).toBeLessThanOrEqual(2);
+});
+
 test('duplicate is an unpublished draft requiring new class and deadline', async ({page}) => {
   await open(page,{populated:true});
   await page.getByRole('button',{name:'Actions for Vocabulary review'}).click();
