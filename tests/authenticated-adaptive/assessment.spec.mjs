@@ -166,7 +166,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.evaluate(async engine=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin-'+engine+'@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);},engine);
   await page.goto('http://localhost:4180/admin-sandbox.html');
   await page.getByRole('button',{name:'Assessment Centre sandbox'}).click();
-  await page.getByRole('heading',{name:'Assessment history'}).waitFor();
+  await page.getByRole('heading',{name:'Assessment history',exact:true}).waitFor();
   await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
   const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
   await classes.selectOption({label:'Synthetic G10 ESL B'});
@@ -215,7 +215,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Confirm submission'}).click();
   await page.getByRole('heading',{name:'Responses received'}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
-  const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Assessment history'}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
+  const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Assessment history',exact:true}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.getByText(/3 eligible · 1 submitted/).waitFor();
   await page.screenshot({path:dir+'/teacher-monitoring-mobile.png',fullPage:true});
@@ -265,10 +265,20 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByLabel('Scheduled availability (optional, local time)').fill('2099-12-31T12:00');
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await page.getByText('Advanced cumulative weighting',{exact:true}).click();
+  await page.getByLabel('Use cumulative weighting').check();
+  await page.getByLabel('Recent weight',{exact:true}).fill('90');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByText('Weights must total 100%, with units assigned to every weighted period.').waitFor();
+  await page.getByLabel('Recent weight',{exact:true}).fill('100');
+  await page.getByRole('button',{name:'Next step'}).click();
+  await page.getByRole('button',{name:'Previous step'}).click();
+  assert.equal(await page.getByRole('button',{name:/Unit 4 · transport/i}).getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByLabel('Spelling questions').fill('1');
   await page.getByLabel('Meaning questions').fill('1');
   await page.getByLabel('Context questions').fill('1');
+  await page.screenshot({path:dir+'/builder-questions-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByRole('button',{name:'Generate draft'}).click();
   await page.getByRole('heading',{name:'Parity mixed'}).waitFor();
