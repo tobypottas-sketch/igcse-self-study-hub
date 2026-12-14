@@ -197,3 +197,20 @@
 @media(max-width:760px){.assessment-template-grid,.assessment-presets{grid-template-columns:1fr}.assessment-sandbox-nav{padding:18px}.assessment-stage{grid-template-columns:1fr}.assessment-template-card{padding:18px}.assessment-steps button{flex:1 1 40%}.assessment-centre{padding:16px}.assessment-stat strong{font-size:23px}}
 @media(prefers-reduced-motion:reduce){.assessment-centre *, .assessment-sandbox-nav *{transition:none!important;animation:none!important}}
 @media print{.assessment-centre,.assessment-sandbox-shell{background:white;box-shadow:none;border:0;padding:0}.assessment-stat:after,.assessment-template-card:after{display:none}.assessment-stat,.assessment-impact-card{box-shadow:none;break-inside:avoid}}
+
+/* Signature vocabulary selection and private moderation. */
+.assessment-vocabulary-layout{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px;align-items:start}
+.assessment-vocabulary-pane{min-width:0;border:1px solid var(--ac-line);border-radius:16px;padding:clamp(14px,2vw,22px);background:#fff;display:grid;gap:14px}
+.assessment-vocabulary-pane h3,.assessment-vocabulary-pane p{margin:0}
+.assessment-vocabulary-pane .assessment-units{grid-template-columns:1fr;max-height:340px;overflow:auto;padding:4px}
+.assessment-vocabulary-pane .assessment-toolbar{margin:0;display:flex;flex-wrap:wrap}
+.assessment-vocabulary-pane input[type=search]{width:100%;min-width:0}
+.assessment-selection-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow:auto;padding:4px}
+.assessment-centre .assessment-selection-chips button.assessment-secondary{width:auto;max-width:100%;margin:0;min-height:44px;padding:8px 12px;background:var(--ac-mint);color:var(--ac-teal);border-color:#a4d5c6;border-radius:24px;white-space:normal;overflow-wrap:anywhere}
+.assessment-moderation{display:grid;gap:14px;margin:16px 0 28px}
+.assessment-moderation-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;padding:22px;align-items:start}
+.assessment-moderation-overview,.assessment-moderation-fields{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.assessment-moderation-kicker{color:var(--ac-teal);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.assessment-moderation-fields label{display:grid;gap:6px}
+.assessment-moderation-fields button{justify-self:start}
+@media(max-width:760px){.assessment-vocabulary-layout,.assessment-moderation-item{grid-template-columns:1fr}.assessment-vocabulary-pane .assessment-units{max-height:260px}.assessment-moderation-item{padding:16px;gap:16px}}
