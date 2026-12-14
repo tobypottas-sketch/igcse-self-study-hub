@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Synthetic assessment client fixture</title><link rel="stylesheet" href="../../src/assessment/assessment.css"></head>
+<body><main id="root"></main><script type="module">
+import {createAssessmentSession,createAssessmentJournal} from '../../src/assessment/session.js';
+import {mountAssessmentStudent} from '../../src/assessment/student-view.js';
+// Client fixture only, not an authenticated assessment workflow.
+const sessionId='synthetic',deadline=new Date(Date.now()+420000).toISOString();
+let started=false,submitted=false,answers=[];
+const invoke=async body=>{
+ if(body.action==='start')started=true;
+ if(['start','status'].includes(body.action))return {id:sessionId,title:'Vocabulary assessment · sample',state:'live',serverTime:new Date().toISOString(),deadlineAt:deadline,started,submitted,questions:started?[{id:'q1',type:'spelling',prompt:'Word 1'},{id:'q2',type:'meaning',prompt:'Type the word matching the definition.'}]:null,answers};
+ if(body.action==='save'){answers=answers.filter(a=>a.id!==body.itemId);answers.push({id:body.itemId,answer:body.answer,revision:body.revision});return {saved:true,revision:body.revision};}
+ if(body.action==='submit'){submitted=true;return {submitted:true};}
+};
+const session=createAssessmentSession({sessionId,invoke,journal:createAssessmentJournal(sessionStorage,'synthetic-student',sessionId)});
+mountAssessmentStudent(document.querySelector('#root'),{session});
+</script></body></html>

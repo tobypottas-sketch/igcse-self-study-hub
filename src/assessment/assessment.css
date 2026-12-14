@@ -1,0 +1,12 @@
+.assessment-centre{max-width:760px;margin:24px auto;padding:clamp(16px,4vw,32px);border:1px solid #d0dedb;border-radius:20px;background:#fff;color:#173832;box-shadow:0 12px 28px #17383212;font-family:inherit}
+.assessment-centre header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.assessment-centre h1{font-size:clamp(24px,4vw,34px);line-height:1.15;margin:0}
+.assessment-clock{font-variant-numeric:tabular-nums;background:#e2f3ee;color:#135b4e;font-weight:700;border-radius:12px;padding:10px 16px}
+.assessment-centre [role=status]{min-height:1.3em;color:#365d53}
+.assessment-questions{display:grid;gap:12px;margin:20px 0}
+.assessment-question{display:grid;gap:8px;padding:14px;border:1px solid #dce8e4;border-radius:12px;background:#f8fbfa}
+.assessment-question label{font-weight:600}
+.assessment-question input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #9bb7ae;border-radius:8px;background:#fff;color:#173832;font:inherit;font-size:16px}
+.assessment-centre button{min-height:44px;padding:10px 16px;margin:6px 8px 6px 0;cursor:pointer}
+.assessment-centre :focus-visible{outline:3px solid #12806f;outline-offset:3px}
+@media(max-width:480px){.assessment-centre{margin:8px;padding:16px;border-radius:12px}.assessment-centre button{width:100%;margin-right:0}}
