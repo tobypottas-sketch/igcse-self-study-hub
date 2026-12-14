@@ -51,6 +51,15 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     case 'sandbox-init':
      if(!keys(body,['action']))break;
      rpc='sandbox_init';break;
+    case 'targets':{
+     if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
+     if(!keys(body,['action','classId','units'])||!uuid(body.classId)||!Array.isArray(body.units)||body.units.length<1||body.units.length>20||body.units.some(n=>!Number.isInteger(n)||n<1||n>20))break;
+     const scope=await adminClient.rpc('assessment_candidate_list',{p_actor:actor,p_class:body.classId});
+     if(scope.error)return reply(403,{error:'ACCESS_DENIED'});
+     const result=await adminClient.from('vocabulary_unit_occurrences').select('occurrence_id,unit_number,vocabulary_items(term,status)').in('unit_number',body.units).eq('status','live').eq('active',true).limit(1000);
+     if(result.error)return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});
+     return reply(200,result.data.filter(r=>r.vocabulary_items?.status==='live').map(r=>({id:r.occurrence_id,unit:r.unit_number,term:r.vocabulary_items.term})));
+    }
     case 'impact':
      if(!keys(body,['action','classId'])||!uuid(body.classId))break;
      rpc='impact';args.p_class=body.classId;break;

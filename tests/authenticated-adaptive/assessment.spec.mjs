@@ -79,3 +79,55 @@ test('administrator sandbox-only handler runs real marking without any classroom
  const result=await invoke(administrator,{action:'status',sessionId});assert.equal(result.body.result.score,1);
  assert.equal((await post(administrator,{action:'list'})).body.length,0);
 });
+
+test('authenticated teacher and student browser journey using real transport and database',{timeout:120000},async()=>{
+ const {chromium}=await import('playwright');
+ const {readFile}=await import('node:fs/promises');
+ const teacher=await profile('browser-teacher','teacher'),learner=await profile('browser-learner','student');
+ const klass=await checked(admin.from('classes').insert({class_name:'Synthetic Assessment Browser class'}).select('id').single());
+ await checked(admin.from('teacher_classes').insert({teacher_id:teacher.id,class_id:klass.id}));
+ await checked(admin.from('student_class_memberships').insert({student_id:learner.id,class_id:klass.id}));
+ sql(`insert into assessment_candidate.approved_classes(class_id,approved_at,approved_by) values('${klass.id}',clock_timestamp(),'${teacher.id}')`);
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ try{
+  async function pageFor(actor,width){
+   const page=await browser.newPage({viewport:{width,height:900}});
+   await page.exposeFunction('authenticatedAssessment',async body=>{const result=await post(actor,body);if(result.status!==200)throw Error('Assessment unavailable '+result.status);return result.body;});
+   await page.route('http://assessment.test/**',async route=>{
+    const p=new URL(route.request().url()).pathname;
+    if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
+    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p))return route.abort();
+    return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
+   });
+   await page.goto('http://assessment.test/');
+   return page;
+  }
+  const staff=await pageFor(teacher,1280),student=await pageFor(learner,390);
+  await staff.evaluate(async classId=>{const {mountAssessmentTeacher}=await import('/src/assessment/teacher-view.js');mountAssessmentTeacher(document.querySelector('#app'),{invoke:window.authenticatedAssessment,classes:[{id:classId,name:'Synthetic class'}]});},klass.id);
+  await staff.getByRole('button',{name:'Create assessment'}).click();
+  await staff.getByLabel('Previously taught unit numbers').fill('');
+  await staff.getByLabel('Older unit numbers').fill('');
+  await staff.getByLabel('Spelling questions').fill('1');
+  await staff.getByLabel('Meaning questions').fill('0');
+  await staff.getByLabel('Context questions').fill('0');
+  await staff.getByLabel('Recent weight').fill('100');
+  await staff.getByLabel('Previous weight').fill('0');
+  await staff.getByLabel('Older weight').fill('0');
+  await staff.getByRole('button',{name:'Generate draft'}).click();
+  await staff.getByRole('button',{name:'Confirm moderated form'}).click();
+  await staff.getByRole('button',{name:'Start assessment'}).click();
+  await staff.getByRole('button',{name:'Close assessment'}).waitFor();
+  const rows=(await post(teacher,{action:'list',classId:klass.id})).body;
+  const id=rows[0].id;
+  const teacherWord=(await post(teacher,{action:'teacher-report',sessionId:id})).body.items[0].teacherWord;
+  await student.evaluate(async id=>{const {createAssessmentSession}=await import('/src/assessment/session.js');const {mountAssessmentStudent}=await import('/src/assessment/student-view.js');mountAssessmentStudent(document.querySelector('#app'),{session:createAssessmentSession({sessionId:id,invoke:window.authenticatedAssessment}),pollMs:1000});},id);
+  await student.getByRole('button',{name:'Start assessment'}).click();
+  await student.getByLabel('Word 1').fill(teacherWord);
+  await student.getByRole('button',{name:'Submit assessment'}).click();
+  await student.getByRole('button',{name:'Confirm submission'}).click();
+  await student.getByRole('heading',{name:'Responses received'}).waitFor();
+  await staff.getByRole('button',{name:'Close assessment'}).click();
+  await staff.getByRole('button',{name:'Release results'}).click();
+  await student.getByText('1 / 1 · Submitted',{exact:true}).waitFor();
+ }finally{await browser.close();}
+});
