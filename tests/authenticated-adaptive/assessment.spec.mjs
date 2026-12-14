@@ -145,6 +145,8 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
  const root=resolve('.');
  try{
   const page=await browser.newPage({viewport:{width:1360,height:900},acceptDownloads:true});
+  page.on('pageerror',e=>console.log('Sandbox page error:',e.message));
+  page.on('requestfailed',r=>console.log('Sandbox request failed:',new URL(r.url()).pathname,r.failure()?.errorText));
   await page.route('http://localhost:4180/**',async route=>{
    const path=new URL(route.request().url()).pathname;
    if(path==='/login-test')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body>Test sign-in</body></html>'});
@@ -209,6 +211,11 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Close assessment'}).click();
   await page.getByRole('button',{name:'Release results'}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).waitFor();
+  const exportResults=page.waitForEvent('download');await page.getByRole('button',{name:'Export class results CSV'}).click();assert.equal((await exportResults).suggestedFilename(),'supervised-assessment-class-results.csv');
+  await page.getByRole('button',{name:'Authorise make-up'}).first().click();
+  await page.getByRole('heading',{name:'Parity spelling edited — make-up'}).waitFor();
+  await page.getByRole('button',{name:'All assessments'}).click();
+  await page.locator('.assessment-history-card').filter({hasText:'Parity spelling edited'}).filter({hasNotText:'make-up'}).getByRole('button',{name:'Open',exact:true}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).click();
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
   await page.getByRole('button',{name:'Save item'}).click();

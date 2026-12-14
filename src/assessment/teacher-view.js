@@ -4,26 +4,26 @@ import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initialClassId=null,onClassChange=()=>{},sandbox=false}){
  loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument,el=(tag,text,attrs={})=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;};
- const shell=el('section',null,{class:'assessment-centre','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
+ const shell=el('section',null,{class:'assessment-centre assessment-teacher','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
  const btn=(text,callback)=>{const n=el('button',text,{type:'button',class:'vocab-button vocab-button--primary'});n.onclick=()=>callback();return n;};
  header.append(el('h1','Assessment Centre'),btn('Back',onBack));if(sandbox)header.append(el('p','Synthetic classes and results only — not school evidence.'));shell.append(header,status,body);root.replaceChildren(shell);
- let classId=classes.some(c=>c.id===initialClassId)?initialClassId:classes[0]?.id,disposed=false,timer=null,active=null;
+ let classId=classes.some(c=>c.id===initialClassId)?initialClassId:classes[0]?.id,disposed=false,timer=null,active=null,viewEpoch=0;
  async function call(payload){status.textContent='Working…';try{const value=await invoke(payload);status.textContent='';return value;}catch{status.textContent='Assessment unavailable. Check permissions, connection and content selection.';return undefined;}}
  function input(label,type,value,attrs={}){const l=el('label',label),n=el('input',null,{type,...attrs});n.value=value;l.append(n);return [l,n];}
  async function list(){
-  clearInterval(timer);active=null;
+  clearInterval(timer);active=null;const epoch=++viewEpoch;
   body.replaceChildren();const label=el('label','Class'),select=el('select');
   for(const c of classes){const o=el('option',c.className??c.name,{value:c.id});select.append(o);}select.value=classId??'';
   select.onchange=()=>{classId=select.value;onClassChange(classId);void list();};label.append(select);body.append(label);
   if(!classId){body.append(el('p','No assigned classes.'));return;}
   const create=btn('Create assessment',form);body.append(create,btn('Educational impact',impact));
-  const rows=await call({action:'list',classId});if(disposed||!rows)return;
+  const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
   body.append(el('h2','Assessment history'));if(!rows.length)body.append(el('p','No assessments yet. Create your first assessment to begin.'));
   for(const row of rows){const article=el('article',null,{class:'assessment-question assessment-history-card'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
  }
  async function impact(start=null,end=null){
-  clearInterval(timer);active=null;
-  const data=await call({action:'impact',classId,start,end});if(!data||disposed)return;
+  clearInterval(timer);active=null;const epoch=++viewEpoch;
+  const data=await call({action:'impact',classId,start,end});if(!data||disposed||epoch!==viewEpoch)return;
   body.replaceChildren(btn('All assessments',list),el('h2','Educational impact — released supervised evidence'));if(sandbox)body.append(el('p','SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}));
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
   const label=id=>data.labels.find(x=>x.id===id)?.title??id;
@@ -67,6 +67,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   }));
  }
  function form(){
+  ++viewEpoch;
   body.replaceChildren(el('h2','New assessment'));
   const f=el('form',null,{class:'assessment-questions assessment-builder'});
   const [tl,title]=input('Title','text','Vocabulary check',{required:'',maxlength:'200'});
@@ -101,7 +102,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   body.append(el('p','Drafts use live catalogue vocabulary. Moderate every item before making the assessment ready.'),f,btn('Cancel',list));
  }
  async function report(id){
-  clearInterval(timer);active=id;
+  clearInterval(timer);active=id;++viewEpoch;
   const r=await call({action:'teacher-report',sessionId:id});
   if(disposed||active!==id||!r)return;
   body.replaceChildren(btn('All assessments',list),el('h2',r.title),el('p','Status: '+r.state));
@@ -125,6 +126,12 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    }
    body.append(item);}
   body.append(el('h3','Participation'));
+  if(r.deadlineAt&&r.state==='live')body.append(el('p','Deadline: '+new Date(r.deadlineAt).toLocaleString('en-GB')+' · '+Math.max(0,Math.ceil((new Date(r.deadlineAt)-Date.now())/1000))+' seconds remaining at last refresh'));
+  if(['closed','released'].includes(r.state))body.append(btn('Export class results CSV',()=>{
+   const encode=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+   const rows=[...(sandbox?[['SYNTHETIC EVIDENCE — not school data']]:[]),['Student','Status','Score','Total','Advisory integrity events'],...r.roster.map(x=>[x.displayName,x.status,x.score,x.total,x.integrityEvents])];
+   const url=URL.createObjectURL(new Blob([rows.map(x=>x.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=el('a',null,{href:url,download:'supervised-assessment-class-results.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }));
   const counts={submitted:0,participating:0,incomplete:0,not_started:0,waiting:0};
   for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;
   body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started · '+counts.waiting+' waiting'));
