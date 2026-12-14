@@ -27,3 +27,9 @@ test('reject non-supervised, unreleased, duplicated, foreign, and malformed resu
  }
  assert.throws(()=>summarize({...input,attempts:[input.attempts[0],input.attempts[0]]}));
 });
+test('class transfers do not inflate baseline or follow-up eligibility',()=>{
+ const result=summarize({...input,forms:[{...forms[0],eligibleIds:['s1','s2']},{...forms[1],eligibleIds:['s1','s2','s3']}]});
+ assert.equal(result.forms[0].eligible,2);
+ assert.equal(result.forms[1].eligible,3);
+ assert.equal(result.comparisons[0].missing,1);
+});

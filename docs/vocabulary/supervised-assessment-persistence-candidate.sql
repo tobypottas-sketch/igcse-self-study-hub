@@ -163,6 +163,8 @@ commit;
 
 begin;
 alter table assessment_candidate.sessions add column scheduled_at timestamptz;
+alter table assessment_candidate.sessions add column makeup_of uuid references assessment_candidate.sessions(id);
+alter table assessment_candidate.sessions add column makeup_student uuid;
 alter table assessment_candidate.sessions add column archived_at timestamptz;
 alter table assessment_candidate.items add column teacher_word text;
 alter table assessment_candidate.items add column teacher_example text;
@@ -265,7 +267,7 @@ begin
   if s.state<>'draft' then raise exception 'INVALID_TRANSITION'; end if;
   insert into assessment_candidate.eligibility(session_id,student_id)
   select distinct p_session,m.student_id from public.student_class_memberships m join public.profiles p on p.id=m.student_id
-  where m.class_id=s.class_key::uuid and m.ended_at is null and m.started_at<=v_now
+  where m.class_id=s.class_key::uuid and (s.makeup_student is null or m.student_id=s.makeup_student) and m.ended_at is null and m.started_at<=v_now
   and p.active and p.role::text='student' and not p.must_change_password;
   update assessment_candidate.sessions set state='ready' where id=p_session;
  when 'live' then
@@ -335,7 +337,7 @@ begin
   perform assessment_candidate.finalise_saved(p_session,'deadline');
   update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=p_session returning * into s;
  end if;
- select coalesce(jsonb_agg(jsonb_build_object('studentId',e.student_id,
+ select coalesce(jsonb_agg(jsonb_build_object('studentId',e.student_id,'displayName',(select p.display_name from public.profiles p where p.id=e.student_id),
   'startedAt',e.started_at,'status',case when r.finalisation='manual' then 'submitted'
    when r.session_id is not null then 'incomplete'
    when e.started_at is not null and s.state='live' then 'participating'
@@ -348,7 +350,7 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('id',i.item_id,'ordinal',i.ordinal,'type',i.family,
  'prompt',i.public_prompt,'teacherWord',i.teacher_word,'teacherExample',i.teacher_example,'accepted',i.accepted_answers)
  order by i.ordinal),'[]') into teacher_items from assessment_candidate.items i where i.session_id=p_session;
- return jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,
+ return jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,'durationSeconds',s.duration_seconds,'makeupOf',s.makeup_of,
  'serverTime',clock_timestamp(),'archivedAt',s.archived_at,'roster',roster,'items',teacher_items);
 end $$;
 revoke all on function public.assessment_candidate_teacher_report(uuid,uuid) from public,anon,authenticated;
@@ -377,4 +379,127 @@ begin
 end $$;
 revoke all on function public.assessment_candidate_list(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_list(uuid,uuid) to service_role;
+commit;
+
+-- Lifecycle, authorised reuse and deadline worker.
+begin;
+alter table assessment_candidate.sessions add constraint assessment_makeup_pair check ((makeup_of is null)=(makeup_student is null));
+create unique index assessment_one_makeup on assessment_candidate.sessions(makeup_of,makeup_student) where makeup_of is not null;
+create index assessment_due on assessment_candidate.sessions(deadline_at) where state='live';
+
+create function public.assessment_candidate_edit(p_actor uuid,p_session uuid,p_title text,p_duration integer,p_scheduled timestamptz default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state<>'draft' or s.archived_at is not null then raise exception 'INVALID_TRANSITION'; end if;
+ if p_title is null or length(btrim(p_title)) not between 1 and 200 or p_duration is null or p_duration not between 60 and 3600 then raise exception 'INVALID_FORM'; end if;
+ update assessment_candidate.sessions set title=btrim(p_title),duration_seconds=p_duration,scheduled_at=p_scheduled where id=p_session;
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(p_session,p_actor,'edit');
+ return jsonb_build_object('id',p_session);
+end $$;
+revoke all on function public.assessment_candidate_edit(uuid,uuid,text,integer,timestamptz) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_edit(uuid,uuid,text,integer,timestamptz) to service_role;
+
+-- A reusable assessment is a new immutable snapshot, not reopened evidence.
+-- Make-up only for an originally eligible student without a manual result.
+-- New question identifiers, separate result records, explicit parent linkage.
+create function public.assessment_candidate_copy(p_actor uuid,p_session uuid,p_student uuid default null)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; v_id uuid;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if p_student is not null then
+  if s.state not in ('closed','released') or s.makeup_of is not null
+   or not exists(select 1 from assessment_candidate.eligibility where session_id=p_session and student_id=p_student)
+   or exists(select 1 from assessment_candidate.submissions where session_id=p_session and student_id=p_student and finalisation='manual')
+   or not exists(select 1 from public.student_class_memberships m join public.profiles p on p.id=m.student_id
+    where m.class_id=s.class_key::uuid and m.student_id=p_student and m.ended_at is null and m.started_at<=statement_timestamp()
+     and p.active and p.role::text='student' and not p.must_change_password)
+   then raise exception 'INVALID_TRANSITION'; end if;
+  select id into v_id from assessment_candidate.sessions where makeup_of=p_session and makeup_student=p_student;
+  if found then return v_id; end if;
+ end if;
+ insert into assessment_candidate.sessions(class_key,teacher_id,title,duration_seconds,makeup_of,makeup_student)
+ values(s.class_key,p_actor,left(s.title||case when p_student is null then ' — copy' else ' — make-up' end,200),s.duration_seconds,
+ case when p_student is null then null else s.id end,p_student) returning id into v_id;
+ insert into assessment_candidate.items(session_id,ordinal,family,public_prompt,accepted_answers,catalogue_version,occurrence_key,teacher_word,teacher_example)
+ select v_id,ordinal,family,public_prompt,accepted_answers,catalogue_version,occurrence_key,teacher_word,teacher_example
+ from assessment_candidate.items where session_id=s.id;
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(v_id,p_actor,case when p_student is null then 'template_copy' else 'makeup_authorised' end);
+ return v_id;
+end $$;
+revoke all on function public.assessment_candidate_copy(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_copy(uuid,uuid,uuid) to service_role;
+
+-- Scheduled worker runs independently of teacher and student browser activity.
+-- Row locks serialize close with saves and manual submissions.
+create function public.assessment_candidate_finalize_due(p_limit integer default 100)
+returns integer language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; n integer:=0;
+begin
+ if p_limit is null or p_limit not between 1 and 1000 then raise exception 'INVALID_LIMIT'; end if;
+ for s in select * from assessment_candidate.sessions where state='live' and deadline_at<=clock_timestamp()
+ order by deadline_at limit p_limit for update skip locked loop
+  perform assessment_candidate.finalise_saved(s.id,'deadline');
+  update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=s.id;
+  n:=n+1;
+ end loop;
+ return n;
+end $$;
+revoke all on function public.assessment_candidate_finalize_due(integer) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_finalize_due(integer) to service_role;
+commit;
+
+begin;
+alter table assessment_candidate.sessions add column evidence_phase text check(evidence_phase in ('baseline','followup','immediate','delayed'));
+create function public.assessment_candidate_phase(p_actor uuid,p_session uuid,p_phase text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state<>'draft' or s.makeup_of is not null or p_phase is null or p_phase not in ('baseline','followup','immediate','delayed') then raise exception 'INVALID_TRANSITION'; end if;
+ update assessment_candidate.sessions set evidence_phase=p_phase where id=p_session;
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(p_session,p_actor,'phase:'||p_phase);
+ return true;
+end $$;
+revoke all on function public.assessment_candidate_phase(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_phase(uuid,uuid,text) to service_role;
+
+-- Class-scoped released evidence only. No answer strings or teacher materials.
+-- Exact snapshot equivalence is deliberately conservative: no automatic claim
+-- that different parallel forms are comparable.
+create function public.assessment_candidate_impact(p_actor uuid,p_class uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare result jsonb;
+begin
+ if not assessment_candidate.teacher_allowed(p_class,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ with selected as (
+  select s.id,s.title,s.evidence_phase,s.released_at,
+   (select count(*) from assessment_candidate.items i where i.session_id=s.id) total,
+   (select md5(jsonb_agg(jsonb_build_array(i.family,i.occurrence_key,i.catalogue_version,i.public_prompt,i.accepted_answers) order by i.ordinal)::text)
+    from assessment_candidate.items i where i.session_id=s.id) benchmark
+  from assessment_candidate.sessions s where s.class_key=p_class::text and s.state='released' and s.evidence_phase is not null and s.makeup_of is null
+ ), cohort as (
+  select distinct e.student_id from assessment_candidate.eligibility e join selected s on s.id=e.session_id
+ ), attempts as (
+  select e.session_id,e.student_id,case when r.finalisation='manual' then 'submitted' when e.started_at is not null then 'incomplete' else 'not_started' end status,
+   case when r.finalisation='manual' then r.score end score,
+   case when r.finalisation='manual' then r.total end total,
+   case when r.finalisation='manual' then r.item_results end items
+  from assessment_candidate.eligibility e join selected s on s.id=e.session_id
+  left join assessment_candidate.submissions r on r.session_id=e.session_id and r.student_id=e.student_id
+ )
+ select jsonb_build_object(
+  'cohort',(select coalesce(jsonb_agg(student_id),'[]') from cohort),
+  'forms',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'phase',evidence_phase,'total',total,'benchmark',benchmark,'eligibleIds',(select coalesce(jsonb_agg(e.student_id),'[]') from assessment_candidate.eligibility e where e.session_id=selected.id)) order by released_at,id),'[]') from selected),
+  'attempts',(select coalesce(jsonb_agg(jsonb_build_object('formId',session_id,'studentId',student_id,'status',status,'score',score,'total',total,'items',items,'released',true,'source','supervised')),'[]') from attempts)
+ ) into result;
+ return result;
+end $$;
+revoke all on function public.assessment_candidate_impact(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_impact(uuid,uuid) to service_role;
 commit;

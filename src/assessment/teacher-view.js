@@ -16,10 +16,36 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   for(const c of classes){const o=el('option',c.className??c.name,{value:c.id});select.append(o);}select.value=classId??'';
   select.onchange=()=>{classId=select.value;void list();};label.append(select);body.append(label);
   if(!classId){body.append(el('p','No assigned classes.'));return;}
-  const create=btn('Create assessment',form);body.append(create);
+  const create=btn('Create assessment',form);body.append(create,btn('Educational impact',impact));
   const rows=await call({action:'list',classId});if(disposed||!rows)return;
   body.append(el('h2','Assessments'));
   for(const row of rows){const article=el('article',null,{class:'assessment-question'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
+ }
+ async function impact(){
+  clearInterval(timer);active=null;
+  const data=await call({action:'impact',classId});if(!data||disposed)return;
+  body.replaceChildren(btn('All assessments',list),el('h2','Educational impact — released supervised evidence'));
+  const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
+  const label=id=>data.labels.find(x=>x.id===id)?.title??id;
+  const csv=[['Form','Phase','Eligible','Completed','Incomplete','Not started','Mean %','Spelling %','Meaning %','Context %']];
+  for(const f of data.forms){
+   const card=el('article',null,{class:'assessment-question'});card.append(el('h3',label(f.id)),el('p',f.phase+' · '+f.completed+'/'+f.eligible+' complete · '+fmt(f.average)+' mean'));
+   for(const [type,b] of Object.entries(f.breakdown))card.append(el('p',type+': '+fmt(b.accuracy)+' ('+b.correct+'/'+b.total+')'));
+   body.append(card);csv.push([label(f.id),f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average,f.breakdown.spelling.accuracy,f.breakdown.meaning.accuracy,f.breakdown.context.accuracy]);
+  }
+  body.append(el('h3','Matched baseline comparisons'));
+  for(const c of data.comparisons)body.append(el('p',label(c.baselineId)+' → '+label(c.followupId)+': '+(c.changePercentagePoints==null?'Not available':c.changePercentagePoints.toFixed(1)+' percentage points')+'; paired n='+c.paired+'; missing '+c.missing));
+  if(!data.comparisons.length)body.append(el('p','No comparable released baseline and follow-up yet.'));
+  for(const l of data.limitations)body.append(el('p',l));
+  body.append(btn('Print report',()=>doc.defaultView.print()),btn('Export aggregate CSV',()=>{
+   const encode=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+   const lines=csv.map(r=>r.map(encode).join(','));
+   lines.push('', ['Baseline','Follow-up','Phase','Paired','Missing','Change percentage points','Sensitivity lower','Sensitivity upper'].map(encode).join(','));
+   for(const c of data.comparisons)lines.push([label(c.baselineId),label(c.followupId),c.phase,c.paired,c.missing,c.changePercentagePoints,c.missingSensitivity?.lower,c.missingSensitivity?.upper].map(encode).join(','));
+   lines.push('',...data.limitations.map(l=>encode(l)));
+   const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+   const a=el('a',null,{href:url,download:'supervised-assessment-impact.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }));
  }
  function form(){
   body.replaceChildren(el('h2','New assessment'));
@@ -50,12 +76,25 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   body.replaceChildren(btn('All assessments',list),el('h2',r.title),el('p','Status: '+r.state));
   const transition={draft:['ready','Confirm moderated form'],ready:['live','Start assessment'],live:['closed','Close assessment'],closed:['released','Release results'],released:['archive','Archive assessment']}[r.state];
   if(transition&&!r.archivedAt)body.append(btn(transition[1],async()=>{const updated=await call({action:'manage',sessionId:id,transition:transition[0]});if(updated)await report(id);}));
+  body.append(btn('Reuse as new draft',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied==='string')await report(copied);}));
+  if(r.state==='draft'){
+   const edit=el('form');const [tl,t]=input('Edit title','text',r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});
+   edit.append(tl,dl,el('button','Save draft changes',{type:'submit'}));
+   edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:t.value,durationSeconds:Number(d.value)*60,scheduledAt:r.scheduledAt??null}))await report(id);};body.append(edit);
+   if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
+  }
   body.append(el('h3','Private teacher question list'));
   for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));body.append(item);}
   body.append(el('h3','Participation'));
   const counts={submitted:0,participating:0,incomplete:0,not_started:0};
   for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;
   body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started'));
+  for(const row of r.roster){
+   const item=el('article',null,{class:'assessment-question'});item.append(el('strong',row.displayName??'Student'),el('span',row.status.replaceAll('_',' ')),el('span',row.lastSavedAt?'Last saved: '+new Date(row.lastSavedAt).toLocaleTimeString('en-GB'):'No response saved'));
+   if(row.score!=null)item.append(el('span',row.score+' / '+row.total));
+   if(['closed','released'].includes(r.state)&&!r.makeupOf&&row.status!=='submitted')item.append(btn('Authorise make-up',async()=>{const copy=await call({action:'copy',sessionId:id,studentId:row.studentId});if(typeof copy==='string')await report(copy);}));
+   body.append(item);
+  }
   if(r.state==='live')timer=setInterval(()=>{if(active===id)void report(id);},15000);
  }
  void list();

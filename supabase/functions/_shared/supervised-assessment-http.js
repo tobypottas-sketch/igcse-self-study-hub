@@ -1,3 +1,4 @@
+import {summarizeSupervisedImpact} from './supervised-assessment-impact.js';
 import {resolveAssessmentDraft} from './supervised-assessment-catalogue.js';
 // Candidate transport; not deployed. Only server-side identity is passed to RPCs.
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -47,6 +48,18 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
      if(!keys(body,['action','sessionId','transition'])||!uuid(body.sessionId)||
         !['ready','live','closed','released','archive'].includes(body.transition))break;
      rpc='manage';Object.assign(args,{p_session:body.sessionId,p_action:body.transition});break;
+    case 'impact':
+     if(!keys(body,['action','classId'])||!uuid(body.classId))break;
+     rpc='impact';args.p_class=body.classId;break;
+    case 'phase':
+     if(!keys(body,['action','sessionId','phase'])||!uuid(body.sessionId)||!['baseline','followup','immediate','delayed'].includes(body.phase))break;
+     rpc='phase';Object.assign(args,{p_session:body.sessionId,p_phase:body.phase});break;
+    case 'edit':
+     if(!keys(body,['action','sessionId','title','durationSeconds','scheduledAt'])||!uuid(body.sessionId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||!Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600)break;
+     rpc='edit';Object.assign(args,{p_session:body.sessionId,p_title:body.title,p_duration:body.durationSeconds,p_scheduled:body.scheduledAt??null});break;
+    case 'copy':
+     if(!keys(body,['action','sessionId','studentId'])||!uuid(body.sessionId)||(body.studentId!=null&&!uuid(body.studentId)))break;
+     rpc='copy';Object.assign(args,{p_session:body.sessionId,p_student:body.studentId??null});break;
     case 'create': {
      if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','scheduledAt'])||
        !uuid(body.classId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||
@@ -70,6 +83,7 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
     return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
    }
+   if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase})=>({id,title,phase}))});
    return reply(200,result.data);
   }catch{return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});}
  };

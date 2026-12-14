@@ -11,13 +11,14 @@ export function summarizeSupervisedImpact({cohort,forms,attempts}) {
   for (const form of forms) {
     if (!form?.id || ids.has(form.id) || !['baseline','followup','immediate','delayed'].includes(form.phase) ||
       typeof form.benchmark !== 'string' || !form.benchmark || !Number.isInteger(form.total) || form.total<1 || form.total>100) throw new Error('INVALID_FORM');
+    if(form.eligibleIds!==undefined && (!Array.isArray(form.eligibleIds)||new Set(form.eligibleIds).size!==form.eligibleIds.length||form.eligibleIds.some(id=>!students.has(id))))throw new Error('INVALID_ELIGIBILITY');
     ids.add(form.id);
   }
   const byForm = new Map(forms.map(f=>[f.id,new Map()]));
   for (const a of attempts) {
     const map = byForm.get(a?.formId);
     const form = forms.find(f=>f.id===a?.formId);
-    if (!map || !students.has(a.studentId) || map.has(a.studentId) || a.source!=='supervised' || a.released!==true ||
+    if (!map || !students.has(a.studentId) || (form.eligibleIds && !form.eligibleIds.includes(a.studentId)) || map.has(a.studentId) || a.source!=='supervised' || a.released!==true ||
         !['submitted','incomplete','not_started'].includes(a.status)) throw new Error('INVALID_ATTEMPT');
     if (a.status==='submitted') {
       if (a.total!==form.total || !Number.isInteger(a.score) || a.score<0 || a.score>a.total ||
@@ -34,26 +35,29 @@ export function summarizeSupervisedImpact({cohort,forms,attempts}) {
       const correct=items.filter(i=>i.correct).length;
       return [type,{correct,total:items.length,accuracy:percent(correct,items.length)}];
     }));
-    return {id:form.id,phase:form.phase,eligible:students.size,completed:complete.length,
+    const eligible=form.eligibleIds?.length??students.size;
+    return {id:form.id,phase:form.phase,eligible,completed:complete.length,
       incomplete:rows.filter(a=>a.status==='incomplete').length,
-      notStarted:students.size-complete.length-rows.filter(a=>a.status==='incomplete').length,
+      notStarted:eligible-complete.length-rows.filter(a=>a.status==='incomplete').length,
       average:mean(complete.map(a=>percent(a.score,a.total))),breakdown};
   }
   function compare(baseline,followup) {
     if(baseline.benchmark!==followup.benchmark) return null;
     const paired=[];
-    for(const id of students){
+    const baselineCohort=baseline.eligibleIds??cohort;
+    const n=baselineCohort.length;
+    for(const id of baselineCohort){
       const a=byForm.get(baseline.id).get(id),b=byForm.get(followup.id).get(id);
       if(a?.status==='submitted'&&b?.status==='submitted') paired.push([percent(a.score,a.total),percent(b.score,b.total)]);
     }
     const differences=paired.map(([a,b])=>b-a);
     return {baselineId:baseline.id,followupId:followup.id,phase:followup.phase,
-      paired:paired.length,missing:students.size-paired.length,baselineAverage:mean(paired.map(p=>p[0])),
+      paired:paired.length,missing:n-paired.length,baselineAverage:mean(paired.map(p=>p[0])),
       followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),
       // Worst/best-case bounds on full-cohort mean change, not a confidence interval.
-      missingSensitivity:students.size?{
-        lower:(differences.reduce((a,b)=>a+b,0)-100*(students.size-paired.length))/students.size,
-        upper:(differences.reduce((a,b)=>a+b,0)+100*(students.size-paired.length))/students.size
+      missingSensitivity:n?{
+        lower:(differences.reduce((a,b)=>a+b,0)-100*(n-paired.length))/n,
+        upper:(differences.reduce((a,b)=>a+b,0)+100*(n-paired.length))/n
       }:null};
   }
   return {forms:forms.map(report),comparisons:forms.filter(f=>f.phase==='baseline').flatMap(b=>

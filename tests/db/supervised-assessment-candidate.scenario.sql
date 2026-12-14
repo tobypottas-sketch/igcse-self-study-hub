@@ -2,7 +2,7 @@
 create role anon;
 create role authenticated;
 create role service_role;
-create table public.profiles(id uuid primary key,active boolean,role text,must_change_password boolean);
+create table public.profiles(id uuid primary key,active boolean,role text,must_change_password boolean,display_name text);
 create table public.classes(id uuid primary key,active boolean);
 create table public.teacher_classes(teacher_id uuid,class_id uuid);
 create table public.student_class_memberships(student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
@@ -81,4 +81,29 @@ begin
  if public.assessment_candidate_list(student,null)::text like '%honour%' then raise exception 'list answer leak'; end if;
  perform public.assessment_candidate_manage(teacher,s,'archive');
  if not exists(select 1 from assessment_candidate.submissions where session_id=s) then raise exception 'archive destroyed evidence'; end if;
+end $$;
+
+do $$
+declare t uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid; m uuid; q uuid;
+begin
+ insert into profiles(id,active,role,must_change_password) values(t,true,'teacher',false),(a,true,'student',false),(b,true,'student',false);
+ insert into classes values(c,true);
+ insert into teacher_classes values(t,c);
+ insert into student_class_memberships values(a,c,now()-interval '1 day',null),(b,c,now()-interval '1 day',null);
+ insert into assessment_candidate.approved_classes values(c,now(),t);
+ s:=public.assessment_candidate_create(t,c,'Test',300,'[{"type":"spelling","occurrenceKey":"word","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
+ perform public.assessment_candidate_edit(t,s,'Edited',120,null);
+ perform public.assessment_candidate_manage(t,s,'ready');
+ perform public.assessment_candidate_manage(t,s,'live');
+ select item_id into q from assessment_candidate.items where session_id=s;
+ perform public.assessment_candidate_save(a,s,q,'honour',1);
+ update assessment_candidate.sessions set opened_at=now()-interval '4 minutes',deadline_at=now()-interval '1 minute' where id=s;
+ if public.assessment_candidate_finalize_due(100)<1 then raise exception 'worker did not close'; end if;
+ if not exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=a and finalisation='deadline' and score=1) then raise exception 'deadline result absent'; end if;
+ if exists(select 1 from assessment_candidate.submissions where session_id=s and student_id=b) then raise exception 'absent result fabricated'; end if;
+ m:=public.assessment_candidate_copy(t,s,b);
+ if m<>public.assessment_candidate_copy(t,s,b) then raise exception 'makeup replay'; end if;
+ perform public.assessment_candidate_manage(t,m,'ready');
+ if (select count(*) from assessment_candidate.eligibility where session_id=m)<>1 or not exists(select 1 from assessment_candidate.eligibility where session_id=m and student_id=b) then raise exception 'makeup scope'; end if;
+ if exists(select 1 from assessment_candidate.items where session_id=m and item_id=q) then raise exception 'makeup item reused'; end if;
 end $$;
