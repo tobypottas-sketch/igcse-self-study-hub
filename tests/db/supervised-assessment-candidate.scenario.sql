@@ -107,3 +107,22 @@ begin
  if (select count(*) from assessment_candidate.eligibility where session_id=m)<>1 or not exists(select 1 from assessment_candidate.eligibility where session_id=m and student_id=b) then raise exception 'makeup scope'; end if;
  if exists(select 1 from assessment_candidate.items where session_id=m and item_id=q) then raise exception 'makeup item reused'; end if;
 end $$;
+do $$
+declare administrator uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); s uuid; q uuid; r jsonb;
+begin
+ insert into profiles(id,active,role,must_change_password) values(administrator,true,'admin',false),(other,true,'admin',false);
+ s:=public.assessment_candidate_sandbox_init(administrator);
+ if assessment_candidate.can_manage_session(s,other) then raise exception 'sandbox isolation'; end if;
+ perform public.assessment_candidate_manage(administrator,s,'ready');
+ perform public.assessment_candidate_manage(administrator,s,'live');
+ r:=public.assessment_candidate_student(administrator,s,true);
+ if r::text like '%honour%' or r::text like '%teacherWord%' then raise exception 'sandbox answer leak'; end if;
+ select item_id into q from assessment_candidate.items where session_id=s and ordinal=1;
+ perform public.assessment_candidate_save(administrator,s,q,'honour',1);
+ perform public.assessment_candidate_submit(administrator,s,gen_random_uuid());
+ perform public.assessment_candidate_manage(administrator,s,'closed');
+ perform public.assessment_candidate_manage(administrator,s,'released');
+ r:=public.assessment_candidate_student(administrator,s,false);
+ if (r->'result'->>'score')::integer<>1 then raise exception 'sandbox settlement'; end if;
+ if public.assessment_candidate_list(administrator,null)<>'[]'::jsonb then raise exception 'sandbox leakage'; end if;
+end $$;

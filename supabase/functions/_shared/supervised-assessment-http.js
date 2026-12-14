@@ -3,7 +3,7 @@ import {resolveAssessmentDraft} from './supervised-assessment-catalogue.js';
 // Candidate transport; not deployed. Only server-side identity is passed to RPCs.
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const keys=(o,allowed)=>Object.keys(o).every(k=>allowed.includes(k));
-export function createAssessmentHandler({enabled=false,authClient,adminClient,allowedOrigin}={}){
+export function createAssessmentHandler({enabled=false,sandboxOnly=false,authClient,adminClient,allowedOrigin}={}){
  return async req=>{
   const origin=req.headers.get('origin');
   const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
@@ -48,6 +48,9 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
      if(!keys(body,['action','sessionId','transition'])||!uuid(body.sessionId)||
         !['ready','live','closed','released','archive'].includes(body.transition))break;
      rpc='manage';Object.assign(args,{p_session:body.sessionId,p_action:body.transition});break;
+    case 'sandbox-init':
+     if(!keys(body,['action']))break;
+     rpc='sandbox_init';break;
     case 'impact':
      if(!keys(body,['action','classId'])||!uuid(body.classId))break;
      rpc='impact';args.p_class=body.classId;break;
@@ -61,6 +64,7 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
      if(!keys(body,['action','sessionId','studentId'])||!uuid(body.sessionId)||(body.studentId!=null&&!uuid(body.studentId)))break;
      rpc='copy';Object.assign(args,{p_session:body.sessionId,p_student:body.studentId??null});break;
     case 'create': {
+     if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
      if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','scheduledAt'])||
        !uuid(body.classId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||
        !Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600||
@@ -78,6 +82,11 @@ export function createAssessmentHandler({enabled=false,authClient,adminClient,al
     }
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
+   if(sandboxOnly&&rpc!=='sandbox_init'){
+    if(!args.p_session||!['student','save','submit','manage','teacher_report'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
+    const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
+    if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
+   }
    const result=await adminClient.rpc('assessment_candidate_'+rpc,args);
    if(result.error){
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));

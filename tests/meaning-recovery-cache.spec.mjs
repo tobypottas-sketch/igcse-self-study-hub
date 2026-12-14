@@ -98,7 +98,7 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 // These reporting and ingestion helpers have no import from the shared startup graph.
 // These feature-specific dependencies must remain absent until the user opens their workspace.
 const assessmentAndReviewOffStartup = [
-  'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css',
+  'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/student-centre.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js',
   'src/reporting/vocabulary-retention-report.js', 'src/vocabulary/daily-review-session.js',

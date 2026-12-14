@@ -8,6 +8,7 @@ create table assessment_candidate.sessions (
  class_key text not null,
  teacher_id uuid not null,
  title text not null check (length(title) between 1 and 200),
+ sandbox_owner uuid,
  state text not null default 'draft' check (state in ('draft','ready','live','closed','released')),
  duration_seconds integer not null check (duration_seconds between 60 and 3600),
  opened_at timestamptz,
@@ -92,8 +93,10 @@ returns boolean language sql stable set search_path='' as $$
     and p.role::text='student' and not p.must_change_password
   join public.student_class_memberships m on m.student_id=p.id and m.class_id=c.id
     and m.ended_at is null and m.started_at<=statement_timestamp()
-  where s.id=p_session
- )
+  where s.id=p_session and s.sandbox_owner is null
+ ) or exists(select 1 from assessment_candidate.sessions s join public.profiles p on p.id=s.sandbox_owner
+ join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
+ where s.id=p_session and s.sandbox_owner=p_actor and p.active and p.role::text='admin' and not p.must_change_password)
 $$;
 -- Only a trusted, authenticated Edge Function may call these RPCs; p_actor
 -- must come from auth.getUser(), never request data.
@@ -189,6 +192,14 @@ returns boolean language sql stable set search_path='' as $$
  )
 $$;
 revoke all on function assessment_candidate.student_allowed(uuid,uuid),assessment_candidate.teacher_allowed(uuid,uuid) from public,anon,authenticated;
+create function assessment_candidate.can_manage_session(p_session uuid,p_actor uuid)
+returns boolean language sql stable set search_path='' as $$
+ select exists(select 1 from assessment_candidate.sessions s where s.id=p_session and
+ ((s.sandbox_owner is null and assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor)) or
+ (s.sandbox_owner=p_actor and exists(select 1 from public.profiles p where p.id=p_actor and p.active and p.role::text='admin' and not p.must_change_password))))
+$$;
+revoke all on function assessment_candidate.can_manage_session(uuid,uuid) from public,anon,authenticated;
+
 
 create function public.assessment_candidate_create(p_actor uuid,p_class uuid,p_title text,p_duration integer,p_items jsonb,p_scheduled timestamptz default null)
 returns uuid language plpgsql security definer set search_path='' as $$
@@ -259,20 +270,24 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions; v_now timestamptz;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
- if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
  if s.archived_at is not null then raise exception 'ARCHIVED'; end if;
  v_now:=clock_timestamp();
  case p_action
  when 'ready' then
   if s.state<>'draft' then raise exception 'INVALID_TRANSITION'; end if;
+  if s.sandbox_owner is not null then
+   insert into assessment_candidate.eligibility(session_id,student_id) values(p_session,s.sandbox_owner);
+  else
   insert into assessment_candidate.eligibility(session_id,student_id)
   select distinct p_session,m.student_id from public.student_class_memberships m join public.profiles p on p.id=m.student_id
   where m.class_id=s.class_key::uuid and (s.makeup_student is null or m.student_id=s.makeup_student) and m.ended_at is null and m.started_at<=v_now
   and p.active and p.role::text='student' and not p.must_change_password;
+  end if;
   update assessment_candidate.sessions set state='ready' where id=p_session;
  when 'live' then
   if s.state<>'ready' or (s.scheduled_at is not null and s.scheduled_at>v_now)
-  or not exists(select 1 from assessment_candidate.approved_classes where class_id=s.class_key::uuid)
+  or (s.sandbox_owner is null and not exists(select 1 from assessment_candidate.approved_classes where class_id=s.class_key::uuid))
   then raise exception 'INVALID_TRANSITION'; end if;
   update assessment_candidate.sessions set state='live',opened_at=v_now,deadline_at=v_now+make_interval(secs=>s.duration_seconds) where id=p_session;
  when 'closed' then
@@ -332,7 +347,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions; roster jsonb; teacher_items jsonb;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
- if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
  if s.state='live' and clock_timestamp()>=s.deadline_at then
   perform assessment_candidate.finalise_saved(p_session,'deadline');
   update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=p_session returning * into s;
@@ -365,7 +380,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'state',s.state,
    'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,'archivedAt',s.archived_at)
    order by s.scheduled_at desc nulls last,s.id),'[]') into result
-  from assessment_candidate.sessions s where s.class_key=p_class::text;
+  from assessment_candidate.sessions s where s.class_key=p_class::text and s.sandbox_owner is null;
  else
   select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,
    'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,
@@ -373,7 +388,7 @@ begin
   from assessment_candidate.sessions s
   join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
   left join assessment_candidate.submissions r on r.session_id=s.id and r.student_id=p_actor
-  where s.state<>'draft' and s.archived_at is null and assessment_candidate.student_allowed(s.id,p_actor);
+  where s.sandbox_owner is null and s.state<>'draft' and s.archived_at is null and assessment_candidate.student_allowed(s.id,p_actor);
  end if;
  return result;
 end $$;
@@ -392,7 +407,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
- if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
  if s.state<>'draft' or s.archived_at is not null then raise exception 'INVALID_TRANSITION'; end if;
  if p_title is null or length(btrim(p_title)) not between 1 and 200 or p_duration is null or p_duration not between 60 and 3600 then raise exception 'INVALID_FORM'; end if;
  update assessment_candidate.sessions set title=btrim(p_title),duration_seconds=p_duration,scheduled_at=p_scheduled where id=p_session;
@@ -410,7 +425,8 @@ returns uuid language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions; v_id uuid;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
- if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.sandbox_owner is not null then raise exception 'INVALID_TRANSITION'; end if;
  if p_student is not null then
   if s.state not in ('closed','released') or s.makeup_of is not null
    or not exists(select 1 from assessment_candidate.eligibility where session_id=p_session and student_id=p_student)
@@ -460,8 +476,8 @@ returns boolean language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
- if not found or not assessment_candidate.teacher_allowed(s.class_key::uuid,p_actor) then raise exception 'ACCESS_DENIED'; end if;
- if s.state<>'draft' or s.makeup_of is not null or p_phase is null or p_phase not in ('baseline','followup','immediate','delayed') then raise exception 'INVALID_TRANSITION'; end if;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state<>'draft' or s.sandbox_owner is not null or s.makeup_of is not null or p_phase is null or p_phase not in ('baseline','followup','immediate','delayed') then raise exception 'INVALID_TRANSITION'; end if;
  update assessment_candidate.sessions set evidence_phase=p_phase where id=p_session;
  insert into assessment_candidate.audit(session_id,actor_id,action) values(p_session,p_actor,'phase:'||p_phase);
  return true;
@@ -482,7 +498,7 @@ begin
    (select count(*) from assessment_candidate.items i where i.session_id=s.id) total,
    (select md5(jsonb_agg(jsonb_build_array(i.family,i.occurrence_key,i.catalogue_version,i.public_prompt,i.accepted_answers) order by i.ordinal)::text)
     from assessment_candidate.items i where i.session_id=s.id) benchmark
-  from assessment_candidate.sessions s where s.class_key=p_class::text and s.state='released' and s.evidence_phase is not null and s.makeup_of is null
+  from assessment_candidate.sessions s where s.class_key=p_class::text and s.sandbox_owner is null and s.state='released' and s.evidence_phase is not null and s.makeup_of is null
  ), cohort as (
   select distinct e.student_id from assessment_candidate.eligibility e join selected s on s.id=e.session_id
  ), attempts as (
@@ -502,4 +518,35 @@ begin
 end $$;
 revoke all on function public.assessment_candidate_impact(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_impact(uuid,uuid) to service_role;
+commit;
+
+begin;
+-- An administrator plays both roles against the real session, save, mark,
+-- deadline and release procedures. No real class or student records created.
+-- Synthetic forms never enter real class or impact queries.
+create function public.assessment_candidate_sandbox_init(p_actor uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare v_id uuid;
+begin
+ if not exists(select 1 from public.profiles where id=p_actor and active and role::text='admin' and not must_change_password) then raise exception 'ACCESS_DENIED'; end if;
+ insert into assessment_candidate.sessions(class_key,teacher_id,title,duration_seconds,sandbox_owner)
+ values(gen_random_uuid()::text,p_actor,'Synthetic dictation and vocabulary check',420,p_actor) returning id into v_id;
+ insert into assessment_candidate.items(session_id,ordinal,family,public_prompt,accepted_answers,catalogue_version,occurrence_key,teacher_word,teacher_example)
+ values(v_id,1,'spelling','Word 1','["honour"]','synthetic-v1','synthetic-spelling','honour','An honour to meet you.'),
+ (v_id,2,'meaning','Able to be trusted or depended upon','["reliable"]','synthetic-v1','synthetic-meaning',null,null),
+ (v_id,3,'context','The bus was late because of heavy _____.','["traffic"]','synthetic-v1','synthetic-context',null,null);
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(v_id,p_actor,'sandbox_create');
+ return v_id;
+end $$;
+revoke all on function public.assessment_candidate_sandbox_init(uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_sandbox_init(uuid) to service_role;
+commit;
+begin;
+create function public.assessment_candidate_sandbox_scope(p_actor uuid,p_session uuid)
+returns boolean language sql security definer set search_path='' as $$
+ select exists(select 1 from assessment_candidate.sessions s join public.profiles p on p.id=s.sandbox_owner
+ where s.id=p_session and s.sandbox_owner=p_actor and p.active and p.role::text='admin' and not p.must_change_password)
+$$;
+revoke all on function public.assessment_candidate_sandbox_scope(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_sandbox_scope(uuid,uuid) to service_role;
 commit;

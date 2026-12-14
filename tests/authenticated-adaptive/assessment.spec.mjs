@@ -58,3 +58,24 @@ test('isolated actual Supabase Auth / PostgREST teacher and student lifecycle, c
  const report=await post(teacher,{action:'teacher-report',sessionId});assert.equal(report.status,200);assert.equal(report.body.roster.length,2);
  assert.equal(report.body.roster.find(r=>r.studentId===absent.id).score,null);
 });
+
+test('administrator sandbox-only handler runs real marking without any classroom activation',{timeout:120000},async()=>{
+ const administrator=await profile('sandbox-admin','admin'),other=await profile('sandbox-other','admin'),student=await profile('sandbox-student','student');
+ const sandbox=createAssessmentHandler({enabled:true,sandboxOnly:true,authClient,adminClient:admin,allowedOrigin:'http://127.0.0.1'});
+ const invoke=async(actor,body)=>{
+  const response=await sandbox(new Request('http://127.0.0.1',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+actor.token},body:JSON.stringify(body)}));
+  return {status:response.status,body:await response.json()};
+ };
+ assert.equal((await invoke(student,{action:'sandbox-init'})).status,403);
+ assert.equal((await invoke(administrator,{action:'list'})).status,403);
+ const init=await invoke(administrator,{action:'sandbox-init'});assert.equal(init.status,200);
+ const sessionId=init.body;
+ assert.equal((await invoke(other,{action:'teacher-report',sessionId})).status,403);
+ for(const transition of ['ready','live'])assert.equal((await invoke(administrator,{action:'manage',sessionId,transition})).status,200);
+ const started=await invoke(administrator,{action:'start',sessionId});assert.equal(started.status,200);assert.equal(JSON.stringify(started.body).includes('honour'),false);
+ assert.equal((await invoke(administrator,{action:'save',sessionId,itemId:started.body.questions[0].id,answer:'honour',revision:1})).status,200);
+ assert.equal((await invoke(administrator,{action:'submit',sessionId,requestId:crypto.randomUUID()})).status,200);
+ for(const transition of ['closed','released'])assert.equal((await invoke(administrator,{action:'manage',sessionId,transition})).status,200);
+ const result=await invoke(administrator,{action:'status',sessionId});assert.equal(result.body.result.score,1);
+ assert.equal((await post(administrator,{action:'list'})).body.length,0);
+});
