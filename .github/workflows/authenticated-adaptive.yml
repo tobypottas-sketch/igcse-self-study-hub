@@ -29,6 +29,11 @@ jobs:
       - run: npx playwright install chromium
       - name: Start and verify isolated authenticated pilot
         run: bash tests/authenticated-adaptive/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assessment-sandbox-parity-browser-evidence
+          path: test-results/assessment-parity/
       - name: Remove runner-local stack
         if: always()
         run: |

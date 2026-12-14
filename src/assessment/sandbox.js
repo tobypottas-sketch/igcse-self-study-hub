@@ -1,41 +1,51 @@
-// Admin-only synthetic journey uses the same hosted RPCs and student renderer.
-// No mock marking, real class membership, rewards or learning records.
+// The administrator switches between the real shared workspaces. All calls
+// use an administrator-owned synthetic class scope in the hosted backend.
 import {assessmentTransport,loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
-import {createAssessmentSession,createAssessmentJournal} from './session.js?v=assessment-centre-v1';
-import {mountAssessmentStudent} from './student-view.js?v=assessment-centre-v1';
+import {mountAssessmentTeacher} from './teacher-view.js?v=assessment-centre-v1';
+import {mountStudentAssessmentCentre} from './student-centre.js?v=assessment-centre-v1';
 export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
- loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument,invoke=assessmentTransport(client);
- const el=(tag,text)=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;return n;};
- const btn=(label,fn)=>{const b=el('button',label);b.type='button';b.className='vocab-button vocab-button--primary';b.onclick=fn;return b;};
- let sessionId,disposeStudent=null,busy=false;
- const shell=el('section');shell.className='assessment-centre';root.replaceChildren(shell);
- function error(){shell.append(el('p','Synthetic assessment service unavailable. No real student data was changed.'),btn('Back',onBack));}
- async function report(){
-  if(busy)return;busy=true;
-  try{
-   disposeStudent?.();disposeStudent=null;root.replaceChildren(shell);shell.replaceChildren(el('h1','Assessment Centre · Administrator Sandbox'),el('p','Synthetic evidence only. No school records or rewards.'),btn('Back',onBack));
-   const r=await invoke({action:'teacher-report',sessionId});
-   shell.append(el('h2','Teacher controls — '+r.state));
-   for(const i of r.items)shell.append(el('p',i.ordinal+'. '+(i.teacherWord??i.prompt)+' | '+i.accepted.join(' / ')));
-   const transition={draft:['ready','Confirm form'],ready:['live','Start supervised test'],live:['closed','Close test'],closed:['released','Release results']}[r.state];
-   if(transition)shell.append(btn(transition[1],async()=>{if(busy)return;busy=true;try{await invoke({action:'manage',sessionId,transition:transition[0]});}catch{error();return;}finally{busy=false;}await report();}));
-   for(const row of r.roster)shell.append(el('p','Synthetic learner: '+row.status+(row.score==null?'':' · '+row.score+'/'+row.total)));
-   if(r.state==='released'){
-    const impact=await invoke({action:'sandbox-impact',sessionId});
-    shell.append(el('h3','Synthetic educational impact report'),el('p','Demonstration only. Not school evidence.'));
-    for(const f of impact.forms){shell.append(el('p',f.completed+'/'+f.eligible+' complete · '+(f.average==null?'No score':f.average.toFixed(1)+'%')));
-     for(const [family,b] of Object.entries(f.breakdown))shell.append(el('p',family+': '+b.correct+'/'+b.total));}
-    for(const l of impact.limitations)shell.append(el('p',l));
-   }
-   if(['live','closed','released'].includes(r.state))shell.append(btn('Switch to synthetic student',()=>{
-    let journal;try{journal=createAssessmentJournal(sessionStorage,'sandbox:'+actorId,sessionId);}catch{}
-    const session=createAssessmentSession({sessionId,invoke,journal});
-    disposeStudent=mountAssessmentStudent(root,{session,onBack:report});
-   }));
-  }catch{error();}finally{busy=false;}
+ loadAssessmentStyles(doc);
+ let disposed=false,cleanup=null,epoch=0,activeClass=null,activeLearner=null;
+ const shell=doc.createElement('section');shell.className='assessment-sandbox-shell';
+ const nav=doc.createElement('header');nav.className='assessment-sandbox-nav';
+ const title=doc.createElement('div');title.className='assessment-sandbox-title';
+ const eyebrow=doc.createElement('small');eyebrow.textContent='ADMINISTRATOR SANDBOX · SYNTHETIC DATA';
+ const h=doc.createElement('h1');h.textContent='Assessment Centre';
+ title.append(eyebrow,h);
+ const tabs=doc.createElement('nav');tabs.setAttribute('aria-label','Assessment role');
+ const mount=doc.createElement('div');
+ const button=(label,fn)=>{const b=doc.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;};
+ const teacher=button('Teacher workspace',()=>show('teacher'));
+ const student=button('Student experience',()=>show('student'));
+ const back=button('Back to Sandbox',()=>{dispose();onBack();});
+ tabs.append(teacher,student,back);nav.append(title,tabs);shell.append(nav,mount);root.replaceChildren(shell);
+ const status=doc.createElement('p');status.textContent='Loading your isolated classes…';mount.append(status);
+ let classes=[];
+ function dispose(){disposed=true;epoch++;cleanup?.();cleanup=null;root.replaceChildren();}
+ async function show(role){
+  if(disposed)return;
+  const run=++epoch;cleanup?.();cleanup=null;
+  teacher.setAttribute('aria-pressed',String(role==='teacher'));student.setAttribute('aria-pressed',String(role==='student'));
+  mount.replaceChildren();
+  if(role==='teacher'){
+   cleanup=mountAssessmentTeacher(mount,{invoke,classes,onBack:()=>show('teacher'),initialClassId:activeClass,onClassChange:id=>activeClass=id,sandbox:true});
+  }else{
+   const chooser=doc.createElement('label');chooser.textContent='Synthetic class ';
+   const select=doc.createElement('select');select.setAttribute('aria-label','Synthetic class');for(const c of classes){const o=doc.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
+   select.value=activeClass??classes[0]?.id??'';activeClass=select.value;
+   const learners=classes.find(c=>c.id===activeClass)?.learners??[];
+   const learnerLabel=doc.createElement('label');learnerLabel.textContent='Synthetic learner ';const ls=doc.createElement('select');ls.setAttribute('aria-label','Synthetic learner');for(const l of learners){const o=doc.createElement('option');o.value=l.id;o.textContent=l.name;ls.append(o);}ls.value=learners.some(l=>l.id===activeLearner)?activeLearner:learners[0]?.id??'';activeLearner=ls.value;learnerLabel.append(ls);learnerLabel.className='assessment-sandbox-class';
+   chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');mount.append(chooser,learnerLabel,studentRoot);
+   select.onchange=()=>{activeClass=select.value;void show('student');};
+   ls.onchange=()=>{activeLearner=ls.value;void show('student');};
+   const learnerId=activeLearner,classId=activeClass;
+   const scoped=body=>invoke(body.action==='list'?{action:'sandbox-student-list',classId,learnerId}:{...body,sandboxLearnerId:learnerId});
+   const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId+':'+learnerId,onBack:()=>show('teacher')});
+   if(disposed||run!==epoch)stop?.();else cleanup=stop;
+  }
  }
- shell.append(el('p','Creating an isolated synthetic assessment…'));
- try{sessionId=await invoke({action:'sandbox-init'});await report();}catch{error();}
- return ()=>{disposeStudent?.();root.replaceChildren();};
+ try{classes=await invoke({action:'sandbox-classes'});if(!Array.isArray(classes)||!classes.length)throw Error('No classes');activeClass=classes[0].id;await show('teacher');}
+ catch{status.textContent='Assessment workspace could not load. No genuine student records were changed.';mount.replaceChildren(status,button('Retry',()=>{dispose();void mountAssessmentSandbox(root,{client,actorId,onBack});}));}
+ return dispose;
 }

@@ -26,6 +26,16 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
    const {data,error}=await authClient.auth.getUser(token);
    const actor=data?.user?.id;
    if(error||!uuid(actor))return reply(401,{error:'AUTH_REQUIRED'});
+   const sandboxClass=async classId=>{
+    if(!uuid(classId))return false;
+    const scope=await adminClient.rpc('assessment_candidate_sandbox_class_scope',{p_actor:actor,p_class:classId});
+    return !scope.error&&scope.data===true;
+   };
+   let learner=null;
+   if(Object.hasOwn(body,'sandboxLearnerId')){
+    if(!uuid(body.sandboxLearnerId)||!['status','start','save','event','submit'].includes(body.action))return reply(400,{error:'INVALID_REQUEST'});
+    learner=body.sandboxLearnerId;delete body.sandboxLearnerId;
+   }
    let rpc,args={p_actor:actor};
    switch(body.action){
     case 'list':
@@ -54,11 +64,17 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     case 'sandbox-impact':
      if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
      rpc='sandbox_impact';args.p_session=body.sessionId;break;
+    case 'sandbox-classes':
+     if(!keys(body,['action']))break;
+     rpc='sandbox_classes';break;
+    case 'sandbox-student-list':
+     if(!keys(body,['action','classId','learnerId'])||!uuid(body.classId)||!uuid(body.learnerId))break;
+     rpc='sandbox_student_list';Object.assign(args,{p_class:body.classId,p_learner:body.learnerId});break;
     case 'sandbox-init':
      if(!keys(body,['action']))break;
      rpc='sandbox_init';break;
     case 'targets':{
-     if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
+     if(sandboxOnly&&!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      if(!keys(body,['action','classId','units','pathway'])||!uuid(body.classId)||!Array.isArray(body.units)||body.units.length<1||body.units.length>20||body.units.some(n=>!Number.isInteger(n)||n<1||n>20))break;
      const scope=await adminClient.rpc('assessment_candidate_list',{p_actor:actor,p_class:body.classId});
      if(scope.error)return reply(403,{error:'ACCESS_DENIED'});
@@ -83,7 +99,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      if(!keys(body,['action','sessionId','studentId'])||!uuid(body.sessionId)||(body.studentId!=null&&!uuid(body.studentId)))break;
      rpc='copy';Object.assign(args,{p_session:body.sessionId,p_student:body.studentId??null});break;
     case 'create': {
-     if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
+     if(sandboxOnly&&!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','pathway','scheduledAt'])||
        !uuid(body.classId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||
        !Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600||
@@ -101,10 +117,19 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     }
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
-   if(sandboxOnly&&rpc!=='sandbox_init'){
-    if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
-    const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
-    if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
+   if(sandboxOnly&&!['sandbox_init','sandbox_classes'].includes(rpc)){
+    if(['list','create','impact','sandbox_student_list'].includes(rpc)){
+     if(!await sandboxClass(args.p_class))return reply(403,{error:'ACCESS_DENIED'});
+    }else{
+     if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact','edit','edit_item','phase','copy'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
+     const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
+     if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
+    }
+   }
+   if(learner){
+    const permission=await adminClient.rpc('assessment_candidate_sandbox_session_learner',{p_actor:actor,p_session:args.p_session,p_learner:learner});
+    if(permission.error||permission.data!==true)return reply(403,{error:'ACCESS_DENIED'});
+    args.p_actor=learner;
    }
    const result=await adminClient.rpc('assessment_candidate_'+rpc,args);
    if(result.error){

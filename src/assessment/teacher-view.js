@@ -1,36 +1,36 @@
 import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 // Candidate teacher workspace. Caller supplies authenticated transport and
 // the assigned class list. Only server RPCs can change lifecycle state.
-export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
+export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initialClassId=null,onClassChange=()=>{},sandbox=false}){
  loadAssessmentStyles(root.ownerDocument);
  const doc=root.ownerDocument,el=(tag,text,attrs={})=>{const n=doc.createElement(tag);if(text!=null)n.textContent=text;for(const[k,v]of Object.entries(attrs))n.setAttribute(k,v);return n;};
- const shell=el('section',null,{class:'assessment-centre','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
- const btn=(text,callback)=>{const n=el('button',text,{type:'button',class:'vocab-button vocab-button--primary'});n.onclick=callback;return n;};
- header.append(el('h1','Assessment Centre'),btn('Back',onBack));shell.append(header,status,body);root.replaceChildren(shell);
- let classId=classes[0]?.id,disposed=false,timer=null,active=null;
+ const shell=el('section',null,{class:'assessment-centre assessment-teacher','aria-label':'Assessment Centre'}),header=el('header'),body=el('div'),status=el('p','',{role:'status'});
+ const btn=(text,callback)=>{const n=el('button',text,{type:'button',class:'vocab-button vocab-button--primary'});n.onclick=()=>callback();return n;};
+ header.append(el('h1','Assessment Centre'),btn('Back',onBack));if(sandbox)header.append(el('p','Synthetic classes and results only — not school evidence.'));shell.append(header,status,body);root.replaceChildren(shell);
+ let classId=classes.some(c=>c.id===initialClassId)?initialClassId:classes[0]?.id,disposed=false,timer=null,active=null,viewEpoch=0;
  async function call(payload){status.textContent='Working…';try{const value=await invoke(payload);status.textContent='';return value;}catch{status.textContent='Assessment unavailable. Check permissions, connection and content selection.';return undefined;}}
  function input(label,type,value,attrs={}){const l=el('label',label),n=el('input',null,{type,...attrs});n.value=value;l.append(n);return [l,n];}
  async function list(){
-  clearInterval(timer);active=null;
-  body.replaceChildren();const label=el('label','Class'),select=el('select');
+  clearInterval(timer);active=null;const epoch=++viewEpoch;
+  body.replaceChildren();const label=el('label','Class'),select=el('select',null,{'aria-label':'Class'});
   for(const c of classes){const o=el('option',c.className??c.name,{value:c.id});select.append(o);}select.value=classId??'';
-  select.onchange=()=>{classId=select.value;void list();};label.append(select);body.append(label);
+  select.onchange=()=>{classId=select.value;onClassChange(classId);void list();};label.append(select);body.append(label);
   if(!classId){body.append(el('p','No assigned classes.'));return;}
   const create=btn('Create assessment',form);body.append(create,btn('Educational impact',impact));
-  const rows=await call({action:'list',classId});if(disposed||!rows)return;
-  body.append(el('h2','Assessments'));
-  for(const row of rows){const article=el('article',null,{class:'assessment-question'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
+  const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
+  body.append(el('h2','Assessment history'));if(!rows.length)body.append(el('p','No assessments yet. Create your first assessment to begin.'));
+  for(const row of rows){const article=el('article',null,{class:'assessment-question assessment-history-card'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
  }
  async function impact(start=null,end=null){
-  clearInterval(timer);active=null;
-  const data=await call({action:'impact',classId,start,end});if(!data||disposed)return;
-  body.replaceChildren(btn('All assessments',list),el('h2','Educational impact — released supervised evidence'));
+  clearInterval(timer);active=null;const epoch=++viewEpoch;
+  const data=await call({action:'impact',classId,start,end});if(!data||disposed||epoch!==viewEpoch)return;
+  body.replaceChildren(btn('All assessments',list),el('h2','Educational impact — released supervised evidence'));if(sandbox)body.append(el('p','SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}));
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
   const label=id=>data.labels.find(x=>x.id===id)?.title??id;
   const filter=el('form');const [fl,from]=input('Assessment period start','date',start?.slice(0,10)??'');const [ul,until]=input('Assessment period end (exclusive)','date',end?.slice(0,10)??'');filter.append(fl,ul,el('button','Apply dates',{type:'submit'}));filter.onsubmit=e=>{e.preventDefault();void impact(from.value?new Date(from.value+'T00:00:00+08:00').toISOString():null,until.value?new Date(until.value+'T00:00:00+08:00').toISOString():null);};body.append(filter);
-  const csv=[['Form','Phase','Eligible','Completed','Incomplete','Not started','Mean %','Spelling %','Meaning %','Context %']];
+  const csv=[...(sandbox?[['SYNTHETIC EVIDENCE — not school data']]:[]),['Form','Phase','Eligible','Completed','Incomplete','Not started','Mean %','Spelling %','Meaning %','Context %']];
   for(const f of data.forms){
-   const card=el('article',null,{class:'assessment-question'});card.append(el('h3',label(f.id)),el('p',f.phase+' · '+f.completed+'/'+f.eligible+' complete · '+fmt(f.average)+' mean'));
+   const card=el('article',null,{class:'assessment-question assessment-impact-card'});card.append(el('h3',label(f.id)),el('p',f.phase+' · '+f.completed+'/'+f.eligible+' complete · '+fmt(f.average)+' mean'));
    for(const [type,b] of Object.entries(f.breakdown))card.append(el('p',type+': '+fmt(b.accuracy)+' ('+b.correct+'/'+b.total+')'));
    body.append(card);csv.push([label(f.id),f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average,f.breakdown.spelling.accuracy,f.breakdown.meaning.accuracy,f.breakdown.context.accuracy]);
   }
@@ -67,8 +67,9 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   }));
  }
  function form(){
+  ++viewEpoch;
   body.replaceChildren(el('h2','New assessment'));
-  const f=el('form',null,{class:'assessment-questions'});
+  const f=el('form',null,{class:'assessment-questions assessment-builder'});
   const [tl,title]=input('Title','text','Vocabulary check',{required:'',maxlength:'200'});
   const [dl,duration]=input('Duration (minutes)','number','7',{min:'1',max:'60',required:''});
   const [schedLabel,schedule]=input('Scheduled availability (optional, local time)','datetime-local','');
@@ -80,8 +81,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   const [cl,context]=input('Context questions','number','5',{min:'0',max:'100'});
   const [wl,wr]=input('Recent weight','number','50',{min:'0'});const [wpl,wp]=input('Previous weight','number','30',{min:'0'});const [wol,wo]=input('Older weight','number','20',{min:'0'});
   const submit=el('button','Generate draft',{type:'submit',class:'vocab-button vocab-button--primary'});
-  const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select');for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
-  const targets=el('fieldset');targets.append(el('legend','Optional fixed targets'));
+  const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select',null,{'aria-label':'Vocabulary pathway (target pool)'});for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
+  const targets=el('fieldset',null,{class:'assessment-targets'});targets.append(el('legend','Optional fixed targets'));
   let choices=[];
   const load=btn('Load words from selected units',async()=>{
    const units=[recent,previous,older].flatMap(field=>field.value.split(',').map(v=>v.trim()).filter(Boolean).map(Number));
@@ -101,7 +102,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   body.append(el('p','Drafts use live catalogue vocabulary. Moderate every item before making the assessment ready.'),f,btn('Cancel',list));
  }
  async function report(id){
-  clearInterval(timer);active=id;
+  clearInterval(timer);active=id;++viewEpoch;
   const r=await call({action:'teacher-report',sessionId:id});
   if(disposed||active!==id||!r)return;
   body.replaceChildren(btn('All assessments',list),el('h2',r.title),el('p','Status: '+r.state));
@@ -109,9 +110,9 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   if(transition&&!r.archivedAt)body.append(btn(transition[1],async()=>{const updated=await call({action:'manage',sessionId:id,transition:transition[0]});if(updated)await report(id);}));
   body.append(btn('Reuse as new draft',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied==='string')await report(copied);}));
   if(r.state==='draft'){
-   const edit=el('form');const [tl,t]=input('Edit title','text',r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});
-   edit.append(tl,dl,el('button','Save draft changes',{type:'submit'}));
-   edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:t.value,durationSeconds:Number(d.value)*60,scheduledAt:r.scheduledAt??null}))await report(id);};body.append(edit);
+   const edit=el('form',null,{class:'assessment-builder'});const [tl,t]=input('Edit title','text',r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});const [sc,sch]=input('Scheduled availability','datetime-local',r.scheduledAt?new Date(new Date(r.scheduledAt).getTime()-new Date(r.scheduledAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'');
+   edit.append(tl,dl,sc,el('button','Save draft changes',{type:'submit'}));
+   edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:t.value,durationSeconds:Number(d.value)*60,scheduledAt:sch.value?new Date(sch.value).toISOString():null}))await report(id);};body.append(edit);
    if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));phase.value=r.phase??'baseline';body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
   }
   body.append(el('h3','Private teacher question list'));
@@ -125,6 +126,12 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
    }
    body.append(item);}
   body.append(el('h3','Participation'));
+  if(r.deadlineAt&&r.state==='live')body.append(el('p','Deadline: '+new Date(r.deadlineAt).toLocaleString('en-GB')+' · '+Math.max(0,Math.ceil((new Date(r.deadlineAt)-Date.now())/1000))+' seconds remaining at last refresh'));
+  if(['closed','released'].includes(r.state))body.append(btn('Export class results CSV',()=>{
+   const encode=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+   const rows=[...(sandbox?[['SYNTHETIC EVIDENCE — not school data']]:[]),['Student','Status','Score','Total','Advisory integrity events'],...r.roster.map(x=>[x.displayName,x.status,x.score,x.total,x.integrityEvents])];
+   const url=URL.createObjectURL(new Blob([rows.map(x=>x.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=el('a',null,{href:url,download:'supervised-assessment-class-results.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }));
   const counts={submitted:0,participating:0,incomplete:0,not_started:0,waiting:0};
   for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;
   body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started · '+counts.waiting+' waiting'));

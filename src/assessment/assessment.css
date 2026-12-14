@@ -12,3 +12,38 @@
 @media(max-width:480px){.assessment-centre{margin:8px;padding:16px;border-radius:12px}.assessment-centre button{width:100%;margin-right:0}}
 
 @media print{.assessment-centre .assessment-private-report,.assessment-centre button,.assessment-centre form{display:none!important}.assessment-centre{box-shadow:none;max-width:none}}
+
+/* Shared assessment workspaces, not a sandbox-only mock. */
+.assessment-sandbox-shell{max-width:1280px;margin:0 auto;padding:clamp(10px,2.6vw,28px)}
+.assessment-sandbox-nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:18px;padding:22px 24px;border-radius:18px;background:linear-gradient(115deg,#15364b,#14615c);color:white;box-shadow:0 10px 28px #15364b22}
+.assessment-sandbox-title small{font-size:11px;font-weight:750;letter-spacing:1.1px;color:#d4f1ed}
+.assessment-sandbox-title h1{margin:6px 0 0;font-size:clamp(24px,3vw,34px);color:white}
+.assessment-sandbox-nav nav{display:flex;gap:8px;flex-wrap:wrap}
+.assessment-sandbox-nav button{border:1px solid #ffffff65;background:#ffffff10;color:white;border-radius:10px;padding:11px 14px;font:inherit;font-weight:650;cursor:pointer}
+.assessment-sandbox-nav button[aria-pressed=true]{background:white;color:#17483f}
+.assessment-sandbox-class{display:block;margin:18px 0;background:white;padding:14px;border:1px solid #dae7e6;border-radius:12px;font-weight:650}
+.assessment-sandbox-class select{margin-left:12px}
+.assessment-teacher{max-width:1200px;padding:clamp(16px,3vw,32px);border-radius:18px}
+.assessment-teacher header{padding-bottom:16px;border-bottom:1px solid #dfebe8}
+.assessment-teacher h2{font-size:clamp(20px,2.4vw,28px);margin:22px 0 12px;color:#183f43}
+.assessment-teacher h3{font-size:19px;margin:24px 0 12px;color:#24484b}
+.assessment-teacher p{line-height:1.5;margin:8px 0}
+.assessment-teacher input:not([type=checkbox]),.assessment-centre select,.assessment-sandbox-class select{font:inherit;min-height:42px;border:1px solid #b8d0ca;padding:9px 12px;border-radius:9px;background:white;color:#173832;box-sizing:border-box;max-width:100%}
+.assessment-teacher label{display:flex;flex-direction:column;gap:7px;font-size:14px;font-weight:650;min-width:0}
+.assessment-builder{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;background:#f5f9f9;padding:20px;border:1px solid #dbe9e6;border-radius:16px}
+.assessment-builder input:not([type=checkbox]),.assessment-builder select{width:100%}
+.assessment-builder button{align-self:end}
+.assessment-targets{grid-column:1/-1;max-height:280px;overflow:auto;border:1px solid #c8ded8;border-radius:12px;padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;background:white}
+.assessment-targets label{flex-direction:row;align-items:center;gap:8px;font-weight:500}
+.assessment-targets input[type=checkbox]{width:18px;height:18px;accent-color:#147b70}
+.assessment-history-card{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0;padding:16px;background:#fff}
+.assessment-history-card strong{flex:1;min-width:160px}
+.assessment-history-card span{padding:5px 10px;border-radius:12px;background:#e3f3ef;font-size:13px;font-weight:650}
+.assessment-impact-card{margin:12px 0;border-left:4px solid #148679;background:#f5faf9}
+.assessment-impact-card h3{margin:0}
+.assessment-synthetic-warning{background:#fdf3d6;border:1px solid #e9d39c;border-radius:10px;padding:10px;font-weight:650}
+.assessment-centre button:not(.vocab-button){border:1px solid #b5d5cf;background:#e9f5f2;color:#184d46;border-radius:10px;font:inherit;font-weight:650}
+.assessment-centre button:active,.assessment-sandbox-nav button:active{transform:translateY(1px)}
+.assessment-centre .assessment-question{margin:10px 0;line-height:1.4}
+@media(max-width:600px){.assessment-sandbox-shell{padding:8px}.assessment-sandbox-nav{padding:16px}.assessment-sandbox-nav nav{width:100%}.assessment-sandbox-nav button{flex:1 1 120px}.assessment-teacher{margin:12px 0;padding:14px}.assessment-builder{padding:12px;grid-template-columns:1fr}.assessment-sandbox-class select{margin:8px 0 0;width:100%}}
+@media print{.assessment-sandbox-nav,.assessment-sandbox-class{display:none!important}.assessment-sandbox-shell{padding:0}.assessment-centre{border:0}.assessment-impact-card{break-inside:avoid}}
