@@ -49,7 +49,7 @@ function renderStudentDirectory(students = []) {
   return `<div class="admin-student-groups" data-admin-student-groups>${[...groups].map(([className, members]) => `
     <details class="admin-student-group" data-admin-student-group>
       <summary class="admin-student-group__summary">
-        <span class="admin-student-group__heading"><span class="admin-student-group__icon" aria-hidden="true">▤</span><strong>${escapeHtml(className)}</strong><span class="admin-student-group__count">${members.length} student${members.length === 1 ? '' : 's'}</span></span>
+        <span class="admin-student-group__heading"><span class="admin-student-group__icon" aria-hidden="true">▤</span><strong>${escapeHtml(className)}</strong><span class="admin-student-group__count">${members.filter(member => member.active === true).length} active · ${members.filter(member => member.active !== true).length} inactive</span></span>
         <span class="admin-student-group__chevron" aria-hidden="true"></span>
       </summary>
       <div class="admin-student-group__content">${renderAccountRows(members, undefined, true)}</div>
