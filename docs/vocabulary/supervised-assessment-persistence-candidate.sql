@@ -34,6 +34,8 @@ create table assessment_candidate.eligibility (
  session_id uuid not null references assessment_candidate.sessions(id),
  student_id uuid not null,
  started_at timestamptz,
+ waiting_at timestamptz,
+ last_seen_at timestamptz,
  primary key(session_id,student_id)
 );
 create table assessment_candidate.submissions (
@@ -322,6 +324,7 @@ begin
   perform assessment_candidate.finalise_saved(p_session,'deadline');
   update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=p_session returning * into s;
  end if;
+ update assessment_candidate.eligibility set last_seen_at=clock_timestamp(),waiting_at=case when s.state='ready' then coalesce(waiting_at,clock_timestamp()) else waiting_at end where session_id=p_session and student_id=p_actor;
  select * into e from assessment_candidate.eligibility where session_id=p_session and student_id=p_actor;
  select * into r from assessment_candidate.submissions where session_id=p_session and student_id=p_actor;
  if p_start and s.state='live' and r.session_id is null and e.started_at is null then
@@ -342,6 +345,33 @@ grant execute on function public.assessment_candidate_student(uuid,uuid,boolean)
 commit;
 
 begin;
+create table assessment_candidate.integrity_events(
+ session_id uuid not null, student_id uuid not null, request_id uuid not null,
+ kind text not null check(kind in ('hidden','blur','paste','heartbeat')),
+ occurred_at timestamptz not null default clock_timestamp(),
+ primary key(session_id,student_id,request_id),
+ foreign key(session_id,student_id) references assessment_candidate.eligibility(session_id,student_id)
+);
+alter table assessment_candidate.integrity_events enable row level security;
+revoke all on assessment_candidate.integrity_events from public,anon,authenticated;
+create index assessment_integrity_time on assessment_candidate.integrity_events(session_id,student_id,occurred_at);
+create function public.assessment_candidate_event(p_actor uuid,p_session uuid,p_request uuid,p_kind text)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.student_allowed(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state<>'live' or clock_timestamp()>=s.deadline_at or p_request is null or p_kind is null or p_kind not in ('hidden','blur','paste','heartbeat') then return false; end if;
+ if not exists(select 1 from assessment_candidate.eligibility e where e.session_id=p_session and e.student_id=p_actor and e.started_at is not null)
+ or exists(select 1 from assessment_candidate.submissions r where r.session_id=p_session and r.student_id=p_actor) then return false; end if;
+ update assessment_candidate.eligibility set last_seen_at=clock_timestamp() where session_id=p_session and student_id=p_actor;
+ if p_kind<>'heartbeat' and (select count(*) from assessment_candidate.integrity_events where session_id=p_session and student_id=p_actor and occurred_at>clock_timestamp()-interval '1 minute')<30 then
+  insert into assessment_candidate.integrity_events(session_id,student_id,request_id,kind) values(p_session,p_actor,p_request,p_kind) on conflict do nothing;
+ end if;
+ return true;
+end $$;
+revoke all on function public.assessment_candidate_event(uuid,uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_event(uuid,uuid,uuid,text) to service_role;
 create function public.assessment_candidate_teacher_report(p_actor uuid,p_session uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions; roster jsonb; teacher_items jsonb;
@@ -356,9 +386,9 @@ begin
   'startedAt',e.started_at,'status',case when r.finalisation='manual' then 'submitted'
    when r.session_id is not null then 'incomplete'
    when e.started_at is not null and s.state='live' then 'participating'
-   when e.started_at is not null then 'incomplete' else 'not_started' end,
+   when e.started_at is not null then 'incomplete' when s.state='ready' and e.waiting_at is not null then 'waiting' else 'not_started' end,
   'submittedAt',r.submitted_at,'score',r.score,'total',r.total,'finalisation',r.finalisation,
-  'lastSavedAt',(select max(a.saved_at) from assessment_candidate.saved_answers a where a.session_id=p_session and a.student_id=e.student_id))
+  'lastSeenAt',e.last_seen_at,'integrityEvents',(select count(*) from assessment_candidate.integrity_events x where x.session_id=p_session and x.student_id=e.student_id),'lastSavedAt',(select max(a.saved_at) from assessment_candidate.saved_answers a where a.session_id=p_session and a.student_id=e.student_id))
  order by e.student_id),'[]') into roster
  from assessment_candidate.eligibility e left join assessment_candidate.submissions r
  on r.session_id=e.session_id and r.student_id=e.student_id where e.session_id=p_session;

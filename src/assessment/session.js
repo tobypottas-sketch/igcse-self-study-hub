@@ -61,5 +61,10 @@ export function createAssessmentSession({sessionId,invoke,journal,makeId=()=>cry
    err=null;return true;
   }catch{err='Submission not confirmed. Retry the same submission when connected.';return false;}
  });}
- return {view,refresh,edit,flush,submit};
+ // Advisory events are best-effort, never queued ahead of saved responses.
+ async function advisory(kind){
+  if(status?.state!=='live'||!status.started||status.submitted||!['hidden','blur','paste','heartbeat'].includes(kind))return false;
+  try{return await invoke({action:'event',sessionId,kind,requestId:makeId()})===true;}catch{return false;}
+ }
+ return {view,refresh,edit,flush,submit,advisory};
 }

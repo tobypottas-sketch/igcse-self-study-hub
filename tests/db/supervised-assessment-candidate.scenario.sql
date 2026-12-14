@@ -119,6 +119,8 @@ begin
  if r::text like '%honour%' or r::text like '%teacherWord%' then raise exception 'sandbox answer leak'; end if;
  select item_id into q from assessment_candidate.items where session_id=s and ordinal=1;
  perform public.assessment_candidate_save(administrator,s,q,'honour',1);
+ perform public.assessment_candidate_event(administrator,s,gen_random_uuid(),'blur');
+ if (select count(*) from assessment_candidate.integrity_events where session_id=s)<>1 then raise exception 'advisory event missing'; end if;
  perform public.assessment_candidate_submit(administrator,s,gen_random_uuid());
  perform public.assessment_candidate_manage(administrator,s,'closed');
  perform public.assessment_candidate_manage(administrator,s,'released');

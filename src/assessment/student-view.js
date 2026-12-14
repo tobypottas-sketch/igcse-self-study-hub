@@ -49,7 +49,11 @@ export function mountAssessmentStudent(root,{session,onBack=()=>{},pollMs=10000}
   update();
  }
  async function refresh(){if(disposed||busy)return;busy=true;try{await session.refresh();draw();}finally{busy=false;}}
- function poll(){const s=session.view().status;if(!s||s.state!=='live'||!s.started||s.submitted||session.view().remaining===0)void refresh();else void session.flush().then(update);}
+ const visibility=()=>{if(doc.hidden)void session.advisory?.('hidden');};
+ const blur=()=>void session.advisory?.('blur');
+ const paste=e=>{if(e.target instanceof doc.defaultView.HTMLInputElement){void session.advisory?.('paste');e.preventDefault();}};
+ doc.addEventListener('visibilitychange',visibility);doc.defaultView.addEventListener('blur',blur);shell.addEventListener('paste',paste);
+ function poll(){void session.advisory?.('heartbeat');const s=session.view().status;if(!s||s.state!=='live'||!s.started||s.submitted||session.view().remaining===0)void refresh();else void session.flush().then(update);}
  timer=setInterval(update,1000);poller=setInterval(poll,pollMs);void refresh();
- return ()=>{disposed=true;clearInterval(timer);clearInterval(poller);clearTimeout(saving);root.replaceChildren();};
+ return ()=>{disposed=true;doc.removeEventListener('visibilitychange',visibility);doc.defaultView.removeEventListener('blur',blur);shell.removeEventListener('paste',paste);clearInterval(timer);clearInterval(poller);clearTimeout(saving);root.replaceChildren();};
 }

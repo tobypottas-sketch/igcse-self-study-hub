@@ -38,6 +38,9 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      if(!keys(body,['action','sessionId','itemId','answer','revision'])||!uuid(body.sessionId)||!uuid(body.itemId)||
         typeof body.answer!=='string'||body.answer.length>500||!Number.isSafeInteger(body.revision)||body.revision<1||body.revision>2147483647)break;
      rpc='save';Object.assign(args,{p_session:body.sessionId,p_item:body.itemId,p_answer:body.answer,p_revision:body.revision});break;
+    case 'event':
+     if(!keys(body,['action','sessionId','requestId','kind'])||!uuid(body.sessionId)||!uuid(body.requestId)||!['hidden','blur','paste','heartbeat'].includes(body.kind))break;
+     rpc='event';Object.assign(args,{p_session:body.sessionId,p_request:body.requestId,p_kind:body.kind});break;
     case 'submit':
      if(!keys(body,['action','sessionId','requestId'])||!uuid(body.sessionId)||!uuid(body.requestId))break;
      rpc='submit';Object.assign(args,{p_session:body.sessionId,p_request:body.requestId});break;
@@ -92,7 +95,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
    if(sandboxOnly&&rpc!=='sandbox_init'){
-    if(!args.p_session||!['student','save','submit','manage','teacher_report'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
+    if(!args.p_session||!['student','save','submit','manage','teacher_report','event'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
     const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
     if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
    }

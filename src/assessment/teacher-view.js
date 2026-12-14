@@ -96,11 +96,13 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   body.append(el('h3','Private teacher question list'));
   for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));body.append(item);}
   body.append(el('h3','Participation'));
-  const counts={submitted:0,participating:0,incomplete:0,not_started:0};
+  const counts={submitted:0,participating:0,incomplete:0,not_started:0,waiting:0};
   for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;
-  body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started'));
+  body.append(el('p',r.roster.length+' eligible · '+counts.submitted+' submitted · '+counts.participating+' participating · '+counts.incomplete+' incomplete · '+counts.not_started+' not started · '+counts.waiting+' waiting'));
   for(const row of r.roster){
    const item=el('article',null,{class:'assessment-question'});item.append(el('strong',row.displayName??'Student'),el('span',row.status.replaceAll('_',' ')),el('span',row.lastSavedAt?'Last saved: '+new Date(row.lastSavedAt).toLocaleTimeString('en-GB'):'No response saved'));
+   if(row.lastSeenAt)item.append(el('span','Last connection: '+new Date(row.lastSeenAt).toLocaleTimeString('en-GB')));
+   if(row.integrityEvents)item.append(el('span',row.integrityEvents+' advisory events — not proof of cheating'));
    if(row.score!=null)item.append(el('span',row.score+' / '+row.total));
    if(['closed','released'].includes(r.state)&&!r.makeupOf&&row.status!=='submitted')item.append(btn('Authorise make-up',async()=>{const copy=await call({action:'copy',sessionId:id,studentId:row.studentId});if(typeof copy==='string')await report(copy);}));
    body.append(item);
