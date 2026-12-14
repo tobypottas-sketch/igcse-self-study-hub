@@ -6,7 +6,7 @@ import {mountStudentAssessmentCentre} from './student-centre.js?v=assessment-cen
 export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
  const doc=root.ownerDocument,invoke=assessmentTransport(client);
  loadAssessmentStyles(doc);
- let disposed=false,cleanup=null,epoch=0,activeClass=null;
+ let disposed=false,cleanup=null,epoch=0,activeClass=null,activeLearner=null;
  const shell=doc.createElement('section');shell.className='assessment-sandbox-shell';
  const nav=doc.createElement('header');nav.className='assessment-sandbox-nav';
  const title=doc.createElement('div');title.className='assessment-sandbox-title';
@@ -34,10 +34,14 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
    const chooser=doc.createElement('label');chooser.textContent='Synthetic class ';
    const select=doc.createElement('select');for(const c of classes){const o=doc.createElement('option');o.value=c.id;o.textContent=c.name;select.append(o);}
    select.value=activeClass??classes[0]?.id??'';activeClass=select.value;
-   chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');mount.append(chooser,studentRoot);
+   const learners=classes.find(c=>c.id===activeClass)?.learners??[];
+   const learnerLabel=doc.createElement('label');learnerLabel.textContent='Synthetic learner ';const ls=doc.createElement('select');for(const l of learners){const o=doc.createElement('option');o.value=l.id;o.textContent=l.name;ls.append(o);}ls.value=learners.some(l=>l.id===activeLearner)?activeLearner:learners[0]?.id??'';activeLearner=ls.value;learnerLabel.append(ls);learnerLabel.className='assessment-sandbox-class';
+   chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');mount.append(chooser,learnerLabel,studentRoot);
    select.onchange=()=>{activeClass=select.value;void show('student');};
-   const scoped=body=>invoke(body.action==='list'?{action:'sandbox-student-list',classId:activeClass}:body);
-   const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId,onBack:()=>show('teacher')});
+   ls.onchange=()=>{activeLearner=ls.value;void show('student');};
+   const learnerId=activeLearner,classId=activeClass;
+   const scoped=body=>invoke(body.action==='list'?{action:'sandbox-student-list',classId,learnerId}:{...body,sandboxLearnerId:learnerId});
+   const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId+':'+learnerId,onBack:()=>show('teacher')});
    if(disposed||run!==epoch)stop?.();else cleanup=stop;
   }
  }

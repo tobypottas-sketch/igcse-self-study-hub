@@ -148,14 +148,18 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.route('http://localhost:4180/**',async route=>{
    const path=new URL(route.request().url()).pathname;
    if(path==='/login-test')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><body>Test sign-in</body></html>'});
-   if(path==='/src/config.js')return route.fulfill({contentType:'text/javascript',body:'export const getSupabaseConfig=()=>('+JSON.stringify({url:api,publishableKey:process.env.SUPABASE_ANON_KEY})+');'});
+   if(path==='/src/config.js')return route.fulfill({contentType:'text/javascript',body:'export const getSupabaseConfig=()=>('+JSON.stringify({url:'http://localhost:4180/api',publishableKey:process.env.SUPABASE_ANON_KEY})+');'});
+   if(path.startsWith('/api/')){
+    const req=route.request(),url=new URL(req.url()),headers={...req.headers()};delete headers.host;delete headers.origin;delete headers['content-length'];
+    const upstream=api+path.slice(4)+url.search;
+    const init={method:req.method(),headers,...(!['GET','HEAD','OPTIONS'].includes(req.method())?{body:req.postData()}: {})};
+    const response=path==='/api/functions/v1/supervised-assessment-action'?await sandbox(new Request(upstream,init)):await fetch(upstream,init);
+    const resultHeaders=Object.fromEntries(response.headers);delete resultHeaders['content-encoding'];delete resultHeaders['content-length'];
+    return route.fulfill({status:response.status,headers:resultHeaders,body:Buffer.from(await response.arrayBuffer())});
+   }
    const file=resolve(root,'.'+path);if(!file.startsWith(root+'/'))return route.abort();
    const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
    try{return route.fulfill({contentType:types[extname(file)]??'application/octet-stream',body:await readFile(file)});}catch{return route.fulfill({status:404,body:'not found'});}
-  });
-  await page.route(api+'/functions/v1/supervised-assessment-action',async route=>{
-   const request=route.request();const response=await sandbox(new Request(request.url(),{method:request.method(),headers:request.headers(),...(request.method()!=='OPTIONS'?{body:request.postData()}: {})}));
-   await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
   });
   await page.goto('http://localhost:4180/login-test');
   await page.evaluate(async()=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);});
@@ -188,6 +192,7 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByRole('button',{name:'Close assessment'}).waitFor();
   await page.getByRole('button',{name:'Student experience'}).click();
+  assert.equal(await page.getByLabel('Synthetic learner',{exact:true}).locator('option').count(),3);
   await page.getByRole('button',{name:/Parity spelling edited/}).click();
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByLabel('Word 1').fill(teacherWord);
@@ -200,7 +205,7 @@ test('actual Administrator Sandbox entry: full shared teacher and student worksp
   await page.getByRole('heading',{name:'Responses received'}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
   await page.getByRole('button',{name:'Open',exact:true}).click();
-  await page.getByText(/1 submitted/).waitFor();
+  await page.getByText(/3 eligible · 1 submitted/).waitFor();
   await page.getByRole('button',{name:'Close assessment'}).click();
   await page.getByRole('button',{name:'Release results'}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).waitFor();

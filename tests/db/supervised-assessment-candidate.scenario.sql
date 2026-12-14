@@ -139,10 +139,11 @@ begin
 end $$;
 
 do $$
-declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid; test_id uuid; copy_id uuid; q uuid; r jsonb;
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid; learner uuid; test_id uuid; copy_id uuid; q uuid; r jsonb;
 begin
  insert into profiles(id,active,role,must_change_password,display_name) values(a,true,'admin',false,'Private admin'),(b,true,'admin',false,'Other admin');
  c:=(public.assessment_candidate_sandbox_classes(a)->0->>'id')::uuid;
+ learner:=(select id from assessment_candidate.sandbox_learners where class_id=c order by label limit 1);
  if public.assessment_candidate_sandbox_class_scope(b,c) then raise exception 'cross-owner class access'; end if;
  test_id:=public.assessment_candidate_create(a,c,'Sandbox form',120,'[{"type":"spelling","occurrenceKey":"test","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
  if not public.assessment_candidate_sandbox_scope(a,test_id) then raise exception 'sandbox ownership missing'; end if;
@@ -150,10 +151,11 @@ begin
  perform public.assessment_candidate_phase(a,test_id,'baseline');
  perform public.assessment_candidate_manage(a,test_id,'ready');
  perform public.assessment_candidate_manage(a,test_id,'live');
- r:=public.assessment_candidate_student(a,test_id,true);
+ if not public.assessment_candidate_sandbox_session_learner(a,test_id,learner) or public.assessment_candidate_sandbox_session_learner(b,test_id,learner) then raise exception 'learner scope'; end if;
+ r:=public.assessment_candidate_student(learner,test_id,true);
  q:=(r->'questions'->0->>'id')::uuid;
- perform public.assessment_candidate_save(a,test_id,q,'honour',1);
- perform public.assessment_candidate_submit(a,test_id,gen_random_uuid());
+ perform public.assessment_candidate_save(learner,test_id,q,'honour',1);
+ perform public.assessment_candidate_submit(learner,test_id,gen_random_uuid());
  perform public.assessment_candidate_manage(a,test_id,'closed');
  perform public.assessment_candidate_manage(a,test_id,'released');
  r:=public.assessment_candidate_impact(a,c);

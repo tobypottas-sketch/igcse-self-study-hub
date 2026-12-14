@@ -8,6 +8,14 @@ create table assessment_candidate.sandbox_classes(
 );
 alter table assessment_candidate.sandbox_classes enable row level security;
 revoke all on assessment_candidate.sandbox_classes from public,anon,authenticated;
+create table assessment_candidate.sandbox_learners(
+ id uuid primary key default gen_random_uuid(),
+ class_id uuid not null references assessment_candidate.sandbox_classes(id),
+ label text not null,
+ unique(class_id,label)
+);
+alter table assessment_candidate.sandbox_learners enable row level security;
+revoke all on assessment_candidate.sandbox_learners from public,anon,authenticated;
 create function public.assessment_candidate_sandbox_class_scope(p_actor uuid,p_class uuid)
 returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from assessment_candidate.sandbox_classes c join public.profiles p on p.id=c.owner_id
@@ -20,21 +28,32 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 begin
  if not exists(select 1 from public.profiles where id=p_actor and active and role::text='admin' and not must_change_password) then raise exception 'ACCESS_DENIED'; end if;
  insert into assessment_candidate.sandbox_classes(owner_id,label) values(p_actor,'Synthetic G9 ESL A'),(p_actor,'Synthetic G10 ESL B') on conflict do nothing;
- return (select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',label) order by label),'[]') from assessment_candidate.sandbox_classes where owner_id=p_actor);
+ insert into assessment_candidate.sandbox_learners(class_id,label)
+ select c.id,n.label from assessment_candidate.sandbox_classes c cross join (values ('Learner A'),('Learner B'),('Learner C')) n(label)
+ where c.owner_id=p_actor on conflict do nothing;
+ return (select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.label,'learners',(select jsonb_agg(jsonb_build_object('id',l.id,'name',l.label) order by l.label) from assessment_candidate.sandbox_learners l where l.class_id=c.id)) order by c.label),'[]') from assessment_candidate.sandbox_classes c where c.owner_id=p_actor);
 end $$;
 revoke all on function public.assessment_candidate_sandbox_classes(uuid) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_sandbox_classes(uuid) to service_role;
-create function public.assessment_candidate_sandbox_student_list(p_actor uuid,p_class uuid)
+create function public.assessment_candidate_sandbox_student_list(p_actor uuid,p_class uuid,p_learner uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 begin
- if not public.assessment_candidate_sandbox_class_scope(p_actor,p_class) then raise exception 'ACCESS_DENIED'; end if;
+ if not public.assessment_candidate_sandbox_class_scope(p_actor,p_class) or not exists(select 1 from assessment_candidate.sandbox_learners where id=p_learner and class_id=p_class) then raise exception 'ACCESS_DENIED'; end if;
  return (select coalesce(jsonb_agg(jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'deadlineAt',s.deadline_at,'submitted',r.session_id is not null) order by s.opened_at desc nulls last,s.id),'[]')
- from assessment_candidate.sessions s join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
- left join assessment_candidate.submissions r on r.session_id=s.id and r.student_id=p_actor
+ from assessment_candidate.sessions s join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_learner
+ left join assessment_candidate.submissions r on r.session_id=s.id and r.student_id=p_learner
  where s.class_key=p_class::text and s.sandbox_owner=p_actor and s.state<>'draft' and s.archived_at is null);
 end $$;
-revoke all on function public.assessment_candidate_sandbox_student_list(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.assessment_candidate_sandbox_student_list(uuid,uuid) to service_role;
+revoke all on function public.assessment_candidate_sandbox_student_list(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_sandbox_student_list(uuid,uuid,uuid) to service_role;
+create function public.assessment_candidate_sandbox_session_learner(p_actor uuid,p_session uuid,p_learner uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from assessment_candidate.sessions s join assessment_candidate.sandbox_learners l on l.class_id::text=s.class_key
+ where s.id=p_session and s.sandbox_owner=p_actor and l.id=p_learner and public.assessment_candidate_sandbox_class_scope(p_actor,l.class_id)
+ and exists(select 1 from assessment_candidate.eligibility e where e.session_id=s.id and e.student_id=l.id))
+$$;
+revoke all on function public.assessment_candidate_sandbox_session_learner(uuid,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_sandbox_session_learner(uuid,uuid,uuid) to service_role;
 create or replace function public.assessment_candidate_create(p_actor uuid,p_class uuid,p_title text,p_duration integer,p_items jsonb,p_scheduled timestamptz default null)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare v_sandbox boolean:=public.assessment_candidate_sandbox_class_scope(p_actor,p_class); v_session uuid; v_item jsonb; v_ord integer:=0;
@@ -98,7 +117,7 @@ declare s assessment_candidate.sessions; v_id uuid;
 begin
  select * into s from assessment_candidate.sessions where id=p_session for update;
  if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
- if s.sandbox_owner is not null and (not public.assessment_candidate_sandbox_class_scope(p_actor,s.class_key::uuid) or (p_student is not null and p_student<>p_actor)) then raise exception 'INVALID_TRANSITION'; end if;
+ if s.sandbox_owner is not null and (not public.assessment_candidate_sandbox_class_scope(p_actor,s.class_key::uuid) or (p_student is not null and not exists(select 1 from assessment_candidate.sandbox_learners l where l.id=p_student and l.class_id::text=s.class_key))) then raise exception 'INVALID_TRANSITION'; end if;
  if p_student is not null then
   if s.state not in ('closed','released') or s.makeup_of is not null
    or not exists(select 1 from assessment_candidate.eligibility where session_id=p_session and student_id=p_student)
@@ -142,7 +161,7 @@ begin
   perform assessment_candidate.finalise_saved(p_session,'deadline');
   update assessment_candidate.sessions set state='closed',closed_at=clock_timestamp() where id=p_session returning * into s;
  end if;
- select coalesce(jsonb_agg(jsonb_build_object('studentId',e.student_id,'displayName',case when s.sandbox_owner is not null then 'Synthetic learner' else (select p.display_name from public.profiles p where p.id=e.student_id) end,
+ select coalesce(jsonb_agg(jsonb_build_object('studentId',e.student_id,'displayName',case when s.sandbox_owner is not null then coalesce((select l.label from assessment_candidate.sandbox_learners l where l.id=e.student_id),'Synthetic learner') else (select p.display_name from public.profiles p where p.id=e.student_id) end,
   'startedAt',e.started_at,'status',case when r.finalisation='manual' then 'submitted'
    when r.session_id is not null then 'incomplete'
    when e.started_at is not null and s.state='live' then 'participating'
@@ -208,12 +227,75 @@ begin
  )
  select jsonb_build_object(
   'cohort',(select coalesce(jsonb_agg(student_id),'[]') from cohort),
-  'studentLabels',(select coalesce(jsonb_agg(jsonb_build_object('id',c.student_id,'name',case when v_sandbox then 'Synthetic learner' else p.display_name end)),'[]') from cohort c join public.profiles p on p.id=c.student_id),
+  'studentLabels',(select coalesce(jsonb_agg(jsonb_build_object('id',c.student_id,'name',case when v_sandbox then coalesce((select l.label from assessment_candidate.sandbox_learners l where l.id=c.student_id),'Synthetic learner') else p.display_name end)),'[]') from cohort c left join public.profiles p on not v_sandbox and p.id=c.student_id),
   'usage',case when v_sandbox then '[]'::jsonb else (select coalesce(jsonb_agg(jsonb_build_object('studentId',student_id,'practiceDays',practice_days)),'[]') from usage) end,
   'retention',(select coalesce(jsonb_agg(jsonb_build_object('formId',form_id,'unit',unit_number,'gap',gap,'correct',correct)),'[]') from retention),
   'forms',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'openedAt',opened_at,'phase',evidence_phase,'total',total,'benchmark',benchmark,'eligibleIds',(select coalesce(jsonb_agg(e.student_id),'[]') from assessment_candidate.eligibility e where e.session_id=selected.id)) order by released_at,id),'[]') from selected),
   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('formId',session_id,'studentId',student_id,'status',status,'score',score,'total',total,'items',items,'released',true,'source','supervised')),'[]') from attempts)
  ) into result;
  return result;
+end $$;
+create or replace function assessment_candidate.student_allowed(p_session uuid,p_actor uuid)
+returns boolean language sql stable set search_path='' as $$
+ select exists (
+  select 1 from assessment_candidate.sessions s
+  join assessment_candidate.approved_classes a on a.class_id::text=s.class_key
+  join public.classes c on c.id=a.class_id and c.active
+  join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
+  join public.profiles p on p.id=e.student_id and p.active
+    and p.role::text='student' and not p.must_change_password
+  join public.student_class_memberships m on m.student_id=p.id and m.class_id=c.id
+    and m.ended_at is null and m.started_at<=statement_timestamp()
+  where s.id=p_session and s.sandbox_owner is null
+ ) or exists(select 1 from assessment_candidate.sessions s join public.profiles p on p.id=s.sandbox_owner
+ join assessment_candidate.eligibility e on e.session_id=s.id and e.student_id=p_actor
+ where s.id=p_session and (s.sandbox_owner=p_actor or exists(select 1 from assessment_candidate.sandbox_learners l join assessment_candidate.sandbox_classes c on c.id=l.class_id where l.id=p_actor and c.id::text=s.class_key and c.owner_id=s.sandbox_owner)) and p.active and p.role::text='admin' and not p.must_change_password)
+$$;
+create or replace function public.assessment_candidate_manage(p_actor uuid,p_session uuid,p_action text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; v_now timestamptz;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.archived_at is not null then raise exception 'ARCHIVED'; end if;
+ v_now:=clock_timestamp();
+ case p_action
+ when 'ready' then
+  if s.state<>'draft' then raise exception 'INVALID_TRANSITION'; end if;
+  if s.sandbox_owner is not null then
+   if public.assessment_candidate_sandbox_class_scope(p_actor,s.class_key::uuid) then
+    insert into assessment_candidate.eligibility(session_id,student_id)
+    select p_session,l.id from assessment_candidate.sandbox_learners l where l.class_id::text=s.class_key
+     and (s.makeup_student is null or l.id=s.makeup_student);
+   else
+    insert into assessment_candidate.eligibility(session_id,student_id) values(p_session,s.sandbox_owner);
+   end if;
+  else
+  insert into assessment_candidate.eligibility(session_id,student_id)
+  select distinct p_session,m.student_id from public.student_class_memberships m join public.profiles p on p.id=m.student_id
+  where m.class_id=s.class_key::uuid and (s.makeup_student is null or m.student_id=s.makeup_student) and m.ended_at is null and m.started_at<=v_now
+  and p.active and p.role::text='student' and not p.must_change_password;
+  end if;
+  update assessment_candidate.sessions set state='ready' where id=p_session;
+ when 'live' then
+  if s.state<>'ready' or (s.scheduled_at is not null and s.scheduled_at>v_now)
+  or (s.sandbox_owner is null and not exists(select 1 from assessment_candidate.approved_classes where class_id=s.class_key::uuid))
+  then raise exception 'INVALID_TRANSITION'; end if;
+  update assessment_candidate.sessions set state='live',opened_at=v_now,deadline_at=v_now+make_interval(secs=>s.duration_seconds) where id=p_session;
+ when 'closed' then
+  if s.state<>'live' then raise exception 'INVALID_TRANSITION'; end if;
+  perform assessment_candidate.finalise_saved(p_session,case when v_now>=s.deadline_at then 'deadline' else 'teacher_close' end);
+  update assessment_candidate.sessions set state='closed',closed_at=v_now where id=p_session;
+ when 'released' then
+  if s.state<>'closed' then raise exception 'INVALID_TRANSITION'; end if;
+  update assessment_candidate.sessions set state='released',released_at=v_now where id=p_session;
+ when 'archive' then
+  if s.state<>'released' then raise exception 'INVALID_TRANSITION'; end if;
+  update assessment_candidate.sessions set archived_at=v_now where id=p_session;
+ else raise exception 'INVALID_ACTION';
+ end case;
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(p_session,p_actor,p_action);
+ select * into s from assessment_candidate.sessions where id=p_session;
+ return jsonb_build_object('state',s.state,'deadlineAt',s.deadline_at,'archivedAt',s.archived_at);
 end $$;
 commit;
