@@ -787,8 +787,10 @@ const BANK:Question[]=[
 {"id":"approved-u14-distinction-casualty","unit":14,"prompt":"A person injured in a sudden road collision and brought to emergency care is a _____.","options":["outbreak","incident","medicine","casualty"],"correct":3}
 ];
 // Replaced in the private deployment bundle after review. Never commit the live bank.
+// Private archives resolve existing match IDs but are never eligible for new matches.
+const ARCHIVED_PRIVATE_BANK:Question[]=[];
 const CURRENT_BANK:Question[]=[];
-const map=new Map([...LEGACY_BANK,...BANK,...CURRENT_BANK].map(q=>[q.id,q]));
+const map=new Map([...LEGACY_BANK,...BANK,...ARCHIVED_PRIVATE_BANK,...CURRENT_BANK].map(q=>[q.id,q]));
 function questionFor(id:string|undefined):Question|undefined {
  if(!id)return undefined;
  const [base,order]=id.split(':');
