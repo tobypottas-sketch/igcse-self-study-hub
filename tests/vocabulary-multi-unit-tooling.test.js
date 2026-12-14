@@ -23,10 +23,10 @@ function tempReleases(extra = {}) {
 }
 const synthetic = n => `export default ${relabel(JSON.stringify(unit1), n)};\n`;
 
-test('the real repo discovers Units 1 to 13, and each unit’s generated output equals its committed lock and chunk files', async () => {
-  assert.deepEqual(releaseNumbers(REAL), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+test('the real repo discovers Units 1 to 14, and each unit’s generated output equals its committed lock and chunk files', async () => {
+  assert.deepEqual(releaseNumbers(REAL), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
   const releases = await loadReleases(REAL);
-  assert.equal(releases.length, 13);
+  assert.equal(releases.length, 14);
   assert.equal(releases[0].release, unit1);
   const lock = readLock(1);
   assert.deepEqual(releaseFingerprint(unit1), { version: lock.version, contentChecksum: lock.contentChecksum, membershipChecksum: lock.membershipChecksum, words: lock.words, memberRows: lock.memberRows });
@@ -92,6 +92,13 @@ test('the real repo discovers Units 1 to 13, and each unit’s generated output 
   assert.equal(lock13.words, 50);
   assert.equal(lock13.memberRows, 250);
   for (const { number, text } of generatedChunks(13)) assert.equal(text, fs.readFileSync(outFile(number, 13), 'utf8'), `Unit 13 chunk ${number} must match the committed file`);
+  const unit14 = releases[13].release;
+  const lock14 = readLock(14);
+  assert.deepEqual(releaseFingerprint(unit14), { version: lock14.version, contentChecksum: lock14.contentChecksum, membershipChecksum: lock14.membershipChecksum, words: lock14.words, memberRows: lock14.memberRows });
+  assert.equal(lock14.version, 'unit-14/v1');
+  assert.equal(lock14.words, 46);
+  assert.equal(lock14.memberRows, 210);
+  for (const { number, text } of generatedChunks(14)) assert.equal(text, fs.readFileSync(outFile(number, 14), 'utf8'), `Unit 14 chunk ${number} must match the committed file`);
 });
 
 test('each unit gets its own lock file, version and chunk names (Unit 1 keeps its legacy names)', () => {

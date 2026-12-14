@@ -30,7 +30,7 @@ test('Units 1 to 12 have an overview illustration; every other overview stays pl
   for (const unit of [13, 14, 0, null, undefined, 'x']) assert.equal(unitOverviewAttr(unit), '', `unit ${unit}`);
   assert.equal((views.match(/unitOverviewAttr\(/g) ?? []).length, 1, 'one use in views.js');
   const host = { innerHTML:'' };
-  for (const unitNumber of [1,2,3,4,5,6,7,8,9,10,11,12,13]) {
+  for (const unitNumber of [1,2,3,4,5,6,7,8,9,10,11,12,13,15]) {
     renderVocabularyUnit(host, { unitNumber, unitTitle:'Practice' });
     const main = host.innerHTML.match(/<main[^>]+>/)?.[0] ?? '';
     assert.ok(main.includes(`data-unit-number="${unitNumber}"`));
@@ -38,7 +38,7 @@ test('Units 1 to 12 have an overview illustration; every other overview stays pl
     else assert.doesNotMatch(main, /data-unit-overview/);
   }
   // The activity wallpapers keep their own attribute and mapping.
-  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers', 13: 'success-and-fame' });
+  assert.deepEqual({ ...UNIT_THEMES }, { 1: 'sports-free-time', 2: 'digital-life', 3: 'food-and-drink', 4: 'transport', 5: 'holidays', 6: 'learning-study-skills', 7: 'interviews', 8: 'work', 9: 'communication', 10: 'education', 11: 'human-achievements', 12: 'organisations-and-volunteers', 13: 'success-and-fame', 14: 'medical-care' });
 });
 
 test('the page backgrounds extend the one theme stylesheet, are light, decorative-only and hidden for print / forced colours', () => {

@@ -77,18 +77,18 @@ for (const [width, height] of sizes) {
       await intro.getByRole('button', { name: 'Got it!' }).click();
       await expect(intro).toHaveCount(0);
       // Scroll every card into view so lazy artwork is actually decoded and revealed.
-      for (let unit = 1; unit <= 13; unit += 1) {
+      for (let unit = 1; unit <= 14; unit += 1) {
         const art = page.locator('[data-unit-art="' + unit + '"]');
         await art.scrollIntoViewIfNeeded();
         await expect(art).toHaveClass(/is-png-ready/);
         await expect(art.locator('img[data-art-png]')).toBeVisible();
       }
       const unitStart = performance.now();
-      await page.locator('[data-action="open-unit"][data-unit="13"]').click();
-      await expect(page.getByRole('heading', { name: 'Success and Fame' })).toBeVisible();
+      await page.locator('[data-action="open-unit"][data-unit="14"]').click();
+      await expect(page.getByRole('heading', { name: 'Medical Care' })).toBeVisible();
       await expect(page.locator('.vocab-pathways')).toBeVisible();
-      timings['#unit-13'] = Math.round(performance.now() - unitStart);
-      await expect(page.locator('[data-unit-hero-art="13"]')).toHaveClass(/is-png-ready/);
+      timings['#unit-14'] = Math.round(performance.now() - unitStart);
+      await expect(page.locator('[data-unit-hero-art="14"]')).toHaveClass(/is-png-ready/);
       for (const art of await page.locator('[data-pathway-art][data-art-slot]').all()) {
         await art.scrollIntoViewIfNeeded();
         await expect(art).toHaveClass(/is-png-ready/);

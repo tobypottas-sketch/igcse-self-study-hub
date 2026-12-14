@@ -23,7 +23,7 @@ test('both candidate banks use validated, distinct source questions and sustain 
   for (const bank of [privateBank, publicBank]) {
     assert.equal(new Set(bank.map(row => row.id)).size, bank.length);
     for (const row of bank) assert.ok(validateBattleQuestion(row), row.id);
-    for (let unit = 1; unit <= 13; unit++) assert.ok(bank.filter(row => row.unit === unit).length >= 10);
+    for (let unit = 1; unit <= 14; unit++) assert.ok(bank.filter(row => row.unit === unit).length >= 10);
     for (const word of ['elite', 'atmosphere']) {
       const row = bank.find(row => row.id.includes(`_${word}_`));
       assert.ok(row, word);
