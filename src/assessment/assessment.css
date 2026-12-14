@@ -10,3 +10,5 @@
 .assessment-centre button{min-height:44px;padding:10px 16px;margin:6px 8px 6px 0;cursor:pointer}
 .assessment-centre :focus-visible{outline:3px solid #12806f;outline-offset:3px}
 @media(max-width:480px){.assessment-centre{margin:8px;padding:16px;border-radius:12px}.assessment-centre button{width:100%;margin-right:0}}
+
+@media print{.assessment-centre .assessment-private-report,.assessment-centre button,.assessment-centre form{display:none!important}.assessment-centre{box-shadow:none;max-width:none}}

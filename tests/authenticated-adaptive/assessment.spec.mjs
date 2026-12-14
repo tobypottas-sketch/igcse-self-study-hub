@@ -93,13 +93,14 @@ test('authenticated teacher and student browser journey using real transport and
   async function pageFor(actor,width){
    const page=await browser.newPage({viewport:{width,height:900}});
    await page.exposeFunction('authenticatedAssessment',async body=>{const result=await post(actor,body);if(result.status!==200)throw Error('Assessment unavailable '+result.status);return result.body;});
-   await page.route('http://assessment.test/**',async route=>{
+   await page.route('http://localhost:4179/**',async route=>{
     const p=new URL(route.request().url()).pathname;
     if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
     if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p))return route.abort();
     return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
    });
-   await page.goto('http://assessment.test/');
+   await page.goto('http://localhost:4179/');
+   assert.equal(await page.evaluate(()=>window.isSecureContext&&typeof crypto.randomUUID==='function'),true,'browser must match production secure-context request ID support');
    return page;
   }
   const staff=await pageFor(teacher,1280),student=await pageFor(learner,390);

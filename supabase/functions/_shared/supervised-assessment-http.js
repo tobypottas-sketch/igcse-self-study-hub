@@ -64,8 +64,8 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      return reply(200,result.data.filter(r=>r.vocabulary_items?.status==='live').map(r=>({id:r.occurrence_id,unit:r.unit_number,term:r.vocabulary_items.term})));
     }
     case 'impact':
-     if(!keys(body,['action','classId'])||!uuid(body.classId))break;
-     rpc='impact';args.p_class=body.classId;break;
+     if(!keys(body,['action','classId','start','end'])||!uuid(body.classId)||[body.start,body.end].some(v=>v!=null&&(typeof v!=='string'||!Number.isFinite(Date.parse(v))))||(body.start&&body.end&&Date.parse(body.start)>=Date.parse(body.end)))break;
+     rpc='impact';Object.assign(args,{p_class:body.classId,p_start:body.start??null,p_end:body.end??null});break;
     case 'phase':
      if(!keys(body,['action','sessionId','phase'])||!uuid(body.sessionId)||!['baseline','followup','immediate','delayed'].includes(body.phase))break;
      rpc='phase';Object.assign(args,{p_session:body.sessionId,p_phase:body.phase});break;
@@ -107,7 +107,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
     return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
    }
-   if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase})=>({id,title,phase}))});
+   if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});
    return reply(200,result.data);
   }catch{return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});}
  };

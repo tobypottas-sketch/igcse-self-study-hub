@@ -21,12 +21,13 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   body.append(el('h2','Assessments'));
   for(const row of rows){const article=el('article',null,{class:'assessment-question'});article.append(el('strong',row.title),el('span',row.state+(row.archivedAt?' · archived':'')),btn('Open',()=>report(row.id)));body.append(article);}
  }
- async function impact(){
+ async function impact(start=null,end=null){
   clearInterval(timer);active=null;
-  const data=await call({action:'impact',classId});if(!data||disposed)return;
+  const data=await call({action:'impact',classId,start,end});if(!data||disposed)return;
   body.replaceChildren(btn('All assessments',list),el('h2','Educational impact — released supervised evidence'));
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
   const label=id=>data.labels.find(x=>x.id===id)?.title??id;
+  const filter=el('form');const [fl,from]=input('Assessment period start','date',start?.slice(0,10)??'');const [ul,until]=input('Assessment period end (exclusive)','date',end?.slice(0,10)??'');filter.append(fl,ul,el('button','Apply dates',{type:'submit'}));filter.onsubmit=e=>{e.preventDefault();void impact(from.value?new Date(from.value+'T00:00:00+08:00').toISOString():null,until.value?new Date(until.value+'T00:00:00+08:00').toISOString():null);};body.append(filter);
   const csv=[['Form','Phase','Eligible','Completed','Incomplete','Not started','Mean %','Spelling %','Meaning %','Context %']];
   for(const f of data.forms){
    const card=el('article',null,{class:'assessment-question'});card.append(el('h3',label(f.id)),el('p',f.phase+' · '+f.completed+'/'+f.eligible+' complete · '+fmt(f.average)+' mean'));
@@ -44,6 +45,9 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   }
   body.append(el('h3','Delayed assessment by observed Hub exposure gap'));
   for(const g of data.retentionByObservedGap??[])body.append(el('p',g.key+': '+fmt(g.accuracy)+' ('+g.correct+'/'+g.total+')'));
+  body.append(el('h3','Private individual progress',{class:'assessment-private-report'}));
+  const names=el('select',null,{class:'assessment-private-report'});names.append(el('option','All students',{value:''}));for(const row of data.studentSeries??[])names.append(el('option',row.name??'Student',{value:row.id}));
+  const individuals=el('div',null,{class:'assessment-private-report'});function renderIndividuals(){individuals.replaceChildren();for(const row of (data.studentSeries??[]).filter(r=>!names.value||r.id===names.value)){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',row.name??'Student'));for(const result of row.results)item.append(el('p',label(result.formId)+': '+(result.score==null?result.status.replaceAll('_',' '):result.score+' / '+result.total)));individuals.append(item);}}names.onchange=renderIndividuals;renderIndividuals();body.append(names,individuals);
   body.append(el('h3','Delayed assessment by vocabulary unit'));
   for(const g of data.retentionByUnit??[])body.append(el('p','Unit '+g.key+': '+fmt(g.accuracy)+' ('+g.correct+'/'+g.total+')'));
   if(!data.comparisons.length)body.append(el('p','No comparable released baseline and follow-up yet.'));

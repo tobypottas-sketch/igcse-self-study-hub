@@ -518,7 +518,7 @@ grant execute on function public.assessment_candidate_phase(uuid,uuid,text) to s
 -- Class-scoped released evidence only. No answer strings or teacher materials.
 -- Exact snapshot equivalence is deliberately conservative: no automatic claim
 -- that different parallel forms are comparable.
-create function public.assessment_candidate_impact(p_actor uuid,p_class uuid)
+create function public.assessment_candidate_impact(p_actor uuid,p_class uuid,p_start timestamptz default null,p_end timestamptz default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
@@ -529,6 +529,7 @@ begin
    (select md5(jsonb_agg(jsonb_build_array(i.family,i.occurrence_key,i.catalogue_version,i.public_prompt,i.accepted_answers) order by i.ordinal)::text)
     from assessment_candidate.items i where i.session_id=s.id) benchmark
   from assessment_candidate.sessions s where s.class_key=p_class::text and s.sandbox_owner is null and s.state='released' and s.evidence_phase is not null and s.makeup_of is null
+  and (p_start is null or s.opened_at>=p_start) and (p_end is null or s.opened_at<p_end)
  ), cohort as (
   select distinct e.student_id from assessment_candidate.eligibility e join selected s on s.id=e.session_id
  ), exposure_window as (
@@ -566,15 +567,16 @@ begin
  )
  select jsonb_build_object(
   'cohort',(select coalesce(jsonb_agg(student_id),'[]') from cohort),
+  'studentLabels',(select coalesce(jsonb_agg(jsonb_build_object('id',c.student_id,'name',p.display_name)),'[]') from cohort c join public.profiles p on p.id=c.student_id),
   'usage',(select coalesce(jsonb_agg(jsonb_build_object('studentId',student_id,'practiceDays',practice_days)),'[]') from usage),
   'retention',(select coalesce(jsonb_agg(jsonb_build_object('formId',form_id,'unit',unit_number,'gap',gap,'correct',correct)),'[]') from retention),
-  'forms',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'phase',evidence_phase,'total',total,'benchmark',benchmark,'eligibleIds',(select coalesce(jsonb_agg(e.student_id),'[]') from assessment_candidate.eligibility e where e.session_id=selected.id)) order by released_at,id),'[]') from selected),
+  'forms',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'title',title,'openedAt',opened_at,'phase',evidence_phase,'total',total,'benchmark',benchmark,'eligibleIds',(select coalesce(jsonb_agg(e.student_id),'[]') from assessment_candidate.eligibility e where e.session_id=selected.id)) order by released_at,id),'[]') from selected),
   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('formId',session_id,'studentId',student_id,'status',status,'score',score,'total',total,'items',items,'released',true,'source','supervised')),'[]') from attempts)
  ) into result;
  return result;
 end $$;
-revoke all on function public.assessment_candidate_impact(uuid,uuid) from public,anon,authenticated;
-grant execute on function public.assessment_candidate_impact(uuid,uuid) to service_role;
+revoke all on function public.assessment_candidate_impact(uuid,uuid,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_impact(uuid,uuid,timestamptz,timestamptz) to service_role;
 commit;
 
 begin;
