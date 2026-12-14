@@ -39,6 +39,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
    if(c.confidence95)body.append(el('p','Descriptive 95% interval: '+c.confidence95.lower.toFixed(1)+' to '+c.confidence95.upper.toFixed(1)+' percentage points.'));
    for(const b of c.attainmentBands??[])body.append(el('p','Baseline '+b.name+' group: n='+b.n+'; '+fmt(b.baseline)+' → '+fmt(b.final)));
    if(c.attainmentGap)body.append(el('p','Higher–lower attainment gap change: '+c.attainmentGap.change.toFixed(1)+' percentage points'));
+   if(c.baselineAdjustedUsage)body.append(el('p','Baseline-adjusted descriptive association: '+c.baselineAdjustedUsage.percentagePointsPerObservedDay.toFixed(2)+' percentage points per observed day (n='+c.baselineAdjustedUsage.n+'). Not causal.'));
    for(const g of c.usageGroups??[])body.append(el('p',g.name+': n='+g.n+'; baseline '+fmt(g.baseline)+' → '+fmt(g.final)));
   }
   body.append(el('h3','Delayed assessment by observed Hub exposure gap'));
@@ -66,6 +67,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   const f=el('form',null,{class:'assessment-questions'});
   const [tl,title]=input('Title','text','Vocabulary check',{required:'',maxlength:'200'});
   const [dl,duration]=input('Duration (minutes)','number','7',{min:'1',max:'60',required:''});
+  const [schedLabel,schedule]=input('Scheduled availability (optional, local time)','datetime-local','');
   const [rl,recent]=input('Recently taught unit numbers','text','4',{required:''});
   const [pl,previous]=input('Previously taught unit numbers','text','3');
   const [ol,older]=input('Older unit numbers','text','1,2');
@@ -82,13 +84,13 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
    if(!rows)return;targets.replaceChildren(el('legend','Select exact targets (or leave all unchecked for cumulative sampling)'));choices=[];
    for(const word of rows){const label=el('label','Unit '+word.unit+' · '+word.term),box=el('input',null,{type:'checkbox'});box.value=word.id;label.prepend(box);targets.append(label);choices.push(box);}
   });
-  f.append(tl,dl,rl,pl,ol,sl,ml,cl,wl,wpl,wol,load,targets,submit);
+  f.append(tl,dl,schedLabel,rl,pl,ol,sl,ml,cl,wl,wpl,wol,load,targets,submit);
   f.onsubmit=async e=>{e.preventDefault();const selection={};
    for(const [field,age]of [[recent,'recent'],[previous,'previous'],[older,'older']])for(const value of field.value.split(',').map(v=>v.trim()).filter(Boolean)){if(selection[value]){status.textContent='Each unit must belong to one age group only.';return;}selection[value]=age;}
    const selected=choices.filter(b=>b.checked).map(b=>b.value);
    if(selected.length&&selected.length!==Number(spelling.value)+Number(meaning.value)+Number(context.value)){status.textContent='Select exactly as many target words as questions.';return;}
    submit.disabled=true;
-   const result=await call({action:'create',classId,title:title.value,durationSeconds:Number(duration.value)*60,selection,benchmark:selected.length?selected:null,counts:{spelling:Number(spelling.value),meaning:Number(meaning.value),context:Number(context.value)},weights:{recent:Number(wr.value),previous:Number(wp.value),older:Number(wo.value)}});
+   const result=await call({action:'create',classId,title:title.value,durationSeconds:Number(duration.value)*60,scheduledAt:schedule.value?new Date(schedule.value).toISOString():null,selection,benchmark:selected.length?selected:null,counts:{spelling:Number(spelling.value),meaning:Number(meaning.value),context:Number(context.value)},weights:{recent:Number(wr.value),previous:Number(wp.value),older:Number(wo.value)}});
    if(typeof result==='string')await report(result);else submit.disabled=false;
   };
   body.append(el('p','Drafts use live catalogue vocabulary. Moderate every item before making the assessment ready.'),f,btn('Cancel',list));
@@ -105,10 +107,18 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
    const edit=el('form');const [tl,t]=input('Edit title','text',r.title,{required:'',maxlength:'200'});const [dl,d]=input('Duration (minutes)','number',r.durationSeconds/60,{min:'1',max:'60',required:''});
    edit.append(tl,dl,el('button','Save draft changes',{type:'submit'}));
    edit.onsubmit=async e=>{e.preventDefault();if(await call({action:'edit',sessionId:id,title:t.value,durationSeconds:Number(d.value)*60,scheduledAt:r.scheduledAt??null}))await report(id);};body.append(edit);
-   if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
+   if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));phase.value=r.phase??'baseline';body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
   }
   body.append(el('h3','Private teacher question list'));
-  for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));body.append(item);}
+  for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));
+   if(r.state==='draft'){
+    const [pl,prompt]=input('Public prompt','text',i.prompt,{maxlength:'1000'});if(i.type==='spelling')prompt.disabled=true;
+    const [al,accepted]=input('Permitted answers (separate using |)','text',i.accepted.join(' | '),{required:''});
+    const [xl,example]=input('Private dictation example','text',i.teacherExample??'',{maxlength:'1000'});
+    item.append(pl,al);if(i.type==='spelling')item.append(xl);
+    item.append(btn('Save item',async()=>{if(await call({action:'edit-item',sessionId:id,itemId:i.id,prompt:prompt.value,accepted:accepted.value.split('|').map(a=>a.trim()).filter(Boolean),example:i.type==='spelling'?example.value:null}))await report(id);}));
+   }
+   body.append(item);}
   body.append(el('h3','Participation'));
   const counts={submitted:0,participating:0,incomplete:0,not_started:0,waiting:0};
   for(const row of r.roster)counts[row.status]=(counts[row.status]??0)+1;

@@ -96,6 +96,8 @@ begin
  s:=public.assessment_candidate_create(t,c,'Test',300,'[{"type":"spelling","occurrenceKey":"word","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
  perform public.assessment_candidate_edit(t,s,'Edited',120,null);
  perform public.assessment_candidate_phase(t,s,'baseline');
+ select item_id into q from assessment_candidate.items where session_id=s;
+ perform public.assessment_candidate_edit_item(t,s,q,'Word 1','["honour","honor"]','Private example');
  perform public.assessment_candidate_manage(t,s,'ready');
  perform public.assessment_candidate_manage(t,s,'live');
  select item_id into q from assessment_candidate.items where session_id=s;

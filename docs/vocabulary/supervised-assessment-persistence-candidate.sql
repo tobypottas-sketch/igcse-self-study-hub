@@ -9,6 +9,7 @@ create table assessment_candidate.sessions (
  teacher_id uuid not null,
  title text not null check (length(title) between 1 and 200),
  sandbox_owner uuid,
+ evidence_phase text check(evidence_phase in ('baseline','followup','immediate','delayed')),
  state text not null default 'draft' check (state in ('draft','ready','live','closed','released')),
  duration_seconds integer not null check (duration_seconds between 60 and 3600),
  opened_at timestamptz,
@@ -395,7 +396,7 @@ begin
  select coalesce(jsonb_agg(jsonb_build_object('id',i.item_id,'ordinal',i.ordinal,'type',i.family,
  'prompt',i.public_prompt,'teacherWord',i.teacher_word,'teacherExample',i.teacher_example,'accepted',i.accepted_answers)
  order by i.ordinal),'[]') into teacher_items from assessment_candidate.items i where i.session_id=p_session;
- return jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,'durationSeconds',s.duration_seconds,'makeupOf',s.makeup_of,
+ return jsonb_build_object('id',s.id,'title',s.title,'state',s.state,'scheduledAt',s.scheduled_at,'deadlineAt',s.deadline_at,'durationSeconds',s.duration_seconds,'makeupOf',s.makeup_of,'phase',s.evidence_phase,
  'serverTime',clock_timestamp(),'archivedAt',s.archived_at,'roster',roster,'items',teacher_items);
 end $$;
 revoke all on function public.assessment_candidate_teacher_report(uuid,uuid) from public,anon,authenticated;
@@ -500,7 +501,6 @@ grant execute on function public.assessment_candidate_finalize_due(integer) to s
 commit;
 
 begin;
-alter table assessment_candidate.sessions add column evidence_phase text check(evidence_phase in ('baseline','followup','immediate','delayed'));
 create function public.assessment_candidate_phase(p_actor uuid,p_session uuid,p_phase text)
 returns boolean language plpgsql security definer set search_path='' as $$
 declare s assessment_candidate.sessions;
@@ -606,4 +606,31 @@ returns boolean language sql security definer set search_path='' as $$
 $$;
 revoke all on function public.assessment_candidate_sandbox_scope(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_sandbox_scope(uuid,uuid) to service_role;
+commit;
+
+begin;
+-- Moderator can edit only mutable draft items. The approved snapshot is never
+-- changed after ready. Spelling target remains the selected catalogue word.
+create function public.assessment_candidate_edit_item(p_actor uuid,p_session uuid,p_item uuid,p_prompt text,p_accepted jsonb,p_example text default null)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; i assessment_candidate.items;
+begin
+ select * into s from assessment_candidate.sessions where id=p_session for update;
+ if not found or not assessment_candidate.can_manage_session(p_session,p_actor) then raise exception 'ACCESS_DENIED'; end if;
+ if s.state<>'draft' or s.archived_at is not null then raise exception 'INVALID_TRANSITION'; end if;
+ select * into i from assessment_candidate.items where session_id=p_session and item_id=p_item;
+ if not found or jsonb_typeof(p_accepted) is distinct from 'array' then raise exception 'INVALID_FORM'; end if;
+ if jsonb_array_length(p_accepted) not between 1 and 16 or exists(select 1 from jsonb_array_elements(p_accepted) a where jsonb_typeof(a)<>'string' or length(btrim(a#>>'{}')) not between 1 and 500) then raise exception 'INVALID_FORM'; end if;
+ if i.family='spelling' then
+  if not exists(select 1 from jsonb_array_elements_text(p_accepted) a where lower(normalize(btrim(a),NFC))=lower(normalize(btrim(i.teacher_word),NFC))) or length(coalesce(p_example,''))>1000 then raise exception 'INVALID_FORM'; end if;
+  update assessment_candidate.items set accepted_answers=p_accepted,teacher_example=p_example where session_id=p_session and item_id=p_item;
+ else
+  if p_prompt is null or length(btrim(p_prompt)) not between 1 and 1000 or exists(select 1 from jsonb_array_elements_text(p_accepted) a where position(lower(normalize(btrim(a),NFC)) in lower(normalize(p_prompt,NFC)))>0) then raise exception 'INVALID_FORM'; end if;
+  update assessment_candidate.items set public_prompt=btrim(p_prompt),accepted_answers=p_accepted where session_id=p_session and item_id=p_item;
+ end if;
+ insert into assessment_candidate.audit(session_id,actor_id,action) values(p_session,p_actor,'edit_item');
+ return true;
+end $$;
+revoke all on function public.assessment_candidate_edit_item(uuid,uuid,uuid,text,jsonb,text) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_edit_item(uuid,uuid,uuid,text,jsonb,text) to service_role;
 commit;

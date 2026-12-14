@@ -69,6 +69,9 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     case 'phase':
      if(!keys(body,['action','sessionId','phase'])||!uuid(body.sessionId)||!['baseline','followup','immediate','delayed'].includes(body.phase))break;
      rpc='phase';Object.assign(args,{p_session:body.sessionId,p_phase:body.phase});break;
+    case 'edit-item':
+     if(!keys(body,['action','sessionId','itemId','prompt','accepted','example'])||!uuid(body.sessionId)||!uuid(body.itemId)||typeof body.prompt!=='string'||body.prompt.length>1000||!Array.isArray(body.accepted)||body.accepted.length<1||body.accepted.length>16||body.accepted.some(a=>typeof a!=='string'||!a.trim()||a.length>500)||(body.example!=null&&(typeof body.example!=='string'||body.example.length>1000)))break;
+     rpc='edit_item';Object.assign(args,{p_session:body.sessionId,p_item:body.itemId,p_prompt:body.prompt,p_accepted:body.accepted,p_example:body.example??null});break;
     case 'edit':
      if(!keys(body,['action','sessionId','title','durationSeconds','scheduledAt'])||!uuid(body.sessionId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||!Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600)break;
      rpc='edit';Object.assign(args,{p_session:body.sessionId,p_title:body.title,p_duration:body.durationSeconds,p_scheduled:body.scheduledAt??null});break;

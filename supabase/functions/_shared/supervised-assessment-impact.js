@@ -12,6 +12,18 @@ function interval(values){
  return {lower:m-radius,upper:m+radius,method:'Paired student-level t interval (descriptive)'};
 }
 const usageMap=rows=>new Map(rows.map(r=>[r.studentId,r.practiceDays]));
+// Descriptive baseline-adjusted OLS: follow-up score ~ baseline + observed days.
+// No estimate for an underidentified model or a tiny sample.
+function adjustedUsage(pairs,exposure){
+ const data=pairs.filter(p=>Number.isInteger(exposure.get(p[2]))&&exposure.get(p[2])>=0).map(p=>[p[0],exposure.get(p[2]),p[1]]);
+ if(data.length<5)return null;
+ const means=[0,1,2].map(i=>mean(data.map(v=>v[i])));
+ let xx=0,zz=0,xz=0,xy=0,zy=0;
+ for(const row of data){const [x,z,y]=row.map((v,i)=>v-means[i]);xx+=x*x;zz+=z*z;xz+=x*z;xy+=x*y;zy+=z*y;}
+ const det=xx*zz-xz*xz;
+ if(det<=1e-9||!Number.isFinite(det))return null;
+ return {n:data.length,percentagePointsPerObservedDay:(xx*zy-xz*xy)/det,method:'Descriptive OLS follow-up score adjusted for baseline; not causal'};
+}
 
 export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retention=[]}) {
   if (!Array.isArray(cohort) || !Array.isArray(forms) || !Array.isArray(attempts)) throw new Error('INVALID_REPORT');
@@ -73,7 +85,7 @@ export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retent
     const gap=low.n&&high.n?{baseline:high.baseline-low.baseline,final:high.final-low.final,change:(high.final-low.final)-(high.baseline-low.baseline)}:null;
     return {baselineId:baseline.id,followupId:followup.id,phase:followup.phase,
       paired:paired.length,missing:n-paired.length,baselineAverage:mean(paired.map(p=>p[0])),
-      followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),confidence95:interval(differences),attainmentBands:bands,attainmentGap:gap,usageGroups,
+      followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),confidence95:interval(differences),attainmentBands:bands,attainmentGap:gap,usageGroups,baselineAdjustedUsage:adjustedUsage(paired,exposure),
       // Worst/best-case bounds on full-cohort mean change, not a confidence interval.
       missingSensitivity:n?{
         lower:(differences.reduce((a,b)=>a+b,0)-100*(n-paired.length))/n,
