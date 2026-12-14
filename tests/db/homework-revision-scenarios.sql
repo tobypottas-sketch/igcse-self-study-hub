@@ -178,6 +178,16 @@ begin
   update public.homework_assignments set due_at=clock_timestamp()-interval '2 days' where id=a;
   update public.student_class_memberships set ended_at=clock_timestamp()
     where id='00000000-0000-4000-8000-000000000011';
+  insert into public.vocabulary_mission_starts
+    (mission_id, student_id, unit_number, mission_kind, pathway_id, pathway_stage, status, started_at)
+    values ('00000000-0000-4000-8000-000000000901',
+            '00000000-0000-4000-8000-000000000001',4,'pathway','meaning','mastery','completed',clock_timestamp());
+  insert into public.vocabulary_missions
+    (mission_id, student_id, unit_number, mission_kind, pathway_id, pathway_stage,
+     practice_family, score, set_number, completed_at)
+    values ('00000000-0000-4000-8000-000000000901',
+            '00000000-0000-4000-8000-000000000001',4,'pathway','meaning','mastery',
+            'general_practice',9,1,clock_timestamp());
   second_record := public.homework_read(a,null,false)->0;
   if second_record->'summary' is distinct from first_record->'summary'
     then raise exception 'Frozen aggregate drifted following deadline and transfer'; end if;
