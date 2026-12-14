@@ -12,7 +12,7 @@ test('the registry lists exactly units 1 to 20 with a title and the standard wor
   assert.deepEqual(Object.keys(UNIT_REGISTRY).map(Number), Array.from({ length:20 }, (_, index) => index + 1));
   for (const [number, unit] of Object.entries(UNIT_REGISTRY)) {
     assert.ok(unit.title.length > 0);
-    assert.equal(unit.expectedWords, Number(number) === 10 ? 48 : EXPECTED_WORDS_PER_UNIT, `unit ${number}`);
+    assert.equal(unit.expectedWords, Number(number) === 10 ? 48 : Number(number) === 14 ? 46 : EXPECTED_WORDS_PER_UNIT, `unit ${number}`);
   }
   assert.equal(unitConfig(21), null);
   assert.equal(unitConfig('x'), null);

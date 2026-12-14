@@ -168,5 +168,16 @@ export const battleConceptSets = {
     ['ferocious', 'prolific', 'bewildering', 'proficient'],
     ['subtle', 'rapid', 'accessible', 'prior'],
     ['maintain', 'attain', 'fund', 'resembles']
+  ],
+  14: [
+    ['paramedic', 'nurse', 'surgeon', 'specialist'],
+    ['patient', 'casualty', 'incident', 'emergency'],
+    ['treatment', 'procedure', 'diagnosis', 'prevention'],
+    ['invention', 'discovery', 'breakthrough', 'era'],
+    ['infection', 'disease', 'outbreak', 'household'],
+    ['bacteria', 'virus', 'germs', 'medicine'],
+    ['antiseptic', 'vaccine', 'antibiotic', 'vaccination'],
+    ['hygiene practice', 'hygiene standards', 'hygiene awareness', 'casualty ward'],
+    ['rely', 'assess', 'provide', 'support']
   ]
 };
