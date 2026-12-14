@@ -1060,14 +1060,23 @@ export async function bootApp(clientOverride = null) {
       invalidateAdminBackgroundRefreshes();
       const previousAccounts = currentState.accounts ?? [];
       const previousTeachingAdmins = currentState.teachingAdmins ?? [];
-      currentState = { ...currentState, accounts:previousAccounts.map(item => item.id === userId ? { ...item, active } : item), teachingAdmins:previousTeachingAdmins.map(item => item.id === userId ? { ...item, active } : item) };
+      const previousClasses = currentState.classes ?? [];
+      const account = previousAccounts.find(item => item.id === userId);
+      const classes = account?.role === 'student' ? previousClasses.map(item => {
+        const students = (item.students ?? []).filter(student => student.id !== userId);
+        if (active && item.id === account.currentClassId && item.active !== false) {
+          students.push({ id:account.id, displayName:account.displayName, email:account.email });
+        }
+        return { ...item, students };
+      }) : previousClasses;
+      currentState = { ...currentState, classes, accounts:previousAccounts.map(item => item.id === userId ? { ...item, active } : item), teachingAdmins:previousTeachingAdmins.map(item => item.id === userId ? { ...item, active } : item) };
       renderCachedAdminSection('accounts', { credential:null, notice:`${active ? 'Reactivating' : 'Deactivating'} account…` });
       try {
         await setAccountActive(client, userId, active);
         renderCachedAdminSection('accounts', { credential:null, notice:`Account ${active ? 'reactivated' : 'deactivated'}.` });
         refreshAdminCacheInBackground();
       } catch (error) {
-        currentState = { ...currentState, accounts:previousAccounts, teachingAdmins:previousTeachingAdmins };
+        currentState = { ...currentState, classes:previousClasses, accounts:previousAccounts, teachingAdmins:previousTeachingAdmins };
         renderCachedAdminSection('accounts', { notice:error instanceof Error ? error.message : 'Unable to update account.' });
       }
     } else if (action === 'admin-delete-account') {
