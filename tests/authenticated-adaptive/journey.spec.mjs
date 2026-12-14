@@ -674,7 +674,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.ok((await homeworkTeacher.rpc('homework_manage',{p_id:homeworkId,p_action:'edit',p_due:due})).error);
   await manageHomework(homeworkId,'cancel');
   await manageHomework(homeworkId,'archive');
-  assert.deepEqual(await readHomework(homeworkStudent,homeworkId),[]);
+  const studentHistory = await readHomework(homeworkStudent,homeworkId);
+  assert.equal(studentHistory.length,1,'Cancelled and archived work remains in student History');
+  assert.ok(studentHistory[0].archived_at);
+  assert.equal(studentHistory[0].students.length,1,'Student History remains scoped to its recipient');
   assert.ok((await readHomework(homeworkTeacher,homeworkId))[0].archived_at);
 
   const learner = profiles.unenrolled.id;
