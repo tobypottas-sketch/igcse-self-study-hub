@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/homework-revision-integrity.yml'
+      - 'supabase/migrations/*homework_active_membership.sql'
       - 'supabase/migrations/*homework_pathway_revision.sql'
       - 'supabase/migrations/*homework_mastered_warning.sql'
       - 'src/homework/centre.js'
@@ -37,19 +38,10 @@ jobs:
           node-version: 22
       - name: Revision identity and fail-closed tests
         run: node --test tests/homework-revision.test.mjs tests/homework-progress.test.mjs
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.79.0
-      - name: Generate migration in isolated checkout
+      - name: Verify committed migration matches tested candidate
         run: |
-          supabase migration new --help
-          supabase migration new homework_active_membership
-          migration=$(find supabase/migrations -name '*_homework_active_membership.sql')
-          test "$(printf '%s\n' "$migration" | wc -l)" -eq 1
-          test -f "$migration"
-          cp docs/vocabulary/homework-active-membership-candidate.sql "$migration"
-          sed -i "s|../../docs/vocabulary/homework-active-membership-candidate.sql|../../$migration|" tests/db/homework-revision-scenarios.sql
-          echo "Generated migration: $migration"
+          cmp docs/vocabulary/homework-active-membership-candidate.sql supabase/migrations/20261214112612_homework_active_membership.sql
+          sed -i 's|../../docs/vocabulary/homework-active-membership-candidate.sql|../../supabase/migrations/20261214112612_homework_active_membership.sql|' tests/db/homework-revision-scenarios.sql
       - name: Isolated PostgreSQL integration — no student data
         run: |
           createdb homework_revision_fixture
