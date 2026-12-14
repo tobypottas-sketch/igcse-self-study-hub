@@ -951,13 +951,15 @@ Deno.serve(async req=>{
       }
     }
     const students=[...totals.keys()];
-    const {data:names}=students.length?await db.from('profiles').select('id,display_name').in('id',students).eq('role','student').eq('active',true):{data:[]};
+    const {data:names,error:namesError}=students.length?await db.from('profiles').select('id,display_name').in('id',students).eq('role','student').eq('active',true):{data:[],error:null};
+    if(namesError)return respond({error:'Leaderboard roster unavailable.'},503);
     const nameMap=new Map((names??[]).map(p=>[p.id,p.display_name]));
-    const {data:members}=students.length?await db.from('student_class_memberships')
-      .select('student_id').eq('class_id',classId).in('student_id',students).is('ended_at',null):{data:[]};
+    const {data:members,error:membersError}=students.length?await db.from('student_class_memberships')
+      .select('student_id').eq('class_id',classId).in('student_id',students).is('ended_at',null):{data:[],error:null};
+    if(membersError)return respond({error:'Leaderboard roster unavailable.'},503);
     const currentMembers=new Set((members??[]).map(m=>m.student_id));
     const avatars=await equippedAvatars(db,students.filter(id=>currentMembers.has(id)&&nameMap.has(id)));
-    return respond({ok:true,ranking:[...totals].map(([id,t])=>({id,name:nameMap.get(id)??'Classmate',avatarId:avatars.get(id)??null,...t}))
+    return respond({ok:true,ranking:[...totals].filter(([id])=>currentMembers.has(id)&&nameMap.has(id)).map(([id,t])=>({id,name:nameMap.get(id)!,avatarId:avatars.get(id)??null,...t}))
       .sort((a,b)=>b.wins-a.wins||b.score-a.score||a.name.localeCompare(b.name)).slice(0,30)});
   }
   const battleId=safeId(input?.battleId);
