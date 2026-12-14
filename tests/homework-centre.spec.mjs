@@ -6,7 +6,7 @@ const viewports = [1920, 1440, 1024, 768, 390];
 
 test.use({ actionTimeout: 5000 });
 
-async function open(page, { populated = false, staff = true, url = hub, realisticClasses = false } = {}) {
+async function open(page, { populated = false, staff = true, url = hub, realisticClasses = false, eligibilityExample = false } = {}) {
   await page.route(url + 'homework-test', route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14,7 +14,7 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
       <body><div id="mount"></div></body></html>`
   }));
   await page.goto(url + 'homework-test');
-  await page.evaluate(async ({ populated, staff, realisticClasses }) => {
+  await page.evaluate(async ({ populated, staff, realisticClasses, eligibilityExample }) => {
     const { openHomework } = await import(new URL('src/homework/centre.js', location.href).href);
     const student = { id: 's1', name: 'Example Student' };
     const classes = realisticClasses
@@ -29,6 +29,10 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
     };
     const other = { ...assignment, id: 'a2', title: 'Context practice', class_id: 'c2', class_name: classes[1].name,
       due_at: '2020-01-01T00:00:00Z', assigned_at: '2026-01-02', summary: { assigned: 2 } };
+    if (eligibilityExample) {
+      assignment.title = 'Unit 6 vocabulary practice (Wednesday 9th December)';
+      assignment.summary = { assigned:15, originally_assigned:18, excluded:3, inactive:3, transferred:0, completed:7, completed_late:1, overdue:7 };
+    }
     const assignments = populated ? staff ? [assignment, other] : [assignment] : [];
     const mount = document.querySelector('#mount');
     window.homeworkCalls = [];
@@ -64,7 +68,7 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
         }
       }
     } });
-  }, { populated, staff, realisticClasses });
+  }, { populated, staff, realisticClasses, eligibilityExample });
 }
 
 async function verifyLayout(page) {
@@ -646,3 +650,25 @@ test('assignment menus dismiss on outside pointer interaction without changing h
   await expect(detailPanel).toBeHidden();
   expect(await page.evaluate(() => window.homeworkCalls.filter(c => c.name === 'homework_manage').length)).toBe(0);
 });
+
+for (const width of [1440,390]) {
+  test(`compact eligibility card at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width,height:1000});
+    await open(page,{populated:true,eligibilityExample:true});
+    const card=page.locator('.hw-assignment-card').filter({hasText:'Unit 6 vocabulary practice'});
+    await expect(card.locator('h3')).toHaveText('Unit 6 vocabulary practice');
+    await expect(card.locator('.hw-card-date')).toHaveText('Wednesday 9 December');
+    await expect(card.locator('.hw-recipient-count')).toContainText('15 students');
+    await expect(card.locator('.hw-ring')).toContainText('53%');
+    await expect(card).not.toContainText('originally assigned');
+    await expect(card).not.toContainText('0 transferred');
+    await expect(card).not.toContainText('0 in progress');
+    await expect(card.locator('.hw-card-requirements')).toContainText('Unit 1 ·');
+    await expect(card.locator('.hw-eligibility-note')).toHaveText('3 inactive students excluded ›');
+    await verifyLayout(page);
+    await card.locator('.hw-eligibility-note').click();
+    await expect(page.locator('.hw-detail-summary')).toContainText('18 originally assigned');
+    await expect(page.locator('.hw-detail-summary')).toContainText('3 inactive');
+    await expect(page.locator('.hw-detail-summary')).not.toContainText('0 transferred');
+  });
+}
