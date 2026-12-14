@@ -21,6 +21,13 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
    const transition={draft:['ready','Confirm form'],ready:['live','Start supervised test'],live:['closed','Close test'],closed:['released','Release results']}[r.state];
    if(transition)shell.append(btn(transition[1],async()=>{if(busy)return;busy=true;try{await invoke({action:'manage',sessionId,transition:transition[0]});}catch{error();return;}finally{busy=false;}await report();}));
    for(const row of r.roster)shell.append(el('p','Synthetic learner: '+row.status+(row.score==null?'':' · '+row.score+'/'+row.total)));
+   if(r.state==='released'){
+    const impact=await invoke({action:'sandbox-impact',sessionId});
+    shell.append(el('h3','Synthetic educational impact report'),el('p','Demonstration only. Not school evidence.'));
+    for(const f of impact.forms){shell.append(el('p',f.completed+'/'+f.eligible+' complete · '+(f.average==null?'No score':f.average.toFixed(1)+'%')));
+     for(const [family,b] of Object.entries(f.breakdown))shell.append(el('p',family+': '+b.correct+'/'+b.total));}
+    for(const l of impact.limitations)shell.append(el('p',l));
+   }
    if(['live','closed','released'].includes(r.state))shell.append(btn('Switch to synthetic student',()=>{
     let journal;try{journal=createAssessmentJournal(sessionStorage,'sandbox:'+actorId,sessionId);}catch{}
     const session=createAssessmentSession({sessionId,invoke,journal});

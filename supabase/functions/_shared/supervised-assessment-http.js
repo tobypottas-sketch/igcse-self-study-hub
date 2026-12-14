@@ -1,5 +1,5 @@
 import {summarizeSupervisedImpact} from './supervised-assessment-impact.js';
-import {resolveAssessmentDraft} from './supervised-assessment-catalogue.js';
+import {resolveAssessmentDraft,pathwayOccurrenceKeys} from './supervised-assessment-catalogue.js';
 // Candidate transport; not deployed. Only server-side identity is passed to RPCs.
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const keys=(o,allowed)=>Object.keys(o).every(k=>allowed.includes(k));
@@ -51,17 +51,21 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      if(!keys(body,['action','sessionId','transition'])||!uuid(body.sessionId)||
         !['ready','live','closed','released','archive'].includes(body.transition))break;
      rpc='manage';Object.assign(args,{p_session:body.sessionId,p_action:body.transition});break;
+    case 'sandbox-impact':
+     if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
+     rpc='sandbox_impact';args.p_session=body.sessionId;break;
     case 'sandbox-init':
      if(!keys(body,['action']))break;
      rpc='sandbox_init';break;
     case 'targets':{
      if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
-     if(!keys(body,['action','classId','units'])||!uuid(body.classId)||!Array.isArray(body.units)||body.units.length<1||body.units.length>20||body.units.some(n=>!Number.isInteger(n)||n<1||n>20))break;
+     if(!keys(body,['action','classId','units','pathway'])||!uuid(body.classId)||!Array.isArray(body.units)||body.units.length<1||body.units.length>20||body.units.some(n=>!Number.isInteger(n)||n<1||n>20))break;
      const scope=await adminClient.rpc('assessment_candidate_list',{p_actor:actor,p_class:body.classId});
      if(scope.error)return reply(403,{error:'ACCESS_DENIED'});
      const result=await adminClient.from('vocabulary_unit_occurrences').select('occurrence_id,unit_number,vocabulary_items(term,status)').in('unit_number',body.units).eq('status','live').eq('active',true).limit(1000);
      if(result.error)return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});
-     return reply(200,result.data.filter(r=>r.vocabulary_items?.status==='live').map(r=>({id:r.occurrence_id,unit:r.unit_number,term:r.vocabulary_items.term})));
+     const allowed=await pathwayOccurrenceKeys(adminClient,body.units,body.pathway);
+     return reply(200,result.data.filter(r=>r.vocabulary_items?.status==='live'&&(!allowed||allowed.has(r.occurrence_id))).map(r=>({id:r.occurrence_id,unit:r.unit_number,term:r.vocabulary_items.term})));
     }
     case 'impact':
      if(!keys(body,['action','classId','start','end'])||!uuid(body.classId)||[body.start,body.end].some(v=>v!=null&&(typeof v!=='string'||!Number.isFinite(Date.parse(v))))||(body.start&&body.end&&Date.parse(body.start)>=Date.parse(body.end)))break;
@@ -80,7 +84,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      rpc='copy';Object.assign(args,{p_session:body.sessionId,p_student:body.studentId??null});break;
     case 'create': {
      if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
-     if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','scheduledAt'])||
+     if(!keys(body,['action','classId','title','durationSeconds','selection','counts','weights','benchmark','pathway','scheduledAt'])||
        !uuid(body.classId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||
        !Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600||
        !body.selection||typeof body.selection!=='object'||Array.isArray(body.selection))break;
@@ -90,7 +94,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      if(scope.error)return reply(403,{error:'ACCESS_DENIED'});
      let items;
      try{items=await resolveAssessmentDraft({adminClient,selection:body.selection,counts:body.counts,weights:body.weights,
-       benchmark:body.benchmark??null,idFactory:()=>crypto.randomUUID()});}
+       benchmark:body.benchmark??null,pathway:body.pathway,idFactory:()=>crypto.randomUUID()});}
      catch{return reply(409,{error:'FORM_CONTENT_UNAVAILABLE'});}
      rpc='create';Object.assign(args,{p_class:body.classId,p_title:body.title,p_duration:body.durationSeconds,
        p_items:items,p_scheduled:body.scheduledAt??null});break;
@@ -98,7 +102,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
    if(sandboxOnly&&rpc!=='sandbox_init'){
-    if(!args.p_session||!['student','save','submit','manage','teacher_report','event'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
+    if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
     const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
     if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
    }
@@ -107,6 +111,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
     return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
    }
+   if(rpc==='sandbox_impact')return reply(200,{synthetic:true,...summarizeSupervisedImpact(result.data)});
    if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});
    return reply(200,result.data);
   }catch{return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});}

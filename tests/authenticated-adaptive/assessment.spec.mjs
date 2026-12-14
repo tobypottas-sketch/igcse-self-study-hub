@@ -78,6 +78,7 @@ test('administrator sandbox-only handler runs real marking without any classroom
  for(const transition of ['closed','released'])assert.equal((await invoke(administrator,{action:'manage',sessionId,transition})).status,200);
  const result=await invoke(administrator,{action:'status',sessionId});assert.equal(result.body.result.score,1);
  assert.equal((await post(administrator,{action:'list'})).body.length,0);
+ const impact=await invoke(administrator,{action:'sandbox-impact',sessionId});assert.equal(impact.status,200);assert.equal(impact.body.synthetic,true);assert.equal(impact.body.forms[0].completed,1);
 });
 
 test('authenticated teacher and student browser journey using real transport and database',{timeout:120000},async()=>{

@@ -134,4 +134,5 @@ begin
  r:=public.assessment_candidate_student(administrator,s,false);
  if (r->'result'->>'score')::integer<>1 then raise exception 'sandbox settlement'; end if;
  if public.assessment_candidate_list(administrator,null)<>'[]'::jsonb then raise exception 'sandbox leakage'; end if;
+ if (public.assessment_candidate_sandbox_impact(administrator,s)->'attempts'->0->>'score')::int<>1 then raise exception 'sandbox impact invalid'; end if;
 end $$;

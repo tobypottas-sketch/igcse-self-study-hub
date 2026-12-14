@@ -80,21 +80,22 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{}}){
   const [cl,context]=input('Context questions','number','5',{min:'0',max:'100'});
   const [wl,wr]=input('Recent weight','number','50',{min:'0'});const [wpl,wp]=input('Previous weight','number','30',{min:'0'});const [wol,wo]=input('Older weight','number','20',{min:'0'});
   const submit=el('button','Generate draft',{type:'submit',class:'vocab-button vocab-button--primary'});
+  const pathwayLabel=el('label','Vocabulary pathway (target pool)'),pathway=el('select');for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']])pathway.append(el('option',label,{value}));pathwayLabel.append(pathway);
   const targets=el('fieldset');targets.append(el('legend','Optional fixed targets'));
   let choices=[];
   const load=btn('Load words from selected units',async()=>{
    const units=[recent,previous,older].flatMap(field=>field.value.split(',').map(v=>v.trim()).filter(Boolean).map(Number));
-   const rows=await call({action:'targets',classId,units:[...new Set(units)]});
+   const rows=await call({action:'targets',classId,units:[...new Set(units)],pathway:pathway.value});
    if(!rows)return;targets.replaceChildren(el('legend','Select exact targets (or leave all unchecked for cumulative sampling)'));choices=[];
    for(const word of rows){const label=el('label','Unit '+word.unit+' · '+word.term),box=el('input',null,{type:'checkbox'});box.value=word.id;label.prepend(box);targets.append(label);choices.push(box);}
   });
-  f.append(tl,dl,schedLabel,rl,pl,ol,sl,ml,cl,wl,wpl,wol,load,targets,submit);
+  f.append(tl,dl,schedLabel,rl,pl,ol,pathwayLabel,sl,ml,cl,wl,wpl,wol,load,targets,submit);
   f.onsubmit=async e=>{e.preventDefault();const selection={};
    for(const [field,age]of [[recent,'recent'],[previous,'previous'],[older,'older']])for(const value of field.value.split(',').map(v=>v.trim()).filter(Boolean)){if(selection[value]){status.textContent='Each unit must belong to one age group only.';return;}selection[value]=age;}
    const selected=choices.filter(b=>b.checked).map(b=>b.value);
    if(selected.length&&selected.length!==Number(spelling.value)+Number(meaning.value)+Number(context.value)){status.textContent='Select exactly as many target words as questions.';return;}
    submit.disabled=true;
-   const result=await call({action:'create',classId,title:title.value,durationSeconds:Number(duration.value)*60,scheduledAt:schedule.value?new Date(schedule.value).toISOString():null,selection,benchmark:selected.length?selected:null,counts:{spelling:Number(spelling.value),meaning:Number(meaning.value),context:Number(context.value)},weights:{recent:Number(wr.value),previous:Number(wp.value),older:Number(wo.value)}});
+   const result=await call({action:'create',classId,title:title.value,durationSeconds:Number(duration.value)*60,scheduledAt:schedule.value?new Date(schedule.value).toISOString():null,selection,pathway:pathway.value,benchmark:selected.length?selected:null,counts:{spelling:Number(spelling.value),meaning:Number(meaning.value),context:Number(context.value)},weights:{recent:Number(wr.value),previous:Number(wp.value),older:Number(wo.value)}});
    if(typeof result==='string')await report(result);else submit.disabled=false;
   };
   body.append(el('p','Drafts use live catalogue vocabulary. Moderate every item before making the assessment ready.'),f,btn('Cancel',list));

@@ -636,3 +636,25 @@ end $$;
 revoke all on function public.assessment_candidate_edit_item(uuid,uuid,uuid,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.assessment_candidate_edit_item(uuid,uuid,uuid,text,jsonb,text) to service_role;
 commit;
+
+begin;
+-- Synthetic released evidence is intentionally separate from all class reports.
+-- The same summary engine consumes this projection in sandbox mode only.
+create function public.assessment_candidate_sandbox_impact(p_actor uuid,p_session uuid)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare s assessment_candidate.sessions; r assessment_candidate.submissions; n integer;
+begin
+ if not public.assessment_candidate_sandbox_scope(p_actor,p_session) then raise exception 'ACCESS_DENIED'; end if;
+ select * into s from assessment_candidate.sessions where id=p_session;
+ if s.state<>'released' then raise exception 'INVALID_TRANSITION'; end if;
+ select * into r from assessment_candidate.submissions where session_id=p_session and student_id=p_actor;
+ select count(*) into n from assessment_candidate.items where session_id=p_session;
+ return jsonb_build_object('cohort',jsonb_build_array(p_actor),
+ 'forms',jsonb_build_array(jsonb_build_object('id',p_session,'phase','baseline','benchmark','synthetic-v1','total',n,'eligibleIds',jsonb_build_array(p_actor))),
+ 'attempts',jsonb_build_array(jsonb_build_object('formId',p_session,'studentId',p_actor,'source','supervised','released',true,
+ 'status',case when r.finalisation='manual' then 'submitted' when r.session_id is not null then 'incomplete' else 'not_started' end,
+ 'score',case when r.finalisation='manual' then r.score end,'total',case when r.finalisation='manual' then r.total end,'items',case when r.finalisation='manual' then r.item_results end)));
+end $$;
+revoke all on function public.assessment_candidate_sandbox_impact(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.assessment_candidate_sandbox_impact(uuid,uuid) to service_role;
+commit;

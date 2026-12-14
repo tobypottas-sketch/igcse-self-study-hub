@@ -26,17 +26,30 @@ export function catalogueCandidates(occurrences,contexts,agesByUnit){
   return [{occurrenceKey:o.occurrence_id,catalogueVersion:[o.updated_at,item.updated_at].join('/'),active:true,moderated:true,age:agesByUnit[o.unit_number],questions}];
  });
 }
-export async function resolveAssessmentDraft({adminClient,selection,counts,weights,benchmark,idFactory}){
+export const assessmentPathways=['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'];
+export async function pathwayOccurrenceKeys(adminClient,units,pathway){
+ if(pathway==null||pathway==='all')return null;
+ if(!assessmentPathways.includes(pathway))throw Error('INVALID_PATHWAY');
+ const keys=new Set();
+ for(const unit of units){
+  const result=await adminClient.from('vocabulary_set_members').select('occurrence_id').eq('unit_number',unit).eq('pathway_id',pathway).limit(1000);
+  if(result.error)throw Error('CATALOGUE_UNAVAILABLE');for(const row of result.data)keys.add(row.occurrence_id);
+ }
+ return keys;
+}
+export async function resolveAssessmentDraft({adminClient,selection,counts,weights,benchmark,pathway,idFactory}){
  const units=Object.keys(selection).map(Number);
  if(!units.length||units.some(n=>!Number.isInteger(n)||n<1||n>20)||Object.values(selection).some(a=>!['recent','previous','older'].includes(a)))throw Error('INVALID_SELECTION');
  const rows=await adminClient.from('vocabulary_unit_occurrences').select('occurrence_id,sense_id,unit_number,active,status,updated_at,vocabulary_items(term,senses,status,updated_at)').in('unit_number',units).eq('active',true).eq('status','live').limit(1000);
  if(rows.error)throw Error('CATALOGUE_UNAVAILABLE');
- const ids=rows.data.map(o=>o.occurrence_id);
+ const allowed=await pathwayOccurrenceKeys(adminClient,units,pathway);
+ const selected=rows.data.filter(o=>!allowed||allowed.has(o.occurrence_id));
+ const ids=selected.map(o=>o.occurrence_id);
  const context=[];
  for(let i=0;i<ids.length;i+=80){
   const r=await adminClient.from('vocabulary_contexts').select('occurrence_id,sense_id,status,context_type,prompt_text,accepted_answers').in('occurrence_id',ids.slice(i,i+80)).eq('context_type','gap_fill').eq('status','live');
   if(r.error)throw Error('CATALOGUE_UNAVAILABLE');context.push(...r.data);
  }
- const bank=catalogueCandidates(rows.data,context,selection);
+ const bank=catalogueCandidates(selected,context,selection);
  return generateSupervisedAssessment({bank,counts,weights,benchmark,idFactory});
 }
