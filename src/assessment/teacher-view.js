@@ -123,9 +123,10 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const unitSearch=el('input',null,{type:'search',placeholder:'Search vocabulary units','aria-label':'Search vocabulary units'});
   const unitGrid=el('div',null,{class:'assessment-units'}),advanced=el('details',null,{class:'assessment-advanced'}),ages=el('div',null,{class:'assessment-age-grid'}),cumulative=el('input',null,{type:'checkbox'}),cumulativeLabel=el('label','Use cumulative weighting');cumulativeLabel.prepend(cumulative);
   const targets=el('fieldset',null,{class:'assessment-targets'}),search=el('input',null,{type:'search',placeholder:'Search loaded words','aria-label':'Search vocabulary targets'}),targetCount=el('p','No fixed targets selected',{role:'status'});
+  const chips=el('div',null,{class:'assessment-selection-chips','aria-label':'Selected vocabulary'});
   targets.append(el('legend','Individual vocabulary targets'));
   const invalidate=()=>{wordsKey='';choices=[];targets.replaceChildren(el('legend','Individual vocabulary targets'));updateTargetCount();};
-  function updateTargetCount(){targetCount.textContent=choices.filter(x=>x.checked).length+' fixed targets selected';}
+  function updateTargetCount(){const selected=choices.filter(x=>x.checked);targetCount.textContent=selected.length+' fixed targets selected';chips.replaceChildren();for(const box of selected){const name=box.parentElement.textContent;const chip=btn(name+' ×',()=>{box.checked=false;updateTargetCount();if(box.parentElement.hidden)search.focus();else box.focus();});chip.setAttribute('aria-label','Remove '+name);chips.append(chip);}if(!selected.length)chips.append(el('p','Automatic sampling · no fixed words selected'));}
   function redrawAges(){ages.replaceChildren();for(const [unit,age] of selectedUnits){const l=el('label','Unit '+unit),select=el('select');for(const [value,label] of [['recent','Recently taught'],['previous','Previously taught'],['older','Older vocabulary']])select.append(el('option',label,{value}));select.value=age;select.onchange=()=>{selectedUnits.set(unit,select.value);};l.append(select);ages.append(l);}}
   unitGrid.append(el('p','Discovering live vocabulary units…'));
   async function discoverUnits(){
@@ -146,7 +147,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    for(const word of rows){const label=el('label','Unit '+word.unit+' · '+word.term),box=el('input',null,{type:'checkbox'});box.value=word.id;box.checked=prior.has(word.id);box.onchange=updateTargetCount;label.prepend(box);targets.append(label);choices.push(box);}filterWords();updateTargetCount();});
   function filterWords(){for(const box of choices)box.parentElement.hidden=!box.parentElement.textContent.toLowerCase().includes(search.value.toLowerCase());}search.oninput=filterWords;
   const targetTools=el('div',null,{class:'assessment-toolbar'});targetTools.append(load,search,btn('Select all',()=>{for(const box of choices)if(!box.parentElement.hidden)box.checked=true;updateTargetCount();}),btn('Deselect all',()=>{for(const box of choices)box.checked=false;updateTargetCount();}));
-  panels[1].append(el('h3','Select vocabulary units'),unitSearch,unitGrid,pathwayLabel,advanced,el('h3','Optional exact words'),el('p','Leave all unchecked to sample automatically. If you select words, select exactly one per question.'),targetTools,targetCount,targets);
+  const vocabularyLayout=el('div',null,{class:'assessment-vocabulary-layout'}),unitPane=el('section',null,{class:'assessment-vocabulary-pane','aria-label':'Vocabulary units'}),wordPane=el('section',null,{class:'assessment-vocabulary-pane','aria-label':'Vocabulary words'});
+  unitPane.append(el('h3','Select vocabulary units'),unitSearch,unitGrid,pathwayLabel,advanced);wordPane.append(el('h3','Optional exact words'),el('p','Leave all unchecked to sample automatically. If you select words, select exactly one per question.'),targetTools,targetCount,chips,targets);vocabularyLayout.append(unitPane,wordPane);panels[1].append(vocabularyLayout);updateTargetCount();
   const total=()=>[spelling,meaning,context].reduce((n,x)=>n+Number(x.value),0),questionSummary=el('p',null,{class:'assessment-total'});
   function refreshCount(){questionSummary.textContent=total()+' questions · '+duration.value+' minutes';}for(const x of [spelling,meaning,context,duration])x.addEventListener('input',refreshCount);
   panels[2].append(el('h3','Question distribution'),el('p','Set a quantity to zero to omit that question type.'),sl,ml,cl,questionSummary);
@@ -187,15 +189,16 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    if(!r.makeupOf){const phase=el('select');for(const p of ['baseline','followup','immediate','delayed'])phase.append(el('option',p,{value:p}));phase.value=r.phase??'baseline';body.append(phase,btn('Set evidence phase',async()=>{if(await call({action:'phase',sessionId:id,phase:phase.value}))status.textContent='Evidence phase saved.';}));}
   }
   body.append(el('h3','Private teacher question list'));
-  for(const i of r.items){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',i.ordinal+'. '+(i.teacherWord??i.prompt)),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)item.append(el('span',i.teacherExample));
+  const moderation=el('section',null,{class:'assessment-moderation','aria-label':'Private teacher question moderation'});body.append(moderation);
+  for(const i of r.items){const item=el('article',null,{class:'assessment-question assessment-moderation-item'}),overview=el('div',null,{class:'assessment-moderation-overview'}),fields=el('div',null,{class:'assessment-moderation-fields'});overview.append(el('small','Question '+i.ordinal+' · '+i.type,{class:'assessment-moderation-kicker'}),el('strong',i.teacherWord??i.prompt),el('span','Accepted: '+i.accepted.join(' / ')));if(i.teacherExample)overview.append(el('span',i.teacherExample));item.append(overview);
    if(r.state==='draft'){
     const [pl,prompt]=input('Public prompt','text',i.prompt,{maxlength:'1000'});if(i.type==='spelling')prompt.disabled=true;
     const [al,accepted]=input('Permitted answers (separate using |)','text',i.accepted.join(' | '),{required:''});
     const [xl,example]=input('Private dictation example','text',i.teacherExample??'',{maxlength:'1000'});
-    item.append(pl,al);if(i.type==='spelling')item.append(xl);
-    item.append(btn('Save item',async()=>{if(await call({action:'edit-item',sessionId:id,itemId:i.id,prompt:prompt.value,accepted:accepted.value.split('|').map(a=>a.trim()).filter(Boolean),example:i.type==='spelling'?example.value:null}))await report(id);}));
+    fields.append(pl,al);if(i.type==='spelling')fields.append(xl);item.append(fields);
+    fields.append(btn('Save item',async()=>{if(await call({action:'edit-item',sessionId:id,itemId:i.id,prompt:prompt.value,accepted:accepted.value.split('|').map(a=>a.trim()).filter(Boolean),example:i.type==='spelling'?example.value:null}))await report(id);}));
    }
-   body.append(item);}
+   moderation.append(item);}
   body.append(el('h3','Participation'));
   if(r.deadlineAt&&r.state==='live')body.append(el('p','Deadline: '+new Date(r.deadlineAt).toLocaleString('en-GB')+' · '+Math.max(0,Math.ceil((new Date(r.deadlineAt)-Date.now())/1000))+' seconds remaining at last refresh'));
   if(['closed','released'].includes(r.state))body.append(btn('Export class results CSV',()=>{
