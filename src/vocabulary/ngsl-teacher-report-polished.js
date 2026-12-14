@@ -29,7 +29,7 @@ function activeRows(dataset,classId){
 }
 export async function fetchNGSLPolishedResults(client,classes){
  const base=await fetchNGSLClassResults(client,classes);
- const permitted=new Set(classes.flatMap(c=>(c.students??[]).map(s=>s.id)));
+ const permitted=new Set(base.classes.flatMap(c=>(c.students??[]).map(s=>s.id)));
  const progress=new Map();
  let progressAvailable=false;
  try{
