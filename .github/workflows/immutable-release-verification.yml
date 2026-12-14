@@ -4,7 +4,10 @@ on:
     paths:
       - 'scripts/build-immutable-release.mjs'
       - 'scripts/release-awareness.js'
+      - 'scripts/release-automation.mjs'
+      - 'scripts/verify-production-release.mjs'
       - 'tests/immutable-release-*'
+      - 'tests/automated-immutable-deployment.test.mjs'
       - 'tests/release-startup-benchmark.spec.mjs'
       - 'src/**'
       - '*.html'
@@ -12,6 +15,8 @@ on:
       - 'content/**'
       - 'assets/**'
       - '.github/workflows/immutable-release-verification.yml'
+      - '.github/workflows/auto-publish-immutable-pages.yml'
+      - '.github/workflows/publish-immutable-pages.yml'
 permissions:
   contents: read
 jobs:
@@ -25,7 +30,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/immutable-release-build.test.mjs
+      - run: node --test tests/immutable-release-build.test.mjs tests/automated-immutable-deployment.test.mjs
       - name: Assemble current and retained release without publishing
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
