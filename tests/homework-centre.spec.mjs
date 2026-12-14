@@ -140,11 +140,36 @@ test('assignment filters, tracking, edit, add, cancel and archive', async ({ pag
   await page.getByText('Cancel assignment', { exact: true }).click();
   await page.getByRole('button', { name: 'Confirm cancellation' }).click();
   await page.getByRole('button', { name: 'Assignment actions' }).click();
-  await page.getByText('Archive assignment', { exact: true }).click();
-  await page.getByRole('button', { name: 'Confirm archive' }).click();
+  await page.getByRole('button', { name: 'Close & archive assignment' }).click();
+  await expect(page.getByRole('dialog')).toContainText('All existing student results');
+  await page.getByRole('button', { name: 'Close & archive', exact: true }).click();
+  await expect(page.getByText('Assignment closed and archived. Final results are available in History.')).toBeVisible();
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'View details for Updated title' })).toBeVisible();
+  await page.getByRole('button', { name: 'View details for Updated title' }).click();
   await expect(page.locator('.hw-detail-heading .hw-status')).toHaveText('Archived');
   await page.getByRole('button', { name: 'Assignment actions' }).click();
   await expect(page.getByRole('button', { name: 'Delete assignment', exact:true })).toBeVisible();
+});
+
+test('close upcoming assignment, cancel confirmation, and preserve current/history separation', async ({ page }) => {
+  await open(page, { populated: true });
+  const row = page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'});
+  await row.getByRole('button',{name:'Actions for Vocabulary review'}).click();
+  await row.getByRole('button',{name:'Close & archive assignment'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Vocabulary review');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect(await page.evaluate(() => window.homeworkCalls.filter(c=>c.args?.p_action==='archive').length)).toBe(0);
+  await row.getByRole('button',{name:'Actions for Vocabulary review'}).click();
+  await row.getByRole('button',{name:'Close & archive assignment'}).click();
+  await page.getByRole('button',{name:'Close & archive',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Assignment closed and archived');
+  await page.getByRole('button',{name:'Current',exact:true}).click();
+  await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toHaveCount(0);
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toBeVisible();
+  await expect(page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'})).toContainText('Archived');
+  expect(await page.evaluate(() => window.homeworkCalls.filter(c=>c.args?.p_action==='archive').length)).toBe(1);
 });
 
 for (const selected of [false, true]) {

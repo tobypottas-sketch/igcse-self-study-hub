@@ -418,6 +418,59 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     dialog.showModal();
     form.elements.title.focus();
   };
+  const closingIds = new Set();
+  const closeAndArchive = async (assignment, trigger, refresh) => {
+    if (closingIds.has(assignment.id)) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'hw-edit-dialog';
+    const summary = assignment.summary ?? {};
+    dialog.innerHTML = `<form method="dialog" class="hw-edit-form">
+      <h2>Close &amp; archive assignment?</h2>
+      <p><strong>${h(assignment.title)}</strong> · ${h(assignment.class_name)} · ${rateOf(summary)}% complete</p>
+      <p>Closing this assignment will end further homework participation and move it to History.</p>
+      <p>All existing student results, completion records and educational impact data will be preserved.</p>
+      <p role="alert" data-hw-close-error hidden></p>
+      <div class="hw-actions"><button type="button" class="button" data-hw-close-cancel>Cancel</button>
+      <button type="submit" class="button button--primary" data-hw-close-submit>Close &amp; archive</button></div>
+    </form>`;
+    document.body.append(dialog);
+    const submitButton = dialog.querySelector('[data-hw-close-submit]');
+    const cancelButton = dialog.querySelector('[data-hw-close-cancel]');
+    const error = dialog.querySelector('[data-hw-close-error]');
+    let saving = false;
+    dialog.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      if (saving || closingIds.has(assignment.id)) return;
+      saving = true;
+      closingIds.add(assignment.id);
+      submitButton.disabled = true;
+      cancelButton.disabled = true;
+      error.hidden = true;
+      try {
+        await homeworkRpc(client, 'homework_manage', { p_id: assignment.id, p_action: 'archive' });
+        dialog.close();
+        await refresh();
+        const notice = document.createElement('p');
+        notice.className = 'hw-copy-feedback';
+        notice.setAttribute('role', 'status');
+        notice.textContent = 'Assignment closed and archived. Final results are available in History.';
+        content.prepend(notice);
+      } catch (failure) {
+        error.textContent = failure?.message ?? 'Unable to close assignment. Please try again.';
+        error.hidden = false;
+      } finally {
+        saving = false;
+        closingIds.delete(assignment.id);
+        submitButton.disabled = false;
+        cancelButton.disabled = false;
+      }
+    };
+    cancelButton.onclick = () => dialog.close();
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    dialog.addEventListener('close', () => { dialog.remove(); trigger?.isConnected && trigger.focus(); }, { once: true });
+    dialog.showModal();
+    cancelButton.focus();
+  };
   const detail = id => load(async () => {
     const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
     if (!assignment) throw new Error('This assignment is unavailable.');
@@ -427,12 +480,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const attention = students.filter(needsAttention);
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned) : 0;
     const editable = !assignment.cancelled_at && !assignment.archived_at;
-    const canArchive = !assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now());
+    const canArchive = !assignment.archived_at;
     const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
     content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><button class="button" data-hw-refresh>Refresh data</button></div>
       <section class="hw-detail-heading">
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>
-        <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p></div>
+        <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage}% complete</strong></p>${assignment.archived_at ? `<p>${icon('archive')} Closed ${h(dateLabel(assignment.archived_at))} (China time)</p>` : ''}</div>
         <div class="hw-detail-tools"><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span>
           <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>
       <div id="hw-manage-actions" class="hw-manage-actions hw-card-menu-panel" hidden>
@@ -441,7 +494,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       ${!isCurrent(assignment) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-delete>Delete assignment</button>' : ''}
       ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
       ${editable ? '<details class="hw-manage-panel"><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
-      ${!assignment.archived_at && (assignment.cancelled_at || Date.parse(assignment.due_at) < Date.now()) ? '<details class="hw-manage-panel"><summary>Archive assignment</summary><form data-hw-archive><p>Archiving moves the assignment to history and closes incomplete homework.</p><button type="submit" class="button">Confirm archive</button></form></details>' : ''}</div></div>
+      ${canArchive ? `<button type="button" class="hw-action-item" data-hw-detail-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}</div></div>
       </section>
       <section class="hw-detail-summary" aria-label="Assignment completion">
         ${metric('Assigned', totals.assigned ?? 0)}
@@ -529,7 +582,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       await homeworkRpc(client, 'homework_manage', { p_id: id, p_action: action, ...args });
       await detail(id);
     };
-    for (const action of ['cancel', 'archive']) {
+    const detailArchive = content.querySelector('[data-hw-detail-archive]');
+    if (detailArchive) detailArchive.onclick = () => closeAndArchive(assignment, detailArchive, overview);
+    for (const action of ['cancel']) {
       const form = content.querySelector(`[data-hw-${action}]`);
       if (form) submit(form, () => manage(action));
     }
@@ -636,14 +691,14 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
         visibleCount++;
         return `<article class="hw-card hw-row hw-assignment-card" data-state="${status.toLowerCase()}">
-          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
+          <div class="hw-assignment-info"><div class="hw-card-top"><h3><button class="hw-card-title" data-hw-id="${h(a.id)}" aria-label="View details for ${h(a.title)}">${h(a.title)}</button></h3><span class="hw-status" data-state="${status.toLowerCase()}">${status}</span><div class="hw-card-menu"><button type="button" class="hw-menu-toggle" aria-label="Actions for ${h(a.title)}" aria-expanded="false">⋯</button><div class="hw-card-menu-panel" hidden>${isCurrent(a) ? `<button type="button" class="hw-action-item" data-hw-card-edit>${icon('pencil')} Edit assignment</button>` : ''}<button type="button" class="hw-action-item" data-hw-card-view>${icon('preview')} View details</button><button type="button" class="hw-action-item" data-hw-card-duplicate>${icon('copy')} Duplicate assignment</button>${!a.archived_at ? `<button type="button" class="hw-action-item" data-hw-card-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}${!isCurrent(a) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-card-delete>Delete assignment</button>' : ''}</div></div></div>
           <p class="hw-class-name">${h(a.class_name)} <span class="hw-recipient-count">${icon('people')} ${assigned} students</span></p><p>${h(requirements(a))}</p></div>
           <div class="hw-card-performance">${ring(summary)}<div class="hw-assignment-stats"><div class="hw-mini-stats">
           ${miniStat('Completed',done+'/'+assigned,'preview','good')}
           ${miniStat('Outstanding',Math.max(0,remaining),'people','attention')}
           ${miniStat('Overdue',countOf(summary,'overdue'),'calendar','danger')}
           </div><div class="hw-card-secondary"><span>${countOf(summary,'in_progress')} in progress</span><span>${countOf(summary,'not_started')} not started</span><span>${countOf(summary,'completed_late')} late</span></div></div></div>
-          <div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">China time</span></div></article>`;
+          <div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">${a.archived_at ? 'Closed '+h(dateLabel(a.archived_at))+' · China time' : 'China time'}</span></div></article>`;
       }).join('') || (assignments.length
         ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
         : `<div class="hw-empty hw-empty--first">${artwork('empty')}<div><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>${icon('plus')} Create your first assignment</button></div></div>`);
@@ -682,6 +737,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         if(edit)edit.onclick=()=>{close(menu);editAssignment(a,overview,toggle);};
         panel.querySelector('[data-hw-card-view]').onclick = () => detail(a.id);
         panel.querySelector('[data-hw-card-duplicate]').onclick = () => create(a);
+        const archive = panel.querySelector('[data-hw-card-archive]');
+        if (archive) archive.onclick = () => { close(menu); closeAndArchive(a, toggle, overview); };
         const remove = panel.querySelector('[data-hw-card-delete]');
         if (remove) remove.onclick = () => deleteAssignment(a, remove);
       }
