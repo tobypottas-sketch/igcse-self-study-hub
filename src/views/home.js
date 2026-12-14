@@ -252,7 +252,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
       </header>
 
       ${!staffWorkspace?`<div data-merit-banner>${renderMeritAlert(model)}</div>`:''}
-      ${ASSESSMENT_CENTRE_ENABLED && profile.role === 'student' && !demo ? '<button type="button" class="home-homework-card" data-action="assessment-centre"><strong>My Assessments</strong><span>Supervised vocabulary assessments</span></button>' : ''}
+      ${ASSESSMENT_CENTRE_ENABLED && profile.role === 'student' && !demo ? '<button type="button" class="home-homework-card" data-action="assessment-centre"><strong>My Assessments</strong><span data-assessment-notice>Supervised vocabulary assessments</span></button>' : ''}
       ${profile.role === 'student' ? (demo ? '<button type="button" class="button" data-action="homework-centre">My Homework <span data-homework-count></span></button>' : studentHomeworkCard()) : ''}
       ${staffTools}
       ${meritPopupMarkup(model, profile, activityDashboard !== null)}

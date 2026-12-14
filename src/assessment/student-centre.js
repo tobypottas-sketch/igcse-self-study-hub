@@ -15,7 +15,7 @@ export async function mountStudentAssessmentCentre(root,{invoke,actorId,onBack})
   let rows;try{rows=await invoke({action:'list'});}catch{status.textContent='Assessments unavailable. You can return to the Hub and continue learning.';return;}
   status.textContent=rows.length?'Complete your assessments when your teacher asks.':'No assessments are currently available.';
   for(const row of rows){
-   const button=doc.createElement('button');button.type='button';button.textContent=row.title+' · '+row.state;button.className='vocab-button vocab-button--primary';
+   const button=doc.createElement('button');button.type='button';button.textContent=row.title+' · '+(row.submitted?'Submitted':row.state==='ready'?'Compulsory · waiting for teacher':row.state==='live'?'Compulsory · open':row.state)+(row.deadlineAt&&row.state==='live'?' · '+new Date(row.deadlineAt).toLocaleString('en-GB'):'');button.className='vocab-button vocab-button--primary';
    button.onclick=()=>{
     let journal;try{journal=createAssessmentJournal(sessionStorage,actorId,row.id);}catch{}
     const session=createAssessmentSession({sessionId:row.id,invoke,journal});

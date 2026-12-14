@@ -650,6 +650,14 @@ export async function bootApp(clientOverride = null) {
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
       refreshHomeworkCount();
+      if(ASSESSMENT_CENTRE_ENABLED&&currentState.profile?.role==='student'){
+        const notice=root.querySelector('[data-assessment-notice]'),actor=currentState.profile.id;
+        if(notice)void assessmentTransport(client)({action:'list'}).then(rows=>{
+          if(!notice.isConnected||currentState.profile?.id!==actor)return;
+          const pending=rows.filter(row=>row.state==='ready'||row.state==='live'&&!row.submitted).length;
+          notice.textContent=pending?pending+' compulsory assessment'+(pending===1?'':'s')+' — open when instructed':'No current supervised assessment';
+        }).catch(()=>{});
+      }
       if(currentState.profile?.role==='student' && currentState.profile.active===true) {
         const account=currentState.profile.id,generation=notificationGeneration;
         const isCurrent=()=>generation===notificationGeneration&&currentState.view==='home'&&currentState.profile?.id===account;
