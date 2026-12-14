@@ -21,7 +21,7 @@ const UNITS = {
   11:{ title:'Human Achievements' },
   12:{ title:'Organisations and Volunteers' },
   13:{ title:'Success and Fame' },
-  14:{ title:'Medical Care' },
+  14:{ title:'Medical Care', expectedWords:46 }, // the 0511 Unit 14 key-word list has 46 words
   15:{ title:'Healthy Lifestyles' },
   16:{ title:'Animal Life' },
   17:{ title:'The Environment' },
