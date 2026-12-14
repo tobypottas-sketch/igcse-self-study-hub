@@ -78,6 +78,7 @@ jobs:
             ')"
           fi
           [[ "$PRIOR" =~ ^[0-9a-f]{40}$ ]]
+          export PRIOR
           git merge-base --is-ancestor "$PRIOR" HEAD
 
           if [[ "$MODE" == "rollback" ]]; then
@@ -97,6 +98,24 @@ jobs:
               });
               if (!plan.ok) {
                 console.error(plan.code + ": " + plan.reason);
+                process.exit(1);
+              }
+            '
+          else
+            node --input-type=module -e '
+              import { execFileSync } from "node:child_process";
+              import { classifyReleaseChanges } from "./scripts/release-automation.mjs";
+              const target = process.env.TARGET;
+              const prior = process.env.PRIOR;
+              const changed = prior === target ? [] : execFileSync("git", ["diff", "--name-only", `${prior}..${target}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+              const classification = classifyReleaseChanges(changed, {
+                readFileContent: rel => {
+                  try { return execFileSync("git", ["show", `${target}:${rel}`], { encoding: "utf8" }); }
+                  catch { return null; }
+                }
+              });
+              if (classification.requiresBackendVerification && process.env.BACKEND_VERIFIED !== "true") {
+                console.error("BACKEND_VERIFICATION_REQUIRED: " + classification.reasons.join("; "));
                 process.exit(1);
               }
             '
