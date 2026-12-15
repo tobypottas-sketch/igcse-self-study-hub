@@ -252,7 +252,8 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByText('1 / 1 · Submitted',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
   await page.getByRole('button',{name:'Educational impact'}).click();
-  await page.getByRole('heading',{name:'Educational impact — released supervised evidence'}).waitFor();
+  await page.getByRole('heading',{name:'Educational Impact',exact:true}).waitFor();
+  await page.getByText('Released supervised evidence · attainment, matched improvement and delayed recall',{exact:true}).waitFor();
   await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
