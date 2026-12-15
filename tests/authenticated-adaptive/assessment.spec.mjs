@@ -302,7 +302,8 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Next step'}).click();
   await page.getByRole('button',{name:'Generate draft'}).click();
   await page.getByRole('heading',{name:'Parity mixed'}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Save item'}).count(),3);
+  assert.equal(await page.locator('.assessment-moderation-item').count(),3);
+  for(let ordinal=1;ordinal<=3;ordinal++){const editor=page.getByText('Edit question '+ordinal,{exact:true});await editor.click();await page.locator('.assessment-moderation-item').nth(ordinal-1).getByRole('button',{name:'Save item'}).waitFor();await editor.click();}
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:dir+'/teacher-mixed-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
