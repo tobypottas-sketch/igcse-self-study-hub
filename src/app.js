@@ -66,6 +66,8 @@ export async function bootApp(clientOverride = null) {
   let notificationGeneration=0;
   const clearStudentNotifications=()=>{notificationGeneration++;stopStudentNotifications();};
   let assessorController = null;
+  let assessmentCleanup = null;
+  const disposeAssessment=()=>{assessmentCleanup?.();assessmentCleanup=null;};
   let cachedHomeState = null;
   let adminLoadPromise = null;
   let activityLoadPromise = null;
@@ -515,6 +517,7 @@ export async function bootApp(clientOverride = null) {
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
       closeSandbox();
+      disposeAssessment();
       clearStudentNotifications();
       clearReportingData();
       activityGeneration++;
@@ -522,7 +525,7 @@ export async function bootApp(clientOverride = null) {
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-      if (currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
+      if (currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
         currentState = { view:'login' };
         root.replaceChildren();
         setTimeout(() => { void renderCurrentState(); },0);
@@ -648,6 +651,7 @@ export async function bootApp(clientOverride = null) {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
+    disposeAssessment();
     stopBattleInvitations();
     clearStudentNotifications();
     currentState = await loadAppState(client);
@@ -825,6 +829,19 @@ export async function bootApp(clientOverride = null) {
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
+    if(action==='staff-assessment-centre'){
+      if(currentState.view!=='home'||!staffProgress())return;
+      stopMerits();clearStudentNotifications();
+      const actor=currentState.profile.id,profile=currentState.profile;
+      currentState={...currentState,view:'staff-assessment'};
+      const mount=document.createElement('div');mount.textContent='Loading Assessment Centre…';root.replaceChildren(mount);
+      const isCurrent=()=>mount.isConnected&&currentState.view==='staff-assessment'&&currentState.profile?.id===actor&&staffProgress();
+      try{
+        const {mountStaffAssessmentCentre}=await import('./assessment/staff-centre.js');
+        if(isCurrent())assessmentCleanup=mountStaffAssessmentCentre(mount,{client,profile,isCurrent,onBack:()=>{if(isCurrent())void renderCurrentState();}});
+      }catch{if(isCurrent())renderError(root,'Assessment Centre unavailable. Please try again.');}
+      return;
+    }
     if(action==='assessment-centre' && ASSESSMENT_CENTRE_ENABLED){
       if(currentState.view!=='home'||currentState.profile?.role!=='student'||!currentState.profile.active)return;
       stopMerits();clearStudentNotifications();

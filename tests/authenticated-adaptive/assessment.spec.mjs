@@ -138,6 +138,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
  const {readFile,mkdir}=await import('node:fs/promises');
  const {resolve,extname}=await import('node:path');
  const administrator=await profile('parity-admin-'+engine,'admin');
+ const teacher=await profile('parity-teacher-'+engine,'teacher'),student=await profile('parity-student-'+engine,'student');
  const sandbox=createAssessmentHandler({enabled:true,sandboxOnly:true,authClient,adminClient:admin,allowedOrigin:'http://localhost:4180'});
  const browser=await playwright[engine].launch({headless:true,...(engine==='chromium'?{args:['--no-sandbox']}:{})});
  const dir=resolve('test-results/assessment-parity',engine);await mkdir(dir,{recursive:true});
@@ -164,8 +165,17 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   });
   await page.goto('http://localhost:4180/login-test');
   await page.evaluate(async engine=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-admin-'+engine+'@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);},engine);
-  await page.goto('http://localhost:4180/admin-sandbox.html');
-  await page.getByRole('button',{name:'Assessment Centre sandbox'}).click();
+  await page.goto('http://localhost:4180/index.html');
+  await page.getByRole('button',{name:'Assessment Centre',exact:true}).waitFor();
+  await page.screenshot({path:dir+'/teacher-hub-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:dir+'/teacher-hub-mobile.png',fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.getByRole('button',{name:'Assessment Centre',exact:true}).click();
+  await page.getByRole('heading',{name:'Live student assessments are disabled'}).waitFor();
+  await page.screenshot({path:dir+'/assessment-hub-mobile.png',fullPage:true});
+  await page.setViewportSize({width:1360,height:900});
+  await page.getByRole('button',{name:'Open assessment sandbox'}).click();
   await page.getByRole('heading',{name:'Assessment history',exact:true}).waitFor();
   await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
   const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
@@ -242,7 +252,8 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByText('1 / 1 · Submitted',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
   await page.getByRole('button',{name:'Educational impact'}).click();
-  await page.getByRole('heading',{name:'Educational impact — released supervised evidence'}).waitFor();
+  await page.getByRole('heading',{name:'Educational Impact',exact:true}).waitFor();
+  await page.getByText('Released supervised evidence · attainment, matched improvement and delayed recall',{exact:true}).waitFor();
   await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
@@ -290,5 +301,27 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByText('Assessment unavailable. Check permissions, connection and content selection.',{exact:true}).waitFor();
   assert.equal(sql(`select count(*) from assessment_candidate.sessions where teacher_id='${administrator.id}' and sandbox_owner is null`),'0');
+  await page.getByRole('button',{name:'Back to Teacher Hub'}).click();
+  await page.getByRole('button',{name:'Assessment Centre',exact:true}).waitFor();
+  await page.goto('http://localhost:4180/admin-sandbox.html');
+  await page.getByRole('button',{name:'Preview student assessments'}).click();
+  await page.getByLabel('Synthetic class',{exact:true}).selectOption({label:'Synthetic G10 ESL B'});
+  await page.getByRole('heading',{name:'My assessments'}).waitFor();
+  for(const role of ['teacher','student']){
+   await page.goto('http://localhost:4180/login-test');
+   await page.evaluate(async ({role,engine})=>{const {getSupabaseClient}=await import('/src/supabase.js');const c=await getSupabaseClient();const {error}=await c.auth.signInWithPassword({email:'assessment-parity-'+role+'-'+engine+'@synthetic.invalid',password:'Synthetic-assessment-5!'});if(error)throw Error(error.message);},{role,engine});
+   await page.goto('http://localhost:4180/index.html');
+   if(role==='teacher'){
+    await page.getByRole('button',{name:'Assessment Centre',exact:true}).click();
+    await page.getByRole('heading',{name:'Live student assessments are disabled'}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Open assessment sandbox'}).count(),0);
+    await page.screenshot({path:dir+'/teacher-activation-disabled.png',fullPage:true});
+   }else{
+    await page.locator('[data-action="homework-centre"]').waitFor();
+    assert.equal(await page.locator('[data-action="staff-assessment-centre"],[data-action="assessment-centre"]').count(),0);
+   }
+   await page.goto('http://localhost:4180/admin-sandbox.html');
+   await page.getByText('Administrator sandbox unavailable.',{exact:false}).waitFor();
+  }
  }finally{await browser.close();}
 });

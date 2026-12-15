@@ -3,7 +3,7 @@
 import {assessmentTransport,loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 import {mountAssessmentTeacher} from './teacher-view.js?v=assessment-centre-v1';
 import {mountStudentAssessmentCentre} from './student-centre.js?v=assessment-centre-v1';
-export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
+export async function mountAssessmentSandbox(root,{client,actorId,onBack,initialRole='teacher',backLabel='Back to Sandbox',isCurrent=()=>true}){
  const doc=root.ownerDocument,invoke=assessmentTransport(client);
  loadAssessmentStyles(doc);
  let disposed=false,cleanup=null,epoch=0,activeClass=null,activeLearner=null;
@@ -18,13 +18,13 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
  const button=(label,fn)=>{const b=doc.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;};
  const teacher=button('Teacher workspace',()=>show('teacher'));
  const student=button('Student experience',()=>show('student'));
- const back=button('Back to Sandbox',()=>{dispose();onBack();});
- tabs.append(teacher,student,back);nav.append(title,tabs);shell.append(nav,mount);root.replaceChildren(shell);
+ const back=button(backLabel,()=>{dispose();onBack();});
+ if(initialRole==='student'){h.textContent='Student assessment preview';tabs.append(back);}else tabs.append(teacher,student,back);nav.append(title,tabs);shell.append(nav,mount);root.replaceChildren(shell);
  const status=doc.createElement('p');status.textContent='Loading your isolated classes…';mount.append(status);
  let classes=[];
  function dispose(){disposed=true;epoch++;cleanup?.();cleanup=null;root.replaceChildren();}
  async function show(role){
-  if(disposed)return;
+  if(disposed||!isCurrent()||!classes.length)return;
   const run=++epoch;cleanup?.();cleanup=null;
   teacher.setAttribute('aria-pressed',String(role==='teacher'));student.setAttribute('aria-pressed',String(role==='student'));
   mount.replaceChildren();
@@ -41,11 +41,12 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack}){
    ls.onchange=()=>{activeLearner=ls.value;void show('student');};
    const learnerId=activeLearner,classId=activeClass;
    const scoped=body=>invoke(body.action==='list'?{action:'sandbox-student-list',classId,learnerId}:{...body,sandboxLearnerId:learnerId});
-   const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId+':'+learnerId,onBack:()=>show('teacher')});
-   if(disposed||run!==epoch)stop?.();else cleanup=stop;
+   const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId+':'+learnerId,onBack:initialRole==='student'?()=>{dispose();onBack();}:()=>show('teacher')});
+   if(disposed||!isCurrent()||run!==epoch)stop?.();else cleanup=stop;
   }
  }
- try{classes=await invoke({action:'sandbox-classes'});if(!Array.isArray(classes)||!classes.length)throw Error('No classes');activeClass=classes[0].id;await show('teacher');}
- catch{status.textContent='Assessment workspace could not load. No genuine student records were changed.';mount.replaceChildren(status,button('Retry',()=>{dispose();void mountAssessmentSandbox(root,{client,actorId,onBack});}));}
+ async function initialise(){try{classes=await invoke({action:'sandbox-classes'});if(!Array.isArray(classes)||!classes.length)throw Error('No classes');if(disposed||!isCurrent())return dispose;activeClass=classes[0].id;await show(initialRole);}
+ catch{if(disposed||!isCurrent())return dispose;status.textContent='Assessment workspace could not load. No genuine student records were changed.';mount.replaceChildren(status,button('Retry',()=>{mount.replaceChildren(status);status.textContent='Loading your isolated classes…';void initialise();}));}}
+ await initialise();
  return dispose;
 }

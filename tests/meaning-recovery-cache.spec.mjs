@@ -101,7 +101,7 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 // These feature-specific dependencies must remain absent until the user opens their workspace.
 const assessmentAndReviewOffStartup = [
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
-  'src/assessment/session.js', 'src/assessment/student-centre.js',
+  'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js',
   'src/reporting/vocabulary-retention-report.js', 'src/vocabulary/daily-review-session.js',
   'src/vocabulary/daily-review-view.js', 'src/vocabulary/ngsl-teacher-results.js', 'src/vocabulary/ngsl-teacher-report-polished.js'
