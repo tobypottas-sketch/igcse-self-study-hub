@@ -969,3 +969,5 @@
 .hw-centre .hw-confirm-dialog .button:focus-visible{outline:2px solid #087578;outline-offset:3px}
 .hw-centre .hw-confirm-dialog .button:disabled{opacity:.55;cursor:wait}
 @media(max-width:480px){.hw-centre .hw-confirm-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:16px}.hw-confirm-header{padding:18px 16px 14px;grid-template-columns:40px minmax(0,1fr);gap:11px}.hw-confirm-icon{width:40px;height:40px}.hw-confirm-icon .hw-icon{width:22px;height:22px}.hw-confirm-body{padding:0 16px 16px}.hw-confirm-summary{padding:12px}.hw-confirm-footer{padding:12px 16px;gap:8px}.hw-centre .hw-confirm-dialog .button{flex:1;min-width:0;padding:9px 10px}}
+
+/* Isolated CI timing fixture; no visual change. */
