@@ -348,3 +348,74 @@
 .assessment-impact-actions button{margin:0}
 .assessment-impact-breakdown summary{cursor:pointer;font-size:12px;color:var(--ac-teal);font-weight:650}
 .assessment-impact-breakdown .assessment-chart-row{margin-top:9px}
+
+/* Compact teacher workspace: explicit regions prevent inherited grid and full-width
+   controls from turning record actions into oversized stacked buttons. */
+@media screen {
+.assessment-centre.assessment-teacher{font-size:14px;line-height:1.45;max-width:1240px;padding:clamp(12px,2vw,24px);--ac-surface:#f5f7f9}
+.assessment-teacher h2{font-size:21px;margin:20px 0 12px}
+.assessment-teacher p{font-size:14px}
+.assessment-centre.assessment-teacher button:not(.vocab-button){box-sizing:border-box;width:auto;min-width:0;min-height:36px;padding:7px 12px;margin:0;border-radius:8px;font-size:13px;line-height:1.35;letter-spacing:0;box-shadow:none;white-space:normal}
+.assessment-centre.assessment-teacher button.assessment-primary{min-height:40px;padding-inline:15px;box-shadow:0 2px 4px #095c551c}
+.assessment-centre.assessment-teacher button.assessment-secondary:hover:not(:disabled){background:#eef5f4;border-color:#9ebbb7;filter:none}
+.assessment-teacher :focus-visible{outline:2px solid #12806f;outline-offset:3px}
+.assessment-centre.assessment-teacher select,.assessment-centre.assessment-teacher input:not([type=checkbox]){box-sizing:border-box;min-height:38px;height:auto;padding:8px 11px;border-radius:8px;font-size:14px;line-height:1.4;min-width:0}
+.assessment-teacher label{font-size:13px;gap:5px}
+.assessment-teacher .assessment-dashboard-toolbar{align-items:end;gap:12px;margin:16px 0}
+.assessment-teacher .assessment-dashboard-actions,.assessment-teacher .assessment-report-secondary{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.assessment-teacher .assessment-dashboard-actions .assessment-secondary,.assessment-teacher .assessment-report-secondary .assessment-secondary{background:transparent;border-color:transparent;color:#415e70}
+.assessment-teacher .assessment-dashboard-actions .assessment-secondary:hover,.assessment-teacher .assessment-report-secondary .assessment-secondary:hover{background:#e7efef;border-color:#d6e4e3}
+.assessment-teacher .assessment-dashboard-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:white;border:1px solid var(--ac-line);border-radius:12px;padding:14px 0;margin:16px 0 24px;box-shadow:0 2px 6px #10283d06}
+.assessment-teacher .assessment-dashboard-summary .assessment-stat{padding:0 18px;gap:4px;border:0;border-radius:0;box-shadow:none;background:transparent;min-height:0}
+.assessment-teacher .assessment-dashboard-summary .assessment-stat+.assessment-stat{border-left:1px solid var(--ac-line)}
+.assessment-teacher .assessment-stat:after,.assessment-teacher .assessment-template-card:after{display:none}
+.assessment-teacher .assessment-stat{padding:12px 16px;border-radius:10px;box-shadow:none;gap:5px}
+.assessment-teacher .assessment-stat strong{font-size:24px;line-height:1.25}
+.assessment-teacher .assessment-history-panel{padding:16px 18px 4px;border:1px solid var(--ac-line);border-radius:12px;background:white;box-shadow:0 2px 8px #10283d06}
+.assessment-teacher .assessment-history-panel h2{margin:0 0 12px;font-size:18px}
+.assessment-teacher .assessment-history-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(126px,auto);gap:10px;align-items:center;margin:0 0 12px}
+.assessment-teacher .assessment-history-filters input{width:100%}
+.assessment-teacher .assessment-history-list{border-top:1px solid var(--ac-line)}
+.assessment-teacher .assessment-history-list .assessment-list-row{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;min-height:72px;padding:10px 2px;margin:0;border:0;border-bottom:1px solid var(--ac-line);border-radius:0;box-shadow:none;background:transparent}
+.assessment-teacher .assessment-history-list .assessment-list-row:last-child{border-bottom:0}
+.assessment-teacher .assessment-list-row .assessment-row-detail{display:grid;gap:3px;min-width:0}
+.assessment-teacher .assessment-row-detail strong{font-size:14px;font-weight:650}
+.assessment-teacher .assessment-row-detail small{font-size:12px;overflow-wrap:anywhere}
+.assessment-teacher .assessment-list-row .assessment-state{padding:4px 8px;font-size:11px;line-height:1.4;border-radius:6px;justify-self:end}
+.assessment-teacher .assessment-list-row>.assessment-row-actions{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:8px;grid-column:auto;min-width:0}
+.assessment-centre.assessment-teacher .assessment-open-action{min-height:34px;padding:6px 12px}
+.assessment-teacher .assessment-actions{flex:none;position:relative}
+.assessment-teacher .assessment-actions>summary{box-sizing:border-box;display:grid;place-items:center;width:36px;height:36px;padding:0;font-size:21px;line-height:1;border:1px solid transparent;border-radius:8px;color:#536577;background:transparent}
+.assessment-teacher .assessment-actions>summary:hover,.assessment-teacher .assessment-actions[open]>summary{background:#edf2f4;border-color:#d9e2e7}
+.assessment-teacher .assessment-actions>summary:focus-visible{outline:2px solid #12806f;outline-offset:2px}
+.assessment-centre.assessment-teacher .assessment-actions[open]>button{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-height:36px;max-width:calc(100vw - 40px);padding:9px 14px;text-align:left;white-space:normal;box-shadow:0 8px 24px #10283d24;border-radius:8px;background:white}
+.assessment-teacher .assessment-report-actions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
+.assessment-teacher .assessment-report-settings{padding:16px 18px;border:1px solid var(--ac-line);border-radius:12px;background:white}
+.assessment-teacher .assessment-report-settings h3{font-size:16px;margin:0 0 14px}
+.assessment-teacher .assessment-draft-settings{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,.7fr) minmax(0,1.4fr) auto;align-items:end;gap:12px;border:0;background:transparent;padding:0;border-radius:0}
+.assessment-teacher .assessment-evidence-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--ac-line);padding-top:14px;margin-top:16px}
+.assessment-teacher .assessment-evidence-controls>div{display:grid;gap:3px;margin-right:auto}
+.assessment-teacher .assessment-evidence-controls small{font-size:12px;color:var(--ac-muted)}
+.assessment-teacher .assessment-moderation-panel,.assessment-teacher .assessment-moderation-item{padding:16px;border-radius:12px;box-shadow:none}
+.assessment-teacher .assessment-moderation-heading h3{font-size:17px}
+.assessment-teacher .assessment-template-card{padding:16px;min-height:0;gap:12px;border-radius:12px;box-shadow:none}
+.assessment-teacher .assessment-template-card h3{font-size:16px}
+.assessment-teacher .assessment-stage{padding:18px;gap:14px}
+.assessment-teacher .assessment-presets button{min-height:90px!important}
+.assessment-teacher .assessment-vocabulary-pane{padding:14px;border-radius:10px;gap:10px}
+@media(max-width:960px){.assessment-teacher .assessment-draft-settings{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+@media(max-width:600px){
+.assessment-teacher .assessment-dashboard-actions{width:100%;justify-content:flex-start}
+.assessment-teacher .assessment-dashboard-summary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
+.assessment-teacher .assessment-dashboard-summary .assessment-stat:nth-child(3){border-left:0}
+.assessment-teacher .assessment-history-panel{padding:12px 12px 2px}
+.assessment-teacher .assessment-history-filters{grid-template-columns:minmax(0,1fr) minmax(105px,auto);gap:8px}
+.assessment-teacher .assessment-history-list .assessment-list-row{grid-template-columns:minmax(0,1fr) auto;gap:8px;min-height:0;padding:12px 0}
+.assessment-teacher .assessment-list-row>.assessment-row-actions{grid-column:1/-1;justify-content:flex-end}
+.assessment-teacher .assessment-report-actions{align-items:stretch;flex-direction:column}
+.assessment-teacher .assessment-report-actions>.assessment-primary{align-self:flex-end}
+.assessment-teacher .assessment-draft-settings{grid-template-columns:minmax(0,1fr)}
+.assessment-teacher .assessment-evidence-controls>div{flex-basis:100%}
+.assessment-teacher .assessment-report-settings{padding:14px}
+}
+}
