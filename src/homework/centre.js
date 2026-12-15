@@ -5,6 +5,8 @@ const icons = {
   pencil: '<path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"/><path d="m9 12 2 2 4-4"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   archive: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M3 4h18v4H3zM10 12h4"/>',
   book: '<path d="M12 6c-3-3-7-3-10-1v14c3-2 7-2 10 1 3-3 7-3 10-1V5c-3-2-7-2-10 1v14"/>',
   list: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2m-6 6h6m-6 4h6m-6 4h4"/>',
@@ -129,6 +131,78 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       finally { button.disabled = false; }
     };
   };
+
+  // A single native-dialog presentation for all Homework Centre confirmations.
+  // Native modality keeps the background inert; the safe action receives focus.
+  const confirmHomework = ({title, description, glyph='archive', assignment=null, reassurance='', confirmLabel, danger=false, trigger, onConfirm, onSuccess}) => {
+    if (centre.querySelector('.hw-confirm-dialog[open]')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'hw-confirm-dialog';
+    dialog.dataset.tone = danger ? 'danger' : 'teal';
+    dialog.setAttribute('aria-labelledby','hw-confirm-title');
+    dialog.setAttribute('aria-describedby','hw-confirm-description');
+    const summary = assignment?.summary ?? {};
+    const total = countOf(summary,'assigned'), done = completedOf(summary);
+    const [name, date] = assignment ? compactTitle(assignment.title) : ['',''];
+    const assignmentCard = assignment ? `<section class="hw-confirm-summary" aria-label="Assignment summary">
+      <strong class="hw-confirm-assignment-title">${h(name)}</strong>
+      ${date ? `<span class="hw-confirm-date">${h(date)}</span>` : ''}
+      <div class="hw-confirm-meta"><span>${icon('people')} ${h(assignment.class_name)}</span><span>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))}</span></div>
+      <div class="hw-confirm-progress"><span>Completion</span><strong>${total ? rateOf(summary)+'%' : '—'}</strong></div>
+      ${total ? `<progress max="${total}" value="${done}" aria-label="Students who completed the assignment"></progress><small>${done} of ${total} students completed</small>` : '<small>No assigned recipients</small>'}
+    </section>` : '';
+    dialog.innerHTML = `<form class="hw-confirm-form">
+      <header class="hw-confirm-header"><span class="hw-confirm-icon">${icon(glyph)}</span><div><h2 id="hw-confirm-title">${h(title)}</h2><p id="hw-confirm-description">${h(description)}</p></div></header>
+      <div class="hw-confirm-body">${assignmentCard}${reassurance ? `<div class="hw-confirm-reassurance">${icon('shield')}<p>${h(reassurance)}</p></div>` : ''}<p class="hw-confirm-error" role="alert" hidden></p></div>
+      <footer class="hw-confirm-footer"><button type="button" class="button hw-confirm-cancel" data-hw-confirm-cancel data-hw-close-cancel>Cancel</button><button type="submit" class="button button--primary hw-confirm-submit" data-hw-confirm-submit data-hw-close-submit>${h(confirmLabel)}</button></footer>
+    </form>`;
+    centre.append(dialog);
+    const cancelButton = dialog.querySelector('[data-hw-confirm-cancel]');
+    const submitButton = dialog.querySelector('[data-hw-confirm-submit]');
+    const error = dialog.querySelector('[role="alert"]');
+    let saving = false;
+    dialog.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      if (saving) return;
+      saving = true;
+      cancelButton.disabled = submitButton.disabled = true;
+      dialog.setAttribute('aria-busy','true');
+      error.hidden = true;
+      try {
+        await onConfirm?.();
+      } catch (failure) {
+        error.textContent = failure?.message ?? 'Unable to complete this action. Please try again.';
+        error.hidden = false;
+        saving = false;
+        cancelButton.disabled = submitButton.disabled = false;
+        dialog.removeAttribute('aria-busy');
+        submitButton.focus();
+        return;
+      }
+      saving = false;
+      dialog.close();
+      try { await onSuccess?.(); } catch (failure) { showError(failure); }
+    };
+    cancelButton.onclick = () => { if (!saving) dialog.close(); };
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    dialog.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || saving) return;
+      if (event.shiftKey && document.activeElement === cancelButton) { event.preventDefault(); submitButton.focus(); }
+      else if (!event.shiftKey && document.activeElement === submitButton) { event.preventDefault(); cancelButton.focus(); }
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (trigger?.isConnected && !trigger.closest('[hidden]')) trigger.focus();
+      else if (centre.isConnected) centre.querySelector('.hw-hero h1')?.focus();
+    }, {once:true});
+    dialog.showModal();
+    cancelButton.focus();
+  };
+  const confirmDiscard = trigger => confirmHomework({
+    title:'Discard unpublished homework?', description:'Your unpublished changes will be lost.',
+    glyph:'trash', confirmLabel:'Discard homework', danger:true, trigger, onSuccess:overview
+  });
+
   const roster = async classId => (await homeworkRpc(client, 'homework_classes', { p_class: classId }))[0]?.students ?? [];
   const studentOptions = students => students.map(student =>
     `<label class="hw-check"><input type="checkbox" name="student" value="${h(student.id)}"> ${h(student.name)}</label>`).join('');
@@ -313,9 +387,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.elements.pathway.value = source.pathway_id;
       form.elements.due.value = '';
       content.querySelector('.hw-hero-copy p').textContent = 'Copied assignment. Choose a class, recipients and a new deadline before publishing.';
-      content.querySelector('[data-hw-list]').onclick = () => {
-        if (window.confirm('Discard this unpublished homework? Your changes will be lost.')) overview();
-      };
+      content.querySelector('[data-hw-list]').onclick = event => confirmDiscard(event.currentTarget);
     }
     submit(form, data => {
       if(!rosterReady||!chosen().length)throw new Error('Choose classes and wait for eligible recipients.');
@@ -350,9 +422,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const discard = preview.querySelector('[data-hw-discard]');
       const edit = preview.querySelector('[data-hw-edit]');
       const back = content.querySelector('[data-hw-list]');
-      const discardDraft = () => {
-        if (window.confirm('Discard this unpublished homework? Your changes will be lost.')) overview();
-      };
+      const discardDraft = event => confirmDiscard(event.currentTarget);
       discard.onclick = discardDraft;
       back.onclick = discardDraft;
       const published=new Map(),status=preview.querySelector('[data-hw-publish-status]');
@@ -377,15 +447,14 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       });
     });
   };
-  const deleteAssignment = async (assignment, button) => {
-    if (isCurrent(assignment) || button.disabled) return;
-    if (!window.confirm('Permanently delete "' + assignment.title + '"? Homework completion history for this assignment will be removed. Vocabulary progress, XP and merits will not change. This cannot be undone.')) return;
-    button.disabled = true;
-    errorBox.hidden = true;
-    try {
-      await homeworkRpc(client, 'homework_delete', { p_id: assignment.id });
-      await overview();
-    } catch (error) { showError(error); button.disabled = false; }
+  const deleteAssignment = (assignment, trigger) => {
+    if (isCurrent(assignment)) return;
+    confirmHomework({
+      title:'Permanently delete assignment?', description:'Homework completion history for this assignment will be removed. This cannot be undone.',
+      glyph:'trash', assignment, reassurance:'Vocabulary progress, XP and merits will not change.',
+      confirmLabel:'Delete assignment', danger:true, trigger,
+      onConfirm:()=>homeworkRpc(client,'homework_delete',{p_id:assignment.id}), onSuccess:overview
+    });
   };
   // Shared editor for cards and detail; only existing editable fields are submitted.
   const editAssignment = (assignment, refresh, trigger) => {
@@ -442,57 +511,27 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     form.elements.title.focus();
   };
   const closingIds = new Set();
-  const closeAndArchive = async (assignment, trigger, refresh) => {
+  const closeAndArchive = (assignment, trigger, refresh) => {
     if (closingIds.has(assignment.id)) return;
-    const dialog = document.createElement('dialog');
-    dialog.className = 'hw-edit-dialog';
-    const summary = assignment.summary ?? {};
-    dialog.innerHTML = `<form method="dialog" class="hw-edit-form">
-      <h2>Close &amp; archive assignment?</h2>
-      <p><strong>${h(assignment.title)}</strong> · ${h(assignment.class_name)} · ${rateOf(summary)}% complete</p>
-      <p>Closing this assignment will end further homework participation and move it to History.</p>
-      <p>All existing student results, completion records and educational impact data will be preserved.</p>
-      <p role="alert" data-hw-close-error hidden></p>
-      <div class="hw-actions"><button type="button" class="button" data-hw-close-cancel>Cancel</button>
-      <button type="submit" class="button button--primary" data-hw-close-submit>Close &amp; archive</button></div>
-    </form>`;
-    document.body.append(dialog);
-    const submitButton = dialog.querySelector('[data-hw-close-submit]');
-    const cancelButton = dialog.querySelector('[data-hw-close-cancel]');
-    const error = dialog.querySelector('[data-hw-close-error]');
-    let saving = false;
-    dialog.querySelector('form').onsubmit = async event => {
-      event.preventDefault();
-      if (saving || closingIds.has(assignment.id)) return;
-      saving = true;
-      closingIds.add(assignment.id);
-      submitButton.disabled = true;
-      cancelButton.disabled = true;
-      error.hidden = true;
-      try {
-        await homeworkRpc(client, 'homework_manage', { p_id: assignment.id, p_action: 'archive' });
-        dialog.close();
+    confirmHomework({
+      title:'Close & archive assignment?', description:'End homework participation and move this assignment to History.',
+      assignment, reassurance:'All existing student results, completion records and educational impact data will be preserved.',
+      confirmLabel:'Close & archive', trigger,
+      onConfirm:async()=>{
+        if (closingIds.has(assignment.id)) return;
+        closingIds.add(assignment.id);
+        try { await homeworkRpc(client,'homework_manage',{p_id:assignment.id,p_action:'archive'}); }
+        finally { closingIds.delete(assignment.id); }
+      },
+      onSuccess:async()=>{
         await refresh();
-        const notice = document.createElement('p');
-        notice.className = 'hw-copy-feedback';
-        notice.setAttribute('role', 'status');
-        notice.textContent = 'Assignment closed and archived. Final results are available in History.';
+        const notice=document.createElement('p');
+        notice.className='hw-copy-feedback';
+        notice.setAttribute('role','status');
+        notice.textContent='Assignment closed and archived. Final results are available in History.';
         content.prepend(notice);
-      } catch (failure) {
-        error.textContent = failure?.message ?? 'Unable to close assignment. Please try again.';
-        error.hidden = false;
-      } finally {
-        saving = false;
-        closingIds.delete(assignment.id);
-        submitButton.disabled = false;
-        cancelButton.disabled = false;
       }
-    };
-    cancelButton.onclick = () => dialog.close();
-    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
-    dialog.addEventListener('close', () => { dialog.remove(); trigger?.isConnected && trigger.focus(); }, { once: true });
-    dialog.showModal();
-    cancelButton.focus();
+    });
   };
   const detail = id => load(async () => {
     const [assignment] = await homeworkRpc(client, 'homework_read', { p_assignment: id });
@@ -516,7 +555,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <button type="button" class="hw-action-item" data-hw-duplicate>${icon('copy')} Duplicate assignment</button>
       ${!isCurrent(assignment) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-delete>Delete assignment</button>' : ''}
       ${editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
-      ${editable ? '<details class="hw-manage-panel"><summary>Cancel assignment</summary><form data-hw-cancel><p>Cancellation closes homework for all recipients.</p><button type="submit" class="button">Confirm cancellation</button></form></details>' : ''}
+      ${editable ? '<button type="button" class="hw-action-item" data-hw-cancel>Cancel assignment</button>' : ''}
       ${canArchive ? `<button type="button" class="hw-action-item" data-hw-detail-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}</div></div>
       </section>
       <section class="hw-detail-summary" aria-label="Assignment completion">
@@ -567,7 +606,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     }
     content.querySelector('[data-hw-duplicate]').onclick = () => create(assignment);
     const deleteButton = content.querySelector('[data-hw-delete]');
-    if (deleteButton) deleteButton.onclick = () => deleteAssignment(assignment, deleteButton);
+    if (deleteButton) deleteButton.onclick = () => { dismissOpenMenu(); menu.hidden=true; menuButton.setAttribute('aria-expanded','false'); deleteAssignment(assignment,menuButton); };
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
     let selectedStatus = '';
@@ -607,11 +646,13 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       await detail(id);
     };
     const detailArchive = content.querySelector('[data-hw-detail-archive]');
-    if (detailArchive) detailArchive.onclick = () => closeAndArchive(assignment, detailArchive, overview);
-    for (const action of ['cancel']) {
-      const form = content.querySelector(`[data-hw-${action}]`);
-      if (form) submit(form, () => manage(action));
-    }
+    if (detailArchive) detailArchive.onclick = () => { dismissOpenMenu(); menu.hidden=true; menuButton.setAttribute('aria-expanded','false'); closeAndArchive(assignment,menuButton,overview); };
+    const cancelAssignment=content.querySelector('[data-hw-cancel]');
+    if(cancelAssignment)cancelAssignment.onclick=()=>{
+      dismissOpenMenu(); menu.hidden=true; menuButton.setAttribute('aria-expanded','false');
+      confirmHomework({title:'Cancel assignment?',description:'Cancellation closes homework for all recipients.',glyph:'close',assignment,confirmLabel:'Confirm cancellation',trigger:menuButton,
+        onConfirm:()=>homeworkRpc(client,'homework_manage',{p_id:id,p_action:'cancel'}),onSuccess:()=>detail(id)});
+    };
     const add = content.querySelector('[data-hw-add]');
     if (add) {
       const eligible = add.querySelector('[data-hw-eligible]');
@@ -778,7 +819,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         const archive = panel.querySelector('[data-hw-card-archive]');
         if (archive) archive.onclick = () => { close(menu); closeAndArchive(a, toggle, overview); };
         const remove = panel.querySelector('[data-hw-card-delete]');
-        if (remove) remove.onclick = () => deleteAssignment(a, remove);
+        if (remove) remove.onclick = () => { close(menu); deleteAssignment(a, toggle); };
       }
     };
     for (const tab of tabs) tab.onclick = () => {

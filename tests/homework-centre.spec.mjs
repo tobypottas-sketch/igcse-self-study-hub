@@ -215,8 +215,8 @@ for (const selected of [false, true]) {
     await roster.locator('summary').click();
     await verifyLayout(page);
     if (selected) await page.screenshot({ path: info.outputPath('after-preview.png'), fullPage: true });
-    page.once('dialog', dialog => dialog.dismiss());
     await preview.getByRole('button', { name: 'Discard', exact: true }).click();
+    await page.getByRole('dialog',{name:'Discard unpublished homework?'}).getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(preview).toBeVisible();
     await preview.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.getByLabel('Title')).toHaveValue('Context homework');
@@ -247,8 +247,8 @@ test('discard unpublished homework returns to assignments without publishing', a
   await page.locator('input[name="class"][value="c1"]').check();
   await page.getByLabel('Deadline (China time)').fill(new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10) + 'T18:00');
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await page.getByRole('dialog',{name:'Discard unpublished homework?'}).getByRole('button',{name:'Discard homework'}).click();
   await expect(page.getByRole('heading', { name: /Assignments/, level: 2 })).toBeVisible();
   expect(await page.evaluate(() => window.homeworkCalls.filter(call => call.name === 'homework_publish').length)).toBe(0);
   await page.getByRole('button', { name: 'Create homework' }).click();
@@ -322,11 +322,12 @@ test('closed assignment delete requires confirmation and refreshes the list', as
   await page.getByText('Cancel assignment',{exact:true}).click();
   await page.getByRole('button',{name:'Confirm cancellation'}).click();
   await page.getByRole('button',{name:'Assignment actions'}).click();
-  page.once('dialog',d=>d.dismiss());
   await page.getByRole('button',{name:'Delete assignment',exact:true}).click();
+  await page.getByRole('dialog',{name:'Permanently delete assignment?'}).getByRole('button',{name:'Cancel',exact:true}).click();
   expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_delete').length)).toBe(0);
-  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Assignment actions'}).click();
   await page.getByRole('button',{name:'Delete assignment',exact:true}).click();
+  await page.getByRole('dialog',{name:'Permanently delete assignment?'}).getByRole('button',{name:'Delete assignment',exact:true}).click();
   await expect(page.getByRole('button',{name:'View details for Vocabulary review'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'View details for Context practice'})).toBeVisible();
   expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_delete').length)).toBe(1);
@@ -670,5 +671,36 @@ for (const width of [1440,390]) {
     await expect(page.locator('.hw-detail-summary')).toContainText('18 originally assigned');
     await expect(page.locator('.hw-detail-summary')).toContainText('3 inactive');
     await expect(page.locator('.hw-detail-summary')).not.toContainText('0 transferred');
+  });
+}
+
+for (const width of [1440,768,390]) {
+  test('confirmation system layout and keyboard focus at '+width, async ({page},info)=>{
+    await page.setViewportSize({width,height:860});
+    await open(page,{populated:true});
+    const row=page.locator('.hw-assignment-card').filter({hasText:'Vocabulary review'});
+    const trigger=row.getByRole('button',{name:'Actions for Vocabulary review'});
+    await trigger.click();
+    await row.getByRole('button',{name:'Close & archive assignment'}).click();
+    const dialog=page.getByRole('dialog',{name:'Close & archive assignment?'});
+    const cancel=dialog.getByRole('button',{name:'Cancel',exact:true});
+    const confirm=dialog.getByRole('button',{name:'Close & archive',exact:true});
+    await expect(cancel).toBeFocused();
+    await expect(dialog.getByRole('region',{name:'Assignment summary'})).toContainText('Vocabulary review');
+    await expect(dialog.getByRole('progressbar')).toHaveAttribute('max','2');
+    await expect(dialog).toContainText('All existing student results');
+    const bounds=await dialog.boundingBox();
+    expect(bounds.width).toBeLessThanOrEqual(520);
+    expect(Math.abs(bounds.x+bounds.width/2-width/2)).toBeLessThan(2);
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    await expect(dialog).toHaveCSS('border-top-width','1px');
+    await expect(dialog).toHaveCSS('border-top-left-radius',width<=480?'16px':'20px');
+    await page.keyboard.press('Tab');await expect(confirm).toBeFocused();
+    await page.keyboard.press('Tab');await expect(cancel).toBeFocused();
+    await page.keyboard.press('Shift+Tab');await expect(confirm).toBeFocused();
+    await page.screenshot({path:info.outputPath('archive-confirmation-'+width+'.png')});
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();await expect(trigger).toBeFocused();
+    expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.args?.p_action==='archive').length)).toBe(0);
   });
 }
