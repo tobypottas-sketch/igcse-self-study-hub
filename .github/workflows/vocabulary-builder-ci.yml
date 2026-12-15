@@ -7,8 +7,33 @@ on:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      route: ${{ steps.plan.outputs.route }}
+      category: ${{ steps.plan.outputs.category }}
+      base: ${{ steps.plan.outputs.base }}
+      target: ${{ steps.plan.outputs.target }}
+      homework: ${{ steps.plan.outputs.homework }}
+      demo: ${{ steps.plan.outputs.demo }}
+      policy_changed: ${{ steps.plan.outputs.policy_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/ci-release-policy.test.mjs
+      - id: plan
+        run: node scripts/ci-release-policy.mjs
   test:
+    needs: plan
+    if: needs.plan.outputs.route == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -28,6 +53,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-pglite0315-playwright1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
       - name: Install test-only dependencies
         run: npm install --no-save --package-lock=false @electric-sql/pglite@0.3.15 playwright@1.56.1
       - run: npx playwright install --with-deps chromium
@@ -90,3 +123,113 @@ jobs:
           if (!inserts.includes('vocabulary_unit_activities')) throw new Error('Unit 1 activity bank is missing from export.');
           console.log('Unit 1 export touches only curated vocabulary content tables:', [...new Set(inserts)].join(', '));
           NODE
+
+  scoped-homework:
+    needs: plan
+    if: needs.plan.outputs.homework == 'true' || (github.event_name == 'pull_request' && needs.plan.outputs.policy_changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium-webkit
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node --test tests/homework-revision.test.mjs tests/homework-progress.test.mjs
+      - name: Serve exact candidate and baseline
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git worktree add --detach "$RUNNER_TEMP/homework-baseline" "$BASE_SHA"
+          python3 -m http.server 4173 --directory .. >"$RUNNER_TEMP/homework-branch.log" 2>&1 &
+          python3 -m http.server 4174 --directory "$RUNNER_TEMP/homework-baseline" >"$RUNNER_TEMP/homework-baseline.log" 2>&1 &
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/igcse-self-study-hub/homework.css >/dev/null && curl -fsS http://127.0.0.1:4174/homework.css >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=chromium --output=test-results/chromium
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=webkit --output=test-results/webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routed-homework-browser-evidence
+          path: test-results/
+  scoped-demo:
+    needs: plan
+    if: needs.plan.outputs.demo == 'true' || (github.event_name == 'pull_request' && needs.plan.outputs.policy_changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-webkit
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps webkit
+      - name: Serve exact candidate
+        run: |
+          python3 -m http.server 4173 >"$RUNNER_TEMP/demo-server.log" 2>&1 &
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/demo.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      # Chromium public-demo coverage remains mandatory in Runtime Smoke.
+      - run: npx playwright test tests/public-demo.spec.mjs tests/public-demo-battles.spec.mjs --browser=webkit --workers=1 --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routed-demo-webkit-evidence
+          path: test-results/
+  release-gate:
+    needs: [plan, test, scoped-homework, scoped-demo]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      PLAN: ${{ needs.plan.result }}
+      PLANNED_SHA: ${{ needs.plan.outputs.target }}
+      EXPECTED_SHA: ${{ github.sha }}
+      ROUTE: ${{ needs.plan.outputs.route }}
+      HOMEWORK: ${{ needs.plan.outputs.homework }}
+      DEMO: ${{ needs.plan.outputs.demo }}
+      POLICY: ${{ needs.plan.outputs.policy_changed }}
+      EVENT: ${{ github.event_name }}
+      FULL_RESULT: ${{ needs.test.result }}
+      HOMEWORK_RESULT: ${{ needs.scoped-homework.result }}
+      DEMO_RESULT: ${{ needs.scoped-demo.result }}
+    steps:
+      - name: Require all applicable jobs to succeed
+        run: |
+          set -euo pipefail
+          [[ "$PLAN" == success && "$PLANNED_SHA" == "$EXPECTED_SHA" ]]
+          [[ "$ROUTE" == full || "$ROUTE" == homework || "$ROUTE" == demo ]]
+          [[ "$HOMEWORK" == true || "$HOMEWORK" == false ]]
+          [[ "$DEMO" == true || "$DEMO" == false ]]
+          [[ "$POLICY" == true || "$POLICY" == false ]]
+          if [[ "$ROUTE" == full ]]; then [[ "$FULL_RESULT" == success ]]; fi
+          if [[ "$ROUTE" == homework || "$HOMEWORK" == true || ( "$EVENT" == pull_request && "$POLICY" == true ) ]]; then [[ "$HOMEWORK_RESULT" == success ]]; fi
+          if [[ "$ROUTE" == demo || "$DEMO" == true || ( "$EVENT" == pull_request && "$POLICY" == true ) ]]; then [[ "$DEMO_RESULT" == success ]]; fi
+          echo "Verified route: $ROUTE" >> "$GITHUB_STEP_SUMMARY"

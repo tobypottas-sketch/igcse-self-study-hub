@@ -53,3 +53,5 @@
 #battlesApp .battle-challenge-player .battle-avatar--equipped,
 #battlesApp .battle-fighter .battle-avatar--equipped { margin-inline: 3px; }
 #battlesApp .battle-question > h2 { white-space: pre-line; }
+
+/* Immutable release policy bootstrap: no visual or behavioural change. */

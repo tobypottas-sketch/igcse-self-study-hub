@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildRelease } from './build-immutable-release.mjs';
+import { classifyGitRange, verifyRouteJobs } from './ci-release-policy.mjs';
 
 export const SHA_RE = /^[0-9a-f]{40}$/;
 export const VERSION_RE = /^[0-9a-f]{24}$/;
@@ -68,6 +69,8 @@ export function classifyReleaseChanges(changedFiles, { readFileContent = null } 
       }
     } else if (EDGE_FUNCTION_RE.test(file)) {
       filesByCategory.edge_function.push(file);
+    } else if (/^supabase\//i.test(file) && !/\.md$/i.test(file)) {
+      filesByCategory.edge_function.push(file); // Other Supabase runtime/config changes require backend verification.
     } else if (CONTENT_SQL_RE.test(file)) {
       filesByCategory.content_publication_sql.push(file);
       if (readFileContent) {
@@ -218,7 +221,8 @@ export function evaluateCiRuns({
     run &&
     run.head_sha === targetSha &&
     !ignored.has(run.name) &&
-    (run.event === 'push' || run.event === undefined)
+    run.event === 'push' &&
+    (run.head_branch === undefined || run.head_branch === 'main')
   );
 
   // Keep the latest attempt per workflow name (highest run_number / id)
@@ -227,7 +231,7 @@ export function evaluateCiRuns({
     const prev = latestByWorkflow.get(run.name);
     const runOrder = Number(run.run_number ?? run.id ?? 0);
     const prevOrder = prev ? Number(prev.run_number ?? prev.id ?? 0) : -1;
-    if (!prev || runOrder >= prevOrder) latestByWorkflow.set(run.name, run);
+    if (!prev || runOrder > prevOrder || (runOrder === prevOrder && Number(run.run_attempt ?? 1) >= Number(prev.run_attempt ?? 1))) latestByWorkflow.set(run.name, run);
   }
 
   const failed = [];
@@ -540,7 +544,7 @@ async function main() {
   const liveSourceSha = resolved.sourceCommitSha;
   const changedFiles = liveSourceSha === targetSha
     ? []
-    : git(['diff', '--name-only', `${liveSourceSha}..${targetSha}`], repoRoot).split('\n').filter(Boolean);
+    : git(['diff', '--no-renames', '--name-only', `${liveSourceSha}..${targetSha}`], repoRoot).split('\n').filter(Boolean);
 
   const evaluateForTarget = (ciRuns, latestHeadSha = headSha) => evaluateReleaseEligibility({
     targetSha,
@@ -589,6 +593,39 @@ async function main() {
     result = evaluateForTarget(ciRuns, latestHeadSha);
   }
 
+  if (result.decision === 'publish') {
+    // Recompute from the actual current production predecessor, not a PR label or plan output.
+    const current = await fetchLiveManifest(liveBaseUrl);
+    if (current?.version !== resolved.version || (resolved.resolution === 'manifest' ? current?.sourceCommitSha !== liveSourceSha : current?.sourceCommitSha != null)) {
+      result = {decision:'block',code:'LIVE_CHANGED_DURING_VERIFICATION',reason:'Live predecessor changed; recompute and verify the cumulative diff.'};
+    } else {
+      const remoteHead=git(['ls-remote','origin','refs/heads/main'],repoRoot).split(/\s+/)[0];
+      if(remoteHead!==targetSha) result={decision:'skip',code:'SUPERSEDED_BY_NEWER_MAIN',reason:'Main advanced before release assembly.'};
+      else {
+        const route=classifyGitRange(liveSourceSha,targetSha,repoRoot);
+        const requiredPaths = new Map([['Runtime Smoke','.github/workflows/runtime-smoke.yml'],['Diagnostic exposure guard','.github/workflows/diagnostic-exposure-guard.yml']]);
+        const mandatoryRuns=ciRuns.filter(r=>r.head_branch==='main'&&requiredPaths.get(r.name)===r.path);
+        const mandatory=evaluateCiRuns({targetSha,ciRuns:mandatoryRuns,requiredWorkflows:[...requiredPaths.keys()]});
+        const eligibleRuns=ciRuns.filter(run=>run.head_sha===targetSha&&run.event==='push'&&run.head_branch==='main'&&run.name==='Vocabulary Builder CI'&&run.path==='.github/workflows/vocabulary-builder-ci.yml')
+          .sort((a,b)=>Number(b.run_number)-Number(a.run_number)||Number(b.run_attempt)-Number(a.run_attempt)||Number(b.id)-Number(a.id));
+        const run=eligibleRuns[0];
+        let jobs=[];
+        if(run){
+          const response=await fetch(`https://api.github.com/repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,{
+            headers:{Authorization:`Bearer ${token}`,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},signal:AbortSignal.timeout(15000)
+          });
+          if(!response.ok)throw new Error('Cannot read exact route job evidence: '+response.status);
+          const payload=await response.json();
+          if(!Array.isArray(payload.jobs)||payload.total_count!==payload.jobs.length)throw new Error('Incomplete job evidence');
+          jobs=payload.jobs;
+        }
+        if(mandatory.status!=='passed'||!verifyRouteJobs({targetSha,run,jobs,classification:route})) {
+          result={decision:'block',code:'ROUTE_EVIDENCE_MISSING',reason:'Required exact-commit '+route.route+' job evidence is missing or failed; do not publish.',route};
+        } else result={...result,route};
+      }
+    }
+  }
+
   writeGitHubOutputs({
     decision: result.decision,
     code: result.code,
@@ -606,6 +643,7 @@ async function main() {
     `- **Reason:** ${result.reason}`,
     `- **Target SHA:** \`${targetSha}\``,
     `- **Live Production SHA:** \`${liveSourceSha}\` (resolved via \`${resolved.resolution}\`, version \`${resolved.version}\`)`,
+    result.route ? `- **CI route:** \`${result.route.route}\` (${result.route.category})` : null,
     result.classification ? `- **Change Classification:** \`${result.classification.category}\`` : null
   ].filter(Boolean).join('\n'));
 

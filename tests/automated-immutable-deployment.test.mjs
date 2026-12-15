@@ -13,6 +13,7 @@ import {
   evaluateReleaseEligibility,
   planRollback
 } from '../scripts/release-automation.mjs';
+import { classifyChanges, verifyRouteJobs } from '../scripts/ci-release-policy.mjs';
 import { verifyProductionOnce, verifyProductionWithRetries } from '../scripts/verify-production-release.mjs';
 
 const SHA_1 = '1111111111111111111111111111111111111111';
@@ -422,3 +423,31 @@ test('15 & 16. three consecutive releases retain exactly one predecessor and rel
   assert.match(awareness, /Finish and save your current work before refreshing this tab/);
   assert.match(awareness, /You can keep working; refresh after finishing and saving your work/);
 });
+
+for(const [kind,path] of [['cosmetic','demo.css'],['scoped_frontend','src/demo/showcase.js']]){
+ test('isolated '+kind+' route: exact job proof, immutable retention and independent serving verification',async t=>{
+   const root=mkdtempSync(join(tmpdir(),'routed-release-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+   const source1=join(root,'source1'),source2=join(root,'source2'),prior=join(root,'prior'),candidate=join(root,'candidate');
+   seedFixtureSite(source1);seedFixtureSite(source2);
+   const put=(root,value)=>{const file=join(root,path);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,value);};
+   put(source1,kind==='cosmetic'?'body{color:navy}':'export const title="Demo";');
+   put(source2,kind==='cosmetic'?'body{color:teal}':'export const title="Demo practice";');
+   const route=classifyChanges([{path,status:'M',oldMode:'100644',newMode:'100644'}],{
+     cssPatch:()=> 'color: teal',scopedPatch:()=> 'export const title="Demo practice";'
+   });
+   assert.equal(route.category,kind);assert.equal(route.route,'demo');
+   const run={id:2,run_attempt:1,head_sha:SHA_2,event:'push',head_branch:'main',path:'.github/workflows/vocabulary-builder-ci.yml',status:'completed',conclusion:'success'};
+   const jobs=['plan','scoped-demo','release-gate'].map(name=>({name,head_sha:SHA_2,run_id:2,run_attempt:1,status:'completed',conclusion:'success'}));
+   assert.equal(verifyRouteJobs({targetSha:SHA_2,run,jobs,classification:route}),true);
+   assert.equal(verifyRouteJobs({targetSha:SHA_2,run,jobs:jobs.filter(j=>j.name!=='scoped-demo'),classification:route}),false);
+   const decision=evaluateReleaseEligibility({targetSha:SHA_2,headSha:SHA_2,liveSourceSha:SHA_1,ciRuns:passingRuns(SHA_2),changedFiles:[path]});
+   assert.equal(decision.decision,'publish');
+   const started=performance.now();
+   const priorRelease=buildRelease({root:source1,output:prior,sourceCommitSha:SHA_1});
+   const next=buildRelease({root:source2,output:candidate,retain:[prior],sourceCommitSha:SHA_2,previousSourceCommitSha:SHA_1});
+   const {server,baseUrl}=await serveDir(candidate);t.after(()=>server.close());
+   const verified=await verifyProductionOnce({baseUrl,expectedVersion:next.version,expectedSourceSha:SHA_2,expectedPreviousVersion:priorRelease.version});
+   assert.equal(verified.ok,true,verified.errors.join('; '));
+   console.log('Synthetic '+kind+' build and independent local verification: '+Math.round(performance.now()-started)+'ms');
+ });
+}

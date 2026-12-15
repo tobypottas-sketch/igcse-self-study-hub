@@ -29,6 +29,7 @@ jobs:
       target_sha: ${{ steps.eval.outputs.target_sha }}
       previous_sha: ${{ steps.eval.outputs.previous_sha }}
       previous_version: ${{ steps.eval.outputs.previous_version }}
+      resolution: ${{ steps.eval.outputs.resolution }}
       target_version: ${{ steps.assemble.outputs.target_version }}
       retained_version: ${{ steps.assemble.outputs.retained_version }}
     steps:
@@ -90,12 +91,28 @@ jobs:
     if: needs.evaluate-and-build.outputs.decision == 'publish'
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Recheck main and live predecessor immediately before deployment
+        env:
+          TARGET: ${{ needs.evaluate-and-build.outputs.target_sha }}
+          PRIOR: ${{ needs.evaluate-and-build.outputs.previous_sha }}
+          PRIOR_VERSION: ${{ needs.evaluate-and-build.outputs.previous_version }}
+          RESOLUTION: ${{ needs.evaluate-and-build.outputs.resolution }}
+        run: |
+          set -euo pipefail
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$TARGET" ]]
+          curl -fsS --max-time 20 "https://tobypottas-sketch.github.io/igcse-self-study-hub/release.json?guard=$(date +%s)" > "$RUNNER_TEMP/live-before-deploy.json"
+          node -e 'const m=require(process.argv[1]); if(m.version!==process.env.PRIOR_VERSION||(process.env.RESOLUTION==='manifest'?m.sourceCommitSha!==process.env.PRIOR:m.sourceCommitSha!=null))process.exit(1)' "$RUNNER_TEMP/live-before-deploy.json"
       - id: deployment
         uses: actions/deploy-pages@v4
 
