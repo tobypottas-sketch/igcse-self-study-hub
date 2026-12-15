@@ -178,7 +178,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.screenshot({path:dir+'/assessment-hub-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.getByRole('button',{name:'Open assessment sandbox'}).click();
-  await page.getByRole('heading',{name:'Assessment history',exact:true}).waitFor();
+  await page.getByRole('navigation',{name:'Assessment library'}).waitFor();
   await page.screenshot({path:dir+'/teacher-history-desktop.png',fullPage:true});
   const classes=page.getByLabel('Class',{exact:true});assert.equal(await classes.locator('option').count(),2);
   await classes.selectOption({label:'Synthetic G10 ESL B'});
