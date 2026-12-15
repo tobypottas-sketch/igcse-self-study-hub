@@ -27,21 +27,22 @@ try{
   const teacher=await browser.newPage({viewport:{width,height}});
   const capture=async name=>{assert.equal(await teacher.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name+' horizontal overflow at '+width);await teacher.screenshot({path:'test-results/assessment/'+engine.name()+'-'+name+'-'+width+'.png',fullPage:true});};
   await teacher.goto('http://127.0.0.1:4173/tests/fixtures/supervised-assessment-student.html?teacher');
-  await teacher.getByRole('button',{name:'Create assessment'}).waitFor();
+  await teacher.getByRole('button',{name:'New test'}).waitFor();
   await capture('00-dashboard');
   const searchWidth=await teacher.getByRole('searchbox',{name:'Search assessments'}).evaluate(n=>n.getBoundingClientRect().width);
   assert.ok(width>=960?searchWidth>=320&&searchWidth<=400:searchWidth>=160,'search field practical width');
   await teacher.getByLabel('More actions for Synthetic mixed vocabulary assessment').click();
   await capture('00b-menu');
   await teacher.keyboard.press('Escape');
-  await teacher.getByRole('button',{name:'Assessment templates',exact:true}).click();
+  await teacher.getByRole('button',{name:'Templates',exact:true}).click();
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).waitFor();await capture('01-templates');
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).click();
-  await teacher.getByRole('button',{name:'Next step'}).waitFor();await capture('02-builder');
-  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'Preview test'}).waitFor();await capture('02-builder');
+
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
   await teacher.getByRole('button',{name:'Unit 3 · Food'}).click();
   await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
+  await teacher.getByText('Advanced options',{exact:true}).click();
   await teacher.getByRole('button',{name:'Manual selection'}).click();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).waitFor();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).check();
@@ -51,30 +52,31 @@ try{
   assert.equal(await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).isChecked(),false);
   await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
   await capture('03-vocabulary');
-  await teacher.getByRole('button',{name:'Next step'}).click();
-  await teacher.getByRole('button',{name:'Next step'}).click();
+
+
+  await teacher.getByRole('button',{name:'Preview test'}).click();
   await teacher.getByRole('alert').filter({hasText:'You have selected 3 vocabulary targets but requested 10 questions'}).waitFor();
   await capture('03b-invalid-questions');
-  await teacher.getByRole('button',{name:'Previous step'}).click();
+
   await teacher.getByRole('button',{name:'Automatic sampling'}).click();
   assert.equal(await teacher.locator('.assessment-validation').textContent(),'');
   await capture('03c-automatic');
-  await teacher.getByText('Advanced cumulative weighting',{exact:true}).click();
+  
   await teacher.getByLabel('Use cumulative weighting').check();
   await capture('03a-weighting');
   await teacher.getByLabel('Use cumulative weighting').uncheck();
-  await teacher.getByText('Advanced cumulative weighting',{exact:true}).click();
+  
 
-  await teacher.getByRole('button',{name:'Next step'}).click();
-  await teacher.getByRole('button',{name:'Next step'}).click();
+
   await capture('03d-review');
-  await teacher.getByRole('button',{name:'Generate draft'}).click();
+  await teacher.getByRole('button',{name:'Preview test'}).click();
   await teacher.getByRole('heading',{name:'Private teacher question list'}).waitFor();await capture('04-moderation');
   const automaticPayload=await teacher.evaluate(()=>window.syntheticCreatePayload);assert.equal(automaticPayload.benchmark,null);assert.deepEqual(automaticPayload.counts,{spelling:10,meaning:0,context:0});
   await teacher.getByRole('button',{name:'All assessments'}).click();
-  await teacher.getByRole('button',{name:'Create assessment'}).click();
-  await teacher.getByRole('button',{name:'Mixed vocabulary assessment',exact:true}).click();
-  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'New test'}).click();
+  await teacher.getByLabel('Test type').selectOption('Mixed');
+  await teacher.getByText('Advanced options',{exact:true}).click();
+
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
   await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
   await teacher.getByRole('checkbox',{name:'Meaning',exact:true}).check();
@@ -83,14 +85,16 @@ try{
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).check();
   await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
   await teacher.getByRole('checkbox',{name:'deadline · Unit 6'}).check();
-  await teacher.getByRole('button',{name:'Next step'}).click();
+
+  await teacher.getByText('Custom question distribution',{exact:true}).click();
   for(const label of ['Spelling questions','Meaning questions','Context questions'])await teacher.getByLabel(label,{exact:true}).fill('1');
-  await teacher.getByRole('button',{name:'Next step'}).click();
+
   await capture('04a-manual-mixed-review');
-  await teacher.getByRole('button',{name:'Generate draft'}).click();
+  await teacher.getByRole('button',{name:'Preview test'}).click();
   await teacher.getByRole('heading',{name:'Private teacher question list'}).waitFor();
   const manualPayload=await teacher.evaluate(()=>window.syntheticCreatePayload);assert.deepEqual(manualPayload.counts,{spelling:1,meaning:1,context:1});assert.deepEqual(manualPayload.benchmark,['t1','t2','t5']);assert.deepEqual(manualPayload.pathway,['meaning','context']);
   await teacher.getByRole('button',{name:'All assessments'}).click();
+  await teacher.getByRole('button',{name:'Results',exact:true}).click();
   await teacher.getByRole('button',{name:'Educational impact'}).click();
   await teacher.getByRole('button',{name:'Explore populated example dashboard'}).click();
   await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();assert.equal(await teacher.locator('.assessment-impact-panel').count(),3);await capture('06-impact');
