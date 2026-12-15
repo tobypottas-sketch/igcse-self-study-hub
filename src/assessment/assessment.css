@@ -414,6 +414,12 @@
 .assessment-teacher .assessment-stage input[type=datetime-local]{max-width:280px}
 .assessment-teacher .assessment-stage .assessment-advanced label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;width:auto}
 .assessment-teacher .assessment-age-grid{display:flex;flex-wrap:wrap;gap:8px}
+.assessment-teacher .assessment-age-grid label{width:min(100%,205px);margin:0 0 8px}
+.assessment-teacher .assessment-weight-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,130px));gap:8px}
+.assessment-teacher .assessment-weight-inputs label{width:100%;margin:0}
+.assessment-teacher .assessment-weight-inputs input[type=number]{max-width:100%}
+.assessment-teacher .assessment-mode-controls button{transition:none}
+
 .assessment-teacher .assessment-advanced input[type=number]{width:90px}
 .assessment-teacher .assessment-targets{grid-template-columns:1fr;max-height:300px}
 .assessment-teacher .assessment-validation:not(:empty){margin:0 18px 12px;padding:10px 12px;border:1px solid #d9a15d;background:#fff2df;color:#754511;border-radius:8px}
