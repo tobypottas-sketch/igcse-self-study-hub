@@ -56,7 +56,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  }
  async function templates(){
   clearInterval(timer);active=null;const epoch=++viewEpoch;
-  const intro=el('div',null,{class:'assessment-section-heading'}),heading=el('div');heading.append(el('h2','Assessment templates'),el('p','Start with a question distribution or reuse a previously moderated assessment. Copies remain drafts until moderation.'));intro.append(heading,btn('New test',()=>form(),true));const tabs=el('nav',null,{class:'assessment-library-tabs','aria-label':'Assessment library'});for(const [key,name] of [['mine','My tests'],['live','Live'],['results','Results'],['templates','Templates']]){const tab=btn(name,()=>list(key));tab.setAttribute('aria-pressed',String(key==='templates'));tabs.append(tab);}body.replaceChildren(tabs,intro);
+  const intro=el('div',null,{class:'assessment-section-heading'}),heading=el('div');heading.append(el('h2','Assessment templates'),el('p','Reuse a test or start from a preset.'));const classFilter=el('select',null,{'aria-label':'Class'});for(const c of classes)classFilter.append(el('option',c.className??c.name,{value:c.id}));classFilter.value=classId??'';classFilter.onchange=()=>{classId=classFilter.value;onClassChange(classId);void templates();};intro.append(heading,classFilter,btn('New test',()=>form(),true));const tabs=el('nav',null,{class:'assessment-library-tabs','aria-label':'Assessment library'});for(const [key,name] of [['mine','My tests'],['live','Live'],['results','Results'],['templates','Templates']]){const tab=btn(name,()=>list(key));tab.setAttribute('aria-pressed',String(key==='templates'));tabs.append(tab);}body.replaceChildren(tabs,intro);
   const cards=el('div',null,{class:'assessment-template-grid'});body.append(cards);
   for(const [index,preset] of presets.entries()){const [name,sp,me,co,mins]=preset,card=el('article',null,{class:'assessment-template-card'}),action=btn('Use template →',()=>form(preset),true);action.setAttribute('aria-label','Use '+name);const top=el('div',null,{class:'assessment-template-top'}),copy=el('div');copy.append(el('h3',name),el('p',presetDescriptions[index]));top.append(presetIcon(index),copy);card.append(top,el('p',sp+' spelling · '+me+' meaning · '+co+' context · '+mins+' minutes',{class:'assessment-template-meta'}),action);cards.append(card);}
   const rows=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!rows)return;
@@ -128,7 +128,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const [wl,wr]=input('Recent weight','number','100',{min:'0',max:'100'});
   const [wpl,wp]=input('Previous weight','number','0',{min:'0',max:'100'});
   const [wol,wo]=input('Older weight','number','0',{min:'0',max:'100'});
-  const builderClassLabel=el('label','Assessment class'),builderClass=el('select',null,{'aria-label':'Assessment class'});for(const c of classes)builderClass.append(el('option',c.className??c.name,{value:c.id}));builderClass.value=classId;builderClassLabel.append(builderClass);builderClass.onchange=()=>{classId=builderClass.value;onClassChange(classId);invalidate();};
+  const builderClassLabel=el('label','Assessment class'),builderClass=el('select',null,{'aria-label':'Assessment class'});for(const c of classes)builderClass.append(el('option',c.className??c.name,{value:c.id}));builderClass.value=classId;builderClassLabel.append(builderClass);builderClass.onchange=()=>{classId=builderClass.value;onClassChange(classId);selectedUnits.clear();fixed.clear();redrawAges();refreshSource();invalidate();void discoverUnits();};
   panels[0].append(tl,builderClassLabel);
   const pathwayLabel=el('fieldset',null,{class:'assessment-pathway-controls'});pathwayLabel.append(el('legend','Vocabulary pathways'));const pathway=[];
   for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']]){const l=el('label',label),box=el('input',null,{type:'checkbox',value});box.checked=value==='all';l.prepend(box);pathway.push(box);pathwayLabel.append(l);}
@@ -142,10 +142,12 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   function updateTargetCount(){targetCount.textContent=fixed.size+' fixed targets selected';chips.replaceChildren();for(const [id,name] of fixed){const chip=btn(name+' ×',()=>{fixed.delete(id);const box=choices.find(b=>b.value===id);if(box)box.checked=false;updateTargetCount();});chip.setAttribute('aria-label','Remove '+name);chips.append(chip);}}
   function redrawAges(){ages.replaceChildren();for(const [unit,age] of selectedUnits){const l=el('label','Unit '+unit),select=el('select');for(const [value,label] of [['recent','Recently taught'],['previous','Previously taught'],['older','Older vocabulary']])select.append(el('option',label,{value}));select.value=age;select.onchange=()=>{selectedUnits.set(unit,select.value);};l.append(select);ages.append(l);}}
   unitGrid.append(el('p','Discovering live vocabulary units…'));
+  let discoveryVersion=0;
   async function discoverUnits(){
+   const version=++discoveryVersion,sourceClass=classId;unitGrid.replaceChildren(el('p','Discovering live vocabulary units…'));
    const units=Object.values(UNIT_REGISTRY).map(u=>u.unitNumber);let rows=[];
-   for(let i=0;i<units.length;i+=5){const batch=await call({action:'targets',classId,units:units.slice(i,i+5),pathway:'all'});if(disposed||epoch!==viewEpoch)return;if(!batch){rows=null;break;}rows.push(...batch);}
-   if(disposed||epoch!==viewEpoch)return;
+   for(let i=0;i<units.length;i+=5){const batch=await call({action:'targets',classId:sourceClass,units:units.slice(i,i+5),pathway:'all'});if(disposed||epoch!==viewEpoch||version!==discoveryVersion)return;if(!batch){rows=null;break;}rows.push(...batch);}
+   if(disposed||epoch!==viewEpoch||version!==discoveryVersion)return;
    unitGrid.replaceChildren();
    if(!rows){unitGrid.append(btn('Retry vocabulary discovery',discoverUnits));return;}
    const live=[...new Set(rows.map(row=>Number(row.unit)))].sort((a,b)=>a-b);
