@@ -468,3 +468,44 @@
 .assessment-teacher .assessment-pathway-controls{display:flex;flex-wrap:wrap;gap:8px 16px;padding:12px;border:1px solid var(--ac-line);border-radius:8px;min-width:0}
 .assessment-teacher .assessment-pathway-controls label{display:flex;flex-direction:row;align-items:center;gap:6px}
 .assessment-teacher .assessment-pathway-controls input{accent-color:var(--ac-teal)}
+
+/* Compact, task-oriented teacher library and single-screen test setup. */
+@media screen {
+.assessment-teacher .assessment-library-tabs{display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--ac-line);margin:10px 0 14px}
+.assessment-centre.assessment-teacher .assessment-library-tabs button{background:transparent;border:0;border-radius:0;color:var(--ac-muted);padding:10px 3px;border-bottom:2px solid transparent}
+.assessment-centre.assessment-teacher .assessment-library-tabs button[aria-pressed=true]{color:var(--ac-teal);border-bottom-color:var(--ac-teal);font-weight:700}
+.assessment-teacher .assessment-history-panel{border:0;padding:0;box-shadow:none}
+.assessment-teacher .assessment-history-filters{display:flex;flex-wrap:wrap;gap:8px}
+.assessment-teacher .assessment-history-filters input{width:min(100%,340px)}
+.assessment-teacher .assessment-history-filters button,.assessment-teacher .assessment-open-action{border:0;background:transparent;color:var(--ac-teal)}
+.assessment-teacher .assessment-history-list .assessment-list-row{grid-template-columns:36px minmax(0,1fr) auto auto;min-height:68px;gap:12px}
+.assessment-teacher .assessment-list-row .assessment-icon-tile{width:34px;height:34px;border-radius:8px}
+.assessment-teacher .assessment-simple-builder{display:grid;gap:12px;max-width:850px;margin:0 auto;border:0;background:transparent;padding:0;box-shadow:none}
+.assessment-teacher .assessment-simple-builder .assessment-stage{display:grid;border:0;border-radius:0;padding:12px 0;border-bottom:1px solid var(--ac-line);background:transparent;box-shadow:none;gap:12px}
+.assessment-teacher .assessment-simple-builder .assessment-stage-details{grid-template-columns:2fr 1fr}
+.assessment-teacher .assessment-simple-builder .assessment-stage-questions{grid-template-columns:repeat(3,minmax(0,1fr))}
+.assessment-teacher .assessment-simple-builder .assessment-vocabulary-layout,.assessment-teacher .assessment-simple-builder .assessment-vocabulary-stack{display:grid;gap:8px;padding:0;border:0;background:transparent;box-shadow:none}
+.assessment-teacher .assessment-simple-builder .assessment-units{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:6px}
+.assessment-teacher .assessment-simple-builder .assessment-units button{min-height:34px!important;text-align:left}
+.assessment-teacher .assessment-simple-builder .assessment-advanced{border:0;background:transparent;padding:12px 0;border-bottom:1px solid var(--ac-line)}
+.assessment-teacher .assessment-advanced>summary,.assessment-teacher .assessment-report-settings>summary,.assessment-teacher .assessment-custom-distribution>summary{cursor:pointer;font-weight:650;color:var(--ac-teal);padding:8px 0}
+.assessment-teacher .assessment-simple-builder .assessment-advanced[open]{display:grid;gap:12px}
+.assessment-teacher .assessment-simple-builder .assessment-total{background:transparent;padding:0;margin:0;color:var(--ac-muted)}
+.assessment-teacher .assessment-simple-builder .assessment-wizard-footer{padding:8px 0;border:0;justify-content:flex-end}
+.assessment-teacher .assessment-moderation-layout{display:block}
+.assessment-teacher .assessment-moderation-summary{display:none}
+.assessment-teacher .assessment-moderation-panel{padding:0;border:0;background:transparent}
+.assessment-teacher .assessment-moderation-item{border:0;border-bottom:1px solid var(--ac-line);border-radius:0;padding:12px 0;background:transparent}
+.assessment-teacher .assessment-report-settings{padding:8px 0;border:0;border-bottom:1px solid var(--ac-line);border-radius:0}
+.assessment-teacher .assessment-report-overview{gap:0;background:transparent}
+.assessment-teacher .assessment-report-overview .assessment-stat{border:0;background:transparent;padding:8px 12px;min-height:0}
+.assessment-teacher .assessment-roster-row{border:0;border-bottom:1px solid var(--ac-line);border-radius:0;background:transparent}
+@media(max-width:600px){
+.assessment-teacher .assessment-library-tabs{gap:12px}
+.assessment-teacher .assessment-history-list .assessment-list-row{grid-template-columns:32px minmax(0,1fr) auto;gap:8px}
+.assessment-teacher .assessment-list-row>.assessment-row-actions{grid-column:2/-1}
+.assessment-teacher .assessment-simple-builder .assessment-stage-details{grid-template-columns:1fr}
+.assessment-teacher .assessment-simple-builder .assessment-stage-questions{grid-template-columns:1fr 1fr}
+.assessment-teacher .assessment-simple-builder .assessment-stage-questions>label:first-child{grid-column:1/-1}
+}
+}
