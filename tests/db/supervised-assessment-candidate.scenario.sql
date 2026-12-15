@@ -10,6 +10,7 @@ create table public.activity_events(user_id uuid,app_key text,event_type text,at
 create table public.vocabulary_unit_occurrences(occurrence_id text,unit_number integer);
 \i docs/vocabulary/supervised-assessment-persistence-candidate.sql
 \i docs/vocabulary/supervised-assessment-sandbox-parity.sql
+\i docs/vocabulary/supervised-assessment-lifecycle-extension.sql
 do $$
 declare teacher uuid:=gen_random_uuid(); student uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); q uuid:=gen_random_uuid(); receipt jsonb;
 begin
@@ -163,4 +164,24 @@ begin
  copy_id:=public.assessment_candidate_copy(a,test_id,null);
  if not public.assessment_candidate_sandbox_scope(a,copy_id) then raise exception 'copy escaped sandbox'; end if;
  if exists(select 1 from assessment_candidate.approved_classes where class_id=c) then raise exception 'sandbox class was approved for genuine students'; end if;
+end $$;
+
+do $$
+declare a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid; d uuid; r uuid; learner uuid;
+begin
+ insert into profiles values(a,true,'admin',false,'Synthetic owner'),(b,true,'admin',false,'Synthetic outsider');
+ c:=(public.assessment_candidate_sandbox_classes(a)->0->>'id')::uuid;
+ learner:=(select id from assessment_candidate.sandbox_learners where class_id=c order by label limit 1);
+ d:=public.assessment_candidate_create(a,c,'Deletion test',120,'[{"type":"spelling","occurrenceKey":"test","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
+ begin perform public.assessment_candidate_delete_draft(b,d); raise exception 'unauthorised deletion succeeded'; exception when others then if sqlerrm<>'ACCESS_DENIED' then raise; end if; end;
+ if not public.assessment_candidate_delete_draft(a,d) then raise exception 'draft deletion failed'; end if;
+ if exists(select 1 from assessment_candidate.sessions where id=d) or not exists(select 1 from assessment_candidate.deleted_draft_audit where session_id=d) then raise exception 'deletion audit failed'; end if;
+ r:=public.assessment_candidate_create(a,c,'Cancellation test',120,'[{"type":"spelling","occurrenceKey":"test","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
+ perform public.assessment_candidate_manage(a,r,'ready');
+ begin perform public.assessment_candidate_delete_draft(a,r); raise exception 'ready deletion succeeded'; exception when others then if sqlerrm<>'INVALID_TRANSITION' then raise; end if; end;
+ perform public.assessment_candidate_schedule(a,r,now()+interval '1 day');
+ if not public.assessment_candidate_cancel_ready(a,r) then raise exception 'cancel failed'; end if;
+ if assessment_candidate.student_allowed(r,learner) then raise exception 'cancelled assessment accessible'; end if;
+ begin perform public.assessment_candidate_manage(a,r,'live'); raise exception 'cancelled start succeeded'; exception when others then if sqlerrm<>'ARCHIVED' then raise; end if; end;
+ if not exists(select 1 from assessment_candidate.eligibility where session_id=r) then raise exception 'cancel erased eligibility'; end if;
 end $$;

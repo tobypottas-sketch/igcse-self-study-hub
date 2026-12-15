@@ -95,6 +95,12 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     case 'edit':
      if(!keys(body,['action','sessionId','title','durationSeconds','scheduledAt'])||!uuid(body.sessionId)||typeof body.title!=='string'||!body.title.trim()||body.title.length>200||!Number.isInteger(body.durationSeconds)||body.durationSeconds<60||body.durationSeconds>3600)break;
      rpc='edit';Object.assign(args,{p_session:body.sessionId,p_title:body.title,p_duration:body.durationSeconds,p_scheduled:body.scheduledAt??null});break;
+    case 'delete-draft': case 'cancel-ready':
+     if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
+     rpc=body.action==='delete-draft'?'delete_draft':'cancel_ready';args.p_session=body.sessionId;break;
+    case 'schedule':
+     if(!keys(body,['action','sessionId','scheduledAt'])||!uuid(body.sessionId)||(body.scheduledAt!==null&&(typeof body.scheduledAt!=='string'||!Number.isFinite(Date.parse(body.scheduledAt)))))break;
+     rpc='schedule';Object.assign(args,{p_session:body.sessionId,p_scheduled:body.scheduledAt});break;
     case 'copy':
      if(!keys(body,['action','sessionId','studentId'])||!uuid(body.sessionId)||(body.studentId!=null&&!uuid(body.studentId)))break;
      rpc='copy';Object.assign(args,{p_session:body.sessionId,p_student:body.studentId??null});break;
@@ -121,7 +127,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     if(['list','create','impact','sandbox_student_list'].includes(rpc)){
      if(!await sandboxClass(args.p_class))return reply(403,{error:'ACCESS_DENIED'});
     }else{
-     if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact','edit','edit_item','phase','copy'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
+     if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact','edit','edit_item','phase','copy','delete_draft','schedule','cancel_ready'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
      const scope=await adminClient.rpc('assessment_candidate_sandbox_scope',{p_actor:actor,p_session:args.p_session});
      if(scope.error||scope.data!==true)return reply(403,{error:'ACCESS_DENIED'});
     }

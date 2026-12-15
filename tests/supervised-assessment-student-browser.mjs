@@ -27,6 +27,11 @@ try{
   const teacher=await browser.newPage({viewport:{width,height}});
   const capture=async name=>{assert.equal(await teacher.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,name+' horizontal overflow at '+width);await teacher.screenshot({path:'test-results/assessment/'+engine.name()+'-'+name+'-'+width+'.png',fullPage:true});};
   await teacher.goto('http://127.0.0.1:4173/tests/fixtures/supervised-assessment-student.html?teacher');
+  await teacher.getByRole('button',{name:'Create assessment'}).waitFor();
+  await capture('00-dashboard');
+  await teacher.getByLabel('More actions for Synthetic mixed vocabulary assessment').click();
+  await capture('00b-menu');
+  await teacher.keyboard.press('Escape');
   await teacher.getByRole('button',{name:'Assessment templates',exact:true}).click();
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).waitFor();await capture('01-templates');
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).click();
@@ -35,7 +40,8 @@ try{
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
   await teacher.getByRole('button',{name:'Unit 3 · Food'}).click();
   await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
-  await teacher.getByRole('button',{name:'Load words from selected units'}).click();
+  await teacher.getByRole('button',{name:'Manual selection'}).click();
+  await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).waitFor();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).check();
   await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
   await teacher.getByRole('checkbox',{name:'revise · Unit 6'}).check();
@@ -43,7 +49,13 @@ try{
   assert.equal(await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).isChecked(),false);
   await teacher.getByRole('checkbox',{name:'pedestrian · Unit 4'}).check();
   await capture('03-vocabulary');
-  await teacher.getByRole('button',{name:'Deselect all'}).click();
+  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('button',{name:'Next step'}).click();
+  await teacher.getByRole('alert').filter({hasText:'You have selected 3 vocabulary targets but requested 10 questions'}).waitFor();
+  await capture('03b-invalid-questions');
+  await teacher.getByRole('button',{name:'Previous step'}).click();
+  await teacher.getByRole('button',{name:'Automatic sampling'}).click();
+  await capture('03c-automatic');
   await teacher.getByRole('button',{name:'Next step'}).click();
   await teacher.getByRole('button',{name:'Next step'}).click();
   await teacher.getByRole('button',{name:'Generate draft'}).click();

@@ -9,6 +9,7 @@ on:
       - 'tests/fixtures/supervised-assessment-student.html'
       - 'tests/db/supervised-assessment-candidate.scenario.sql'
       - 'docs/vocabulary/supervised-assessment-persistence-candidate.sql'
+      - 'docs/vocabulary/supervised-assessment-lifecycle-extension.sql'
       - '.github/workflows/supervised-assessment-candidate.yml'
 permissions:
   contents: read

@@ -29,9 +29,10 @@ export function catalogueCandidates(occurrences,contexts,agesByUnit){
 export const assessmentPathways=['meaning','context','word_families','paraphrasing','precision_use','spelling_recall'];
 export async function pathwayOccurrenceKeys(adminClient,units,pathway){
  if(pathway==null||pathway==='all')return null;
- if(!assessmentPathways.includes(pathway))throw Error('INVALID_PATHWAY');
+ const pathways=Array.isArray(pathway)?pathway:[pathway];
+ if(!pathways.length||pathways.length>assessmentPathways.length||pathways.some(p=>!assessmentPathways.includes(p)))throw Error('INVALID_PATHWAY');
  const keys=new Set();
- for(const unit of units){
+ for(const unit of units)for(const pathway of new Set(pathways)){
   const result=await adminClient.from('vocabulary_set_members').select('occurrence_id').eq('unit_number',unit).eq('pathway_id',pathway).limit(1000);
   if(result.error)throw Error('CATALOGUE_UNAVAILABLE');for(const row of result.data)keys.add(row.occurrence_id);
  }
