@@ -18,7 +18,7 @@ import { applyActivityListFilters, newActivityListState } from './admin/activity
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
 import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
-import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
+import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1-assessment-teacher-hub-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
 import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
@@ -66,6 +66,8 @@ export async function bootApp(clientOverride = null) {
   let notificationGeneration=0;
   const clearStudentNotifications=()=>{notificationGeneration++;stopStudentNotifications();};
   let assessorController = null;
+  let assessmentCleanup = null;
+  const disposeAssessment=()=>{assessmentCleanup?.();assessmentCleanup=null;};
   let cachedHomeState = null;
   let adminLoadPromise = null;
   let activityLoadPromise = null;
@@ -515,6 +517,7 @@ export async function bootApp(clientOverride = null) {
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
       closeSandbox();
+      disposeAssessment();
       clearStudentNotifications();
       clearReportingData();
       activityGeneration++;
@@ -522,7 +525,7 @@ export async function bootApp(clientOverride = null) {
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-      if (currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
+      if (currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
         currentState = { view:'login' };
         root.replaceChildren();
         setTimeout(() => { void renderCurrentState(); },0);
@@ -648,6 +651,7 @@ export async function bootApp(clientOverride = null) {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
+    disposeAssessment();
     stopBattleInvitations();
     clearStudentNotifications();
     currentState = await loadAppState(client);
@@ -825,6 +829,19 @@ export async function bootApp(clientOverride = null) {
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
+    if(action==='staff-assessment-centre'){
+      if(currentState.view!=='home'||!staffProgress())return;
+      stopMerits();clearStudentNotifications();
+      const actor=currentState.profile.id,profile=currentState.profile;
+      currentState={...currentState,view:'staff-assessment'};
+      const mount=document.createElement('div');mount.textContent='Loading Assessment Centre…';root.replaceChildren(mount);
+      const isCurrent=()=>mount.isConnected&&currentState.view==='staff-assessment'&&currentState.profile?.id===actor&&staffProgress();
+      try{
+        const {mountStaffAssessmentCentre}=await import('./assessment/staff-centre.js');
+        if(isCurrent())assessmentCleanup=mountStaffAssessmentCentre(mount,{client,profile,isCurrent,onBack:()=>{if(isCurrent())void renderCurrentState();}});
+      }catch{if(isCurrent())renderError(root,'Assessment Centre unavailable. Please try again.');}
+      return;
+    }
     if(action==='assessment-centre' && ASSESSMENT_CENTRE_ENABLED){
       if(currentState.view!=='home'||currentState.profile?.role!=='student'||!currentState.profile.active)return;
       stopMerits();clearStudentNotifications();
