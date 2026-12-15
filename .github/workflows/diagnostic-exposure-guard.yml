@@ -2,7 +2,7 @@ name: Diagnostic exposure guard
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, 'ci/fixture/**']
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

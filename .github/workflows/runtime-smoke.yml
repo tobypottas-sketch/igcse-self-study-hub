@@ -1,7 +1,7 @@
 name: Runtime Smoke
 on:
   push:
-    branches: [main, 'fix/**']
+    branches: [main, 'ci/fixture/**']
   pull_request:
     paths:
       - 'index.html'
@@ -29,6 +29,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
       - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
       - run: npx playwright install chromium
       - name: Start local Hub
