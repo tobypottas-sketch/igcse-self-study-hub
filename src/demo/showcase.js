@@ -80,7 +80,7 @@ export function quiz(root, { title, label, questions, onFinish, onExit = '#home'
 }
 
 const rivals = [
-  { name: 'Amaya Flint', weekly: 65, overall: 830, wider: false },
+  { name: 'Amaya Flint', weekly: 66, overall: 830, wider: false },
   { name: 'Ivo Reed', weekly: 26, overall: 650, wider: false },
   { name: 'Leni Vale', weekly: 14, overall: 465, wider: false },
   { name: 'Niko Sable', weekly: 54, overall: 740, wider: true },
