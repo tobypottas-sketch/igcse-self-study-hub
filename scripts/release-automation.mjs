@@ -544,7 +544,7 @@ async function main() {
   const liveSourceSha = resolved.sourceCommitSha;
   const changedFiles = liveSourceSha === targetSha
     ? []
-    : git(['diff', '--no-renames', '--name-only', `${liveSourceSha}..${targetSha}`], repoRoot).split('\n').filter(Boolean);
+    : git(['diff', '--no-renames', '--name-only', '-z', `${liveSourceSha}..${targetSha}`], repoRoot).split('\0').filter(Boolean);
 
   const evaluateForTarget = (ciRuns, latestHeadSha = headSha) => evaluateReleaseEligibility({
     targetSha,
@@ -603,6 +603,8 @@ async function main() {
       if(remoteHead!==targetSha) result={decision:'skip',code:'SUPERSEDED_BY_NEWER_MAIN',reason:'Main advanced before release assembly.'};
       else {
         const route=classifyGitRange(liveSourceSha,targetSha,repoRoot);
+        ciRuns=await fetchWorkflowRunsForSha({repo,token,targetSha});
+        const freshCi=evaluateCiRuns({targetSha,ciRuns});
         const requiredPaths = new Map([['Runtime Smoke','.github/workflows/runtime-smoke.yml'],['Diagnostic exposure guard','.github/workflows/diagnostic-exposure-guard.yml']]);
         const mandatoryRuns=ciRuns.filter(r=>r.head_branch==='main'&&requiredPaths.get(r.name)===r.path);
         const mandatory=evaluateCiRuns({targetSha,ciRuns:mandatoryRuns,requiredWorkflows:[...requiredPaths.keys()]});
@@ -619,7 +621,7 @@ async function main() {
           if(!Array.isArray(payload.jobs)||payload.total_count!==payload.jobs.length)throw new Error('Incomplete job evidence');
           jobs=payload.jobs;
         }
-        if(mandatory.status!=='passed'||!verifyRouteJobs({targetSha,run,jobs,classification:route})) {
+        if(freshCi.status!=='passed'||mandatory.status!=='passed'||!verifyRouteJobs({targetSha,run,jobs,classification:route})) {
           result={decision:'block',code:'ROUTE_EVIDENCE_MISSING',reason:'Required exact-commit '+route.route+' job evidence is missing or failed; do not publish.',route};
         } else result={...result,route};
       }

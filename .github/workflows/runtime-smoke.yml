@@ -1,7 +1,7 @@
 name: Runtime Smoke
 on:
   push:
-    branches: [main]
+    branches: [main, 'ci/fixture/**']
   pull_request:
     paths:
       - 'index.html'

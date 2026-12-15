@@ -87,7 +87,7 @@ jobs:
               import { planRollback } from "./scripts/release-automation.mjs";
               const target = process.env.TARGET;
               const live = process.env.PRIOR;
-              const changed = execFileSync("git", ["diff", "--no-renames", "--name-only", `${target}..${live}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+              const changed = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", `${target}..${live}`], { encoding: "utf8" }).split("\0").filter(Boolean);
               const plan = planRollback({
                 rollbackTargetSha: target,
                 liveSourceSha: live,
@@ -107,7 +107,7 @@ jobs:
               import { classifyReleaseChanges } from "./scripts/release-automation.mjs";
               const target = process.env.TARGET;
               const prior = process.env.PRIOR;
-              const changed = prior === target ? [] : execFileSync("git", ["diff", "--no-renames", "--name-only", `${prior}..${target}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
+              const changed = prior === target ? [] : execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", `${prior}..${target}`], { encoding: "utf8" }).split("\0").filter(Boolean);
               const classification = classifyReleaseChanges(changed, {
                 readFileContent: rel => {
                   try { return execFileSync("git", ["show", `${target}:${rel}`], { encoding: "utf8" }); }

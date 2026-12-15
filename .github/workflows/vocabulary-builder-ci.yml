@@ -1,7 +1,7 @@
 name: Vocabulary Builder CI
 on:
   push:
-    branches: [main, design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017]
+    branches: [main, 'ci/fixture/**', design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017]
   pull_request:
     branches: [main]
 concurrency:
