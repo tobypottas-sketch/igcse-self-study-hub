@@ -127,7 +127,7 @@ jobs:
           [[ "$RECHECK_DECISION" == publish && "$RECHECK_PRIOR" == "$PRIOR" ]]
           [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$TARGET" ]]
           curl -fsS --max-time 20 "https://tobypottas-sketch.github.io/igcse-self-study-hub/release.json?guard=$(date +%s)" > "$RUNNER_TEMP/live-before-deploy.json"
-          node -e 'const m=require(process.argv[1]); if(m.version!==process.env.PRIOR_VERSION||(process.env.RESOLUTION==='manifest'?m.sourceCommitSha!==process.env.PRIOR:m.sourceCommitSha!=null))process.exit(1)' "$RUNNER_TEMP/live-before-deploy.json"
+          node -e 'const m=require(process.argv[1]); if(m.version!==process.env.PRIOR_VERSION||(process.env.RESOLUTION==="manifest"?m.sourceCommitSha!==process.env.PRIOR:m.sourceCommitSha!=null))process.exit(1)' "$RUNNER_TEMP/live-before-deploy.json"
       - id: deployment
         uses: actions/deploy-pages@v4
 
