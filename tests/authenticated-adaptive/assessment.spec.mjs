@@ -347,6 +347,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   try{await scheduled.getByText('Cancelled',{exact:true}).waitFor();}catch(error){console.log('Cancellation diagnostic:',sql(`select jsonb_build_object('state',state,'archived',archived_at is not null,'scheduled',scheduled_at is not null) from assessment_candidate.sessions where sandbox_owner='${administrator.id}' and title='Parity mixed'`),await page.locator('.assessment-centre [role=status]').first().textContent());throw error;}
   await page.screenshot({path:dir+'/cancelled-assessment-mobile.png',fullPage:true});
   assert.equal(await page.getByLabel('Assessment status').inputValue(),'archived');
+  assert.equal(await page.locator('.assessment-dashboard-summary .assessment-stat').filter({hasText:'Upcoming'}).locator('strong').textContent(),'0');
   assert.equal(sql(`select count(*) from assessment_candidate.sessions where sandbox_owner='${administrator.id}' and title='Parity mixed' and state='ready' and archived_at is not null`),'1');
   await page.getByLabel('Class',{exact:true}).selectOption({label:'Synthetic G10 ESL B'});
   const released=page.locator('.assessment-list-row').filter({hasText:'Parity spelling edited'}).filter({hasNotText:'copy'}).filter({hasNotText:'make-up'});

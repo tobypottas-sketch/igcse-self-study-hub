@@ -29,7 +29,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const loaded=await call({action:'list',classId});if(disposed||epoch!==viewEpoch||!loaded)return;
   const rows=loaded.filter(row=>!row.title.startsWith(templatePrefix));
   const summary=el('div',null,{class:'assessment-summary assessment-dashboard-summary'});
-  const groups=[['Drafts',r=>r.state==='draft'],['Upcoming',r=>r.state==='ready'],['Active',r=>r.state==='live'],['Completed',r=>!r.archivedAt&&['closed','released'].includes(r.state)]];
+  const groups=[['Drafts',r=>r.state==='draft'],['Upcoming',r=>r.state==='ready'&&!r.archivedAt],['Active',r=>r.state==='live'],['Completed',r=>!r.archivedAt&&['closed','released'].includes(r.state)]];
   for(const [name,test] of groups){const tile=el('article',null,{class:'assessment-stat'});tile.append(el('small',name),el('strong',String(rows.filter(test).length)));summary.append(tile);}
   const history=el('section',null,{class:'assessment-history-panel'});history.append(el('h2','Assessment history'));body.append(summary,history);
   const controls=el('div',null,{class:'assessment-toolbar assessment-history-filters'});const search=el('input',null,{type:'search','aria-label':'Search assessments',placeholder:'Search assessments'}),filter=el('select',null,{'aria-label':'Assessment status'});
@@ -211,8 +211,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const transition={draft:['ready','Confirm moderated form'],ready:['live','Start assessment'],live:['closed','Close assessment'],closed:['released','Release results'],released:['archive','Archive assessment']}[r.state];
   const reportActions=el('div',null,{class:'assessment-report-actions'}),secondaryActions=el('div',null,{class:'assessment-report-secondary'});reportActions.append(secondaryActions);
   if(transition&&!r.archivedAt&&!r.title.startsWith(templatePrefix))reportActions.append(btn(transition[1],async()=>{await transitionRecord(id,transition[0],transition[1]);},true));
-  secondaryActions.append(btn('Reuse as new draft',()=>reuse(id,r.title)));
-  if(!r.title.startsWith(templatePrefix))secondaryActions.append(btn('Save as template',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied!=='string')return;const updated=await call({action:'edit',sessionId:copied,title:templatePrefix+r.title.slice(0,200-templatePrefix.length),durationSeconds:r.durationSeconds,scheduledAt:null});if(updated)await templates();}));
+  if(r.state!=='live')secondaryActions.append(btn('Reuse as new draft',()=>reuse(id,r.title)));
+  if(!r.archivedAt&&['draft','closed','released'].includes(r.state)&&!r.title.startsWith(templatePrefix))secondaryActions.append(btn('Save as template',async()=>{const copied=await call({action:'copy',sessionId:id});if(typeof copied!=='string')return;const updated=await call({action:'edit',sessionId:copied,title:templatePrefix+r.title.slice(0,200-templatePrefix.length),durationSeconds:r.durationSeconds,scheduledAt:null});if(updated)await templates();}));
   body.append(reportActions);
   if(r.state==='draft'){
    const settings=el('section',null,{class:'assessment-report-settings'});settings.append(el('h3','Assessment settings'));body.append(settings);
