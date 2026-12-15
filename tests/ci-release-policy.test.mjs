@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { classifyChanges, classifyGitRange, parseDiff, planCi, verifyRouteJobs } from '../scripts/ci-release-policy.mjs';
@@ -78,4 +78,22 @@ test('missing, cancelled, failed, skipped, stale, duplicate, PR or workflow-spoo
  assert.equal(verify(run,[...good,good[2]]),false);
  assert.equal(verify(run,[...good.slice(0,2),{...good[2],head_sha:other}]),false);
  assert.equal(verify(run,good,{route:'cosmetic-label'}),false);
+});
+
+test('deployment predecessor guard executes as actual Bash-quoted workflow command',t=>{
+ const workflow=readFileSync(new URL('../.github/workflows/auto-publish-immutable-pages.yml',import.meta.url),'utf8');
+ const command=workflow.split('\n').find(line=>line.includes('node -e')&&line.includes('PRIOR_VERSION')&&line.includes('live-before-deploy.json'))?.trim();
+ assert.ok(command);
+ const dir=mkdtempSync(join(tmpdir(),'release-guard-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const file=join(dir,'live-before-deploy.json'),version='1'.repeat(24);
+ const exec=(manifest,mode='manifest')=>{
+   writeFileSync(file,JSON.stringify(manifest));
+   return execFileSync('bash',['-c',command],{env:{...process.env,RUNNER_TEMP:dir,PRIOR:sha,PRIOR_VERSION:version,RESOLUTION:mode},stdio:'pipe'});
+ };
+ assert.doesNotThrow(()=>exec({sourceCommitSha:sha,version}));
+ assert.throws(()=>exec({sourceCommitSha:other,version}));
+ assert.throws(()=>exec({sourceCommitSha:sha,version:'2'.repeat(24)}));
+ assert.throws(()=>exec({version}));
+ assert.doesNotThrow(()=>exec({version},'history_match'));
+ assert.throws(()=>exec({sourceCommitSha:other,version},'history_match'));
 });
