@@ -39,3 +39,15 @@ test('sandbox-only deployment cannot invoke genuine class list or create and den
  assert.equal((await g.request({action:'status',sessionId:session})).status,200);
  assert.deepEqual(g.calls.map(c=>c.name),['assessment_candidate_sandbox_scope','assessment_candidate_student']);
 });
+test('lifecycle extension rejects forged actor and non-sandbox sessions',async()=>{
+ for(const action of ['delete-draft','cancel-ready','schedule']){
+  const body={action,sessionId:session,...(action==='schedule'?{scheduledAt:null}:{})};
+  const blocked=fixture({sandboxOnly:true});
+  assert.equal((await blocked.request(body)).status,403);
+  assert.deepEqual(blocked.calls.map(c=>c.name),['assessment_candidate_sandbox_scope']);
+  const allowed=fixture({sandboxOnly:true,scope:true});
+  assert.equal((await allowed.request(body)).status,200);
+  assert.equal(allowed.calls.at(-1).args.p_actor,id);
+  assert.equal((await allowed.request({...body,actorId:session})).status,400);
+ }
+});

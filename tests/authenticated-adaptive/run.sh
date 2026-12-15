@@ -110,6 +110,7 @@ node --test tests/authenticated-adaptive/retention.spec.mjs
 # applied to hosted production. Actual Auth + PostgREST and simultaneous RPCs.
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-persistence-candidate.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-sandbox-parity.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-lifecycle-extension.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 sleep 2
 node --test tests/authenticated-adaptive/assessment.spec.mjs
