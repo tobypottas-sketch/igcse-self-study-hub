@@ -428,6 +428,12 @@
 .assessment-confirm::backdrop{background:#10283d80}
 .assessment-confirm .assessment-toolbar{justify-content:flex-end}
 .assessment-teacher .assessment-report-settings,.assessment-teacher .assessment-moderation-panel{min-width:0}
+.assessment-teacher .assessment-report-overview .assessment-availability-stat strong{font-size:16px;overflow-wrap:normal;line-height:1.35}
+.assessment-teacher .assessment-roster-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 14px;border-radius:9px}
+.assessment-teacher .assessment-roster-row strong{min-width:min(100%,140px)}
+.assessment-teacher .assessment-roster-row span{font-size:13px}
+@media(max-width:600px){.assessment-teacher .assessment-report-overview .assessment-availability-stat{grid-column:1/-1}.assessment-teacher .assessment-roster-row strong{width:100%}}
+
 
 .assessment-teacher .assessment-report-actions{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0}
 .assessment-teacher .assessment-report-settings{padding:16px 18px;border:1px solid var(--ac-line);border-radius:12px;background:white}

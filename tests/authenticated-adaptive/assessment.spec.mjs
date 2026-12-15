@@ -334,7 +334,9 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'All assessments'}).click();
   const scheduled=page.locator('.assessment-list-row').filter({hasText:'Parity mixed'});
   await scheduled.getByLabel(/More actions/).click();
+  await page.screenshot({path:dir+'/scheduled-actions-mobile.png',fullPage:true});
   await scheduled.getByRole('button',{name:'Manage scheduling'}).click();
+  await page.screenshot({path:dir+'/schedule-dialog-mobile.png',fullPage:true});
   await page.getByRole('dialog').getByLabel('Scheduled availability').fill('');
   await page.getByRole('dialog').getByRole('button',{name:'Save schedule'}).click();
   await scheduled.getByText('Teacher controlled',{exact:false}).waitFor();
@@ -347,8 +349,10 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   const released=page.locator('.assessment-list-row').filter({hasText:'Parity spelling edited'}).filter({hasNotText:'copy'}).filter({hasNotText:'make-up'});
   await released.getByLabel(/More actions/).click();
   await released.getByRole('button',{name:'Archive assessment'}).click();
+  await page.screenshot({path:dir+'/archive-confirmation-mobile.png',fullPage:true});
   await page.getByRole('dialog').getByRole('button',{name:'Archive assessment'}).click();
   await page.getByText('Status: Archived',{exact:true}).waitFor();
+  await page.screenshot({path:dir+'/archived-results-mobile.png',fullPage:true});
   await page.getByText('1 / 1',{exact:true}).waitFor();
   await page.getByRole('button',{name:'All assessments'}).click();
   await page.getByLabel('Assessment status').selectOption('archived');
@@ -358,6 +362,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   const copy=page.locator('.assessment-list-row').filter({hasText:'Parity spelling edited — copy'});
   await copy.getByLabel(/More actions/).click();
   await copy.getByRole('button',{name:'Delete draft'}).click();
+  await page.screenshot({path:dir+'/delete-draft-confirmation-mobile.png',fullPage:true});
   await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
   await copy.getByLabel(/More actions/).click();
   await copy.getByRole('button',{name:'Delete draft'}).click();
