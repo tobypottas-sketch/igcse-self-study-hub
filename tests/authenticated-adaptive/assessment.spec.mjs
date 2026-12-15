@@ -232,7 +232,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Confirm submission'}).click();
   await page.getByRole('heading',{name:'Responses received'}).waitFor();
   await page.getByRole('button',{name:'Teacher workspace'}).click();
-  const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('navigation',{name:'Assessment library'}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
+  const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Teacher workspace',exact:true}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
   await page.getByRole('button',{name:'Monitor participation',exact:true}).click();
   await page.getByText(/3 eligible · 1 submitted/).waitFor();
   await page.screenshot({path:dir+'/teacher-monitoring-mobile.png',fullPage:true});
