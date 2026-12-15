@@ -1,21 +1,9 @@
 name: Vocabulary Builder CI
 on:
   push:
-    branches: [main, design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017, 'fix/**']
+    branches: [main, design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017]
   pull_request:
-    paths:
-      - 'supabase/migrations/*merit_notification*.sql'
-      - 'src/vocabulary/**'
-      - 'src/admin/activity-data.js'
-      - 'supabase/migrations/*vocabulary_adaptive*.sql'
-      - 'supabase/migrations/*vocabulary_xp*.sql'
-      - 'supabase/sql/rewards-verified-wallet-sync.sql'
-      - 'tests/db/vocabulary-xp-*.sql'
-      - 'scripts/verify-vocabulary-xp-*.mjs'
-      - 'supabase/migrations/*vocabulary_merit*.sql'
-      - 'supabase/functions/vocabulary-merit-atomic/**'
-      - 'tests/vocabulary-*.test.js'
-      - '.github/workflows/vocabulary-builder-ci.yml'
+    branches: [main]
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
