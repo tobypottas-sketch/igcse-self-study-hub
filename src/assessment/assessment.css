@@ -122,7 +122,7 @@
 .assessment-centre,.assessment-sandbox-shell{--ac-navy:#10283d;--ac-teal:#095c55;--ac-line:#d9e2e7;--ac-muted:#536577;--ac-surface:#f8f7f5;--ac-mint:#d9f3e9;--ac-sky:#e5f0f7;--ac-lavender:#e7eafb;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.5}
 .assessment-sandbox-shell{max-width:1440px;background:var(--ac-surface);border-radius:22px;padding:clamp(16px,2.4vw,32px)}
 .assessment-sandbox-nav{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#10283d 0%,#095c55 100%);border-radius:18px;padding:24px 28px;box-shadow:0 12px 28px #10283d1c}
-.assessment-sandbox-nav:before,.assessment-sandbox-nav:after{content:"";position:absolute;z-index:-1;pointer-events:none;border:42px solid #a5dfd41c;border-radius:50%;width:440px;height:220px;right:-100px;top:-130px;transform:rotate(-24deg)}
+.assessment-sandbox-nav:before,.assessment-sandbox-nav:after{content:none}
 .assessment-sandbox-nav:after{right:-160px;top:-90px;border-width:24px}
 .assessment-sandbox-title h1{font-size:clamp(25px,3vw,32px);letter-spacing:-.035em;font-weight:700;line-height:1.15}
 .assessment-sandbox-title small{font-size:12px;letter-spacing:.035em;text-transform:none;color:#d9f3e9}
@@ -373,7 +373,7 @@
 .assessment-teacher .assessment-stat strong{font-size:24px;line-height:1.25}
 .assessment-teacher .assessment-history-panel{padding:16px 18px 4px;border:1px solid var(--ac-line);border-radius:12px;background:white;box-shadow:0 2px 8px #10283d06}
 .assessment-teacher .assessment-history-panel h2{margin:0 0 12px;font-size:18px}
-.assessment-teacher .assessment-history-filters{display:grid;grid-template-columns:minmax(0,380px) minmax(126px,auto);justify-content:start;gap:10px;align-items:center;margin:0 0 12px}
+.assessment-teacher .assessment-history-filters{display:grid;grid-template-columns:minmax(0,380px) minmax(126px,220px);justify-content:start;gap:10px;align-items:center;margin:0 0 12px}
 .assessment-teacher .assessment-history-filters input{width:100%}
 .assessment-teacher .assessment-history-list{border-top:1px solid var(--ac-line)}
 .assessment-teacher .assessment-history-list .assessment-list-row{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:14px;min-height:72px;padding:10px 2px;margin:0;border:0;border-bottom:1px solid var(--ac-line);border-radius:0;box-shadow:none;background:transparent}
@@ -393,9 +393,22 @@
 .assessment-teacher .assessment-menu-options button:hover{background:#e7efef}
 .assessment-teacher .assessment-vocabulary-layout{display:flex;flex-direction:column;gap:14px}
 .assessment-teacher .assessment-vocabulary-layout>section{width:100%;box-sizing:border-box}
+@media(min-width:961px){.assessment-teacher .assessment-vocabulary-layout:has(.assessment-vocabulary-pane:not([hidden])){display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start}}
+.assessment-teacher .assessment-stage-questions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.assessment-teacher .assessment-stage-questions>button{grid-column:span 2;justify-self:start}
+.assessment-teacher .assessment-stage h3,.assessment-teacher .assessment-stage p{margin:0}
+.assessment-teacher .assessment-total[data-invalid=true]{background:#fff2df;color:#754511}
+.assessment-teacher .assessment-item-edit{min-width:0}
+.assessment-teacher .assessment-item-edit>summary{color:var(--ac-teal);cursor:pointer;font-weight:650;padding:8px 0}
+.assessment-teacher .assessment-item-edit[open]>summary{margin-bottom:8px}
+.assessment-teacher .assessment-moderation-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.assessment-teacher .assessment-moderation-item:not(:has(.assessment-item-edit[open])){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.assessment-teacher .assessment-moderation-item .assessment-moderation-overview{gap:5px}
+@media(max-width:760px){.assessment-teacher .assessment-stage-questions{grid-template-columns:repeat(2,minmax(0,1fr))}.assessment-teacher .assessment-stage-questions>button{grid-column:1/-1}.assessment-teacher .assessment-moderation-item{grid-template-columns:1fr}.assessment-teacher .assessment-moderation-item:not(:has(.assessment-item-edit[open])){grid-template-columns:1fr}}
+
 .assessment-teacher .assessment-mode-controls{display:flex;gap:8px;flex-wrap:wrap}
 .assessment-teacher .assessment-units{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
-.assessment-teacher .assessment-units button{min-height:40px!important}
+.assessment-teacher .assessment-units button{min-height:40px!important;padding:8px 26px 8px 10px!important}
 .assessment-teacher .assessment-vocabulary-stack>input[type=search],.assessment-teacher .assessment-vocabulary-pane>input[type=search]{max-width:380px}
 .assessment-teacher .assessment-stage input[type=number]{width:110px}
 .assessment-teacher .assessment-stage input[type=datetime-local]{max-width:280px}
@@ -421,16 +434,16 @@
 .assessment-teacher .assessment-moderation-heading h3{font-size:17px}
 .assessment-teacher .assessment-template-card{padding:16px;min-height:0;gap:12px;border-radius:12px;box-shadow:none}
 .assessment-teacher .assessment-template-card h3{font-size:16px}
-.assessment-teacher .assessment-stage{padding:18px;gap:14px}
+.assessment-teacher .assessment-stage{padding:16px;gap:12px}
 .assessment-teacher .assessment-presets button{display:flex;align-items:center;min-height:40px!important;padding:8px 25px 8px 10px!important}
 .assessment-teacher .assessment-vocabulary-pane{padding:14px;border-radius:10px;gap:10px}
 @media(max-width:960px){.assessment-teacher .assessment-draft-settings{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 @media(max-width:600px){
-.assessment-teacher .assessment-dashboard-actions{width:100%;justify-content:flex-start}
+.assessment-teacher .assessment-dashboard-actions{width:100%;justify-content:flex-start}.assessment-teacher .assessment-dashboard-actions>.assessment-primary{order:-1;width:100%!important}.assessment-teacher .assessment-dashboard-actions>.assessment-secondary{flex:1;min-width:0}
 .assessment-teacher .assessment-dashboard-summary{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:12px}
 .assessment-teacher .assessment-dashboard-summary .assessment-stat:nth-child(3){border-left:0}
 .assessment-teacher .assessment-history-panel{padding:12px 12px 2px}
-.assessment-teacher .assessment-history-filters{grid-template-columns:minmax(0,1fr) minmax(105px,auto);gap:8px}
+.assessment-teacher .assessment-history-filters{grid-template-columns:1fr;gap:8px}
 .assessment-teacher .assessment-history-list .assessment-list-row{grid-template-columns:minmax(0,1fr) auto;gap:8px;min-height:0;padding:12px 0}
 .assessment-teacher .assessment-list-row>.assessment-row-actions{grid-column:1/-1;justify-content:flex-end}
 .assessment-teacher .assessment-report-actions{align-items:stretch;flex-direction:column}
