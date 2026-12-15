@@ -1,0 +1,36 @@
+import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
+// Stage 1: live activation remains disabled. The administrator's existing
+// sandbox is the only writable assessment environment.
+export function mountStaffAssessmentCentre(root,{client,profile,isCurrent=()=>true,onBack}){
+ const allowed=()=>isCurrent()&&['teacher','admin'].includes(profile?.role)&&profile.active===true&&profile.must_change_password===false;
+ if(!allowed())return ()=>{};
+ loadAssessmentStyles(root.ownerDocument);
+ const doc=root.ownerDocument;
+ const el=(tag,text,cls)=>{const n=doc.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
+ let disposed=false,cleanup=null;
+ const page=el('section',null,'assessment-sandbox-shell');
+ const nav=el('header',null,'assessment-sandbox-nav'),title=el('div',null,'assessment-sandbox-title');
+ title.append(el('small','TEACHER WORKSPACE'),el('h1','Assessment Centre'));
+ const back=el('button','Back to Teacher Hub');back.type='button';back.onclick=()=>onBack();
+ nav.append(title,back);
+ const body=el('section',null,'assessment-centre assessment-teacher');
+ body.append(el('h2','Live student assessments are disabled'),el('p','Assessment creation, scheduling, monitoring, results, templates and Educational Impact will be available for genuine classes only after administrator approval.'));
+ if(profile.role==='admin'){
+  body.append(el('h2','Sandbox testing mode'),el('p','Use isolated synthetic classes and learners. Nothing in this workspace activates assessments for genuine students.'));
+  const launch=el('button','Open assessment sandbox','assessment-primary');launch.type='button';
+  launch.onclick=async()=>{
+   if(disposed||!allowed())return;
+   launch.disabled=true;
+   try{
+    const {mountAssessmentSandbox}=await import('./sandbox.js?v=teacher-hub-v1');
+    if(disposed||!allowed())return;
+    const area=el('div');root.replaceChildren(area);
+    const stop=await mountAssessmentSandbox(area,{client,actorId:profile.id,onBack,isCurrent:()=>!disposed&&allowed(),backLabel:'Back to Teacher Hub'});
+    if(disposed||!allowed())stop?.();else cleanup=stop;
+   }catch{if(!disposed&&allowed()){root.replaceChildren(page);launch.disabled=false;body.append(el('p','Sandbox unavailable. Please try again.'));}}
+  };
+  body.append(launch);
+ }else body.append(el('p','Sandbox testing is restricted to administrators. Contact your administrator for activation information.'));
+ page.append(nav,body);root.replaceChildren(page);
+ return ()=>{disposed=true;cleanup?.();root.replaceChildren();};
+}
