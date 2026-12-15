@@ -37,11 +37,31 @@ try{
   await teacher.getByRole('button',{name:'Templates',exact:true}).click();
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).waitFor();await capture('01-templates');
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).click();
-  await teacher.getByRole('button',{name:'Preview test'}).waitFor();await capture('02-builder');
+  await teacher.getByRole('button',{name:'Preview test'}).waitFor();
+  const picker=teacher.locator('.assessment-unit-picker');
+  assert.equal(await picker.getAttribute('open'),null);
+  assert.equal(await teacher.getByRole('button',{name:'Unit 4 · Transport'}).isVisible(),false);
+  assert.ok(await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height)<(width>=768?450:650),'compact default composer');
+  await capture('02-builder');
+  await picker.locator('summary').click();
+  await teacher.getByRole('button',{name:'Unit 4 · Transport'}).waitFor();
+  await teacher.getByLabel('Search vocabulary units').fill('transport');
+  assert.equal(await teacher.getByRole('button',{name:'Unit 3 · Food'}).isVisible(),false);
+  await capture('02b-unit-picker');
+  await teacher.getByLabel('Search vocabulary units').fill('');
 
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
   await teacher.getByRole('button',{name:'Unit 3 · Food'}).click();
   await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
+  await teacher.getByRole('button',{name:'Done',exact:true}).click();
+  assert.equal(await picker.getAttribute('open'),null);
+  await teacher.getByRole('button',{name:'Remove vocabulary unit 3'}).click();
+  await picker.locator('summary').click();
+  assert.equal(await teacher.getByRole('button',{name:'Unit 3 · Food'}).getAttribute('aria-pressed'),'false');
+  await teacher.getByRole('button',{name:'Unit 3 · Food'}).click();
+  await teacher.keyboard.press('Escape');
+  assert.equal(await picker.getAttribute('open'),null);
+  await capture('02c-selected-units');
   await teacher.getByText('Advanced options',{exact:true}).click();
   await teacher.getByRole('button',{name:'Manual selection'}).click();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).waitFor();
@@ -77,8 +97,10 @@ try{
   await teacher.getByLabel('Test type').selectOption('Mixed');
   await teacher.getByText('Advanced options',{exact:true}).click();
 
+  await picker.locator('summary').click();
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).click();
   await teacher.getByRole('button',{name:'Unit 6 · Learning and Study Skills'}).click();
+  await teacher.getByRole('button',{name:'Done',exact:true}).click();
   await teacher.getByRole('checkbox',{name:'Meaning',exact:true}).check();
   await teacher.getByRole('checkbox',{name:'Context',exact:true}).check();
   await teacher.getByRole('button',{name:'Manual selection'}).click();
