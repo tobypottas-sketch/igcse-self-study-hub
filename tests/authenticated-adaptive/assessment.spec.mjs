@@ -108,7 +108,9 @@ test('authenticated teacher and student browser journey using real transport and
   await staff.evaluate(async classId=>{const {mountAssessmentTeacher}=await import('/src/assessment/teacher-view.js');mountAssessmentTeacher(document.querySelector('#app'),{invoke:window.authenticatedAssessment,classes:[{id:classId,name:'Synthetic class'}]});},klass.id);
   await staff.getByRole('button',{name:'New test'}).click();
 
+  await staff.locator('.assessment-unit-picker>summary').click();
   await staff.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await staff.getByRole('button',{name:'Done',exact:true}).click();
 
   await staff.getByLabel('Question count').fill('1');
 
@@ -189,8 +191,11 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.screenshot({path:dir+'/builder-details-desktop.png',fullPage:true});
   await page.getByLabel('Test name',{exact:true}).fill('Parity spelling');
 
+  await page.locator('.assessment-unit-picker>summary').click();
   await page.getByLabel('Search vocabulary units').fill('transport');
+  
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   await page.getByText('Advanced options',{exact:true}).click();
   await page.getByRole('checkbox',{name:'Spelling & Recall',exact:true}).check();
   await page.getByRole('button',{name:'Manual selection'}).click();
@@ -288,7 +293,9 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByText('Advanced options',{exact:true}).click();
   await page.getByLabel('Scheduled availability (optional, local time)').fill('2099-12-31T12:00');
 
+  await page.locator('.assessment-unit-picker>summary').click();
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   
   await page.getByLabel('Use cumulative weighting').check();
   await page.getByLabel('Recent weight',{exact:true}).fill('90');
@@ -298,7 +305,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByLabel('Recent weight',{exact:true}).fill('100');
 
 
-  assert.equal(await page.getByRole('button',{name:/Unit 4 · transport/i}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('button',{name:'Remove vocabulary unit 4'}).isVisible(),true);
 
   await page.getByText('Custom question distribution',{exact:true}).click();
   await page.getByLabel('Spelling questions').fill('1');
@@ -327,7 +334,9 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByText('Advanced options',{exact:true}).click();
   await page.getByLabel('Test name',{exact:true}).fill('Manual mixed verified');
 
+  await page.locator('.assessment-unit-picker>summary').click();
   await page.getByRole('button',{name:/Unit 4 · transport/i}).click();
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   await page.getByRole('button',{name:'Manual selection'}).click();
   for(const target of fixedTargets)await page.locator('.assessment-targets input[value='+JSON.stringify(target)+']').check();
 

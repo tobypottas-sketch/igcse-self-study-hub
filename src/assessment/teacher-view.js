@@ -13,8 +13,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  function presetIcon(index){const tile=el('span',null,{class:'assessment-icon-tile','aria-hidden':'true'}),ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('focusable','false');for(const d of iconPaths[index]){const p=doc.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p);}tile.append(svg);return tile;}
  const btn=(text,callback,primary=false)=>{const n=el('button',text,{type:'button',class:primary?'assessment-primary':'assessment-secondary'});n.onclick=()=>callback();return n;};
  header.append(el('h1',sandbox?'Teacher workspace':'Assessment Centre'));if(!sandbox)header.append(btn('Back',onBack));shell.append(header,status,body);root.replaceChildren(shell);
- function dismissMenus(event){for(const menu of shell.querySelectorAll('details.assessment-actions[open]'))if(!menu.contains(event.target))menu.open=false;}
- function escapeMenus(event){if(event.key==='Escape')for(const menu of shell.querySelectorAll('details.assessment-actions[open]')){menu.open=false;menu.querySelector('summary')?.focus();}}
+ function dismissMenus(event){for(const menu of shell.querySelectorAll('details.assessment-actions[open],details.assessment-unit-picker[open]'))if(!menu.contains(event.target))menu.open=false;}
+ function escapeMenus(event){if(event.key==='Escape')for(const menu of shell.querySelectorAll('details.assessment-actions[open],details.assessment-unit-picker[open]')){menu.open=false;menu.querySelector('summary')?.focus();}}
  doc.addEventListener('click',dismissMenus);doc.addEventListener('keydown',escapeMenus);
  let classId=classes.some(c=>c.id===initialClassId)?initialClassId:classes[0]?.id,disposed=false,timer=null,active=null,viewEpoch=0;
  async function call(payload){status.textContent='Working…';try{const value=await invoke(payload);status.textContent='';return value;}catch{status.textContent='Assessment unavailable. Check permissions, connection and content selection, then retry.';return undefined;}}
@@ -115,8 +115,8 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  }
  function form(preset=null){
   const epoch=++viewEpoch;
-  body.replaceChildren(el('h2','New test'));
-  const f=el('form',null,{class:'assessment-wizard'});
+  body.replaceChildren();
+  const f=el('form',null,{class:'assessment-wizard'}),heading=el('h2','New test',{class:'assessment-builder-heading'});
   const stages=['Details','Vocabulary','Questions'];const panels=stages.map(name=>el('section',null,{class:'assessment-stage assessment-stage-'+name.toLowerCase()}));
   let choices=[],selectedUnits=new Map(),wordsKey='',mode='automatic',fixed=new Map();
   const [tl,title]=input('Test name','text','Vocabulary spelling check',{required:'',maxlength:'200'});
@@ -128,13 +128,15 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const [wl,wr]=input('Recent weight','number','100',{min:'0',max:'100'});
   const [wpl,wp]=input('Previous weight','number','0',{min:'0',max:'100'});
   const [wol,wo]=input('Older weight','number','0',{min:'0',max:'100'});
-  const builderClassLabel=el('label','Assessment class'),builderClass=el('select',null,{'aria-label':'Assessment class'});for(const c of classes)builderClass.append(el('option',c.className??c.name,{value:c.id}));builderClass.value=classId;builderClassLabel.append(builderClass);builderClass.onchange=()=>{classId=builderClass.value;onClassChange(classId);selectedUnits.clear();fixed.clear();redrawAges();refreshSource();invalidate();void discoverUnits();};
+  const builderClassLabel=el('label','Assessment class'),builderClass=el('select',null,{'aria-label':'Assessment class'});for(const c of classes)builderClass.append(el('option',c.className??c.name,{value:c.id}));builderClass.value=classId;builderClassLabel.append(builderClass);builderClass.onchange=()=>{classId=builderClass.value;onClassChange(classId);selectedUnits.clear();fixed.clear();unitSearch.value='';unitPicker.open=false;redrawAges();refreshSource();refreshWeights();invalidate();void discoverUnits();};
   panels[0].append(tl,builderClassLabel);
   const pathwayLabel=el('fieldset',null,{class:'assessment-pathway-controls'});pathwayLabel.append(el('legend','Vocabulary pathways'));const pathway=[];
   for(const [value,label] of [['all','All pathways'],['meaning','Meaning'],['context','Context'],['word_families','Word Families'],['paraphrasing','Paraphrasing'],['precision_use','Precision & Use'],['spelling_recall','Spelling & Recall']]){const l=el('label',label),box=el('input',null,{type:'checkbox',value});box.checked=value==='all';l.prepend(box);pathway.push(box);pathwayLabel.append(l);}
   const selectedPathways=()=>pathway[0].checked?'all':pathway.filter(x=>x.checked).map(x=>x.value);
   const unitSearch=el('input',null,{type:'search',placeholder:'Search vocabulary units','aria-label':'Search vocabulary units'});
-  const unitGrid=el('div',null,{class:'assessment-units'}),advanced=el('details',null,{class:'assessment-advanced'}),ages=el('div',null,{class:'assessment-age-grid'}),cumulative=el('input',null,{type:'checkbox'}),cumulativeLabel=el('label','Use cumulative weighting');cumulativeLabel.prepend(cumulative);
+  const unitPicker=el('details',null,{class:'assessment-unit-picker'}),unitToggle=el('summary','Choose vocabulary units',{'aria-label':'Choose vocabulary units'}),unitCount=el('span','',{class:'assessment-unit-count','aria-hidden':'true'}),unitPopup=el('div',null,{class:'assessment-unit-popup'}),unitGrid=el('div',null,{class:'assessment-units','aria-label':'Available vocabulary units'}),unitEmpty=el('p','No matching units.',{class:'assessment-unit-empty',hidden:''}),unitDone=btn('Done',()=>{unitPicker.open=false;unitToggle.focus();});
+  unitToggle.append(unitCount);unitPopup.append(unitSearch,unitGrid,unitEmpty,unitDone);unitPicker.append(unitToggle,unitPopup);unitPicker.addEventListener('toggle',()=>{if(unitPicker.open)unitSearch.focus();});
+  const advanced=el('details',null,{class:'assessment-advanced'}),ages=el('div',null,{class:'assessment-age-grid'}),cumulative=el('input',null,{type:'checkbox'}),cumulativeLabel=el('label','Use cumulative weighting');cumulativeLabel.prepend(cumulative);
   const targets=el('fieldset',null,{class:'assessment-targets'}),search=el('input',null,{type:'search',placeholder:'Search loaded words','aria-label':'Search vocabulary targets'}),targetCount=el('p','No fixed targets selected',{role:'status'});
   const chips=el('div',null,{class:'assessment-selection-chips','aria-label':'Selected vocabulary'});
   targets.append(el('legend','Individual vocabulary targets'));
@@ -144,7 +146,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   unitGrid.append(el('p','Discovering live vocabulary units…'));
   let discoveryVersion=0;
   async function discoverUnits(){
-   const version=++discoveryVersion,sourceClass=classId;unitGrid.replaceChildren(el('p','Discovering live vocabulary units…'));
+   const version=++discoveryVersion,sourceClass=classId;unitEmpty.hidden=true;unitGrid.replaceChildren(el('p','Discovering live vocabulary units…'));
    const units=Object.values(UNIT_REGISTRY).map(u=>u.unitNumber);let rows=[];
    for(let i=0;i<units.length;i+=5){const batch=await call({action:'targets',classId:sourceClass,units:units.slice(i,i+5),pathway:'all'});if(disposed||epoch!==viewEpoch||version!==discoveryVersion)return;if(!batch){rows=null;break;}rows.push(...batch);}
    if(disposed||epoch!==viewEpoch||version!==discoveryVersion)return;
@@ -152,25 +154,28 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    if(!rows){unitGrid.append(btn('Retry vocabulary discovery',discoverUnits));return;}
    const live=[...new Set(rows.map(row=>Number(row.unit)))].sort((a,b)=>a-b);
    if(!live.length)unitGrid.append(el('p','No live vocabulary units available.'));
-   for(const unit of live){const control=btn('Unit '+unit+' · '+(UNIT_REGISTRY[unit]?.title??'Vocabulary'),()=>{if(selectedUnits.has(unit))selectedUnits.delete(unit);else selectedUnits.set(unit,'recent');control.setAttribute('aria-pressed',String(selectedUnits.has(unit)));redrawAges();invalidate();});control.setAttribute('aria-pressed','false');unitGrid.append(control);}
+   for(const unit of live){const control=btn('Unit '+unit+' · '+(UNIT_REGISTRY[unit]?.title??'Vocabulary'),()=>{if(selectedUnits.has(unit))selectedUnits.delete(unit);else selectedUnits.set(unit,'recent');updateUnits();});control.dataset.unit=String(unit);control.setAttribute('aria-pressed',String(selectedUnits.has(unit)));unitGrid.append(control);}
+   filterUnits();
   }
-  unitSearch.oninput=()=>{for(const button of unitGrid.querySelectorAll('button[aria-pressed]'))button.hidden=!button.textContent.toLowerCase().includes(unitSearch.value.toLowerCase());};
+  function filterUnits(){const buttons=[...unitGrid.querySelectorAll('button[aria-pressed]')];for(const button of buttons)button.hidden=!button.textContent.toLowerCase().includes(unitSearch.value.trim().toLowerCase());unitEmpty.hidden=!buttons.length||buttons.some(button=>!button.hidden);}
+  unitSearch.oninput=filterUnits;
+  function updateUnits(){for(const button of unitGrid.querySelectorAll('button[aria-pressed]'))button.setAttribute('aria-pressed',String(selectedUnits.has(Number(button.dataset.unit))));redrawAges();refreshSource();refreshWeights();invalidate();}
   void discoverUnits();
   const weightInputs=el('div',null,{class:'assessment-weight-inputs'});weightInputs.append(wl,wpl,wol);const weightOptions=el('div');weightOptions.append(cumulativeLabel,el('p','Assign selected units to teaching periods and allocate percentages. Total must equal 100%.'),ages,weightInputs);advanced.append(el('summary','Advanced options'));
   for(const box of pathway)box.onchange=()=>{if(box===pathway[0]&&box.checked)for(const x of pathway.slice(1))x.checked=false;else if(box!==pathway[0]&&box.checked)pathway[0].checked=false;if(!pathway.some(x=>x.checked))pathway[0].checked=true;invalidate();};
-  const load=btn('Load words from selected units',async()=>{if(!selectedUnits.size){status.textContent='Select at least one vocabulary unit.';return;}const units=[...selectedUnits.keys()],key=JSON.stringify([units,selectedPathways()]);load.disabled=true;const rows=await call({action:'targets',classId,units,pathway:selectedPathways()});load.disabled=false;if(!rows||disposed||epoch!==viewEpoch||key!==JSON.stringify([[...selectedUnits.keys()],selectedPathways()]))return;const prior=new Set(fixed.keys());wordsKey=key;choices=[];targets.replaceChildren(el('legend','Individual vocabulary targets'));
+  const load=btn('Load words from selected units',async()=>{if(!selectedUnits.size){status.textContent='Select at least one vocabulary unit.';return;}const units=[...selectedUnits.keys()],sourceClass=classId,key=JSON.stringify([units,selectedPathways()]);load.disabled=true;const rows=await call({action:'targets',classId:sourceClass,units,pathway:selectedPathways()});load.disabled=false;if(!rows||disposed||epoch!==viewEpoch||sourceClass!==classId||key!==JSON.stringify([[...selectedUnits.keys()],selectedPathways()]))return;const prior=new Set(fixed.keys());wordsKey=key;choices=[];targets.replaceChildren(el('legend','Individual vocabulary targets'));
    for(const word of rows){const label=el('label',null,{class:'assessment-target-row'}),box=el('input',null,{type:'checkbox','aria-label':word.term+' · Unit '+word.unit});label.append(el('strong',word.term),el('span','Unit '+word.unit+' '+(UNIT_REGISTRY[word.unit]?.title??''),{class:'assessment-target-unit'}));box.dataset.term=word.term;box.value=word.id;box.checked=prior.has(word.id);box.onchange=()=>{if(box.checked)fixed.set(box.value,word.term);else fixed.delete(box.value);updateTargetCount();};label.prepend(box);targets.append(label);choices.push(box);}filterWords();updateTargetCount();});
   function filterWords(){for(const box of choices)box.parentElement.hidden=!box.parentElement.textContent.toLowerCase().includes(search.value.toLowerCase());}search.oninput=filterWords;
   const targetTools=el('div',null,{class:'assessment-toolbar'});targetTools.append(load,btn('Select all',()=>{for(const box of choices)if(!box.parentElement.hidden){box.checked=true;fixed.set(box.value,box.dataset.term);}updateTargetCount();}),btn('Deselect all',()=>{for(const box of choices)box.checked=false;fixed.clear();updateTargetCount();}));
   const vocabularyLayout=el('div',null,{class:'assessment-vocabulary-layout'}),unitPane=el('section',null,{class:'assessment-vocabulary-stack'}),wordPane=el('section',null,{class:'assessment-vocabulary-pane','aria-label':'Vocabulary words'});
-  const contentSummary=el('p','No vocabulary units selected',{class:'assessment-source-summary'});function refreshSource(){contentSummary.textContent=selectedUnits.size?selectedUnits.size+' selected units: '+[...selectedUnits.keys()].map(n=>'Unit '+n).join(', '):'No vocabulary units selected';}unitGrid.addEventListener('click',refreshSource);
+  const contentSummary=el('div',null,{class:'assessment-unit-chips','aria-label':'Selected vocabulary units',hidden:''});function refreshSource(){unitCount.textContent=selectedUnits.size?selectedUnits.size+' selected':'';contentSummary.hidden=!selectedUnits.size;contentSummary.replaceChildren();for(const unit of selectedUnits.keys()){const chip=btn('Unit '+unit+' · '+(UNIT_REGISTRY[unit]?.title??'Vocabulary')+' ×',()=>{selectedUnits.delete(unit);updateUnits();unitToggle.focus();});chip.setAttribute('aria-label','Remove vocabulary unit '+unit);contentSummary.append(chip);}}
   const modeControls=el('div',null,{class:'assessment-mode-controls'}),auto=btn('Automatic sampling',()=>setMode('automatic')),manual=btn('Manual selection',()=>setMode('manual'));
   modeControls.append(auto,manual);
   function setMode(value){mode=value;validation.textContent='';weightOptions.hidden=value==='manual';auto.setAttribute('aria-pressed',String(value==='automatic'));manual.setAttribute('aria-pressed',String(value==='manual'));wordPane.hidden=value==='automatic';if(value==='manual'&&selectedUnits.size)load.click();refreshCount();}
   const weightStatus=el('p','',{role:'status',class:'assessment-weight-status'});
   function refreshWeights(){const weights=[wr,wp,wo].map(x=>Number(x.value));weightStatus.textContent='Total: '+weights.reduce((a,b)=>a+b,0)+'%'+(weights.some((w,i)=>w>0&&![...selectedUnits.values()].includes(['recent','previous','older'][i]))?' · Assign a unit to each weighted period.':'');}
-  for(const x of [wr,wp,wo,cumulative])x.addEventListener('input',refreshWeights);ages.addEventListener('change',refreshWeights);unitGrid.addEventListener('click',refreshWeights);weightOptions.append(weightStatus);
-  unitPane.append(el('h3','Vocabulary units'),unitSearch,unitGrid,contentSummary);
+  for(const x of [wr,wp,wo,cumulative])x.addEventListener('input',refreshWeights);ages.addEventListener('change',refreshWeights);weightOptions.append(weightStatus);
+  unitPane.append(el('h3','Vocabulary units'),unitPicker,contentSummary);
   wordPane.append(el('h3','Select individual targets'),el('p','Choose exactly one distinct target for each requested question. Selections are retained when switching modes. Cumulative weighting applies only to automatic sampling.'),search,targetTools,targetCount,chips,targets);
   vocabularyLayout.append(unitPane);panels[1].append(vocabularyLayout);wordPane.hidden=true;auto.setAttribute('aria-pressed','true');manual.setAttribute('aria-pressed','false');updateTargetCount();refreshWeights();
   const total=()=>[spelling,meaning,context].reduce((n,x)=>n+Number(x.value),0),questionSummary=el('p',null,{class:'assessment-total'});
@@ -185,12 +190,12 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   advanced.append(el('h3','Vocabulary sampling'),modeControls,pathwayLabel,wordPane,distribution,weightOptions,schedLabel);
   const validation=el('p','',{role:'alert',class:'assessment-validation'}),submit=el('button','Preview test',{type:'submit',class:'assessment-primary'});
   function validate(){validation.textContent='';const fail=message=>{validation.textContent=message;return false;};if(!title.value.trim()||!title.reportValidity())return fail('Enter a test name.');if(!duration.reportValidity()||!count.reportValidity())return fail('Choose a valid question count and time limit.');
-   if(!selectedUnits.size)return fail('Select at least one vocabulary unit.');
+   if(!selectedUnits.size){unitPicker.open=true;return fail('Select at least one vocabulary unit.');}
    if(mode==='automatic'&&cumulative.checked){const weights=[Number(wr.value),Number(wp.value),Number(wo.value)];if(weights.some(x=>!Number.isFinite(x)||x<0)||weights.reduce((a,b)=>a+b,0)!==100||weights.some((w,i)=>w>0&&![...selectedUnits.values()].includes(['recent','previous','older'][i])))return fail('Weights must total 100%, with units assigned to every weighted period.');}
    if(![spelling,meaning,context].every(x=>x.validity.valid&&Number.isInteger(Number(x.value)))||total()<1||total()>100)return fail('Choose between 1 and 100 questions.');
    if(mode==='manual'&&(!wordsKey||[...fixed.keys()].some(id=>!choices.some(b=>b.value===id))))return fail('Some selected vocabulary is outside the current units or pathways, or is still loading.');
    if(mode==='manual'&&fixed.size!==total())return fail('You have selected '+fixed.size+' vocabulary targets but requested '+total()+' questions.');return true;}
-  const nav=el('div',null,{class:'assessment-toolbar assessment-wizard-footer'});nav.append(btn('Cancel',()=>list()),submit);f.classList.add('assessment-simple-builder');f.append(panels[0],panels[1],panels[2],advanced,questionSummary,validation,nav);f.noValidate=true;body.append(f);
+  const nav=el('div',null,{class:'assessment-toolbar assessment-wizard-footer'});nav.append(questionSummary,btn('Cancel',()=>list()),submit);f.classList.add('assessment-simple-builder','assessment-compact-builder');f.append(heading,panels[0],panels[1],panels[2],advanced,validation,nav);f.noValidate=true;body.append(f);
   if(preset){const [name,sp,me,co,mins]=preset;title.value=name;spelling.value=sp;meaning.value=me;context.value=co;duration.value=mins;count.value=sp+me+co;type.value=sp===Number(count.value)?'Spelling':me===Number(count.value)?'Meaning':co===Number(count.value)?'Context':'Mixed';if(name==='Cumulative vocabulary review'){advanced.open=true;cumulative.checked=true;}}
   refreshCount();
   f.onsubmit=async e=>{e.preventDefault();if(!validate())return;
