@@ -509,3 +509,11 @@
 .assessment-teacher .assessment-simple-builder .assessment-stage-questions>label:first-child{grid-column:1/-1}
 }
 }
+
+@media screen {
+.assessment-teacher .assessment-template-grid{display:block;margin:12px 0 20px}
+.assessment-teacher .assessment-template-card{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;border:0;border-bottom:1px solid var(--ac-line);border-radius:0;padding:10px 0;background:transparent;gap:12px}
+.assessment-teacher .assessment-template-card .assessment-template-meta{margin:0;font-weight:400;color:var(--ac-muted)}
+.assessment-teacher .assessment-template-card button{margin:0!important}
+@media(max-width:760px){.assessment-teacher .assessment-template-card{grid-template-columns:minmax(0,1fr) auto}.assessment-teacher .assessment-template-card .assessment-template-meta{grid-row:2;grid-column:1/-1}}
+}
