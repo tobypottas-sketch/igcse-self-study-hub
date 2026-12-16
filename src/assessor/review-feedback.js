@@ -12,12 +12,12 @@ try {
   if (host && profile.role === 'student' && profile.active === true && !profile.must_change_password) {
     const submissionHost = document.createElement('div');
     host.after(submissionHost);
-    const submission = mountWritingSubmission(submissionHost,{client,appKey:'review_writing',getTask:()=>window.reviewWritingFeedbackSource().task,getResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections),allowed:()=>true});
+    const submission = mountWritingSubmission(submissionHost,{client,appKey:'review_writing',getTask:()=>window.reviewWritingFeedbackSource().task,getResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections),allowed:()=>true,retainedTask:()=>reviewTaskText(window.reviewWritingFeedbackSource().task)});
     client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){submission.dispose();submissionHost.remove();}});
     
     if (!STUDENT_FEEDBACK_UI_ENABLED) { host.hidden=true; } else {
     const feedback = mountStudentFeedback(host, {
-      app: 'review', compact: true, getClient: () => client,
+      app: 'review', onVerifiedFeedback: input=>submission.rememberAssessment(input), compact: true, getClient: () => client,
       // Task controls stay locked while a request is running, so it is never cancelled by a task change.
       onBusyChange: busy => window.dispatchEvent(new CustomEvent('review-feedback-busy', { detail: { busy } })),
       getTask: () => { const s = window.reviewWritingFeedbackSource(); return reviewTaskText(s.task); },
@@ -25,7 +25,7 @@ try {
       onRevise: () => document.querySelector('[data-tab="write"]')?.click()
     });
     // A different task makes earlier feedback out of date.
-    window.addEventListener('review-feedback-reset', () => feedback.clear());
+    window.addEventListener('review-feedback-reset', () => { feedback.clear();submission.clearAssessment(); });
     client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') feedback.dispose(); });
     }
   } else if (host && (profile.role === 'teacher' || profile.role === 'admin')) {

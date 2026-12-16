@@ -13,12 +13,12 @@ try {
   if (host && profile.role === 'student' && profile.active === true && !profile.must_change_password) {
     const submissionHost = document.createElement('div');
     host.after(submissionHost);
-    const submission = mountWritingSubmission(submissionHost,{client,appKey:'email_writing',getTask:()=>emailTaskText(window.getConfig()),getResponse:()=>Object.values(window.getDraftSections()).map(v=>String(v??'').trim()).filter(Boolean).join('\n\n'),allowed:()=>true});
+    const submission = mountWritingSubmission(submissionHost,{client,appKey:'email_writing',getTask:()=>emailTaskText(window.getConfig()),getResponse:()=>Object.values(window.getDraftSections()).map(v=>String(v??'').trim()).filter(Boolean).join('\n\n'),allowed:()=>true,retainedResponse:()=>emailResponseText(window.getDraftSections())});
     client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){submission.dispose();submissionHost.remove();}});
     
     if (!STUDENT_FEEDBACK_UI_ENABLED) { host.hidden=true; } else {
     const feedback = mountStudentFeedback(host, {
-      app: 'email', getClient: () => client,
+      app: 'email', onVerifiedFeedback: input=>submission.rememberAssessment(input), getClient: () => client,
       getTask: () => emailTaskText(window.getConfig()),
       getResponse: () => emailResponseText(window.getDraftSections()),
       onRevise: () => window.switchTab('draft')

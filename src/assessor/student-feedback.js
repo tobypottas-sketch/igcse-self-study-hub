@@ -72,7 +72,7 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
 }
 export function mountStudentFeedback(host, options) {
   const doc = host.ownerDocument; const win = doc.defaultView;
-  const { app, getTask, getResponse, getClient, onRevise, onBusyChange, request = requestFeedback, progressOptions = {}, compact = false, label = 'Get My Feedback' } = options;
+  const { app, getTask, getResponse, getClient, onRevise, onBusyChange, onVerifiedFeedback, request = requestFeedback, progressOptions = {}, compact = false, label = 'Get My Feedback' } = options;
   let busy = false, disposed = false, generation = 0, pending = null, count = 0;
   const section = el(doc, 'section', 'student-feedback');
   const title = el(doc, 'h2', 'sf-title', 'Get feedback on your writing');
@@ -104,6 +104,7 @@ export function mountStudentFeedback(host, options) {
       if (disposed || current !== generation) return;
       await progress.succeed();
       if (disposed || current !== generation) return;
+      if(onVerifiedFeedback&&feedback.receipt)onVerifiedFeedback({task,response,receipt:feedback.receipt});
       count++; result.append(renderStudentFeedback(doc, feedback, { onRevise, compact })); say(compact ? '' : 'Your feedback is ready.', 'ok');
     } catch (error) {
       if (disposed || current !== generation || error?.name === 'AbortError') return;

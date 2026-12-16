@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED,createWritingVersionController } from './retention.js';
 export const WRITING_APPS = Object.freeze({review_writing:'Review Writing',email_writing:'Informal Email',essay_writing:'Essay Writing'});
 export function submissionPayload(appKey, task, response) {
   task=String(task??'').trim(); response=String(response??'').trim();
@@ -23,7 +24,7 @@ export async function submitWriting(client, appKey, task, response) {
   const {error}=await client.from('student_writing_submissions').insert(payload);
   if(error)throw error;
 }
-export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,allowed=()=>true}) {
+export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,allowed=()=>true,retainedTask=getTask,retainedResponse=getResponse}) {
   const doc=host.ownerDocument;
   const section=doc.createElement('section');section.className='student-feedback';
   const title=doc.createElement('h2');title.textContent='Submit writing to your teacher';
@@ -32,15 +33,18 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
   const status=doc.createElement('p');status.setAttribute('role','status');
   section.append(title,hint,button,status);host.append(section);
   let busy=false;
+  const retention=createWritingVersionController(client);
   button.addEventListener('click',async()=>{
     if(busy||!allowed())return;
     try {
-      const payload=submissionPayload(appKey,getTask(),getResponse());
+      const task=WRITING_RETENTION_UI_ENABLED?String(retainedTask()??''):getTask(),response=WRITING_RETENTION_UI_ENABLED?String(retainedResponse()??''):getResponse();
+      const payload=submissionPayload(appKey,task,response);
       busy=true;button.disabled=true;status.textContent='Submitting…';
-      await submitWriting(client,payload.app_key,payload.task,payload.response);
+      if(WRITING_RETENTION_UI_ENABLED)await retention.submit({appKey,task,response});
+      else await submitWriting(client,payload.app_key,payload.task,payload.response);
       status.textContent='Submitted successfully. Your teacher can now see this version.';
     }catch(error){status.textContent='Not submitted. '+(error instanceof Error?error.message:'Please try again. Your writing is still here.');}
     finally{busy=false;button.disabled=false;}
   });
-  return {dispose(){section.remove();}};
+  return {rememberAssessment(input){if(WRITING_RETENTION_UI_ENABLED)retention.remember({appKey,...input});},clearAssessment(){if(WRITING_RETENTION_UI_ENABLED)retention.clear();},dispose(){retention.clear();section.remove();}};
 }

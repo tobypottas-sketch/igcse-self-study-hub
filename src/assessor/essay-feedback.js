@@ -25,13 +25,13 @@ try {
     const syncSubmission = () => { submissionHost.hidden = !practiceContext(); }; syncSubmission(); window.addEventListener('essay-feedback-reset',()=>queueMicrotask(syncSubmission));
     if (!STUDENT_FEEDBACK_UI_ENABLED) { host.hidden=true; } else {
     const feedback = mountStudentFeedback(host, {
-      app: 'essay', getClient: () => client,
+      app: 'essay', onVerifiedFeedback: input=>submission.rememberAssessment(input), getClient: () => client,
       getTask: () => { const c = practiceContext(); return c ? essayTaskText(c.task) : ''; },
       getResponse: () => { const c = practiceContext(); return c ? essayResponseText(c.sections) : ''; },
       onRevise: () => window.essayFeedbackRevise?.()
     });
     // A new question, task or mode means any feedback on screen is about something else.
-    window.addEventListener('essay-feedback-reset', () => feedback.clear());
+    window.addEventListener('essay-feedback-reset', () => { feedback.clear();submission.clearAssessment(); });
     client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') feedback.dispose(); });
     host.dataset.ready = '1';   // the page shows the panel only in Practice Mode
     host.dispatchEvent(new CustomEvent('essay-feedback-ready', { bubbles: true }));
