@@ -6,11 +6,11 @@ alter table private.writing_retention_policy add column homework_enabled boolean
 alter table private.writing_retention_policy add constraint writing_homework_requires_retention check(not homework_enabled or enabled);
 -- Preserve the existing emergency retention kill switch: turning it off resets homework too.
 -- Re-enabling retention later cannot silently re-enable writing homework.
-create function private.writing_homework_reset_on_retention_disable() returns trigger language plpgsql set search_path='' as $
+create function private.writing_homework_reset_on_retention_disable() returns trigger language plpgsql set search_path='' as $$
 begin
  if not new.enabled then new.homework_enabled:=false; end if;
  return new;
-end $;
+end $$;
 revoke all on function private.writing_homework_reset_on_retention_disable() from public,anon,authenticated;
 create trigger writing_homework_retention_kill_switch before update of enabled on private.writing_retention_policy
 for each row execute function private.writing_homework_reset_on_retention_disable();
