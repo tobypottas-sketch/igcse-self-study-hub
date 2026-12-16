@@ -114,9 +114,9 @@ test('authenticated teacher and student browser journey using real transport and
 
   await staff.getByLabel('Question count').fill('1');
 
-  await staff.getByRole('button',{name:'Preview test'}).click();
-  await staff.getByRole('button',{name:'Confirm moderated form'}).click();
-  await staff.getByRole('dialog').getByRole('button',{name:'Confirm moderated form',exact:true}).click();
+  await staff.getByRole('button',{name:'Review test'}).click();
+  await staff.getByRole('button',{name:'Confirm test'}).click();
+  await staff.getByRole('dialog').getByRole('button',{name:'Confirm test',exact:true}).click();
   await staff.getByRole('button',{name:'Start assessment'}).click();
   await staff.getByRole('dialog').getByRole('button',{name:'Start assessment',exact:true}).click();
   await staff.getByRole('button',{name:'Close assessment'}).waitFor();
@@ -205,8 +205,8 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByLabel('Question count').fill('1');
 
   await page.screenshot({path:dir+'/builder-review-desktop.png',fullPage:true});
-  await page.getByRole('button',{name:'Preview test'}).click();
-  await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.getByRole('button',{name:'Review test'}).click();
+  await page.getByRole('button',{name:'Confirm test'}).waitFor();
   await page.screenshot({path:dir+'/teacher-moderation-desktop.png',fullPage:true});
   await page.getByText('Test settings',{exact:true}).click();
   await page.getByLabel('Edit title').fill('Parity spelling edited');
@@ -216,8 +216,8 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Set evidence phase'}).click();
   await page.getByText('Evidence phase saved.',{exact:true}).waitFor();
   const teacherWord=(await page.locator('.assessment-question strong').first().textContent()).replace(/^\d+\. /,'');
-  await page.getByRole('button',{name:'Confirm moderated form'}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Confirm moderated form',exact:true}).click();
+  await page.getByRole('button',{name:'Confirm test'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Confirm test',exact:true}).click();
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Start assessment',exact:true}).click();
   await page.getByRole('button',{name:'Close assessment'}).waitFor();
@@ -239,7 +239,9 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Teacher workspace'}).click();
   const actionsMenu=page.locator('.assessment-actions').first();await actionsMenu.locator('summary').click();assert.equal(await actionsMenu.getAttribute('open'),'');await page.getByRole('heading',{name:'Teacher workspace',exact:true}).click();assert.equal(await actionsMenu.getAttribute('open'),null);
   await page.getByRole('button',{name:'Monitor participation',exact:true}).click();
-  await page.getByText(/3 eligible · 1 submitted/).waitFor();
+  await page.getByText('3 eligible',{exact:true}).waitFor();
+  await page.locator('.assessment-participation-count[data-state=submitted] strong').filter({hasText:/^1$/}).waitFor();
+  assert.equal(await page.locator('.assessment-report-overview,.assessment-moderation-summary').count(),0);
   await page.screenshot({path:dir+'/teacher-monitoring-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'Close assessment'}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Close assessment',exact:true}).click();
@@ -255,13 +257,13 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
   await page.getByText('Edit question 1',{exact:true}).click();
   await page.getByRole('button',{name:'Save item'}).first().click();
-  await page.getByRole('button',{name:'Confirm moderated form'}).waitFor();
+  await page.getByRole('button',{name:'Confirm test'}).waitFor();
   await page.getByRole('button',{name:'Save as template'}).click();
   await page.getByRole('heading',{name:'Assessment templates'}).waitFor();
   await page.getByRole('button',{name:'Edit template'}).click();
   await page.getByText('Test settings',{exact:true}).click();
   await page.getByRole('button',{name:'Save draft changes'}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Confirm moderated form'}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'Confirm test'}).count(),0);
   await page.getByRole('button',{name:'All assessments'}).click();
   await page.getByRole('button',{name:'Student experience'}).click();
   await page.getByRole('button',{name:/Parity spelling edited · Submitted/}).click();
@@ -300,7 +302,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByLabel('Use cumulative weighting').check();
   await page.getByLabel('Recent weight',{exact:true}).fill('90');
 
-  await page.getByRole('button',{name:'Preview test'}).click();
+  await page.getByRole('button',{name:'Review test'}).click();
   await page.getByText('Weights must total 100%, with units assigned to every weighted period.').waitFor();
   await page.getByLabel('Recent weight',{exact:true}).fill('100');
 
@@ -313,15 +315,15 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByLabel('Context questions').fill('1');
   await page.screenshot({path:dir+'/builder-questions-desktop.png',fullPage:true});
 
-  await page.getByRole('button',{name:'Preview test'}).click();
+  await page.getByRole('button',{name:'Review test'}).click();
   await page.getByRole('heading',{name:'Parity mixed'}).waitFor();
   assert.equal(await page.locator('.assessment-moderation-item').count(),3);
   for(let ordinal=1;ordinal<=3;ordinal++){const editor=page.getByText('Edit question '+ordinal,{exact:true});await editor.click();await page.locator('.assessment-moderation-item').nth(ordinal-1).getByRole('button',{name:'Save item'}).waitFor();await editor.click();}
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:dir+'/teacher-mixed-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-  await page.getByRole('button',{name:'Confirm moderated form'}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Confirm moderated form',exact:true}).click();
+  await page.getByRole('button',{name:'Confirm test'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Confirm test',exact:true}).click();
   await page.getByRole('button',{name:'Start assessment'}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Start assessment',exact:true}).click();
   await page.getByText('Assessment unavailable. Check permissions, connection and content selection, then retry.',{exact:true}).waitFor();
@@ -344,7 +346,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   for(const label of ['Spelling questions','Meaning questions','Context questions'])await page.getByLabel(label,{exact:true}).fill('1');
 
   await page.screenshot({path:dir+'/manual-mixed-review-mobile.png',fullPage:true});
-  await page.getByRole('button',{name:'Preview test'}).click();
+  await page.getByRole('button',{name:'Review test'}).click();
   await page.getByRole('heading',{name:'Manual mixed verified'}).waitFor();
   assert.equal(await page.locator('.assessment-moderation-item').count(),3);
   const manualKeys=JSON.parse(sql(`select jsonb_agg(i.occurrence_key) from assessment_candidate.items i join assessment_candidate.sessions s on s.id=i.session_id where s.sandbox_owner='${administrator.id}' and s.title='Manual mixed verified'`));
@@ -372,7 +374,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await released.getByRole('button',{name:'Archive assessment'}).click();
   await page.screenshot({path:dir+'/archive-confirmation-mobile.png',fullPage:true});
   await page.getByRole('dialog').getByRole('button',{name:'Archive assessment'}).click();
-  await page.getByText('Status: Archived',{exact:true}).waitFor();
+  await page.locator('.assessment-report-state').filter({hasText:/^Archived$/}).waitFor();
   await page.screenshot({path:dir+'/archived-results-mobile.png',fullPage:true});
   await page.getByText('1 / 1',{exact:true}).waitFor();
   await page.getByRole('button',{name:'All assessments'}).click();

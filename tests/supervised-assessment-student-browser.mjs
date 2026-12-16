@@ -37,7 +37,7 @@ try{
   await teacher.getByRole('button',{name:'Templates',exact:true}).click();
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).waitFor();await capture('01-templates');
   await teacher.getByRole('button',{name:'Use Quick spelling test'}).click();
-  await teacher.getByRole('button',{name:'Preview test'}).waitFor();
+  await teacher.getByRole('button',{name:'Review test'}).waitFor();
   const picker=teacher.locator('.assessment-unit-picker');
   assert.equal(await picker.getAttribute('open'),null);
   assert.equal(await teacher.getByRole('button',{name:'Unit 4 · Transport'}).isVisible(),false);
@@ -78,7 +78,7 @@ try{
   await capture('03-vocabulary');
 
 
-  await teacher.getByRole('button',{name:'Preview test'}).click();
+  await teacher.getByRole('button',{name:'Review test'}).click();
   await teacher.getByRole('alert').filter({hasText:'You have selected 3 vocabulary targets but requested 10 questions'}).waitFor();
   await capture('03b-invalid-questions');
 
@@ -98,8 +98,13 @@ try{
 
 
   await capture('03d-review');
-  await teacher.getByRole('button',{name:'Preview test'}).click();
-  await teacher.getByRole('heading',{name:'Private teacher question list'}).waitFor();await capture('04-moderation');
+  await teacher.getByRole('button',{name:'Review test'}).click();
+  await teacher.getByRole('heading',{name:'Review questions'}).waitFor();
+  assert.equal(await teacher.getByRole('button',{name:'Confirm test',exact:true}).count(),1);
+  assert.equal(await teacher.locator('.assessment-report-overview,.assessment-moderation-summary').count(),0);
+  assert.ok(await teacher.locator('.assessment-moderation-item').first().evaluate(n=>n.getBoundingClientRect().height)<= (width>=768?110:190),'compact question row');
+  assert.ok(await teacher.getByRole('button',{name:'Confirm test',exact:true}).evaluate(n=>n.getBoundingClientRect().top<innerHeight),'primary action above fold');
+  await capture('04-moderation');
   const automaticPayload=await teacher.evaluate(()=>window.syntheticCreatePayload);assert.equal(automaticPayload.benchmark,null);assert.deepEqual(automaticPayload.counts,{spelling:10,meaning:0,context:0});
   await teacher.getByRole('button',{name:'All assessments'}).click();
   await teacher.getByRole('button',{name:'New test'}).click();
@@ -121,8 +126,8 @@ try{
   for(const label of ['Spelling questions','Meaning questions','Context questions'])await teacher.getByLabel(label,{exact:true}).fill('1');
 
   await capture('04a-manual-mixed-review');
-  await teacher.getByRole('button',{name:'Preview test'}).click();
-  await teacher.getByRole('heading',{name:'Private teacher question list'}).waitFor();
+  await teacher.getByRole('button',{name:'Review test'}).click();
+  await teacher.getByRole('heading',{name:'Review questions'}).waitFor();
   const manualPayload=await teacher.evaluate(()=>window.syntheticCreatePayload);assert.deepEqual(manualPayload.counts,{spelling:1,meaning:1,context:1});assert.deepEqual(manualPayload.benchmark,['t1','t2','t5']);assert.deepEqual(manualPayload.pathway,['meaning','context']);
   await teacher.getByRole('button',{name:'All assessments'}).click();
   await teacher.getByRole('button',{name:'Results',exact:true}).click();
