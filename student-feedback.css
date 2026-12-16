@@ -10,7 +10,7 @@
 .sf-consent { display: flex; gap: .6rem; align-items: flex-start; margin: 0 0 1rem; cursor: pointer; }
 .sf-consent input { flex: 0 0 auto; width: 20px; height: 20px; margin: .2rem 0 0; accent-color: #147e80; }
 .sf-button { appearance: none; border: 0; border-radius: 12px; padding: .8rem 1.3rem; min-height: 48px; font: inherit; font-weight: 800; color: #fff; cursor: pointer; background: linear-gradient(135deg, var(--c-teal, #137e80), var(--c-teal-2, #25aeb6) 48%, #3f6fd8); box-shadow: 0 6px 16px rgba(19, 126, 128, .25); }
-.sf-button:hover:not(:disabled) { filter: brightness(1.05); }
+@media (hover: hover) and (pointer: fine) { .sf-button:hover:not(:active):not(:disabled):not([aria-disabled="true"]) { filter: brightness(1.05); } }
 .sf-button:focus-visible, .sf-consent input:focus-visible, .sf-privacy summary:focus-visible { outline: 3px solid #173852; outline-offset: 2px; }
 .sf-button:disabled { opacity: .65; cursor: progress; }
 .sf-button--ghost { background: #fff; color: var(--c-teal-dark, #0e5f61); border: 2px solid var(--c-teal, #137e80); box-shadow: none; }
