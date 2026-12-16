@@ -23,7 +23,10 @@ for(const mode of ['mouse','touch','reduced'])test('shared buttons: '+mode,{skip
   if(mode==='touch'){
     assert.equal(await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches),false);
     await button.tap();assert.equal(await page.evaluate(()=>window.clicks),1);
-    await page.waitForTimeout(180); assert.equal(await transform(button),'none');
+    // Chromium emulates a short native touch :active hold after tap; measure release once it clears.
+    await page.waitForFunction(()=>!document.querySelector('button').matches(':active'),{},{timeout:1000});
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('button')).transform==='none',{},{timeout:500});
+    await shot('released');
   }else{
     await button.hover();await page.waitForTimeout(180);
     const b=await button.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
