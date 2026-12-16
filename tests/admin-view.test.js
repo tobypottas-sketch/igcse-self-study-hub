@@ -142,3 +142,20 @@ test('class roster displays comma-containing imported names as single entries wi
   for(const name of names) assert.ok(target.innerHTML.includes('<li data-student-id="s'+names.indexOf(name)+'">'+name+'</li>'), name+' should be one entry');
   assert.doesNotMatch(target.innerHTML, /<p class="muted">PAN, Chenghao/);
 });
+
+test('administration tabs contain only platform management; existing activity route remains accessible', () => {
+  const target=root();
+  renderAdmin(target,{profile:{role:'admin'},section:'accounts'});
+  assert.match(target.innerHTML,/<h1>Administration<\/h1>/);
+  const nav=target.innerHTML.match(/<nav class="admin-tabs"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.doesNotMatch(nav,/admin-section-activity/);
+  for(const section of ['accounts','classes','import'])assert.match(nav,new RegExp('admin-section-'+section));
+  assert.match(target.innerHTML,/data-action="admin-section-activity">Activity &amp; merits/);
+  renderAdmin(target,{profile:{role:'admin'},section:'activity'});
+  assert.match(target.innerHTML,/<h1>Activity &amp; merits<\/h1>/);
+  assert.doesNotMatch(target.innerHTML,/<nav class="admin-tabs"/);
+  assert.match(target.innerHTML,/data-action="admin">Administration/);
+  renderAdmin(target,{profile:{role:'teacher'},section:'accounts'});
+  assert.match(target.innerHTML,/<h1>Activity &amp; merits<\/h1>/);
+  assert.doesNotMatch(target.innerHTML,/data-action="admin">Administration|admin-section-accounts/);
+});

@@ -1,7 +1,8 @@
 import { SCHOOL_TIME_ZONE } from '../reporting/periods.js';
 import { escapeHtml } from './html.js';
 
-const adminSections = [['activity','Activity'],['accounts','Accounts'],['classes','Classes'],['import','Bulk Import']];
+const administrationSections = [['accounts','Accounts'],['classes','Classes'],['import','Bulk Import']];
+const activitySection = ['activity','Activity & merits'];
 const option = (value, label) => `<option value="${escapeHtml(value)}">${escapeHtml(label)}</option>`;
 const notice = model => model.notice ? `<div class="notice" role="status">${escapeHtml(model.notice)}</div>` : '';
 const pathwayLabels = { meaning:'Meaning', context:'Context', word_families:'Word Families', paraphrasing:'Paraphrasing', precision_use:'Precision & Use', spelling_recall:'Spelling & Recall' };
@@ -166,11 +167,14 @@ function renderActivity(model) {
 
 export function renderAdmin(root, model) {
   const profile = model?.profile ?? {};
-  const isStaff = ['admin','teacher'].includes(profile.role);
-  const sections = profile.role === 'admin' ? adminSections : [['activity','Activity']];
+  const isAdmin = profile.role === 'admin';
+  const sections = isAdmin ? [activitySection, ...administrationSections] : [activitySection];
   const section = sections.some(([key]) => key === model?.section) ? model.section : 'activity';
-  const tabs = sections.map(([key,label]) => `<button class="admin-tab" data-action="admin-section-${key}"${section === key ? ' aria-current="page"' : ''}>${label}${key === 'activity' && model.activityDashboard?.pendingMerits ? ` <span class="admin-status is-active">${escapeHtml(model.activityDashboard.pendingMerits)}</span>` : ''}</button>`).join('');
+  const activity = section === 'activity';
+  const tabs = activity ? '' : `<nav class="admin-tabs" aria-label="Administration sections">${administrationSections.map(([key,label]) => `<button class="admin-tab" data-action="admin-section-${key}"${section === key ? ' aria-current="page"' : ''}>${label}</button>`).join('')}</nav>`;
+  // Keep the existing activity action and permissions; analytics is not an administration tab.
+  const crossLink = !isAdmin ? '' : activity ? '<button class="button button--ghost" data-action="admin">Administration</button>' : `<button class="button button--ghost" data-action="admin-section-activity">Activity &amp; merits${model.activityDashboard?.pendingMerits ? ` (${escapeHtml(model.activityDashboard.pendingMerits)})` : ''}</button>`;
   const content = section === 'activity' ? renderActivity(model ?? {}) : section === 'accounts' ? renderAccounts(model ?? {}) : section === 'classes' ? renderClasses(model ?? {}) : renderImport(model ?? {});
-  root.innerHTML = `<section class="shell admin-shell"><header class="admin-header"><div><p class="eyebrow">iGCSE Self-Study Hub</p><h1>Staff administration</h1><p class="admin-subtitle">Signed in as ${escapeHtml(profile.display_name ?? 'Staff')}</p></div><button class="button button--ghost" data-action="admin-back">Back to Hub</button></header><nav class="admin-tabs" aria-label="Staff administration sections">${tabs}</nav><section class="admin-panel" data-admin-section="${escapeHtml(section)}">${content}</section></section>`;
+  root.innerHTML = `<section class="shell admin-shell"><header class="admin-header"><div><p class="eyebrow">iGCSE Self-Study Hub</p><h1>${activity ? 'Activity &amp; merits' : 'Administration'}</h1><p class="admin-subtitle">Signed in as ${escapeHtml(profile.display_name ?? 'Staff')}</p></div><div class="admin-actions">${crossLink}<button class="button button--ghost" data-action="admin-back">Back to Hub</button></div></header>${tabs}<section class="admin-panel" data-admin-section="${escapeHtml(section)}">${content}</section></section>`;
   if (section === 'activity' && model?.selectedStudentId) root.ownerDocument?.defaultView?.scrollTo?.(0,0);
 }

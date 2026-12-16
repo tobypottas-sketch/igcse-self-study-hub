@@ -39,3 +39,25 @@ browserTest('activity detail keeps every section and its actions', async () => {
     assert.deepEqual(demo.errors(), []);
   } finally { await demo.close(); }
 });
+
+for(const width of [390,768,1440])browserTest(`Administration separation, retained access and responsive header at ${width}px`,async()=>{
+ const demo=await openActivityDemo({root,width});
+ try{
+  const {page}=demo;
+  await page.evaluate(async()=>{const {renderAdmin}=await import('/src/views/admin.js');const base={profile:{role:'admin',display_name:'Synthetic Admin'},accounts:[],classes:[]};const show=section=>renderAdmin(document.querySelector('#app'),{...base,section});show('accounts');document.querySelector('#app').addEventListener('click',event=>{const action=event.target.closest('[data-action]')?.dataset.action;if(action==='admin')show('accounts');else if(action?.startsWith('admin-section-'))show(action.slice('admin-section-'.length));});});
+  await page.getByRole('heading',{name:'Administration',exact:true}).waitFor();
+  const nav=page.getByRole('navigation',{name:'Administration sections'});
+  assert.equal(await nav.getByRole('button').count(),3);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await nav.getByRole('button',{name:'Classes',exact:true}).click();
+  assert.equal(await page.locator('[data-admin-section="classes"]').count(),1);
+  await nav.getByRole('button',{name:'Bulk Import',exact:true}).click();
+  assert.equal(await page.locator('[data-admin-section="import"]').count(),1);
+  await page.getByRole('button',{name:'Activity & merits'}).click();
+  assert.equal(await nav.count(),0);
+  await page.getByRole('heading',{name:'Activity & merits',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Administration',exact:true}).click();
+  await page.getByRole('heading',{name:'Administration',exact:true}).waitFor();
+  assert.deepEqual(demo.errors(),[]);
+ }finally{await demo.close();}
+});
