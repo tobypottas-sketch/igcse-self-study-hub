@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import {mkdir} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {findChromium,loadPlaywright,serve} from './helpers/pathway-geometry-harness.mjs';
+const root=fileURLToPath(new URL('..',import.meta.url)),pw=loadPlaywright(),executablePath=await findChromium(),evidence=process.env.CYCLE_EVIDENCE_DIR;
+if(evidence)await mkdir(evidence,{recursive:true});
+const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><div id="app"></div><script type="module">
+import {mountAssessmentTeacher} from '/src/assessment/teacher-view.js';
+const drafts=[{id:'a',title:'Baseline draft',state:'draft'},{id:'b',title:'Follow-up draft',state:'draft'},{id:'c',title:'Delayed draft',state:'draft'}];
+let cycles=[];window.calls=[];
+const invoke=async p=>{calls.push(p);if(p.action==='list')return drafts;if(p.action==='impact')return {forms:[],comparisons:[],labels:[],retentionByObservedGap:[],studentSeries:[],retentionByUnit:[],limitations:[]};if(p.action==='cycles')return cycles;if(p.action==='create-cycle'){cycles=[{id:'cycle',title:'Baseline draft',practicePlan:p.practicePlan}];return 'cycle';}if(p.action==='cycle-report')return {synthetic:true,status:'available',forms:[{phase:'baseline',completed:1,eligible:2,incomplete:0,notStarted:1,average:0},{phase:'followup',completed:1,eligible:2,incomplete:0,notStarted:1,average:50},{phase:'delayed',completed:1,eligible:2,incomplete:0,notStarted:1,average:0}],comparison:{paired:1,missing:1,baselineAverage:0,followupAverage:50,changePercentagePoints:50},delayedComparison:{paired:1,missing:1,baselineAverage:50,followupAverage:0,changePercentagePoints:-50},limitations:['Synthetic only'],formRelationship:'teacher-moderated forms',delayedGapDays:7.5};throw Error('Unexpected '+p.action);};
+mountAssessmentTeacher(document.querySelector('#app'),{invoke,classes:[{id:'sandbox',className:'Synthetic class'}],sandbox:!location.search.includes('real')});
+</script>`;
+for(const width of [390,1440])test('moderated cycle browser '+width,{skip:!pw||!executablePath},async()=>{
+ const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
+ try{
+ const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});await page.route('**/cycle-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture}));
+ await page.goto(origin+'/cycle-fixture');await page.getByRole('button',{name:'Results',exact:true}).click();await page.getByRole('button',{name:'Educational impact',exact:true}).click();await page.getByRole('button',{name:'Moderated assessment cycles',exact:true}).click();
+ await page.getByLabel('Baseline draft',{exact:true}).selectOption('a');await page.getByLabel('Follow-up draft',{exact:true}).selectOption('b');await page.getByLabel('Delayed draft',{exact:true}).selectOption('c');
+ await page.getByLabel('Targeted practice plan').fill('Practise target vocabulary');await page.getByLabel('Moderation note').fill('Same sense coverage, duration and difficulty');
+ if(evidence)await page.screenshot({path:path.join(evidence,width+'-registration.png'),fullPage:true});
+ await page.getByRole('button',{name:'Register cycle'}).click();await page.getByRole('button',{name:'Baseline draft',exact:true}).click();await page.getByText('Matched descriptive comparison').waitFor();
+ assert.equal(await page.getByText(/-50.0 percentage points/).count(),1);assert.equal(await page.evaluate(()=>calls.filter(x=>x.action==='create-cycle').length),1);
+ if(evidence)await page.screenshot({path:path.join(evidence,width+'-report.png'),fullPage:true});
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Export aggregate CSV'}).click();assert.equal((await dl).suggestedFilename(),'synthetic-moderated-cycle.csv');
+ await page.goto(origin+'/cycle-fixture?real');await page.getByRole('button',{name:'Results',exact:true}).click();await page.getByRole('button',{name:'Educational impact',exact:true}).click();await page.getByRole('heading',{name:'Educational Impact'}).waitFor();assert.equal(await page.getByRole('button',{name:'Moderated assessment cycles'}).count(),0);
+ }finally{await browser.close();server.close();}
+});

@@ -1,3 +1,4 @@
+import {summarizeModeratedCycle} from './supervised-assessment-cycle.js';
 import {summarizeSupervisedImpact} from './supervised-assessment-impact.js';
 import {resolveAssessmentDraft,pathwayOccurrenceKeys} from './supervised-assessment-catalogue.js';
 // Candidate transport; not deployed. Only server-side identity is passed to RPCs.
@@ -83,6 +84,18 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
      const allowed=await pathwayOccurrenceKeys(adminClient,body.units,body.pathway);
      return reply(200,result.data.filter(r=>r.vocabulary_items?.status==='live'&&(!allowed||allowed.has(r.occurrence_id))).map(r=>({id:r.occurrence_id,unit:r.unit_number,term:r.vocabulary_items.term})));
     }
+    case 'create-cycle':
+     if(!keys(body,['action','classId','baselineId','followupId','delayedId','practicePlan','moderationNote','minDays','maxDays'])||
+       ![body.classId,body.baselineId,body.followupId,body.delayedId].every(uuid)||
+       new Set([body.baselineId,body.followupId,body.delayedId]).size!==3||
+       [body.practicePlan,body.moderationNote].some(v=>typeof v!=='string'||!v.trim()||v.length>1000)||
+       !Number.isInteger(body.minDays)||!Number.isInteger(body.maxDays)||body.minDays<1||body.maxDays<body.minDays||body.maxDays>365)break;
+     if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
+     rpc='create_cycle';Object.assign(args,{p_class:body.classId,p_baseline:body.baselineId,p_followup:body.followupId,p_delayed:body.delayedId,p_plan:body.practicePlan,p_moderation:body.moderationNote,p_min:body.minDays,p_max:body.maxDays});break;
+    case 'cycles': case 'cycle-report':
+     if(!keys(body,body.action==='cycles'?['action','classId']:['action','classId','cycleId'])||!uuid(body.classId)||(body.action==='cycle-report'&&!uuid(body.cycleId)))break;
+     if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
+     rpc=body.action==='cycles'?'cycles':'cycle_report';args.p_class=body.classId;if(rpc==='cycle_report')args.p_cycle=body.cycleId;break;
     case 'impact':
      if(!keys(body,['action','classId','start','end'])||!uuid(body.classId)||[body.start,body.end].some(v=>v!=null&&(typeof v!=='string'||!Number.isFinite(Date.parse(v))))||(body.start&&body.end&&Date.parse(body.start)>=Date.parse(body.end)))break;
      rpc='impact';Object.assign(args,{p_class:body.classId,p_start:body.start??null,p_end:body.end??null});break;
@@ -124,7 +137,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
    if(sandboxOnly&&!['sandbox_init','sandbox_classes'].includes(rpc)){
-    if(['list','create','impact','sandbox_student_list'].includes(rpc)){
+    if(['list','create','impact','sandbox_student_list','create_cycle','cycles','cycle_report'].includes(rpc)){
      if(!await sandboxClass(args.p_class))return reply(403,{error:'ACCESS_DENIED'});
     }else{
      if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact','edit','edit_item','phase','copy','delete_draft','schedule','cancel_ready'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
@@ -142,6 +155,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
     return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
    }
+   if(rpc==='cycle_report')return reply(200,{synthetic:true,...summarizeModeratedCycle(result.data)});
    if(rpc==='sandbox_impact')return reply(200,{synthetic:true,...summarizeSupervisedImpact(result.data)});
    if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});
    return reply(200,result.data);

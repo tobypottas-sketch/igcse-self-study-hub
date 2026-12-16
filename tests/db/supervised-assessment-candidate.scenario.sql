@@ -185,3 +185,31 @@ begin
  begin perform public.assessment_candidate_manage(a,r,'live'); raise exception 'cancelled start succeeded'; exception when others then if sqlerrm<>'ARCHIVED' then raise; end if; end;
  if not exists(select 1 from assessment_candidate.eligibility where session_id=r) then raise exception 'cancel erased eligibility'; end if;
 end $$;
+
+\i docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql
+do $$
+declare a uuid:=gen_random_uuid(); other uuid:=gen_random_uuid(); c uuid; b uuid; f uuid; d uuid; cycle uuid; learner uuid; q uuid; r jsonb; formid uuid;
+begin
+ insert into profiles values(a,true,'admin',false,'Synthetic owner'),(other,true,'admin',false,'Synthetic outsider');
+ c:=(public.assessment_candidate_sandbox_classes(a)->0->>'id')::uuid;
+ learner:=(select id from assessment_candidate.sandbox_learners where class_id=c order by label limit 1);
+ b:=public.assessment_candidate_create(a,c,'Baseline',120,'[{"type":"spelling","occurrenceKey":"test","catalogueVersion":"v1","accepted":["honour"],"prompt":"Word 1","teacherWord":"honour"}]');
+ f:=public.assessment_candidate_copy(a,b,null);
+ d:=public.assessment_candidate_copy(a,b,null);
+ cycle:=public.assessment_candidate_create_cycle(a,c,b,f,d,'Practice target sense','Moderated equivalent coverage and time',7,14);
+ if jsonb_array_length(public.assessment_candidate_cycles(a,c))<>1 then raise exception 'cycle missing'; end if;
+ begin perform public.assessment_candidate_cycle_report(other,c,cycle);raise exception 'foreign cycle accessible';exception when others then if sqlerrm<>'ACCESS_DENIED' then raise;end if;end;
+ foreach formid in array array[b,f,d] loop
+  perform public.assessment_candidate_manage(a,formid,'ready');
+  perform public.assessment_candidate_manage(a,formid,'live');
+  r:=public.assessment_candidate_student(learner,formid,true);
+  q:=(r->'questions'->0->>'id')::uuid;
+  perform public.assessment_candidate_save(learner,formid,q,case when formid=b then 'incorrect' else 'honour' end,1);
+  perform public.assessment_candidate_submit(learner,formid,gen_random_uuid());
+  perform public.assessment_candidate_manage(a,formid,'closed');
+  perform public.assessment_candidate_manage(a,formid,'released');
+ end loop;
+ r:=public.assessment_candidate_cycle_report(a,c,cycle);
+ if jsonb_array_length(r->'forms')<>3 or not exists(select 1 from jsonb_array_elements(r->'attempts') x where x->>'formId'=b::text and x->>'score'='0') then raise exception 'cycle released evidence missing';end if;
+ if exists(select 1 from assessment_candidate.approved_classes where class_id=c) then raise exception 'sandbox class activated';end if;
+end $$;
