@@ -9,6 +9,7 @@ on:
       - 'tests/supervised-assessment-cycle.test.mjs'
       - 'tests/supervised-assessment-cycle-browser.test.mjs'
       - 'src/assessment/teacher-view.js'
+      - '.github/workflows/moderated-sandbox-cycle.yml'
 jobs:
   cycle:
     runs-on: ubuntu-latest
@@ -35,9 +36,21 @@ jobs:
           PGDATABASE: postgres
           PGUSER: postgres
           PGPASSWORD: synthetic
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: CYCLE_EVIDENCE_DIR=cycle-evidence node --test tests/supervised-assessment-cycle-browser.test.mjs
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
+      - run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          CYCLE_EVIDENCE_DIR=cycle-evidence node --test tests/supervised-assessment-cycle-browser.test.mjs | tee /tmp/cycle-browser.log
+          grep -Fx '# skipped 0' /tmp/cycle-browser.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
