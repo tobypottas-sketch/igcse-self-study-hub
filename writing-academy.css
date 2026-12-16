@@ -978,3 +978,21 @@
   max-width: 240px;
  }
 }
+
+/* Momentary tactile response for actual interactive controls, not passive cards. */
+#writingAcademy :is(button,summary,a[href],[role="button"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden])) {
+  transition: scale 110ms ease, filter 110ms ease;
+}
+#writingAcademy :is(button,summary,a[href],[role="button"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden])):active {
+  filter: brightness(.9);
+}
+#writingAcademy :is(button:not(.wa-phrase,.wa-explore-sentence),summary,a.wa-primary,a.wa-path,a.wa-tool-link,[role="button"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden])):active {
+  scale: .975;
+}
+#writingAcademy :is(button,summary,a[href],[role="button"]):focus-visible {
+  outline: 3px solid #3978da; outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #writingAcademy :is(button,summary,a[href],[role="button"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden])) { transition: none; }
+  #writingAcademy :is(button,summary,a[href],[role="button"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden])):active { scale: none; }
+}
