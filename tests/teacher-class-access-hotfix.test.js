@@ -12,14 +12,15 @@ test('teacher home has Student Progress and no schoolwide account administration
  assert.equal(model.showActivityControls,true);
  assert.equal(model.showStaffTools,true);
  const root={innerHTML:''};renderHome(root,teacher,[]);
- assert.doesNotMatch(root.innerHTML,/Manage accounts/);
+ assert.doesNotMatch(root.innerHTML,/data-action="admin"|>Administration</);
  assert.match(root.innerHTML,/data-action="student-progress"/);
  assert.match(root.innerHTML,/Writing assessor/);
 });
 test('admin retains account management',()=>{
  const admin={role:'admin',display_name:'Admin',active:true};
  const root={innerHTML:''};renderHome(root,admin,[]);
- assert.match(root.innerHTML,/Manage accounts/);
+ assert.match(root.innerHTML,/data-action="admin"/);
+ assert.match(root.innerHTML,/Administration/);
  assert.equal(buildHomeModel(admin,[]).showAdminControls,true);
 });
 test('forced classes section falls back to scoped activity for teacher',()=>{
@@ -27,7 +28,9 @@ test('forced classes section falls back to scoped activity for teacher',()=>{
  renderAdmin(root,{profile:{role:'teacher',display_name:'Colleague'},section:'classes',
    classes:[{id:'foreign',className:'Foreign Class',active:true,students:[],teachers:[]}]});
  assert.doesNotMatch(root.innerHTML,/admin-section-classes|admin-section-accounts|admin-section-import|Foreign Class|admin-create-class/);
- assert.match(root.innerHTML,/admin-section-activity/);
+ assert.match(root.innerHTML,/data-admin-section="activity"/);
+ assert.match(root.innerHTML,/<h1>Activity &amp; merits<\/h1>/);
+ assert.doesNotMatch(root.innerHTML,/data-action="admin"/);
 });
 test('frontend rejects teacher administration requests even when synthetic controls are clicked',()=>{
  const app=source('src/app.js');
