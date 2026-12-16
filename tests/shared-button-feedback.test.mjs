@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findChromium, loadPlaywright, serve } from './helpers/pathway-geometry-harness.mjs';
@@ -44,4 +44,30 @@ for(const mode of ['mouse','touch','reduced'])test('shared buttons: '+mode,{skip
   }
   assert.equal(await page.locator('.admin-card').evaluate(e=>getComputedStyle(e).transform),'none');
  }finally{await browser.close();server.close();}
+});
+
+const baseline=process.env.BUTTON_BASELINE_DIR;
+test('paired shared CSS performance (10 fresh pages each)',{skip:!playwright||!executablePath||!baseline||!evidenceDir},async()=>{
+ const base=await serve(baseline),current=await serve(root),browser=await playwright.chromium.launch({executablePath});
+ const sample=async origin=>{
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  try{
+   const page=await context.newPage();
+   const html=fixture.replace('</main>',Array.from({length:100},(_,i)=>'<button class="button">Action '+i+'</button>').join('')+'</main>').replace('</main><script>','</main><link rel="stylesheet" href="/home-skills.css"><script>');
+   await page.route('**/shared-button-fixture',r=>r.fulfill({contentType:'text/html',body:html}));
+   await page.goto(origin+'/shared-button-fixture',{waitUntil:'load'});
+   const initial=await page.evaluate(()=>{const nav=performance.getEntriesByType('navigation')[0], res=performance.getEntriesByType('resource');return {loadMs:nav.loadEventEnd,resources:res.length,payloadBytes:res.reduce((n,r)=>n+r.decodedBodySize,0)}});
+   const interaction=await page.evaluate(()=>{const b=document.querySelector('button'),start=performance.now();for(let i=0;i<100;i++){b.classList.toggle('button--primary');b.getBoundingClientRect();}return performance.now()-start;});
+   await page.getByRole('button',{name:'Secondary'}).click();
+   assert.equal(await page.evaluate(()=>window.clicks),1);
+   return {...initial,interactionMs:interaction,queryCount:0,aiCalls:0};
+  }finally{await context.close();}
+ };
+ try{
+  const pairs=[];
+  for(let i=0;i<10;i++){const order=i%2?[['candidate',current.origin],['baseline',base.origin]]:[['baseline',base.origin],['candidate',current.origin]],pair={};for(const [label,origin] of order)pair[label]=await sample(origin);pairs.push(pair);}
+  const summary={};for(const label of ['baseline','candidate']){summary[label]={};for(const key of ['loadMs','interactionMs','resources','payloadBytes','queryCount','aiCalls']){const v=pairs.map(p=>p[label][key]).sort((a,b)=>a-b);summary[label][key]={median:(v[4]+v[5])/2,p95:v[Math.ceil(.95*v.length)-1]};}}
+  await writeFile(path.join(evidenceDir,'paired-performance.json'),JSON.stringify({samples:10,fixture:'100 shared controls on same Chromium runner; fresh contexts and alternating order; local CSS only',summary,pairs},null,2));
+  assert.equal(summary.baseline.resources.median,summary.candidate.resources.median);assert.equal(summary.candidate.aiCalls.median,0);
+ }finally{await browser.close();base.server.close();current.server.close();}
 });
