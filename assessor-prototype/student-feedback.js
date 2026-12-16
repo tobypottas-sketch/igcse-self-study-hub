@@ -1,3 +1,4 @@
+import { issueWritingReceipt } from './writing-receipt.js';
 import { studentCoach } from './clear-errors.js';
 import { AssessmentError, ValidationFailure, response, configuration, verifyAccount, zeroCounts, runPipeline } from './staff-assessment.js';
 // Student writing feedback: a separate, authenticated route that reuses the teacher pipeline but never returns marks.
@@ -11,7 +12,7 @@ const MARK_TALK = /\b(?:marks?|bands?|scores?|scored|grades?|graded|levels?)\b|\
 // otherwise nonsense could be resubmitted every minute without ever using up the daily limit.
 const PLATFORM_FAILURES = new Set(['quota_or_rate_limit', 'model_timeout', 'model_unavailable', 'model_permission', 'paid_model_not_allowed']);
 const PHONE = /(?:\+?\d[\s().-]?){9,}/;
-async function readStudentSubmission(request) {
+async function readStudentSubmission(request, includeExact = false) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new AssessmentError(400, 'json_required');
   if (Number(request.headers.get('Content-Length')) > BODY_BYTES) throw new AssessmentError(413, 'submission_too_large');
   const reader = request.body?.getReader();
@@ -37,7 +38,7 @@ async function readStudentSubmission(request) {
     const combined = input.task + '\n' + input.response;
     if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(combined) || PHONE.test(combined) || /\b(?:student name|candidate number|student id|full name)\s*:/i.test(combined))
       throw new AssessmentError(400, 'remove_personal_identifiers');
-    return { taskType:STUDENT_APPS[input.app].taskType, task:input.task.trim(), response:input.response.trim() };
+    return { taskType:STUDENT_APPS[input.app].taskType, task:input.task.trim(), response:input.response.trim(), ...(includeExact ? { exactTask:input.task,exactResponse:input.response } : {}) };
   } catch (error) {
     if (error instanceof AssessmentError) throw error;
     throw new AssessmentError(400, 'invalid_submission');
@@ -113,7 +114,12 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     const { id, profile } = await verifyAccount(request, config, 'verification_unavailable');
     if (!profile || profile.active !== true || profile.must_change_password !== false || profile.role !== 'student') throw new AssessmentError(403, 'active_student_required');
     // Validate first: a malformed request must never use up a student's allowance.
-    const input = await readStudentSubmission(request);
+    const receiptEnabled=env.WRITING_RETENTION_ENABLED==='true' && typeof env.WRITING_RECEIPT_SECRET==='string' && env.WRITING_RECEIPT_SECRET.length>=32;
+    const {exactTask,exactResponse,...input}=await readStudentSubmission(request,receiptEnabled);
+    if(receiptEnabled){
+      const gate=await fetch(config.supabase+'/rest/v1/rpc/writing_retention_feedback_allowed',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{apikey:config.key,Authorization:request.headers.get('Authorization'),'Content-Type':'application/json'},body:JSON.stringify({p_app:input.taskType==='email'?'email_writing':input.taskType+'_writing'})});
+      if(!gate.ok||await gate.json()!==true)throw new AssessmentError(403,'feedback_not_available');
+    }
     if (!env.AI) throw new AssessmentError(503, 'ai_unavailable');
     studentId = id;
     if (typeof env.FEEDBACK_QUOTA_SECRET !== 'string' || env.FEEDBACK_QUOTA_SECRET.length < 32) throw new AssessmentError(503, 'quota_unavailable');   // fail closed
@@ -121,7 +127,8 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     stage = 'assessment';
     const result = await runPipeline(input, runAI, zeroCounts(), () => {});
     const feedback = addCoaching(studentView(result), input);
-    return response({ feedback }, 200, origin);
+    const receipt=receiptEnabled?await issueWritingReceipt({studentId:id,app:input.taskType,task:exactTask,response:exactResponse,feedback},env.WRITING_RECEIPT_SECRET):null;
+    return response({ feedback,...(receipt?{receipt}: {}) }, 200, origin);
   } catch (error) {
     if (error instanceof AssessmentError) {
       const body = { error:error.code };

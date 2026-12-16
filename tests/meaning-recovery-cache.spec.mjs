@@ -18,6 +18,11 @@ const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2-click-v1-homewo
 const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-usage-calendar-v1-homework-editor-v1-merit-dates-v1-startup-r1-homework-revision-p0-r1';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
+  ['src/assessor/controller.js', null],
+  ['src/assessor/view.js', null],
+  ['src/writing/retention.js', null],
+  ['src/writing/submissions.js', null],
+  ['src/writing/teacher-report.js', '2'],
   ['src/assessment/transport.js', 'assessment-centre-v1'],
   ['src/vocabulary/exam-connections.js', 'exam-connections-v3'],
   ['src/app.js', hubVersion],
@@ -100,6 +105,9 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 // These reporting and ingestion helpers have no import from the shared startup graph.
 // These feature-specific dependencies must remain absent until the user opens their workspace.
 const assessmentAndReviewOffStartup = [
+  'src/assessor/email-feedback.js', 'src/assessor/essay-feedback.js', 'src/assessor/review-feedback.js',
+  'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js',
+  'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js',

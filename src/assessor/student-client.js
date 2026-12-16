@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED } from '../writing/retention.js';
 // Student feedback client: sends one request to the separate /feedback route and rebuilds the answer from an allow-list.
 // Never stores anything. The only numbers accepted are the three estimated scores; anything else that is not on the allow-list is dropped here as well.
 export const FEEDBACK_ENDPOINT = 'https://igcse-writing-assessor.toby-pottas.workers.dev/feedback';
@@ -62,5 +63,6 @@ export async function requestFeedback(client, input, { signal, fetcher = globalT
   if (!res.ok) { const [code, message] = messageFor(res.status, body, now()); throw new FeedbackError(message, code, Number.isInteger(body?.retryAfterSeconds) ? body.retryAfterSeconds : 0); }
   const feedback = parseFeedback(body);
   if (!feedback) throw new FeedbackError('We could not read the feedback this time. Your writing is still here. Please try again in a minute.', 'invalid_response');
+  if (WRITING_RETENTION_UI_ENABLED && typeof body?.receipt?.body==='string' && body.receipt.body.length<=24000 && /^[0-9a-f]{64}$/.test(body.receipt.mac??'')) Object.defineProperty(feedback,'receipt',{value:body.receipt,enumerable:false});
   return feedback;
 }

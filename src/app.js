@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
 import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
@@ -813,6 +814,10 @@ export async function bootApp(clientOverride = null) {
   }, { capture: true });
 
   root.addEventListener('click', async (event) => {
+    if(WRITING_RETENTION_UI_ENABLED&&event.target?.closest?.('[data-merit-bell]')&&['teacher','admin'].includes(currentState.profile?.role)){
+      const dialog=root.querySelector('[data-merit-dialog]');
+      void import('./writing/staff-notifications.js').then(({loadWritingNotifications})=>loadWritingNotifications(dialog,client)).catch(()=>{});
+    }
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
     if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,root); return; }
@@ -997,7 +1002,9 @@ export async function bootApp(clientOverride = null) {
       activityGeneration++;
       progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       currentState = { ...currentState, view:'writing-activity' };
-      await openWritingActivity(root, client, {onBack:()=>renderCurrentState()});
+      const initialId=WRITING_RETENTION_UI_ENABLED?target.dataset.writingVersion??null:null;
+      if(initialId)await client.rpc('writing_ack_notification',{p_submission:initialId});
+      await openWritingActivity(root, client, {onBack:()=>renderCurrentState(),initialId,canDelete:currentState.profile.role==='admin'});
     }
     else if (action === 'writing-assessor') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;

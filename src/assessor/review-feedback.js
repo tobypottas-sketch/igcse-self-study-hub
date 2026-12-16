@@ -4,7 +4,7 @@ import { getSupabaseClient } from '../supabase.js';
 import { getCurrentProfile } from '../auth.js';
 import { mountStudentFeedback } from './student-feedback.js?v=review-score-notes-v1';
 import { STUDENT_FEEDBACK_UI_ENABLED } from './student-feedback-flag.js';
-import { reviewTaskText, reviewResponseText } from './writing-app-adapters.js';
+import { reviewTaskText, reviewResponseText, rawReviewSections, exactSectionResponse } from './writing-app-adapters.js';
 try {
   const client = await getSupabaseClient();
   const profile = await getCurrentProfile(client);
@@ -12,12 +12,13 @@ try {
   if (host && profile.role === 'student' && profile.active === true && !profile.must_change_password) {
     const submissionHost = document.createElement('div');
     host.after(submissionHost);
-    const submission = mountWritingSubmission(submissionHost,{client,appKey:'review_writing',getTask:()=>window.reviewWritingFeedbackSource().task,getResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections),allowed:()=>true});
+    const submission = mountWritingSubmission(submissionHost,{client,appKey:'review_writing',getTask:()=>window.reviewWritingFeedbackSource().task,getResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections),allowed:()=>true,retainedTask:()=>reviewTaskText(window.reviewWritingFeedbackSource().task),retainedResponse:()=>exactSectionResponse(rawReviewSections(window.reviewWritingFeedbackSource().sections)),retainedSections:()=>rawReviewSections(window.reviewWritingFeedbackSource().sections),assessedResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections)});
     client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){submission.dispose();submissionHost.remove();}});
+    window.addEventListener('review-feedback-reset', () => submission.clearAssessment());
     
     if (!STUDENT_FEEDBACK_UI_ENABLED) { host.hidden=true; } else {
     const feedback = mountStudentFeedback(host, {
-      app: 'review', compact: true, getClient: () => client,
+      app: 'review', onVerifiedFeedback: input=>submission.rememberAssessment(input), compact: true, getClient: () => client,
       // Task controls stay locked while a request is running, so it is never cancelled by a task change.
       onBusyChange: busy => window.dispatchEvent(new CustomEvent('review-feedback-busy', { detail: { busy } })),
       getTask: () => { const s = window.reviewWritingFeedbackSource(); return reviewTaskText(s.task); },
