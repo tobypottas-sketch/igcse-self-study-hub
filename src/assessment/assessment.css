@@ -760,3 +760,89 @@
 .assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane .assessment-targets{grid-template-columns:1fr}
 }
 }
+
+/* Teacher workflow: review and deliver. One compact header, one action, aligned rows. */
+@media screen{
+.assessment-teacher .assessment-report-page{display:grid;gap:12px;max-width:1120px;margin:0 auto;min-width:0;--review-cols:108px minmax(0,1fr) minmax(100px,.34fr) 116px}
+.assessment-centre.assessment-teacher .assessment-report-page .assessment-back-link{justify-self:start;border:0;background:transparent;padding:2px 0;min-height:28px;color:#225d7d;box-shadow:none}
+.assessment-report-page .assessment-back-link::before{content:'‹';margin-right:7px;font-size:20px;vertical-align:-1px}
+.assessment-teacher .assessment-report-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid #d3e3e8;padding-bottom:12px}
+.assessment-teacher .assessment-report-title{min-width:0;flex:1 1 340px}
+.assessment-teacher .assessment-report-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.assessment-teacher .assessment-report-title-row h2{font-size:24px;line-height:1.25;margin:0;overflow-wrap:anywhere}
+.assessment-teacher .assessment-report-facts{font-size:13px;color:var(--ac-muted);margin:6px 0 0;line-height:1.5}
+.assessment-teacher .assessment-report-page .assessment-report-actions{display:flex;flex-direction:row;align-items:center;gap:8px;justify-content:flex-end;margin:0;flex-wrap:wrap}
+.assessment-teacher .assessment-report-page .assessment-report-secondary{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.assessment-centre.assessment-teacher .assessment-report-page .assessment-report-secondary button{border:0;background:transparent;color:#225d7d;box-shadow:none;min-height:36px;padding:6px 8px}
+.assessment-centre.assessment-teacher .assessment-report-page .assessment-report-secondary button:hover{background:#edf5fa}
+.assessment-centre.assessment-teacher .assessment-report-page .assessment-report-actions>.assessment-primary{min-width:132px;align-self:center}
+.assessment-teacher .assessment-report-page .assessment-report-settings{margin:0;padding:3px 12px;background:#fff;border:1px solid #d3e3e8;border-radius:9px}
+.assessment-teacher .assessment-report-page .assessment-report-settings>summary{padding:8px 0}
+.assessment-teacher .assessment-report-page .assessment-moderation-layout{display:block;margin:0;min-width:0}
+.assessment-teacher .assessment-report-page .assessment-moderation-panel{background:#fff;border:1px solid #d3e3e8;border-radius:12px;padding:0;overflow:hidden}
+.assessment-teacher .assessment-report-page .assessment-moderation-heading{padding:12px 14px;margin:0;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.assessment-teacher .assessment-report-page .assessment-moderation-heading h3,.assessment-teacher .assessment-participation-header h3{font-size:16px;margin:0}
+.assessment-teacher .assessment-review-note{font-size:12px;color:var(--ac-muted)}
+.assessment-teacher .assessment-review-columns,.assessment-teacher .assessment-report-page .assessment-moderation-item{display:grid;grid-template-columns:var(--review-cols);align-items:center;gap:10px;padding:9px 12px;min-width:0}
+.assessment-teacher .assessment-review-columns{background:#edf5f8;color:#426477;font-size:11px;font-weight:700;border-top:1px solid #d3e3e8;border-bottom:1px solid #d3e3e8}
+.assessment-teacher .assessment-review-columns>span:last-child{text-align:right}
+.assessment-teacher .assessment-report-page .assessment-moderation{display:block;margin:0;gap:0}
+.assessment-teacher .assessment-report-page .assessment-moderation-item,.assessment-teacher .assessment-report-page .assessment-moderation-item:not(:has(.assessment-item-edit[open])){grid-template-columns:var(--review-cols);border:0;border-bottom:1px solid #e0e9ed;border-radius:0;background:#fff;box-shadow:none;margin:0;padding:8px 12px;min-height:46px;box-sizing:border-box;align-items:center;gap:10px}
+.assessment-teacher .assessment-report-page .assessment-moderation-item:nth-child(even){background:#f8fbfd}
+.assessment-teacher .assessment-report-page .assessment-moderation-item:last-child{border-bottom:0}
+.assessment-teacher .assessment-report-page .assessment-moderation-overview{display:contents}
+.assessment-teacher .assessment-review-type{display:flex;align-items:center;gap:5px;min-width:0}
+.assessment-teacher .assessment-review-number{font-size:12px;color:#557083;font-variant-numeric:tabular-nums;min-width:17px}
+.assessment-teacher .assessment-report-page .assessment-moderation-kicker{padding:3px 6px;letter-spacing:0;text-transform:capitalize;font-size:11px;border-radius:5px;line-height:1.3;white-space:nowrap}
+.assessment-teacher .assessment-review-prompt{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.assessment-teacher .assessment-report-page .assessment-review-prompt strong{font-size:14px;font-weight:650;line-height:1.4}
+.assessment-teacher .assessment-review-prompt small{font-size:12px;color:#557083}
+.assessment-teacher .assessment-report-page .assessment-accepted-answer{min-width:0;overflow-wrap:anywhere;background:none;padding:0;color:#246348;font-size:13px;font-weight:650;line-height:1.4}
+.assessment-teacher .assessment-report-page .assessment-item-edit{min-width:0;justify-self:stretch}
+.assessment-teacher .assessment-report-page .assessment-item-edit>summary{padding:5px 0;font-size:12px;text-align:right;white-space:nowrap}
+.assessment-teacher .assessment-report-page .assessment-item-edit[open]{grid-column:1/-1;border-top:1px solid #d3e3e8;padding-top:5px}
+.assessment-teacher .assessment-report-page .assessment-item-edit[open]>summary{margin-bottom:6px}
+.assessment-teacher .assessment-report-page .assessment-moderation-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:6px 0}
+.assessment-teacher .assessment-report-page .assessment-moderation-fields>button{grid-column:1/-1;justify-self:end}
+.assessment-teacher .assessment-report-page:not([data-view=draft]){--review-cols:108px minmax(0,1fr) minmax(100px,.34fr)}
+.assessment-teacher .assessment-report-page:not([data-view=draft]) .assessment-review-columns>span:last-child{display:none}
+.assessment-teacher .assessment-participation-panel{background:#fff;border:1px solid #d3e3e8;border-radius:12px;overflow:hidden;min-width:0}
+.assessment-teacher .assessment-participation-header{display:flex;align-items:center;gap:10px;padding:12px 14px;flex-wrap:wrap}
+.assessment-teacher .assessment-participation-header>button{margin-left:auto}
+.assessment-teacher .assessment-deadline{margin:0;padding:0 14px 8px;font-size:13px;color:#225d7d}
+.assessment-teacher .assessment-participation-bar{display:flex;gap:1px;flex-wrap:wrap;background:#d3e3e8;border-block:1px solid #d3e3e8}
+.assessment-teacher .assessment-participation-count{flex:1 1 105px;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--state-bg,#f2f8fa);color:var(--state-color,#225d7d);padding:10px 8px;min-width:0}
+.assessment-teacher .assessment-participation-count strong{font-size:20px;font-variant-numeric:tabular-nums;line-height:1}
+.assessment-teacher .assessment-participation-count span{font-size:12px;font-weight:650}
+.assessment-teacher .assessment-report-page .assessment-roster-row{grid-template-columns:minmax(100px,1fr) 112px minmax(0,1fr) auto;gap:10px;margin:0;padding:10px 14px;min-height:44px;border:0;border-bottom:1px solid #e0e9ed;border-radius:0;background:#fff;box-shadow:none;align-items:center}
+.assessment-teacher .assessment-report-page .assessment-roster-row:last-child{border-bottom:0}
+.assessment-teacher .assessment-report-page .assessment-roster-row>strong{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.assessment-teacher .assessment-roster-activity{display:flex;flex-wrap:wrap;gap:3px 9px;min-width:0;color:var(--ac-muted);font-size:12px}
+.assessment-teacher .assessment-roster-activity strong{color:#183a54;min-width:0}
+.assessment-teacher .assessment-report-page .assessment-methods{margin:0;padding:10px 12px;border:1px solid #d3e3e8;border-radius:9px;background:#fff;min-width:0}
+.assessment-teacher .assessment-report-page .assessment-methods[open]>.assessment-moderation-layout{margin-top:10px}
+@media(max-width:760px){
+ .assessment-teacher .assessment-report-page{gap:10px;--review-cols:90px minmax(0,1fr) minmax(75px,.4fr) 94px}
+ .assessment-teacher .assessment-report-page:not([data-view=draft]){--review-cols:90px minmax(0,1fr) minmax(75px,.4fr)}
+ .assessment-teacher .assessment-report-page .assessment-report-actions{width:100%;justify-content:space-between}
+ .assessment-teacher .assessment-report-page .assessment-report-title{flex-basis:100%}
+ .assessment-teacher .assessment-report-title-row h2{font-size:21px}
+ .assessment-teacher .assessment-report-page .assessment-roster-row{grid-template-columns:minmax(0,1fr) auto}
+ .assessment-teacher .assessment-roster-activity{grid-column:1/-1}
+}
+@media(max-width:560px){
+ .assessment-teacher .assessment-report-page .assessment-review-columns{display:none}
+ .assessment-teacher .assessment-report-page .assessment-moderation-item,.assessment-teacher .assessment-report-page .assessment-moderation-item:not(:has(.assessment-item-edit[open])){grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:10px}
+ .assessment-teacher .assessment-review-type{grid-column:1/-1}
+ .assessment-teacher .assessment-review-prompt{grid-column:1/-1}
+ .assessment-teacher .assessment-report-page .assessment-accepted-answer::before{content:'Answer: ';font-weight:500;color:#557083}
+ .assessment-teacher .assessment-report-page .assessment-item-edit[open]{grid-column:1/-1}
+ .assessment-teacher .assessment-report-page .assessment-moderation-fields{grid-template-columns:minmax(0,1fr)}
+ .assessment-teacher .assessment-report-page .assessment-item-edit>summary{white-space:normal}
+ .assessment-teacher .assessment-report-page .assessment-report-actions>.assessment-primary{width:100%;order:-1}
+ .assessment-teacher .assessment-report-page .assessment-report-secondary{justify-content:flex-start}
+ .assessment-teacher .assessment-roster-activity strong{width:auto}
+ .assessment-teacher .assessment-participation-count{flex-basis:80px;flex-direction:column;gap:4px;text-align:center}
+ .assessment-teacher .assessment-report-page .assessment-roster-row>strong{width:auto}
+}
+}
