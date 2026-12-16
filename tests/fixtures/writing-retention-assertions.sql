@@ -26,6 +26,10 @@ do $$ begin
  if (select response from public.student_writing_submissions limit 1) <> '  A response.'||chr(10)||chr(10)||'Second paragraph.  ' then raise exception 'EXACT_TEXT_LOST'; end if;
  if (select ai_total from private.writing_retained_versions limit 1) is not null then raise exception 'UNASSESSED_NOT_NULL'; end if;
 end $$;
+do $$ begin
+ if private.writing_section_text('email_writing','[" Hello ",""," Good detail. ","","","Best wishes,\nSynthetic Name"]'::jsonb,' Hello '||chr(10)||chr(10)||' Good detail. '||chr(10)||chr(10)||'Best wishes,'||chr(10)||'Synthetic Name') <> 'Hello'||chr(10)||chr(10)||'Good detail.'||chr(10)||chr(10)||'Best wishes,'||chr(10)||'[Name]' then raise exception 'EMAIL_CANONICALISATION'; end if;
+ begin perform private.writing_section_text('email_writing','[" Hello ",""," Good detail. ","","","Best wishes,\nSynthetic Name"]'::jsonb,'Unrelated text');raise exception 'UNRELATED_SECTIONS_ACCEPTED';exception when others then if sqlerrm<>'INVALID_WRITING_SECTIONS' then raise;end if;end;
+end $$;
 -- Signed synthetic assessment with a genuine zero score; must not become missing.
 with claims as (select jsonb_build_object('version',1,'studentId','00000000-0000-0000-0000-000000000001','appKey','email_writing',
 'taskDigest',encode(extensions.digest(convert_to('Synthetic task','UTF8'),'sha256'),'hex'),'responseDigest',encode(extensions.digest(convert_to('Synthetic text','UTF8'),'sha256'),'hex'),

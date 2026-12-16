@@ -7,7 +7,7 @@ export function createWritingVersionController(client,{enabled=WRITING_RETENTION
  return {
   remember({appKey,task,response,receipt}){assessed=receipt?{key:key(appKey,task,response),receipt}:null;},
   clear(){assessed=null;pending=null;parent=null;last=null;},
-  async submit({appKey,task,response,taskId=null,taskVersion=null,assignmentId=null}){
+  async submit({appKey,task,response,taskId=null,taskVersion=null,assignmentId=null,sections=null,assessmentResponse=response,omitReceipt=false}){
    if(!enabled)throw new Error('Version retention is disabled.');
    const {data:allowed,error:statusError}=await client.rpc('writing_retention_status');
    if(statusError||allowed!==true)throw new Error('Version retention is not available.');
@@ -17,8 +17,8 @@ export function createWritingVersionController(client,{enabled=WRITING_RETENTION
    const lineage=parent?.taskKey===key(appKey,task,'')?parent.id:null;
    const signature=JSON.stringify([fingerprint,taskId,taskVersion,assignmentId,lineage]);
    if(pending?.signature!==signature)pending={signature,id:uuid()};
-   const receipt=assessed?.key===fingerprint?assessed.receipt:null;
-   const {data,error}=await client.rpc('writing_submit_version',{p_request_id:pending.id,p_app:appKey,p_task:task,p_response:response,p_task_id:taskId,p_task_version:taskVersion,p_parent:lineage,p_assignment:assignmentId,p_receipt:receipt?.body??null,p_mac:receipt?.mac??null});
+   const receipt=!omitReceipt&&assessed?.key===key(appKey,task,assessmentResponse)?assessed.receipt:null;
+   const {data,error}=await client.rpc('writing_submit_version',{p_request_id:pending.id,p_app:appKey,p_task:task,p_response:response,p_task_id:taskId,p_task_version:taskVersion,p_parent:lineage,p_assignment:assignmentId,p_receipt:receipt?.body??null,p_mac:receipt?.mac??null,p_sections:sections});
    if(error||typeof data!=='string')throw new Error('Not submitted. Your writing is still here. Try again.');
    parent={taskKey:key(appKey,task,''),id:data};last={exact,id:data};pending=null;return data;
   }

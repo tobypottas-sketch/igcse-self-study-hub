@@ -54,3 +54,11 @@ export function essayTaskText(task = {}, { min = 120, max = 160 } = {}) {
 export function essayResponseText(sections = {}) {
   return [sections.intro, sections.arg1, sections.arg2, sections.conc].map(v => String(v ?? '').trim()).filter(Boolean).join('\n\n');
 }
+
+// Exact saved text is separate from the anonymised and trimmed assessment adapter.
+// These ordered raw sections are also sent to the gated submission RPC, which verifies
+// the canonicalisation itself before accepting a signed AI receipt.
+export const rawEmailSections=sections=>['opening','bp1','bp2','bp3','closing','signoff'].map(k=>String(sections?.[k]??''));
+export const rawReviewSections=sections=>(Array.isArray(sections)?sections:Object.values(sections??{})).map(v=>String(v??''));
+export const rawEssaySections=sections=>['intro','arg1','arg2','conc'].map(k=>String(sections?.[k]??''));
+export const exactSectionResponse=sections=>sections.filter(v=>v.trim()).join('\n\n');

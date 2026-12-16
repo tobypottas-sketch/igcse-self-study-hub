@@ -143,9 +143,39 @@ begin
 end $$;
 revoke all on function private.writing_verify_receipt(uuid,text,text,text,text,text) from public,anon,authenticated;
 
+-- The server reconstructs the assessment text from the exact submitted sections.
+-- Email names in the signature are intentionally masked before AI; the saved writing remains exact.
+create function private.writing_section_text(p_app text,p_sections jsonb,p_exact text)
+returns text language plpgsql immutable set search_path='' as $$
+declare original text; assessed text; sig text; closing text; n integer; 
+begin
+ if p_sections is null then return p_exact; end if;
+ if jsonb_typeof(p_sections)<>'array' then raise exception 'INVALID_WRITING_SECTIONS'; end if;
+ n:=jsonb_array_length(p_sections);
+ if n not between 1 and 30 or (p_app='email_writing' and n<>6) or (p_app='essay_writing' and n<>4)
+ or exists(select 1 from jsonb_array_elements(p_sections) q(v) where jsonb_typeof(v)<>'string') then raise exception 'INVALID_WRITING_SECTIONS'; end if;
+ select string_agg(v,chr(10)||chr(10) order by ord) into original
+ from jsonb_array_elements_text(p_sections) with ordinality as q(v,ord) where v~'[^[:space:]]';
+ if original is distinct from p_exact then raise exception 'INVALID_WRITING_SECTIONS'; end if;
+ select string_agg(regexp_replace(v,'^[[:space:]]+|[[:space:]]+$','','g'),chr(10)||chr(10) order by ord) into assessed
+ from jsonb_array_elements_text(p_sections) with ordinality as q(v,ord) where v~'[^[:space:]]' and (p_app<>'email_writing' or ord<>6);
+ if p_app='email_writing' then
+  sig:=p_sections->>5;
+  if sig~'[^[:space:]]' then
+   select regexp_replace(line,'^[[:space:]]+|[[:space:]]+$','','g') into closing
+   from regexp_split_to_table(sig,E'\\r?\\n') with ordinality as q(line,ord)
+   where regexp_replace(line,'^[[:space:]]+|[[:space:]]+$','','g') ~* '^((best|kind|warm|many)[[:space:]]+)?(wishes|regards|thanks)[[:space:]]*,$|^(yours|love|lots of love|cheers|see you soon|take care|speak soon|write soon|your friend)[[:space:]]*,$'
+   order by ord limit 1;
+   assessed:=concat_ws(chr(10)||chr(10),assessed,case when closing is null then '[Name]' else closing||chr(10)||'[Name]' end);
+  end if;
+ end if;
+ return coalesce(assessed,'');
+end $$;
+revoke all on function private.writing_section_text(text,jsonb,text) from public,anon,authenticated;
+
 create function public.writing_submit_version(p_request_id uuid,p_app text,p_task text,p_response text,
  p_task_id text default null,p_task_version integer default null,p_parent uuid default null,
- p_assignment uuid default null,p_receipt text default null,p_mac text default null)
+ p_assignment uuid default null,p_receipt text default null,p_mac text default null,p_sections jsonb default null)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare actor uuid:=private.writing_actor('student'); cls uuid; previous uuid; claims jsonb;
   sid uuid; existing public.student_writing_submissions%rowtype; parent_meta private.writing_retained_versions%rowtype;
@@ -179,7 +209,7 @@ begin
      where s.id=p_parent and s.app_key=p_app and s.task=p_task and s.task_id is not distinct from p_task_id and s.task_version is not distinct from p_task_version)
     then raise exception 'INVALID_WRITING_PARENT'; end if;
  end if;
- claims:=private.writing_verify_receipt(actor,p_app,p_task,p_response,p_receipt,p_mac);
+ claims:=private.writing_verify_receipt(actor,p_app,p_task,private.writing_section_text(p_app,p_sections,p_response),p_receipt,p_mac);
  insert into public.student_writing_submissions(student_id,app_key,task,response,task_id,task_version,parent_submission_id,submission_type)
  values(actor,p_app,p_task,p_response,p_task_id,p_task_version,p_parent,case when p_parent is null then 'practice' else 'revision' end) returning id into sid;
  insert into private.writing_retained_versions(submission_id,student_id,class_id,request_id,assignment_id,assessment_status,ai_content,ai_language,ai_feedback,ai_provenance,condition)
@@ -193,8 +223,8 @@ begin
  where tc.class_id=cls on conflict do nothing;
  return sid;
 end $$;
-revoke all on function public.writing_submit_version(uuid,text,text,text,text,integer,uuid,uuid,text,text) from public,anon;
-grant execute on function public.writing_submit_version(uuid,text,text,text,text,integer,uuid,uuid,text,text) to authenticated;
+revoke all on function public.writing_submit_version(uuid,text,text,text,text,integer,uuid,uuid,text,text,jsonb) from public,anon;
+grant execute on function public.writing_submit_version(uuid,text,text,text,text,integer,uuid,uuid,text,text,jsonb) to authenticated;
 
 create function public.writing_staff_notifications(p_limit integer default 50,p_before timestamptz default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
