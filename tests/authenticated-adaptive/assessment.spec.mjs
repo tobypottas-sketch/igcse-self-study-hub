@@ -300,11 +300,14 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Done',exact:true}).click();
   
   await page.getByLabel('Use cumulative weighting').check();
-  await page.getByLabel('Recent weight',{exact:true}).fill('90');
+  assert.equal(await page.getByLabel('Previously taught (%)',{exact:true}).isDisabled(),true);
+  assert.equal(await page.getByLabel('Older vocabulary (%)',{exact:true}).isDisabled(),true);
+  await page.getByLabel('Recently taught (%)',{exact:true}).fill('90');
 
   await page.getByRole('button',{name:'Review test'}).click();
-  await page.getByText('Weights must total 100%, with units assigned to every weighted period.').waitFor();
-  await page.getByLabel('Recent weight',{exact:true}).fill('100');
+  await page.getByRole('alert').filter({hasText:'Percentages total 90%. Add 10 percentage points to reach 100%.'}).waitFor();
+  await page.getByLabel('Recently taught (%)',{exact:true}).fill('100');
+  assert.equal(await page.locator('.assessment-validation').textContent(),'');
 
 
   assert.equal(await page.getByRole('button',{name:'Remove vocabulary unit 4'}).isVisible(),true);
