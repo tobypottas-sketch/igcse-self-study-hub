@@ -7,6 +7,7 @@ on:
       - 'supabase/functions/_shared/supervised-assessment-http.js'
       - 'tests/fixtures/moderated-cycle-*'
       - 'tests/supervised-assessment-cycle.test.mjs'
+      - 'tests/supervised-assessment-cycle-browser.test.mjs'
       - 'src/assessment/teacher-view.js'
 jobs:
   cycle:
@@ -34,3 +35,11 @@ jobs:
           PGDATABASE: postgres
           PGUSER: postgres
           PGPASSWORD: synthetic
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: CYCLE_EVIDENCE_DIR=cycle-evidence node --test tests/supervised-assessment-cycle-browser.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moderated-cycle-browser-evidence
+          path: cycle-evidence
