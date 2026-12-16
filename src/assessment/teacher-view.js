@@ -65,11 +65,44 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   if(!rows.length)body.append(el('p','No saved assessments in this class yet.'));
   for(const row of rows){const card=el('article',null,{class:'assessment-history-card'});card.append(el('strong',row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),el('span',row.title.startsWith(templatePrefix)?'Saved template':row.state),btn('Reuse '+(row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),()=>reuse(row.id,row.title)));if(row.title.startsWith(templatePrefix))card.append(btn('Edit template',()=>report(row.id)));body.append(card);}
  }
+ async function moderatedCycles(){
+  if(!sandbox)return;
+  clearInterval(timer);active=null;const epoch=++viewEpoch,selectedClass=classId;
+  body.replaceChildren();
+  const panel=el('section',null,{class:'assessment-impact-panel'});body.append(panel);
+  panel.append(el('h2','Moderated assessment cycles'),el('p','SYNTHETIC SANDBOX · No genuine assessment activation or school impact claim.',{class:'assessment-synthetic-warning'}),btn('Back to Educational Impact',()=>impact()));
+  const drafts=await call({action:'list',classId:selectedClass});if(!drafts||disposed||epoch!==viewEpoch)return;
+  const cycles=await call({action:'cycles',classId:selectedClass});if(!cycles||disposed||epoch!==viewEpoch)return;
+  const form=el('form',null,{class:'assessment-impact-panel'});form.append(el('h3','Register a prospective cycle'),el('p','Create three draft assessments first. Moderate questions for equivalent difficulty and the same coverage and duration. This does not open or schedule assessments.'));
+  const options=drafts.filter(r=>r.state==='draft'&&!r.archivedAt&&!r.title.startsWith(templatePrefix));
+  const selectors=['Baseline draft','Follow-up draft','Delayed draft'].map(label=>{const l=el('label',label),select=el('select',null,{required:'','aria-label':label});select.append(el('option','Choose draft',{value:''}));for(const d of options)select.append(el('option',d.title,{value:d.id}));l.append(select);form.append(l);return select;});
+  const [pl,plan]=input('Targeted practice plan','text','',{required:'',maxlength:'1000'}),[ml,moderation]=input('Moderation note (coverage, difficulty and supervision checked)','text','',{required:'',maxlength:'1000'}),[minLabel,min]=input('Earliest delayed check (days)','number','7',{min:'1',max:'365',required:''}),[maxLabel,max]=input('Latest delayed check (days)','number','14',{min:'1',max:'365',required:''});
+  const submit=el('button','Register cycle',{type:'submit',class:'assessment-primary'});form.append(pl,ml,minLabel,maxLabel,submit);panel.append(form);submit.disabled=options.length<3;
+  if(options.length<3)form.append(el('p','Create at least three compatible drafts in My tests.'));
+  form.onsubmit=async event=>{event.preventDefault();const [baselineId,followupId,delayedId]=selectors.map(x=>x.value);if(new Set([baselineId,followupId,delayedId]).size!==3||Number(max.value)<Number(min.value)){status.textContent='Choose three distinct drafts and a valid delay window.';return;}submit.disabled=true;const id=await call({action:'create-cycle',classId:selectedClass,baselineId,followupId,delayedId,practicePlan:plan.value,moderationNote:moderation.value,minDays:Number(min.value),maxDays:Number(max.value)});if(disposed||epoch!==viewEpoch)return;if(id){void moderatedCycles();}else submit.disabled=false;};
+  const results=el('section',null,{class:'assessment-impact-panel'});results.append(el('h3','Registered cycles'));panel.append(results);
+  if(!cycles.length)results.append(el('p','No registered cycles.'));
+  for(const c of cycles)results.append(btn(c.title,()=>cycleReport(c)));
+  async function cycleReport(c){
+   const data=await call({action:'cycle-report',classId:selectedClass,cycleId:c.id});if(!data||disposed||epoch!==viewEpoch)return;
+   const report=el('section',null,{class:'assessment-impact-panel'});report.append(el('h3',c.title),el('p','SYNTHETIC EVIDENCE · '+c.practicePlan),el('p',data.status==='available'?'Matched descriptive comparison':'Insufficient comparable evidence ('+String(data.reason).replaceAll('_',' ')+'). Release all three independently supervised checkpoints within the moderated window.'));
+   const fmt=v=>v==null?'Unavailable':Number(v).toFixed(1);
+   const csv=[['Synthetic evidence only','Cycle',c.title],['Checkpoint','Eligible','Completed','Incomplete','Not started','Mean percentage']];
+   for(const f of data.forms??[]){report.append(el('p',f.phase+' · '+f.completed+'/'+f.eligible+' completed · '+fmt(f.average)+'% · '+f.notStarted+' not started, '+f.incomplete+' incomplete'));csv.push([f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average]);}
+   csv.push(['Comparison','Matched','Missing','Baseline %','Follow-up %','Change pp']);
+   for(const [label,x] of [['Baseline to follow-up',data.comparison],['Follow-up to delayed',data.delayedComparison]])if(x){report.append(el('h4',label),el('p','Matched '+x.paired+' · Missing '+x.missing+' · '+fmt(x.baselineAverage)+'% → '+fmt(x.followupAverage)+'% · '+fmt(x.changePercentagePoints)+' percentage points'));csv.push([label,x.paired,x.missing,x.baselineAverage,x.followupAverage,x.changePercentagePoints]);}
+   for(const note of data.limitations??[]){report.append(el('p',note));csv.push(['Limitation',note]);}
+   if(data.formRelationship)report.append(el('p','Form relationship: '+data.formRelationship+' · Delayed gap: '+fmt(data.delayedGapDays)+' days'));
+   report.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a',null,{href:url,download:'synthetic-moderated-cycle.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Print report',()=>doc.defaultView.print()));
+   results.querySelector('[data-cycle-report]')?.remove();report.dataset.cycleReport='true';results.append(report);
+  }
+ }
  async function impact(start=null,end=null,example=false){
   clearInterval(timer);active=null;const epoch=++viewEpoch;
   const actual=await call({action:'impact',classId,start,end});if(!actual||disposed||epoch!==viewEpoch)return;
   const data=example&&sandbox?exampleImpact():actual;
   const dashboard=el('section',null,{class:'assessment-impact-dashboard'}),heading=el('div',null,{class:'assessment-impact-heading'}),headingCopy=el('div');headingCopy.append(el('h2','Educational Impact'),el('p','Released supervised evidence · attainment, matched improvement and delayed recall'));heading.append(presetIcon(4),headingCopy,btn('All assessments',list));dashboard.append(heading);body.replaceChildren(dashboard);if(sandbox){dashboard.append(el('p',example?'ILLUSTRATIVE SYNTHETIC SAMPLE · Fictional scores, not actual assessment results or school impact.':'SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}),btn(example?'Show sandbox assessment results':'Explore populated example dashboard',()=>impact(null,null,!example)));}
+  if(sandbox)dashboard.append(btn('Moderated assessment cycles',()=>moderatedCycles()));
   const metrics=el('div',null,{class:'assessment-summary assessment-impact-metrics'}),matched=data.comparisons.find(c=>c.phase==='followup'),delayed=data.forms.filter(f=>f.phase==='delayed'),retention=delayed.length===1?delayed[0].average:null;const pct=n=>n==null?'Unavailable':Number(n).toFixed(1)+'%';for(const [idx,[name,value,description]] of [['Baseline attainment',pct(matched?.baselineAverage),'Matched learners'],['Follow-up attainment',pct(matched?.followupAverage),'Matched learners'],['Matched improvement',matched?.changePercentagePoints==null?'Unavailable':matched.changePercentagePoints.toFixed(1)+' pp','Paired n='+ (matched?.paired??'—')],['Matched learners',matched?.paired??'—','Missing '+(matched?.missing??'—')],['Vocabulary retention',pct(retention),'Single delayed form only']].entries()){const card=el('article',null,{class:'assessment-stat'});card.append(presetIcon([1,4,4,3,0][idx]),el('small',name),el('strong',String(value)),el('small',description));metrics.append(card);}
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
   const chart=(label,value)=>{const row=el('div',null,{class:'assessment-chart-row'});row.append(el('span',label),el('strong',fmt(value)));if(value!=null){const meter=el('meter',null,{min:'0',max:'100',value:String(value),'aria-label':label});row.append(meter);}return row;};
