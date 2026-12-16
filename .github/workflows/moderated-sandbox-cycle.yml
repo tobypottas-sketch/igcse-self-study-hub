@@ -2,7 +2,7 @@ name: Moderated sandbox assessment cycle
 on:
   pull_request:
     paths:
-      - 'supabase/migrations/20261216045500_assessment_moderated_sandbox_cycle.sql'
+      - 'docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql'
       - 'supabase/functions/_shared/supervised-assessment-cycle.js'
       - 'supabase/functions/_shared/supervised-assessment-http.js'
       - 'tests/fixtures/moderated-cycle-*'
@@ -12,7 +12,7 @@ on:
       - '.github/workflows/moderated-sandbox-cycle.yml'
 jobs:
   cycle:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -28,7 +28,7 @@ jobs:
       - run: node --test tests/supervised-assessment-cycle.test.mjs
       - run: |
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/moderated-cycle-fixture.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216045500_assessment_moderated_sandbox_cycle.sql
+          psql -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/moderated-cycle-assertions.sql
         env:
           PGHOST: localhost

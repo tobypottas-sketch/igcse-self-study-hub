@@ -52,6 +52,8 @@
   --r-pill:999px;
   /* Controls */
   --tap-min:44px;
+  --control-feedback-duration:130ms;
+  --control-pressed-scale:.975;
   --c-control-border:#7a95a4;       /* input and button outlines: 3:1 against white */
   --focus-ring:3px solid #2e73d6;
 }
