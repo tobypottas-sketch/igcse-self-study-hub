@@ -36,7 +36,7 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
   let busy=false;
   const retention=createWritingVersionController(client);
   let history=null,disposed=false;
-  if(WRITING_RETENTION_UI_ENABLED)void import('./student-history.js').then(({mountWritingHistory})=>{if(!disposed)history=mountWritingHistory(host,{client,appKey,allowed});});
+  if(WRITING_RETENTION_UI_ENABLED)void import('./student-history.js').then(({mountWritingHistory})=>{if(!disposed)history=mountWritingHistory(host,{client,appKey,allowed,onSelectRevision(version){if(busy||!allowed())return false;if(String(retainedTask()??'')!==version.task){status.textContent='Choose the same original task before linking a revision.';return false;}retention.selectParent({id:version.id,appKey,task:version.task,response:version.response});status.textContent='Your next changed submission will be linked as a revision. Your current draft has not been changed.';return true;}});});
   const submit=async(omitReceipt=false)=>{
     if(busy||!allowed())return;
     try {

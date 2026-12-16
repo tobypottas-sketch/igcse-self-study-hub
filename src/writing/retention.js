@@ -7,6 +7,12 @@ export function createWritingVersionController(client,{enabled=WRITING_RETENTION
  return {
   remember({appKey,task,response,receipt}){assessed=receipt?{key:key(appKey,task,response),receipt}:null;},
   clear(){assessed=null;pending=null;parent=null;last=null;},
+  selectParent({id,appKey,task,response,taskId=null,taskVersion=null,assignmentId=null}){
+   if(!enabled||typeof id!=='string'||!id||!task||!appKey)throw new Error('Invalid submitted version.');
+   parent={taskKey:key(appKey,task,''),id};pending=null;
+   last={exact:JSON.stringify([key(appKey,task,response),taskId,taskVersion,assignmentId]),id};
+   return id;
+  },
   async submit({appKey,task,response,taskId=null,taskVersion=null,assignmentId=null,sections=null,assessmentResponse=response,omitReceipt=false}){
    if(!enabled)throw new Error('Version retention is disabled.');
    const {data:allowed,error:statusError}=await client.rpc('writing_retention_status');

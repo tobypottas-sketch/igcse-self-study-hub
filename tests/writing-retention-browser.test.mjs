@@ -11,7 +11,7 @@ import {mountWritingHistory} from '/src/writing/student-history.js';
 const version=${JSON.stringify(data)}, detail=${JSON.stringify(detail)};window.calls=[];
 const client={rpc:async(name,p)=>{calls.push({name,p});if(name==='writing_staff_versions'||name==='writing_student_versions')return {data:[version]};if(name==='writing_version_detail')return {data:detail};if(name==='writing_save_review'){detail.reviews.unshift({id:'r',content:p.p_content,language:p.p_language,total:p.p_content+p.p_language,feedback:p.p_feedback,returned:p.p_return,createdAt:'2026-12-16T04:00:00Z'});return {data:'r'};}throw Error('Unexpected RPC '+name);}};
 const root=document.getElementById('app');
-if(location.search.includes('student')){detail.reviews=[{returned:true,feedback:'Returned feedback only',content:4,language:7}];mountWritingHistory(root,{client,appKey:'review_writing'});}else await openRetainedWriting(root,client,{classes:[{id:'c1',class_name:'Synthetic class'}],roster:[{studentId:'s1',classId:'c1',displayName:'Synthetic learner'}]});
+if(location.search.includes('student')){detail.reviews=[{returned:true,feedback:'Returned feedback only',content:4,language:7}];mountWritingHistory(root,{client,appKey:'review_writing',onSelectRevision:v=>{window.linked=v.id;return true;}});}else await openRetainedWriting(root,client,{classes:[{id:'c1',class_name:'Synthetic class'}],roster:[{studentId:'s1',classId:'c1',displayName:'Synthetic learner'}]});
 </script>`;
 for(const width of [390,768,1440])test('retained writing teacher and student at '+width,{skip:!pw||!executablePath},async()=>{
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
@@ -24,7 +24,7 @@ for(const width of [390,768,1440])test('retained writing teacher and student at 
  await page.getByRole('button',{name:'Save review'}).click();await page.getByText('Review saved privately.').waitFor();
  await page.getByRole('button',{name:'Return feedback'}).click();await page.getByText('Feedback returned.').waitFor();await page.getByText('Review history (2)').waitFor();await shot('returned');
  const saves=await page.evaluate(()=>calls.filter(c=>c.name==='writing_save_review'));assert.equal(saves.length,2);assert.equal(saves[0].p.p_return,false);assert.equal(saves[1].p.p_return,true);
- await page.goto(origin+'/retained-fixture?student');await page.getByRole('button',{name:'My submitted writing'}).click();await page.getByRole('button',{name:'View this version'}).click();await page.getByText(/Returned feedback only/).waitFor();await shot('student-history');
+ await page.goto(origin+'/retained-fixture?student');await page.getByRole('button',{name:'My submitted writing'}).click();await page.getByRole('button',{name:'View this version'}).click();await page.getByText(/Returned feedback only/).waitFor();await page.getByRole('button',{name:'Link next draft as revision'}).click();assert.equal(await page.evaluate(()=>window.linked),'v1');await shot('student-history');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
  assert.deepEqual(await page.evaluate(()=>[...new Set(calls.map(c=>c.name))]),['writing_student_versions','writing_version_detail']);
  }finally{await browser.close();server.close();}
