@@ -116,6 +116,10 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     // Validate first: a malformed request must never use up a student's allowance.
     const receiptEnabled=env.WRITING_RETENTION_ENABLED==='true' && typeof env.WRITING_RECEIPT_SECRET==='string' && env.WRITING_RECEIPT_SECRET.length>=32;
     const {exactTask,exactResponse,...input}=await readStudentSubmission(request,receiptEnabled);
+    if(receiptEnabled){
+      const gate=await fetch(config.supabase+'/rest/v1/rpc/writing_retention_feedback_allowed',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{apikey:config.key,Authorization:request.headers.get('Authorization'),'Content-Type':'application/json'},body:JSON.stringify({p_app:input.taskType==='email'?'email_writing':input.taskType+'_writing'})});
+      if(!gate.ok||await gate.json()!==true)throw new AssessmentError(403,'feedback_not_available');
+    }
     if (!env.AI) throw new AssessmentError(503, 'ai_unavailable');
     studentId = id;
     if (typeof env.FEEDBACK_QUOTA_SECRET !== 'string' || env.FEEDBACK_QUOTA_SECRET.length < 32) throw new AssessmentError(503, 'quota_unavailable');   // fail closed

@@ -28,12 +28,14 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
   const doc=host.ownerDocument;
   const section=doc.createElement('section');section.className='student-feedback';
   const title=doc.createElement('h2');title.textContent='Submit writing to your teacher';
-  const hint=doc.createElement('p');hint.textContent='Save a copy of your current writing for your teacher. AI feedback is not required.';
+  const hint=doc.createElement('p');hint.textContent=WRITING_RETENTION_UI_ENABLED?'Submit this version, including verified feedback for this exact draft if available. Your authorised teacher can review it. AI feedback is optional.':'Save a copy of your current writing for your teacher. AI feedback is not required.';
   const button=doc.createElement('button');button.type='button';button.className='sf-button button button--primary';button.textContent='Submit Writing';
   const status=doc.createElement('p');status.setAttribute('role','status');
   section.append(title,hint,button,status);host.append(section);
   let busy=false;
   const retention=createWritingVersionController(client);
+  let history=null,disposed=false;
+  if(WRITING_RETENTION_UI_ENABLED)void import('./student-history.js').then(({mountWritingHistory})=>{if(!disposed)history=mountWritingHistory(host,{client,appKey,allowed});});
   button.addEventListener('click',async()=>{
     if(busy||!allowed())return;
     try {
@@ -46,5 +48,5 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
     }catch(error){status.textContent='Not submitted. '+(error instanceof Error?error.message:'Please try again. Your writing is still here.');}
     finally{busy=false;button.disabled=false;}
   });
-  return {rememberAssessment(input){if(WRITING_RETENTION_UI_ENABLED)retention.remember({appKey,...input});},clearAssessment(){if(WRITING_RETENTION_UI_ENABLED)retention.clear();},dispose(){retention.clear();section.remove();}};
+  return {rememberAssessment(input){if(WRITING_RETENTION_UI_ENABLED)retention.remember({appKey,...input});},clearAssessment(){if(WRITING_RETENTION_UI_ENABLED)retention.clear();},dispose(){disposed=true;history?.dispose();retention.clear();section.remove();}};
 }

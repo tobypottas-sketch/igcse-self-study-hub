@@ -44,10 +44,13 @@ select set_config('test.revision',:'revision',false);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
 do $$ begin
  if jsonb_array_length(public.writing_staff_notifications())<>0 then raise exception 'CROSS_CLASS_EVENTS'; end if;
+ if jsonb_array_length(public.writing_staff_versions())<>0 then raise exception 'CROSS_CLASS_OVERVIEW'; end if;
  begin perform public.writing_version_detail(current_setting('test.version')::uuid); raise exception 'CROSS_CLASS_DETAIL'; exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
-do $$ begin if jsonb_array_length(public.writing_staff_notifications())<>3 then raise exception 'TEACHER_EVENT_COUNT'; end if; end $$;
+do $$ begin if jsonb_array_length(public.writing_staff_notifications())<>3 then raise exception 'TEACHER_EVENT_COUNT'; end if;
+ if jsonb_array_length(public.writing_staff_versions())<>3 or jsonb_array_length(public.writing_staff_versions(p_limit=>1))<>1 then raise exception 'BOUNDED_OVERVIEW'; end if;
+ if public.writing_staff_versions()::text like '%Second paragraph%' then raise exception 'OVERVIEW_EXPOSES_WRITING'; end if; end $$;
 select public.writing_ack_notification(current_setting('test.version')::uuid);
 select public.writing_save_review(current_setting('test.version')::uuid,'30000000-0000-0000-0000-000000000001',4,7,'Draft teacher feedback',false);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
@@ -57,9 +60,11 @@ select public.writing_save_review(current_setting('test.version')::uuid,'3000000
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 do $$ begin
  if jsonb_array_length(public.writing_version_detail(current_setting('test.version')::uuid)->'reviews')<>1 then raise exception 'RETURNED_REVIEW_MISSING'; end if;
+ if jsonb_array_length(public.writing_student_versions())<>3 then raise exception 'STUDENT_HISTORY_MISSING'; end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$ begin
+ if jsonb_array_length(public.writing_student_versions())<>0 then raise exception 'CROSS_STUDENT_HISTORY'; end if;
  begin perform public.writing_version_detail(current_setting('test.version')::uuid); raise exception 'CROSS_STUDENT_DETAIL'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;

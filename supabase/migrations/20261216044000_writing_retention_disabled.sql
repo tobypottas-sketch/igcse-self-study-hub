@@ -103,6 +103,15 @@ create function private.writing_staff_can_read(p_actor uuid,p_version uuid) retu
 $$;
 revoke all on function private.writing_staff_can_read(uuid,uuid) from public,anon,authenticated;
 
+-- Read-only guard for Worker before any new receipt-enabled assessment.
+create function public.writing_retention_feedback_allowed(p_app text) returns boolean language sql stable security definer set search_path='' as $$
+ select private.writing_retention_enabled() and exists(select 1 from public.profiles p where p.id=auth.uid() and p.role::text='student' and p.active and not p.must_change_password)
+ and p_app in ('email_writing','review_writing','essay_writing')
+ and not exists(select 1 from public.writing_exam_attempts a where a.student_id=auth.uid() and a.app_key=p_app and a.submitted_at is null and a.deadline_at>now())
+$$;
+revoke all on function public.writing_retention_feedback_allowed(text) from public,anon;
+grant execute on function public.writing_retention_feedback_allowed(text) to authenticated;
+
 -- Signed receipt is optional. HMAC covers exact UTF-8 task/response digests, verified student,
 -- app, provenance, feedback and expiry. Only the Worker and private DB configuration hold key.
 create function private.writing_verify_receipt(p_actor uuid,p_app text,p_task text,p_response text,p_receipt text,p_mac text)
@@ -245,6 +254,45 @@ begin
 end $$;
 revoke all on function public.writing_version_detail(uuid) from public,anon;
 grant execute on function public.writing_version_detail(uuid) to authenticated;
+
+-- Bounded overviews contain metadata only; exact writing is retrieved per version.
+create function public.writing_staff_versions(p_class uuid default null,p_student uuid default null,p_app text default null,
+ p_task_id text default null,p_from timestamptz default null,p_until timestamptz default null,p_status text default null,
+ p_before timestamptz default null,p_before_id uuid default null,p_limit integer default 30)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=private.writing_actor('staff');
+begin
+ return (select coalesce(jsonb_agg(to_jsonb(q) order by q.submitted_at desc,q.submission_id desc),'[]'::jsonb) from (
+ select v.submission_id,v.student_id,p.display_name,v.class_id,c.class_name,s.app_key,s.task_id,s.task_version,s.submitted_at,
+ s.parent_submission_id,v.assignment_id,v.assessment_status,v.ai_content,v.ai_language,v.ai_total,
+ case when latest.id is null then case when s.parent_submission_id is null then 'unreviewed' else 'resubmitted' end
+      when latest.returned then 'returned' else 'reviewed' end as review_status
+ from private.writing_retained_versions v join public.student_writing_submissions s on s.id=v.submission_id
+ join public.profiles p on p.id=v.student_id join public.classes c on c.id=v.class_id
+ left join lateral (select r.id,r.returned from private.writing_teacher_reviews r where r.submission_id=v.submission_id order by r.created_at desc,r.id desc limit 1) latest on true
+ where private.writing_staff_can_read(actor,v.submission_id)
+ and (p_class is null or v.class_id=p_class) and (p_student is null or v.student_id=p_student) and (p_app is null or s.app_key=p_app)
+ and (p_task_id is null or s.task_id=p_task_id) and (p_from is null or s.submitted_at>=p_from) and (p_until is null or s.submitted_at<p_until)
+ and (p_before is null or (s.submitted_at,v.submission_id)<(p_before,coalesce(p_before_id,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
+ and (p_status is null or p_status=(case when latest.id is null then case when s.parent_submission_id is null then 'unreviewed' else 'resubmitted' end when latest.returned then 'returned' else 'reviewed' end))
+ order by s.submitted_at desc,v.submission_id desc limit greatest(1,least(coalesce(p_limit,30),100))) q);
+end $$;
+revoke all on function public.writing_staff_versions(uuid,uuid,text,text,timestamptz,timestamptz,text,timestamptz,uuid,integer) from public,anon;
+grant execute on function public.writing_staff_versions(uuid,uuid,text,text,timestamptz,timestamptz,text,timestamptz,uuid,integer) to authenticated;
+
+create function public.writing_student_versions(p_app text default null,p_before timestamptz default null,p_before_id uuid default null,p_limit integer default 30)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare actor uuid:=private.writing_actor('student');
+begin
+ return (select coalesce(jsonb_agg(to_jsonb(q) order by q.submitted_at desc,q.submission_id desc),'[]'::jsonb) from (
+ select v.submission_id,s.app_key,s.task_id,s.task_version,s.submitted_at,s.parent_submission_id,v.assessment_status,v.ai_content,v.ai_language,v.ai_total,
+ exists(select 1 from private.writing_teacher_reviews r where r.submission_id=v.submission_id and r.returned) as has_returned_feedback
+ from private.writing_retained_versions v join public.student_writing_submissions s on s.id=v.submission_id where v.student_id=actor
+ and (p_app is null or s.app_key=p_app) and (p_before is null or (s.submitted_at,v.submission_id)<(p_before,coalesce(p_before_id,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
+ order by s.submitted_at desc,v.submission_id desc limit greatest(1,least(coalesce(p_limit,30),100))) q);
+end $$;
+revoke all on function public.writing_student_versions(text,timestamptz,uuid,integer) from public,anon;
+grant execute on function public.writing_student_versions(text,timestamptz,uuid,integer) to authenticated;
 
 -- No automatic deletion. An explicitly authorised admin may delete only a new retained
 -- version; legacy records are not eligible and parent versions with children are protected.

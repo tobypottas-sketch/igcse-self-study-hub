@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED } from '../writing/retention.js';
 // Shared "Get My Feedback" panel for any writing app. An app supplies a small adapter:
 //   mountStudentFeedback(host, { app:'email'|'review', getTask(), getResponse(), getClient(), onRevise?() })
 // It reuses the assessor progress card, keeps nothing in storage and shows only an AI-estimated score (never teacher-only reasons).
@@ -77,8 +78,8 @@ export function mountStudentFeedback(host, options) {
   const section = el(doc, 'section', 'student-feedback');
   const title = el(doc, 'h2', 'sf-title', 'Get feedback on your writing');
   const lead = el(doc, 'p', 'sf-lead', compact ? 'See your score, fix one thing, then revise.' : 'Get an AI-estimated score, a strength, up to two corrections and one next step. Then revise and ask again.');
-  const privacy = el(doc, 'details', 'sf-privacy'); privacy.append(el(doc, 'summary', '', 'How your writing is used'), el(doc, 'p', '', PRIVACY_SUMMARY));
-  const list = el(doc, 'ul', 'sf-privacy-list'); PRIVACY_DETAIL.forEach(t => list.append(el(doc, 'li', '', t))); privacy.append(list);
+  const privacy = el(doc, 'details', 'sf-privacy'); privacy.append(el(doc, 'summary', '', 'How your writing is used'), el(doc, 'p', '', WRITING_RETENTION_UI_ENABLED?'Your task and anonymised writing are sent securely to Cloudflare Workers AI for suggestions. AI feedback is not retained merely by asking for it; if you explicitly submit this version, the Hub may save it and its verified feedback for authorised teachers.':PRIVACY_SUMMARY));
+  const list = el(doc, 'ul', 'sf-privacy-list'); (WRITING_RETENTION_UI_ENABLED?PRIVACY_DETAIL.map((line,i)=>i===2?'If you explicitly submit this exact version to your teacher, the Hub saves the writing and any verified AI feedback and estimated marks. Your class teacher and authorised administrators can see submitted versions. Teacher marks are separate; they are visible to you when returned.':line):PRIVACY_DETAIL).forEach(t => list.append(el(doc, 'li', '', t))); privacy.append(list);
   const consentLabel = el(doc, 'label', 'sf-consent'); const box = el(doc, 'input'); box.type = 'checkbox'; consentLabel.append(box, el(doc, 'span', '', PRIVACY_CONSENT));
   const button = el(doc, 'button', 'sf-button', label); button.type = 'button';
   const progressHost = el(doc, 'div', 'sf-progress'); progressHost.hidden = true;
