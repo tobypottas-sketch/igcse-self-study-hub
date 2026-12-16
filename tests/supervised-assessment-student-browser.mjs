@@ -88,11 +88,34 @@ try{
   
   await teacher.getByLabel('Use cumulative weighting').check();
   assert.equal(await teacher.locator('.assessment-weight-bar').isVisible(),true);
-  await teacher.getByLabel('Recent weight',{exact:true}).fill('60');
-  await teacher.getByLabel('Previous weight',{exact:true}).fill('30');
-  await teacher.getByLabel('Older weight',{exact:true}).fill('10');
+  const recentWeight=teacher.getByLabel('Recently taught (%)',{exact:true}),previousWeight=teacher.getByLabel('Previously taught (%)',{exact:true}),olderWeight=teacher.getByLabel('Older vocabulary (%)',{exact:true});
+  assert.equal(await recentWeight.inputValue(),'100');
+  assert.equal(await previousWeight.isDisabled(),true);
+  assert.equal(await olderWeight.isDisabled(),true);
+  await teacher.getByLabel('Teaching period for Unit 3',{exact:true}).selectOption('previous');
+  assert.equal(await previousWeight.isEnabled(),true);
+  assert.equal(await olderWeight.isDisabled(),true);
+  await recentWeight.fill('60');
+  await previousWeight.fill('40');
+  assert.equal(await teacher.locator('.assessment-weight-status').textContent(),'Total: 100%');
+  await teacher.getByLabel('Teaching period for Unit 6',{exact:true}).selectOption('older');
+  assert.equal(await olderWeight.isEnabled(),true);
+  await teacher.getByLabel('Recently taught (%)',{exact:true}).fill('60');
+  await teacher.getByLabel('Previously taught (%)',{exact:true}).fill('30');
+  await teacher.getByLabel('Older vocabulary (%)',{exact:true}).fill('10');
   assert.deepEqual(await teacher.locator('.assessment-weight-bar span').evaluateAll(nodes=>nodes.map(n=>n.style.flexBasis)),['60%','30%','10%']);
   await capture('03a-weighting');
+  await teacher.getByLabel('Teaching period for Unit 6',{exact:true}).selectOption('previous');
+  assert.equal(await olderWeight.isDisabled(),true);
+  assert.equal(await olderWeight.inputValue(),'0');
+  assert.equal(await recentWeight.inputValue(),'70');
+  assert.equal(await previousWeight.inputValue(),'30');
+  assert.equal(await teacher.locator('.assessment-weight-status').getAttribute('data-invalid'),'false');
+  await recentWeight.fill('60');
+  await teacher.getByRole('button',{name:'Review test'}).click();
+  await teacher.getByRole('alert').filter({hasText:'Percentages total 90%. Add 10 percentage points to reach 100%.'}).waitFor();
+  await recentWeight.fill('70');
+  assert.equal(await teacher.locator('.assessment-validation').textContent(),'');
   await teacher.getByLabel('Use cumulative weighting').uncheck();
   
 
