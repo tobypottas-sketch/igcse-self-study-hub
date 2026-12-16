@@ -49,6 +49,14 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
+      - name: Prepare exact comparison baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/assessor-baseline" "$BASE_SHA"
+          echo "ASSESSOR_BASELINE_DIR=$RUNNER_TEMP/assessor-baseline" >> "$GITHUB_ENV"
       - name: Run required assessor browser acceptance
         env:
           ASSESSOR_EVIDENCE_DIR: ${{ runner.temp }}/assessor-evidence
@@ -57,7 +65,12 @@ jobs:
           export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
           test -x "$CHROMIUM_PATH"
           node --test tests/teacher-writing-assessor.browser.test.mjs | tee /tmp/assessor-browser.log
-          grep -Fx '# skipped 0' /tmp/assessor-browser.log
+          if [[ -n "${ASSESSOR_BASELINE_DIR:-}" ]]; then
+            grep -Fx '# skipped 0' /tmp/assessor-browser.log
+            test -s "$ASSESSOR_EVIDENCE_DIR/paired-performance.json"
+          else
+            grep -Fx '# skipped 1' /tmp/assessor-browser.log
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
