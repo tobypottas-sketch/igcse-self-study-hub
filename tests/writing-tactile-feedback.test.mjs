@@ -4,10 +4,11 @@ import {fileURLToPath} from 'node:url';
 import {findChromium,loadPlaywright,serve} from './helpers/pathway-geometry-harness.mjs';
 const root=fileURLToPath(new URL('..',import.meta.url));
 const playwright=loadPlaywright(), executablePath=await findChromium();
+if(process.env.REQUIRE_WRITING_TACTILE_BROWSER==='1'&&!playwright)throw Error('Writing tactile browser suite requires Playwright');
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/writing-academy.css"><link rel="stylesheet" href="/student-feedback.css"><main id="writingAcademy" style="padding:20px;min-height:0"><button class="wa-action" id="active">Action</button> <button class="wa-action" disabled>Disabled</button> <button class="wa-action" aria-disabled="true">Unavailable</button> <a class="wa-tool-link" href="#target">Next</a><details><summary>Reference</summary><p>Reference text</p></details><div class="wa-path" id="passive">Passive card</div></main><section class="student-feedback"><button class="sf-button">Feedback</button></section><script>window.clicks=0;document.getElementById("active").addEventListener("click",()=>window.clicks++)</script>`;
-for(const mode of ['mouse','touch','reduced'])test('writing controls: '+mode,{skip:!playwright||!executablePath},async()=>{
+for(const mode of ['mouse','touch','reduced'])test('writing controls: '+mode,{skip:!playwright},async()=>{
  const {server,origin}=await serve(root);
- const browser=await playwright.chromium.launch({executablePath});
+ const browser=await playwright.chromium.launch(executablePath?{executablePath}:{});
  try{
   const page=await browser.newPage({viewport:{width:mode==='touch'?390:1100,height:850},hasTouch:mode==='touch',isMobile:mode==='touch',reducedMotion:mode==='reduced'?'reduce':'no-preference'});
   await page.route('**/writing-tactile-fixture',r=>r.fulfill({contentType:'text/html',body:fixture}));
