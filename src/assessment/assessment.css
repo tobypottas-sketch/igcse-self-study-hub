@@ -742,3 +742,21 @@
 .assessment-teacher .assessment-targets label.assessment-target-row{grid-template-columns:16px minmax(0,1fr) minmax(0,.8fr);align-items:center;gap:6px;padding:7px;min-height:38px;width:100%;margin:0}
 .assessment-teacher .assessment-targets label.assessment-target-row input{width:15px;height:15px;min-height:0;margin:0}
 }
+
+@media screen{
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane{grid-column:1/-1;margin:0;background:#fff;gap:7px}
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane[hidden]{display:none!important}
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane input[type=search]{width:min(100%,340px);max-width:100%}
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane .assessment-targets{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane .assessment-targets label.assessment-target-row{border:1px solid #d3e3e8;border-radius:7px}
+@media(min-width:601px) and (max-width:900px){
+.assessment-teacher .assessment-compact-builder.assessment-simple-builder{padding:14px 16px;gap:8px}
+.assessment-teacher .assessment-compact-builder .assessment-stage{gap:8px}
+.assessment-teacher .assessment-compact-builder .assessment-composer-head{padding-bottom:6px}
+.assessment-teacher .assessment-compact-builder .assessment-advanced>summary{padding:8px 10px}
+.assessment-teacher .assessment-compact-builder .assessment-wizard-footer{padding:7px 0 0}
+}
+@media(max-width:600px){
+.assessment-teacher .assessment-settings-grid>.assessment-vocabulary-pane .assessment-targets{grid-template-columns:1fr}
+}
+}
