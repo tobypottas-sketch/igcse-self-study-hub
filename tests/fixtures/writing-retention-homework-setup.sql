@@ -10,7 +10,7 @@ alter table public.homework_assignments
  add column assigned_at timestamptz not null default now(), add column due_at timestamptz not null,
  add column cancelled_at timestamptz, add column archived_at timestamptz,
  add constraint homework_assignments_module_check check(module='vocabulary'),
- unique(owner_id,request_id), check(due_at>assigned_at);
+ add unique(owner_id,request_id), add check(due_at>assigned_at);
 alter table public.homework_assignments alter column id set default gen_random_uuid();
 create table public.homework_recipients(assignment_id uuid references public.homework_assignments(id),student_id uuid references public.profiles(id),membership_id uuid references public.student_class_memberships(id),primary key(assignment_id,student_id));
 create table public.homework_audit(assignment_id uuid,actor_id uuid,action text,detail jsonb);
