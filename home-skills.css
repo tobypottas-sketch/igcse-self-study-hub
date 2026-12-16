@@ -12,7 +12,7 @@
   border: 1px solid var(--c-line); border-radius: var(--r-lg);
   transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease, background-color .16s ease;
 }
-.skill-card:hover { border-color: var(--sk-line); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(23, 56, 82, .08); }
+@media (hover:hover) and (pointer:fine) { .skill-card:hover { border-color: var(--sk-line); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(23, 56, 82, .08); } }
 .skill-card:focus-visible, .skill-all:focus-visible { outline: 3px solid var(--sk); outline-offset: 3px; }
 .skill-card[aria-pressed="true"] { border-color: var(--sk); background: var(--sk-tint); box-shadow: 0 0 0 1px var(--sk), 0 10px 26px rgba(23, 56, 82, .07); }
 /* Selected check mark: shape + position, so selection never depends on colour alone. */
@@ -35,7 +35,7 @@
   color: var(--c-ink); background: var(--c-surface); border: 1px solid var(--c-control-border); border-radius: var(--r-pill); cursor: pointer;
   --sk: var(--c-ink);
 }
-.skill-all:hover { background: var(--c-tint); }
+@media (hover:hover) and (pointer:fine) { .skill-all:hover { background: var(--c-tint); } }
 .skill-all[aria-pressed="true"] { background: var(--c-ink); border-color: var(--c-ink); color: #fff; }
 .skill-all__count { min-width: 22px; padding: 1px 7px; border-radius: var(--r-pill); background: var(--c-tint); color: var(--c-ink); text-align: center; }
 .skill-all[aria-pressed="true"] .skill-all__count { background: rgba(255, 255, 255, .22); color: #fff; }
@@ -157,7 +157,7 @@
 .home-workspace__label { color:#5a7484; font-size:12px; font-weight:700; letter-spacing:.05em; }
 .home-workspace__grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
 .home-workspace-tile { display:flex; align-items:center; gap:12px; min-width:0; min-height:110px; padding:17px 15px; border:1px solid #d6e4eb; border-radius:16px; background:#fff; color:#13384f; text-align:left; font:inherit; cursor:pointer; box-shadow:0 4px 15px #153c4f08; }
-.home-workspace-tile:hover { border-color:#70babc; background:#f8fdfd; box-shadow:0 8px 20px #153c4f14; }
+@media (hover:hover) and (pointer:fine) { .home-workspace-tile:hover { border-color:#70babc; background:#f8fdfd; box-shadow:0 8px 20px #153c4f14; } }
 .home-workspace-tile:focus-visible { outline:3px solid #168b9f; outline-offset:3px; }
 .home-workspace-tile__icon { flex:0 0 40px; height:40px; display:grid; place-items:center; color:#087c87; border-radius:12px; background:#e4f4f4; }
 .home-workspace-tile__icon svg { width:23px; height:23px; stroke:currentColor; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
