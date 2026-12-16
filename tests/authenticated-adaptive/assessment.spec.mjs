@@ -330,7 +330,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   const fixedTargets=JSON.parse(sql(`select jsonb_agg(i.occurrence_key order by i.ordinal) from assessment_candidate.items i join assessment_candidate.sessions s on s.id=i.session_id where s.sandbox_owner='${administrator.id}' and s.title='Parity mixed'`));
   assert.equal(fixedTargets.length,3);
   await page.getByRole('button',{name:'New test'}).click();
-  await page.getByLabel('Test type').selectOption('Mixed');
+  await page.locator('.assessment-type-options').getByRole('button',{name:'Mixed',exact:true}).click();
   await page.getByText('Advanced options',{exact:true}).click();
   await page.getByLabel('Test name',{exact:true}).fill('Manual mixed verified');
 

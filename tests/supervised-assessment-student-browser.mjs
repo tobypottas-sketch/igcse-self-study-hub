@@ -41,7 +41,8 @@ try{
   const picker=teacher.locator('.assessment-unit-picker');
   assert.equal(await picker.getAttribute('open'),null);
   assert.equal(await teacher.getByRole('button',{name:'Unit 4 · Transport'}).isVisible(),false);
-  assert.ok(await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height)<(width>=768?450:650),'compact default composer');
+  assert.ok(await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height)<(width>=768?490:720),'compact default composer');
+  assert.equal(await teacher.locator('.assessment-type-options button[aria-pressed=true]').textContent(),'Spelling');
   await capture('02-builder');
   await picker.locator('summary').click();
   await teacher.getByRole('button',{name:'Unit 4 · Transport'}).waitFor();
@@ -63,6 +64,9 @@ try{
   assert.equal(await picker.getAttribute('open'),null);
   await capture('02c-selected-units');
   await teacher.getByText('Advanced options',{exact:true}).click();
+  assert.equal(await teacher.locator('.assessment-pathway-tile').count(),7);
+  assert.equal(await teacher.locator('.assessment-pathway-tile[data-tone=all] input').isChecked(),true);
+  await capture('02d-advanced');
   await teacher.getByRole('button',{name:'Manual selection'}).click();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).waitFor();
   await teacher.getByRole('checkbox',{name:'commute · Unit 4'}).check();
@@ -83,6 +87,11 @@ try{
   await capture('03c-automatic');
   
   await teacher.getByLabel('Use cumulative weighting').check();
+  assert.equal(await teacher.locator('.assessment-weight-bar').isVisible(),true);
+  await teacher.getByLabel('Recent weight',{exact:true}).fill('60');
+  await teacher.getByLabel('Previous weight',{exact:true}).fill('30');
+  await teacher.getByLabel('Older weight',{exact:true}).fill('10');
+  assert.deepEqual(await teacher.locator('.assessment-weight-bar span').evaluateAll(nodes=>nodes.map(n=>n.style.flexBasis)),['60%','30%','10%']);
   await capture('03a-weighting');
   await teacher.getByLabel('Use cumulative weighting').uncheck();
   
@@ -94,7 +103,7 @@ try{
   const automaticPayload=await teacher.evaluate(()=>window.syntheticCreatePayload);assert.equal(automaticPayload.benchmark,null);assert.deepEqual(automaticPayload.counts,{spelling:10,meaning:0,context:0});
   await teacher.getByRole('button',{name:'All assessments'}).click();
   await teacher.getByRole('button',{name:'New test'}).click();
-  await teacher.getByLabel('Test type').selectOption('Mixed');
+  await teacher.locator('.assessment-type-options').getByRole('button',{name:'Mixed',exact:true}).click();
   await teacher.getByText('Advanced options',{exact:true}).click();
 
   await picker.locator('summary').click();
