@@ -1,0 +1,84 @@
+name: Writing retention security
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*_writing_retention_disabled.sql'
+      - 'src/writing/**'
+      - 'src/assessor/**'
+      - 'assessor-prototype/**'
+      - 'tests/writing-retention*.test.mjs'
+      - 'tests/fixtures/writing-retention-*.sql'
+      - '.github/workflows/writing-retention-security.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*_writing_retention_disabled.sql'
+      - 'src/writing/**'
+      - 'src/assessor/**'
+      - 'assessor-prototype/**'
+      - 'tests/writing-retention*.test.mjs'
+      - 'tests/fixtures/writing-retention-*.sql'
+      - '.github/workflows/writing-retention-security.yml'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  isolated-writing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-test
+          POSTGRES_DB: writing_retention_test
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify signed receipt and retry behaviour
+        run: node --test tests/writing-retention.test.mjs assessor-prototype/writing-receipt.test.mjs
+      - name: Test disabled gate and enabled synthetic database
+        env:
+          DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/writing_retention_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-db.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-assertions.sql
+  writing-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
+      - name: Verify the isolated writing review UI
+        env:
+          WRITING_EVIDENCE_DIR: ${{ runner.temp }}/writing-evidence
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          node --test tests/writing-retention-browser.test.mjs | tee /tmp/writing-browser.log
+          grep -Fx '# skipped 0' /tmp/writing-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retained-writing-browser-evidence
+          path: ${{ runner.temp }}/writing-evidence/
+          if-no-files-found: error

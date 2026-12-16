@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED } from './retention.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
 import { WRITING_APPS, chinaDate, buildWritingRows } from './submissions.js';
 import { escapeHtml as e } from '../views/html.js';
@@ -5,7 +6,7 @@ async function allPages(query) {
   const rows=[];for(let offset=0;;offset+=500){const {data,error}=await query().range(offset,offset+499);if(error)throw error;rows.push(...(data??[]));if((data??[]).length<500)return rows;}
 }
 const options=(items)=>items.map(([value,label])=>'<option value="'+e(value)+'">'+e(label)+'</option>').join('');
-export async function openWritingActivity(root,client,{onBack}) {
+export async function openWritingActivity(root,client,{onBack,initialId=null,canDelete=false}) {
   root.innerHTML='<section class="shell wa-page"><header class="wa-hero"><div class="wa-hero-icon" aria-hidden="true">✎</div><div><p class="wa-kicker">TEACHER DASHBOARD · WRITING</p><h1>Writing Activity</h1><p>Review writing submitted through the Hub.</p></div><button class="wa-back" data-writing-back>← Back to Hub</button></header><p class="wa-message" role="status">Loading your classes…</p></section>';
   const page=root.firstElementChild;page.querySelector('[data-writing-back]').onclick=onBack;
   try{
@@ -19,6 +20,14 @@ export async function openWritingActivity(root,client,{onBack}) {
     classes.sort((a,b)=>a.class_name.localeCompare(b.class_name,'en',{numeric:true}));
     const classIds=new Set(classes.map(c=>c.id));
     const roster=members.filter(m=>classIds.has(m.class_id)&&names.has(m.student_id)).map(m=>({studentId:m.student_id,classId:m.class_id,displayName:names.get(m.student_id),startedAt:m.started_at}));
+    if(WRITING_RETENTION_UI_ENABLED){
+      const {data:enabled}=await client.rpc('writing_retention_status');
+      if(enabled===true&&page.isConnected){
+        const open=async()=>{const {openRetainedWriting}=await import('./retained-review.js');if(page.isConnected)await openRetainedWriting(root,client,{classes,roster,initialId,canDelete,onBack:()=>openWritingActivity(root,client,{onBack,canDelete})});};
+        if(initialId){await open();return;}
+        const btn=page.ownerDocument.createElement('button');btn.className='button button--primary';btn.textContent='Review submitted versions';btn.onclick=open;page.querySelector('.wa-hero').append(btn);
+      }
+    }
     const today=chinaDate(new Date()),start=chinaDate(new Date(Date.now()-6*86400000));
     page.insertAdjacentHTML('beforeend','<section class="wa-panel wa-filters"><div class="wa-panel-heading"><div><h2>Find submissions</h2><p>Select a class and submission period.</p></div><span class="wa-time">China time · UTC+8</span></div><div class="wa-filter-grid"><label>Class<select data-w-class>'+options(classes.map(c=>[c.id,c.class_name]))+'</select></label><label>Writing type<select data-w-app>'+options(Object.entries(WRITING_APPS))+'</select></label><label>From<input type="date" data-w-from value="'+start+'"></label><label>To<input type="date" data-w-to value="'+today+'"></label></div><div class="wa-question-grid"><label>Exact writing question<select data-w-task><option value="">All questions</option></select></label><button type="button" class="wa-refresh" data-w-refresh>↻ Refresh</button></div></section><div class="wa-results" data-w-results aria-live="polite"></div>');
     page.querySelector('p[role=status]').remove();

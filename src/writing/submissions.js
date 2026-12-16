@@ -1,3 +1,4 @@
+import { WRITING_RETENTION_UI_ENABLED,createWritingVersionController } from './retention.js';
 export const WRITING_APPS = Object.freeze({review_writing:'Review Writing',email_writing:'Informal Email',essay_writing:'Essay Writing'});
 export function submissionPayload(appKey, task, response) {
   task=String(task??'').trim(); response=String(response??'').trim();
@@ -23,24 +24,31 @@ export async function submitWriting(client, appKey, task, response) {
   const {error}=await client.from('student_writing_submissions').insert(payload);
   if(error)throw error;
 }
-export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,allowed=()=>true}) {
+export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,allowed=()=>true,retainedTask=getTask,retainedResponse=getResponse,retainedSections=null,assessedResponse=getResponse}) {
   const doc=host.ownerDocument;
   const section=doc.createElement('section');section.className='student-feedback';
   const title=doc.createElement('h2');title.textContent='Submit writing to your teacher';
-  const hint=doc.createElement('p');hint.textContent='Save a copy of your current writing for your teacher. AI feedback is not required.';
+  const hint=doc.createElement('p');hint.textContent=WRITING_RETENTION_UI_ENABLED?'Submit this version, including verified feedback for this exact draft if available. Your authorised teacher can review it. AI feedback is optional.':'Save a copy of your current writing for your teacher. AI feedback is not required.';
   const button=doc.createElement('button');button.type='button';button.className='sf-button button button--primary';button.textContent='Submit Writing';
+  const without=doc.createElement('button');without.type='button';without.className='button';without.textContent='Submit without AI feedback';without.hidden=!WRITING_RETENTION_UI_ENABLED;
   const status=doc.createElement('p');status.setAttribute('role','status');
-  section.append(title,hint,button,status);host.append(section);
+  section.append(title,hint,button);if(WRITING_RETENTION_UI_ENABLED)section.append(without);section.append(status);host.append(section);
   let busy=false;
-  button.addEventListener('click',async()=>{
+  const retention=createWritingVersionController(client);
+  let history=null,disposed=false;
+  if(WRITING_RETENTION_UI_ENABLED)void import('./student-history.js').then(({mountWritingHistory})=>{if(!disposed)history=mountWritingHistory(host,{client,appKey,allowed,onSelectRevision(version){if(busy||!allowed())return false;if(String(retainedTask()??'')!==version.task){status.textContent='Choose the same original task before linking a revision.';return false;}retention.selectParent({id:version.id,appKey,task:version.task,response:version.response});status.textContent='Your next changed submission will be linked as a revision. Your current draft has not been changed.';return true;}});});
+  const submit=async(omitReceipt=false)=>{
     if(busy||!allowed())return;
     try {
-      const payload=submissionPayload(appKey,getTask(),getResponse());
-      busy=true;button.disabled=true;status.textContent='Submitting…';
-      await submitWriting(client,payload.app_key,payload.task,payload.response);
+      const task=WRITING_RETENTION_UI_ENABLED?String(retainedTask()??''):getTask(),response=WRITING_RETENTION_UI_ENABLED?String(retainedResponse()??''):getResponse();
+      const payload=submissionPayload(appKey,task,response);
+      busy=true;button.disabled=true;without.disabled=true;status.textContent='Submitting…';
+      if(WRITING_RETENTION_UI_ENABLED)await retention.submit({appKey,task,response,sections:retainedSections?.()??null,assessmentResponse:String(assessedResponse()??''),omitReceipt});
+      else await submitWriting(client,payload.app_key,payload.task,payload.response);
       status.textContent='Submitted successfully. Your teacher can now see this version.';
     }catch(error){status.textContent='Not submitted. '+(error instanceof Error?error.message:'Please try again. Your writing is still here.');}
-    finally{busy=false;button.disabled=false;}
-  });
-  return {dispose(){section.remove();}};
+    finally{busy=false;button.disabled=false;without.disabled=false;}
+  };
+  button.addEventListener('click',()=>void submit());without.addEventListener('click',()=>void submit(true));
+  return {rememberAssessment(input){if(WRITING_RETENTION_UI_ENABLED)retention.remember({appKey,...input});},clearAssessment(){if(WRITING_RETENTION_UI_ENABLED)retention.clear();},dispose(){disposed=true;history?.dispose();retention.clear();section.remove();}};
 }
