@@ -728,3 +728,17 @@
  .assessment-teacher .assessment-roster-row>span:not(.assessment-state){grid-column:1/-1}
 }
 }
+
+/* Keep every control within its own grid cell, including expanded settings. */
+@media screen {
+.assessment-teacher .assessment-compact-builder .assessment-wizard-footer{position:static;bottom:auto;z-index:auto;border-top:1px solid #d3e3e8;padding:10px 0 0}
+.assessment-teacher .assessment-advanced .assessment-config-card label{width:100%;max-width:none;min-width:0;margin:0;box-sizing:border-box}
+.assessment-teacher .assessment-advanced .assessment-pathway-controls label.assessment-pathway-tile{width:100%;justify-self:stretch}
+.assessment-teacher .assessment-pathway-controls .assessment-pathway-tile>span:not(.assessment-icon-tile){min-width:0;overflow-wrap:normal}
+.assessment-teacher .assessment-advanced .assessment-weight-card .assessment-toggle-row{width:100%;min-height:28px}
+.assessment-teacher .assessment-advanced .assessment-schedule-card label{width:100%}
+.assessment-teacher .assessment-advanced .assessment-schedule-card input{width:100%;max-width:none}
+.assessment-teacher .assessment-vocabulary-pane .assessment-targets{grid-auto-rows:max-content;align-content:start;max-height:260px;overflow:auto;overscroll-behavior:contain}
+.assessment-teacher .assessment-targets label.assessment-target-row{grid-template-columns:16px minmax(0,1fr) minmax(0,.8fr);align-items:center;gap:6px;padding:7px;min-height:38px;width:100%;margin:0}
+.assessment-teacher .assessment-targets label.assessment-target-row input{width:15px;height:15px;min-height:0;margin:0}
+}
