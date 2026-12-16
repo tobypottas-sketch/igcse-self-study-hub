@@ -101,4 +101,13 @@ do $$ begin
  if (select count(*) from private.writing_retained_versions where assignment_id=current_setting('test.second')::uuid)<>0 then raise exception 'POST_TRANSFER_WRITE';end if;
  if (select mission_count from private.homework_assignment_progress('vocabulary',null,null,1,'meaning',1,now(),now()))<>0 then raise exception 'VOCABULARY_DISPATCH';end if;
 end $$;
+update private.writing_retention_policy set enabled=false;
+do $ begin
+ if exists(select 1 from private.writing_retention_policy where enabled or homework_enabled) then raise exception 'KILL_SWITCH_NOT_RESET'; end if;
+end $;
+update private.writing_retention_policy set enabled=true;
+do $ begin
+ if private.writing_homework_enabled() then raise exception 'SILENT_REACTIVATION';end if;
+end $;
+update private.writing_retention_policy set enabled=false;
 select 'Synthetic writing homework contract assertions passed' as result;
