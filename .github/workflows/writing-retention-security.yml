@@ -8,6 +8,7 @@ on:
       - 'assessor-prototype/**'
       - 'tests/writing-retention*.test.mjs'
       - 'tests/fixtures/writing-retention-*.sql'
+      - 'docs/writing/homework-writing-contract-candidate.sql'
       - '.github/workflows/writing-retention-security.yml'
   push:
     branches: [main]
@@ -18,6 +19,7 @@ on:
       - 'assessor-prototype/**'
       - 'tests/writing-retention*.test.mjs'
       - 'tests/fixtures/writing-retention-*.sql'
+      - 'docs/writing/homework-writing-contract-candidate.sql'
       - '.github/workflows/writing-retention-security.yml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -82,3 +84,29 @@ jobs:
           name: retained-writing-browser-evidence
           path: ${{ runner.temp }}/writing-evidence/
           if-no-files-found: error
+
+  writing-homework-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-test
+          POSTGRES_DB: writing_homework_candidate_test
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise candidate against disposable synthetic DB only
+        env:
+          DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/writing_homework_candidate_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-db.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-setup.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/homework-writing-contract-candidate.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-assertions.sql
