@@ -17,12 +17,12 @@ for(const width of [390,768,1440])test('retained writing teacher and student at 
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
  try{const page=await browser.newPage({viewport:{width,height:900}});await page.route('**/retained-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture(width)}));
  const shot=async name=>{if(evidence)await page.screenshot({path:path.join(evidence,width+'-'+name+'.png'),fullPage:true});};
- await page.goto(origin+'/retained-fixture');await page.getByText('Synthetic learner',{exact:true}).last().waitFor();await shot('queue');
+ await page.goto(origin+'/retained-fixture');await page.getByText('Synthetic learner',{exact:true}).last().waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);await shot('queue');
  assert.equal(await page.getByText('The library was quiet.').count(),0);
  await page.getByRole('button',{name:'View',exact:true}).click();await page.getByText('Original task').waitFor();await shot('detail');
  await page.getByLabel('Content /6').fill('5');await page.getByLabel('Language /9').fill('7');await page.getByLabel('Feedback',{exact:true}).fill('Develop the recommendation.');
  await page.getByRole('button',{name:'Save review'}).click();await page.getByText('Review saved privately.').waitFor();
- await page.getByRole('button',{name:'Return feedback'}).click();await page.getByText('Feedback returned.').waitFor();await shot('returned');
+ await page.getByRole('button',{name:'Return feedback'}).click();await page.getByText('Feedback returned.').waitFor();await page.getByText('Review history (2)').waitFor();await shot('returned');
  const saves=await page.evaluate(()=>calls.filter(c=>c.name==='writing_save_review'));assert.equal(saves.length,2);assert.equal(saves[0].p.p_return,false);assert.equal(saves[1].p.p_return,true);
  await page.goto(origin+'/retained-fixture?student');await page.getByRole('button',{name:'My submitted writing'}).click();await page.getByRole('button',{name:'View this version'}).click();await page.getByText(/Returned feedback only/).waitFor();await shot('student-history');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);

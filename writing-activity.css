@@ -53,3 +53,12 @@
 .wa-message{background:#fff;border:1px solid var(--wa-line);padding:20px;border-radius:14px;color:var(--wa-muted)}.wa-message--error{border-color:#f0c9cd;color:var(--wa-red)}
 @media(max-width:850px){.wa-filter-grid{grid-template-columns:1fr 1fr}.wa-hero{padding:22px}.wa-stat{padding:16px;gap:10px}.wa-stat strong{font-size:26px}}
 @media(max-width:560px){.wa-page{gap:12px}.wa-hero{flex-wrap:wrap;gap:12px;padding:18px}.wa-hero-icon{width:42px;height:42px;flex-basis:42px;font-size:24px}.wa-page .wa-back{margin-left:0}.wa-panel{padding:16px}.wa-panel-heading{flex-wrap:wrap;gap:8px}.wa-stats{gap:7px}.wa-stat{padding:12px 8px;flex-direction:column;align-items:flex-start;gap:6px}.wa-stat-icon{width:28px;height:28px;flex-basis:28px;font-size:17px;border-radius:8px}.wa-stat p{font-size:11px}.wa-stat strong{font-size:24px}.wa-question-grid{grid-template-columns:1fr}.wa-question-grid .wa-refresh{justify-self:end}}
+
+/* Retained review only: keep the shared writing report unchanged. */
+.wa-retained{min-width:0;grid-template-columns:minmax(0,1fr)}
+.wa-retained>section,.wa-retained .wa-panel{min-width:0}
+.wa-retained .wa-filter-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.wa-retained .wa-response-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:var(--wa-ink);font-size:15px}
+.wa-retained .wa-panel-heading .button{white-space:nowrap}
+@media(max-width:850px){.wa-retained .wa-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.wa-retained .wa-table{min-width:0;display:block}.wa-retained .wa-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.wa-retained .wa-table tbody,.wa-retained .wa-table tr{display:block}.wa-retained .wa-table tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--wa-line)}.wa-retained .wa-table td{padding:0;border:0;min-width:0;overflow-wrap:anywhere}.wa-retained .wa-table td:first-child{font-weight:700;grid-column:1/-1}.wa-retained .wa-table td:last-child{grid-column:1/-1}.wa-retained .wa-table td:nth-child(3)::before{content:"AI estimate: "}.wa-retained .wa-table td:nth-child(4)::before{content:"Review: "}}
