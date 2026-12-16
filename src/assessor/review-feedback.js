@@ -14,6 +14,7 @@ try {
     host.after(submissionHost);
     const submission = mountWritingSubmission(submissionHost,{client,appKey:'review_writing',getTask:()=>window.reviewWritingFeedbackSource().task,getResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections),allowed:()=>true,retainedTask:()=>reviewTaskText(window.reviewWritingFeedbackSource().task),retainedResponse:()=>exactSectionResponse(rawReviewSections(window.reviewWritingFeedbackSource().sections)),retainedSections:()=>rawReviewSections(window.reviewWritingFeedbackSource().sections),assessedResponse:()=>reviewResponseText(window.reviewWritingFeedbackSource().sections)});
     client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){submission.dispose();submissionHost.remove();}});
+    window.addEventListener('review-feedback-reset', () => submission.clearAssessment());
     
     if (!STUDENT_FEEDBACK_UI_ENABLED) { host.hidden=true; } else {
     const feedback = mountStudentFeedback(host, {
@@ -25,7 +26,7 @@ try {
       onRevise: () => document.querySelector('[data-tab="write"]')?.click()
     });
     // A different task makes earlier feedback out of date.
-    window.addEventListener('review-feedback-reset', () => { feedback.clear();submission.clearAssessment(); });
+    window.addEventListener('review-feedback-reset', () => feedback.clear());
     client.auth.onAuthStateChange(event => { if (event === 'SIGNED_OUT') feedback.dispose(); });
     }
   } else if (host && (profile.role === 'teacher' || profile.role === 'admin')) {

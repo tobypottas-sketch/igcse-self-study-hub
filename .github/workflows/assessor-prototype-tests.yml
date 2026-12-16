@@ -30,12 +30,57 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   assessor:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
+      - name: Install existing pinned browser test tooling
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Prepare exact comparison baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/assessor-baseline" "$BASE_SHA"
+          echo "ASSESSOR_BASELINE_DIR=$RUNNER_TEMP/assessor-baseline" >> "$GITHUB_ENV"
+      - name: Run required assessor browser acceptance
+        env:
+          ASSESSOR_EVIDENCE_DIR: ${{ runner.temp }}/assessor-evidence
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/teacher-writing-assessor.browser.test.mjs | tee /tmp/assessor-browser.log
+          if [[ -n "${ASSESSOR_BASELINE_DIR:-}" ]]; then
+            grep -Fx '# skipped 0' /tmp/assessor-browser.log
+            test -s "$ASSESSOR_EVIDENCE_DIR/paired-performance.json"
+          else
+            grep -Fx '# skipped 1' /tmp/assessor-browser.log
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staff-assessor-browser-evidence
+          path: ${{ runner.temp }}/assessor-evidence/
+          if-no-files-found: error
       - name: Run Worker, staff-auth, deployment-plan, Hub client and contract tests
-        run: node --test assessor-prototype/*.test.mjs tests/teacher-writing-assessor*.test.mjs tests/student-writing-feedback.test.mjs
+        run: |
+          tests=()
+          for file in tests/teacher-writing-assessor*.test.mjs; do
+            [[ "$file" == *.browser.test.mjs ]] || tests+=("$file")
+          done
+          node --test assessor-prototype/*.test.mjs "${tests[@]}" tests/student-writing-feedback.test.mjs

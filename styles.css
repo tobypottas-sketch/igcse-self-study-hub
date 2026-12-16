@@ -36,10 +36,16 @@ h2 { margin-bottom: 6px; font-size: var(--fs-xl); }
 .form-stack label { display: grid; gap: 7px; font-size: var(--fs-sm); font-weight: 700; }
 input { width: 100%; border: 1px solid var(--c-line); border-radius: var(--r-sm); padding: 12px 13px; outline: none; background: var(--c-surface); }
 input:focus { border-color: var(--hub-teal); box-shadow: 0 0 0 3px rgba(19, 126, 128, .12); }
-.button { border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 10px 14px; background: var(--c-surface); color: var(--hub-navy); font-weight: 800; cursor: pointer; transition: transform .16s ease, border-color .16s ease, background .16s ease; }
-.button:hover { transform: translateY(-1px); background: var(--c-surface-soft); border-color: var(--c-line-strong); }
+.button { border: 1px solid var(--c-line); border-radius: var(--r-md); padding: 10px 14px; background: var(--c-surface); color: var(--hub-navy); font-weight: 800; cursor: pointer; transition: transform var(--control-feedback-duration,130ms) ease, border-color var(--control-feedback-duration,130ms) ease, background var(--control-feedback-duration,130ms) ease; touch-action: manipulation; }
+@media (hover:hover) and (pointer:fine) {
+  .button:where(:not(:disabled):not([aria-disabled="true"])):hover { transform: translateY(-1px); background: var(--c-surface-soft); border-color: var(--c-line-strong); }
+}
 .button--primary { border-color: transparent; background: linear-gradient(135deg, var(--hub-teal), var(--hub-teal-2) 48%, var(--hub-blue)); color: var(--c-surface); }
-.button--primary:hover { background: linear-gradient(135deg, #106d70, #239ca6 48%, #2867c3); }
+@media (hover:hover) and (pointer:fine) {
+  .button--primary:where(:not(:disabled):not([aria-disabled="true"])):hover { background: linear-gradient(135deg, #106d70, #239ca6 48%, #2867c3); }
+}
+.button:where(:not(:disabled):not([aria-disabled="true"])):active { transform: scale(var(--control-pressed-scale,.975)); }
+:where(.button):focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 .button--ghost { background: rgba(255,255,255,.7); }
 .notice { margin-top: 16px; padding: 11px 13px; border-radius: var(--r-sm); background: var(--c-warning-soft); border: 1px solid var(--c-warning-line); color: var(--c-warning-ink); font-size: var(--fs-sm); line-height: 1.45; }
 .home-merit-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; width: fit-content; max-width: min(100%, 40rem); }
@@ -134,11 +140,15 @@ input:focus { border-color: var(--hub-teal); box-shadow: 0 0 0 3px rgba(19, 126,
 /* Decorative artwork sits bottom-right, behind the text layer; it never takes pointer events. */
 .app-card__art { position: absolute; right: 0; bottom: 0; width: min(100%, 320px); height: auto; aspect-ratio: 3 / 2; pointer-events: none; user-select: none; }
 .app-card__topline, .app-card__content, .app-card__meta { position: relative; z-index: 1; }
-.app-card:hover { transform: translateY(-4px); border-color: var(--c-line-strong); box-shadow: 0 18px 42px rgba(23, 56, 82, .10); }
+@media (hover:hover) and (pointer:fine) {
+  .app-card:hover { transform: translateY(-2px); border-color: var(--c-line-strong); box-shadow: 0 18px 42px rgba(23, 56, 82, .10); }
+}
 .app-card__topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .app-card__icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--c-surface); background: linear-gradient(135deg, var(--hub-teal), var(--hub-teal-2)); box-shadow: 0 8px 18px rgba(19,126,128,.15); font-size: var(--fs-sm); font-weight: 950; }
 .app-card__arrow { color: var(--c-line-strong); font-size: var(--fs-xl); font-weight: 900; transition: transform .18s ease, color .18s ease; }
-.app-card:hover .app-card__arrow { transform: translateX(3px); color: var(--hub-teal); }
+@media (hover:hover) and (pointer:fine) {
+  .app-card:hover .app-card__arrow { transform: translateX(3px); color: var(--hub-teal); }
+}
 .app-card__content { display: grid; gap: 8px; margin-top: 28px; }
 .app-card__title { color: var(--hub-navy); font-size: var(--fs-lg); font-weight: 900; letter-spacing: -.025em; }
 .app-card__description { color: var(--c-muted); font-size: var(--fs-xs); line-height: 1.45; font-weight: 680; }
@@ -175,6 +185,9 @@ input:focus { border-color: var(--hub-teal); box-shadow: 0 0 0 3px rgba(19, 126,
 }
 @media (prefers-reduced-motion: reduce) {
   .button, .app-card, .app-card__arrow { transition: none; }
+  .button:where(:not(:disabled):not([aria-disabled="true"])):is(:active,:hover), .app-card:hover, .app-card:hover .app-card__arrow { transform: none; }
+  .button:where(:not(:disabled):not([aria-disabled="true"])):active { outline: 2px solid var(--c-teal-line); outline-offset: -2px; }
+  .button:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
 }
 
 /* Compact accessible password visibility toggle in the sign-in form. */
