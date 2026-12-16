@@ -1,6 +1,6 @@
 import { assessWriting } from './client.js';
 import { createAssessmentProgress } from './progress.js';
-import { PRACTICE_TASKS, renderAssessor, renderAssessmentResult } from './view.js';
+import { PRACTICE_TASKS, renderAssessor, renderAssessmentResult, countAssessorWords, highlightRubric } from './view.js';
 export function openWritingAssessor(root, client, profile, { onBack, requestAssessment = assessWriting, progressOptions = {} } = {}) {
   if (!renderAssessor(root, profile)) return { dispose(){} };
   const form = root.querySelector('[data-assessor-form]');
@@ -13,6 +13,11 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
   const clearButton = root.querySelector('[data-assessor-clear]');
   const practice = root.querySelector('[data-assessor-practice]');
   const lifecycle = root.ownerDocument.defaultView;
+  const wordCount = root.querySelector('[data-assessor-word-count]');
+  const updateWordCount = () => {
+    const count = countAssessorWords(form.elements.response.value);
+    wordCount.textContent = count + (count === 1 ? ' word' : ' words');
+  };
   let busy = false, disposed = false, generation = 0, pending;
   function clear() {
     generation++; pending?.abort(); pending = null; busy = false; progress.reset(); submit.textContent = submitLabel;
@@ -20,6 +25,7 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
     // Explicit assignments also remove browser-restored text, rather than defaults.
     form.elements.task.value = ''; form.elements.response.value = '';
     form.elements.privacyConfirmed.checked = false;
+    updateWordCount(); highlightRubric(root);
     result.replaceChildren(); status.textContent = ''; status.classList.remove('assessment-progress__sr'); submit.disabled = false;
     form.removeAttribute('aria-busy');
   }
@@ -28,6 +34,7 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
     clear(); disposed = true;
     form.removeEventListener('submit', assess); back.removeEventListener('click', goBack);
     practice.removeEventListener('change', selectTask); clearButton.removeEventListener('click', clear);
+    form.elements.response.removeEventListener('input', updateWordCount);
     lifecycle.removeEventListener('pagehide', clear); subscription?.unsubscribe();
   }
   function goBack() { dispose(); onBack?.(); }
@@ -39,6 +46,7 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
     event.preventDefault();
     if (busy || disposed || !form.reportValidity()) return;
     busy = true; submit.disabled = true; submit.textContent = 'Assessing…'; form.setAttribute('aria-busy','true'); result.replaceChildren();
+    highlightRubric(root);
     status.textContent = ''; status.classList.remove('assessment-progress__sr'); progress.start();   // starts at once; the progress card announces its own stages
     const current = ++generation; pending = new AbortController();
     try {
@@ -47,7 +55,7 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
       if (disposed || current !== generation) return;
       await progress.succeed();   // the only path to 100%: a validated result has arrived
       if (disposed || current !== generation) return;
-      renderAssessmentResult(result,value); status.textContent = 'Estimate ready. Check the evidence and marks before using them.';
+      renderAssessmentResult(result,value); highlightRubric(root,value); status.textContent = 'Estimate ready. Check the evidence and marks before using them.';
     } catch (error) {
       if (disposed || current !== generation) return;
       const message = error?.code ? error.message : 'Unable to complete the assessment. No mark has been issued; no automatic retry was made.';
@@ -68,6 +76,8 @@ export function openWritingAssessor(root, client, profile, { onBack, requestAsse
   if (disposed) subscription?.unsubscribe();
   form.addEventListener('submit',assess); back.addEventListener('click',goBack);
   clearButton.addEventListener('click',clear); practice.addEventListener('change',selectTask);
+  form.elements.response.addEventListener('input', updateWordCount);
+  updateWordCount();
   lifecycle.addEventListener('pagehide',clear);
   return { dispose };
 }
