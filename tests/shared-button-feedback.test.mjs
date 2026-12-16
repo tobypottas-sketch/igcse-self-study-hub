@@ -53,10 +53,11 @@ test('paired shared CSS performance (10 fresh pages each)',{skip:!playwright||!e
   const context=await browser.newContext({viewport:{width:1440,height:900}});
   try{
    const page=await context.newPage();
-   const html=fixture.replace('</main>',Array.from({length:100},(_,i)=>'<button class="button">Action '+i+'</button>').join('')+'</main>').replace('</main><script>','</main><link rel="stylesheet" href="/home-skills.css"><script>');
+   const html=fixture.replace('<meta name="viewport"','<link rel="icon" href="data:,"><meta name="viewport"').replace('</main>',Array.from({length:100},(_,i)=>'<button class="button">Action '+i+'</button>').join('')+'</main>').replace('</main><script>','</main><link rel="stylesheet" href="/home-skills.css"><script>');
    await page.route('**/shared-button-fixture',r=>r.fulfill({contentType:'text/html',body:html}));
    await page.goto(origin+'/shared-button-fixture',{waitUntil:'load'});
-   const initial=await page.evaluate(()=>{const nav=performance.getEntriesByType('navigation')[0], res=performance.getEntriesByType('resource');return {loadMs:nav.loadEventEnd,resources:res.length,payloadBytes:res.reduce((n,r)=>n+r.decodedBodySize,0)}});
+   await page.waitForFunction(()=>performance.getEntriesByType('navigation')[0].loadEventEnd>0);
+   const initial=await page.evaluate(()=>{const nav=performance.getEntriesByType('navigation')[0], res=performance.getEntriesByType('resource');return {loadMs:nav.loadEventEnd,resources:res.length,cssResources:res.filter(r=>new URL(r.name).pathname.endsWith('.css')).length,payloadBytes:res.reduce((n,r)=>n+r.decodedBodySize,0)}});
    const interaction=await page.evaluate(()=>{const b=document.querySelector('button'),start=performance.now();for(let i=0;i<100;i++){b.classList.toggle('button--primary');b.getBoundingClientRect();}return performance.now()-start;});
    await page.getByRole('button',{name:'Secondary'}).click();
    assert.equal(await page.evaluate(()=>window.clicks),1);
@@ -66,8 +67,8 @@ test('paired shared CSS performance (10 fresh pages each)',{skip:!playwright||!e
  try{
   const pairs=[];
   for(let i=0;i<10;i++){const order=i%2?[['candidate',current.origin],['baseline',base.origin]]:[['baseline',base.origin],['candidate',current.origin]],pair={};for(const [label,origin] of order)pair[label]=await sample(origin);pairs.push(pair);}
-  const summary={};for(const label of ['baseline','candidate']){summary[label]={};for(const key of ['loadMs','interactionMs','resources','payloadBytes','queryCount','aiCalls']){const v=pairs.map(p=>p[label][key]).sort((a,b)=>a-b);summary[label][key]={median:(v[4]+v[5])/2,p95:v[Math.ceil(.95*v.length)-1]};}}
+  const summary={};for(const label of ['baseline','candidate']){summary[label]={};for(const key of ['loadMs','interactionMs','resources','cssResources','payloadBytes','queryCount','aiCalls']){const v=pairs.map(p=>p[label][key]).sort((a,b)=>a-b);summary[label][key]={median:(v[4]+v[5])/2,p95:v[Math.ceil(.95*v.length)-1]};}}
   await writeFile(path.join(evidenceDir,'paired-performance.json'),JSON.stringify({samples:10,fixture:'100 shared controls on same Chromium runner; fresh contexts and alternating order; local CSS only',summary,pairs},null,2));
-  assert.equal(summary.baseline.resources.median,summary.candidate.resources.median);assert.equal(summary.candidate.aiCalls.median,0);
+  for(const pair of pairs){assert.equal(pair.baseline.cssResources,3);assert.equal(pair.candidate.cssResources,3);}assert.equal(summary.candidate.aiCalls.median,0);
  }finally{await browser.close();base.server.close();current.server.close();}
 });
