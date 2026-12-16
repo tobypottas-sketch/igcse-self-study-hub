@@ -117,3 +117,11 @@
 #view-review .sf-result--compact .sf-score-reasons{display:grid;gap:5px;margin-top:12px;padding:10px 12px;border:1px solid #ccdced;border-radius:10px;background:#fff}
 #view-review .sf-result--compact .sf-score-reason{margin:0;font-size:.87rem;line-height:1.45;color:#3a536b}
 #view-review .sf-result--compact .sf-score-reason strong{color:#254a86}
+
+/* Keep embedded feedback controls consistent without changing submitting/disabled states. */
+.sf-button:where(:not(:disabled):not([aria-disabled="true"]):not([hidden])) { transition: scale 110ms ease, filter 110ms ease; }
+.sf-button:where(:not(:disabled):not([aria-disabled="true"]):not([hidden])):active { scale: .975; filter: brightness(.9); }
+@media (prefers-reduced-motion: reduce) {
+ .sf-button:where(:not(:disabled):not([aria-disabled="true"]):not([hidden])) { transition: none; }
+ .sf-button:where(:not(:disabled):not([aria-disabled="true"]):not([hidden])):active { scale: none; }
+}
