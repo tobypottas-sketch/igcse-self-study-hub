@@ -26,3 +26,45 @@
 .assessor-suggestion{margin:.25rem 0 0;padding:.4rem .6rem;border-left:3px solid currentColor}
 
 @media print { .assessor-teacher-only { display: none; } }
+
+/* Compact staff-only workspace using Hub tokens. */
+.assessor-shell .admin-header { padding: 16px 20px; border-radius: var(--r-lg); box-shadow:none; }
+.assessor-shell .admin-header h1 { font-size:clamp(1.55rem,3vw,2rem); line-height:1.15; }
+.assessor-shell .admin-header .muted { margin:4px 0 0; }
+.assessor-shell .assessor-privacy { margin:16px 0 12px; padding:12px 16px; font-size:var(--fs-sm); }
+.assessor-shell .assessor-form { padding:16px; margin:0 0 16px; gap:12px; }
+.assessor-form textarea:focus-visible,.assessor-rubric summary:focus-visible { outline:var(--focus-ring); outline-offset:2px; }
+.assessor-form .admin-actions { margin:0; }
+.assessor-form > p.muted,.assessor-length-row p { margin:0; font-size:var(--fs-sm); }
+.assessor-length-row { display:flex; align-items:start; justify-content:space-between; gap:12px; }
+.assessor-length-row output { flex-shrink:0; padding:4px 8px; border-radius:var(--r-xs); background:var(--c-tint); color:var(--c-ink); font-variant-numeric:tabular-nums; font-size:var(--fs-sm); font-weight:700; }
+.assessor-rubric { padding:12px 16px; margin-bottom:16px; }
+.assessor-rubric summary { cursor:pointer; font-weight:750; padding:4px 0; }
+.assessor-rubric p { margin:12px 0; font-size:var(--fs-sm); }
+.assessor-rubric-tabs { border:0; padding:0; margin:0; min-width:0; }
+.assessor-rubric-tabs legend { font-size:var(--fs-sm); margin-bottom:8px; }
+.assessor-rubric-tabs > input { position:absolute; opacity:0; width:1px; height:1px; }
+.assessor-rubric-tabs > label { display:inline-flex; align-items:center; justify-content:center; cursor:pointer; padding:8px 16px; font-weight:750; border:1px solid var(--c-line); border-radius:var(--r-sm); margin:0 8px 8px 0; min-height:44px; }
+.assessor-rubric-tabs > input:checked + label { background:var(--c-teal-soft); color:var(--c-teal-dark); border-color:var(--c-teal); }
+.assessor-rubric-tabs > input:focus-visible + label { outline:var(--focus-ring); outline-offset:2px; }
+.assessor-rubric-tabs > section { display:none; }
+#rubric-content:checked ~ .rubric-content,#rubric-language:checked ~ .rubric-language { display:block; }
+.assessor-rubric-tabs h3 { font-size:var(--fs-sm); margin:8px 0; }
+.assessor-rubric-tabs ul { margin:0; padding:0; list-style:none; display:grid; gap:4px; }
+.assessor-rubric-tabs li { display:grid; grid-template-columns:3rem 1fr; gap:8px; padding:8px; border:1px solid transparent; border-radius:var(--r-xs); font-size:var(--fs-sm); line-height:1.45; }
+.assessor-rubric-tabs li.is-awarded { background:var(--c-teal-soft); border-color:var(--c-teal); }
+.assessor-awarded:not([hidden]) { display:block; margin-top:4px; font-weight:750; color:var(--c-teal-dark); }
+.assessor-scores dl { padding:12px 16px; }
+.assessor-scores .assessor-score-content { background:var(--c-teal-soft); color:var(--c-teal-dark); }
+.assessor-scores .assessor-score-language { background:var(--c-blue-soft); color:#2056a4; }
+.assessor-scores .assessor-score-total { background:var(--c-ink); color:var(--c-surface); }
+.assessor-band { font-size:var(--fs-sm); font-weight:650; }
+@media(max-width:650px) {
+ .assessor-shell .admin-header { padding:12px; align-items:flex-start; flex-wrap:wrap; gap:8px; }
+ .assessor-shell .assessor-form { padding:12px; }
+ .assessor-length-row { flex-wrap:wrap; gap:4px; }
+ .assessor-scores dl { padding:8px; }
+ .assessor-scores dt,.assessor-band { font-size:var(--fs-xs); }
+ .assessor-scores dd { font-size:1.45rem; white-space:nowrap; }
+ .assessor-scores small { font-size:var(--fs-xs); }
+}

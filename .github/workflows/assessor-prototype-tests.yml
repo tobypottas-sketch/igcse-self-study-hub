@@ -37,5 +37,29 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install existing pinned browser test tooling
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run required assessor browser acceptance
+        env:
+          ASSESSOR_EVIDENCE_DIR: ${{ runner.temp }}/assessor-evidence
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/teacher-writing-assessor.browser.test.mjs | tee /tmp/assessor-browser.log
+          grep -Fx '# skipped 0' /tmp/assessor-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staff-assessor-browser-evidence
+          path: ${{ runner.temp }}/assessor-evidence/
+          if-no-files-found: error
       - name: Run Worker, staff-auth, deployment-plan, Hub client and contract tests
-        run: node --test assessor-prototype/*.test.mjs tests/teacher-writing-assessor*.test.mjs tests/student-writing-feedback.test.mjs
+        run: |
+          tests=()
+          for file in tests/teacher-writing-assessor*.test.mjs; do
+            [[ "$file" == *.browser.test.mjs ]] || tests+=("$file")
+          done
+          node --test assessor-prototype/*.test.mjs "${tests[@]}" tests/student-writing-feedback.test.mjs
