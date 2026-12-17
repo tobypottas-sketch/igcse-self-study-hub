@@ -84,7 +84,7 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
   await teacherPage.locator('[data-hw-student-dialog] [name=student]').waitFor({state:'attached'});
   await teacherPage.getByRole('button',{name:'Preview',exact:true}).click();
   await teacherPage.getByRole('button',{name:'Publish homework'}).click();
-  await teacherPage.getByRole('heading',{name:'Synthetic browser-authored email'}).waitFor();
+  await teacherPage.locator('.hw-detail-heading').getByRole('heading',{name:'Synthetic browser-authored email'}).waitFor();
   await teacherPage.close();
   const authored=(await rpc(teacher,'homework_read')).find(a=>a.title==='Synthetic browser-authored email');
   assert.ok(authored?.writing_task_id);assert.equal(authored.writing_app,'email_writing');assert.equal(authored.summary.assigned,1);
