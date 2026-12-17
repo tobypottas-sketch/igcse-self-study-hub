@@ -41,7 +41,23 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
   assert.ok((await otherTeacher.client.rpc('homework_publish_writing',args(cls,'review_writing'))).error);
   const catalogue=await rpc(teacher,'homework_catalogue');assert.ok(Array.isArray(catalogue)&&catalogue.length>0,'Synthetic catalogue unavailable');
   const roster=await rpc(teacher,'homework_classes');assert.ok(roster.some(c=>c.id===cls),'Teacher class not visible');
-  const {server:s,origin}=await serve(root);server=s;browser=await chromium.launch();
+  const {server:s,origin}=await serve(root);server=s;
+  // Forward only local Auth/PostgREST via same-origin test HTTP server.
+  // This avoids a browser CORS mismatch and Playwright response disposal; never mock an RPC.
+  const staticHandler=server.listeners('request')[0];server.removeAllListeners('request');
+  server.on('request',async(req,res)=>{
+   const target=new URL(req.url,origin);
+   if(!['/auth/v1/','/rest/v1/'].some(prefix=>target.pathname.startsWith(prefix)))return staticHandler(req,res);
+   try{
+    const headers={...req.headers};for(const name of ['host','connection','content-length','accept-encoding','origin','referer','sec-fetch-site','sec-fetch-mode','sec-fetch-dest'])delete headers[name];
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const body=Buffer.concat(chunks);
+    const upstream=await fetch(api+target.pathname+target.search,{method:req.method,headers,...(body.length?{body}:{}),redirect:'manual',signal:AbortSignal.timeout(10000)});
+    const responseHeaders={};for(const name of ['content-type','content-range','preference-applied','range-unit'])if(upstream.headers.has(name))responseHeaders[name]=upstream.headers.get(name);
+    res.writeHead(upstream.status,responseHeaders).end(Buffer.from(await upstream.arrayBuffer()));
+   }catch(error){res.writeHead(502,{'content-type':'application/json'}).end(JSON.stringify({message:'Synthetic local proxy error: '+error.name}));}
+  });
+  browser=await chromium.launch();
   const open=async(who,staff,app)=>{
    const page=await browser.newPage({viewport:{width:staff?1280:390,height:900}});
    const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><div id="app"></div><script type="module">
@@ -53,15 +69,6 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
-   // Same-origin fixture transport: forward actual local Auth and PostgREST requests.
-   // No stubbed responses, no production endpoint, and no browser security bypass.
-   for(const prefix of ['/auth/v1/','/rest/v1/']){
-    await page.route(origin+prefix+'**',async route=>{
-     const target=new URL(route.request().url());assert.equal(target.origin,origin);
-     const upstream=await route.fetch({url:api+target.pathname+target.search,maxRedirects:0});
-     await route.fulfill({response:upstream});
-    });
-   }
    await page.route('**/authenticated-writing-homework*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/authenticated-writing-homework');
    try{await page.waitForFunction(()=>window.fixtureReady||window.fixtureError,{},{timeout:12000});const e=await page.evaluate(()=>window.fixtureError??null);assert.equal(e,null);assert.equal(await page.locator('.hw-error:not([hidden])').count(),0);}catch(error){throw Error('Synthetic browser fixture failed: '+(await page.locator('#app').innerText()).slice(0,500)+'; '+errors.join(' | ')+'; '+error.message);}
    return page;
