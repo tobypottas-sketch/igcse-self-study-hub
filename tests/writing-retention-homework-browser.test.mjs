@@ -128,6 +128,6 @@ test('Informal Email task picker has tactile feedback and reduced-motion protect
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#examTaskList [role=option]')).transform!=='none');
   await page.mouse.up();assert.equal(await page.locator('#examTaskSelect').inputValue(),value);
   await page.emulateMedia({reducedMotion:'reduce'});await trigger.click();await option.waitFor();const b=await option.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
-  assert.equal(await option.evaluate(el=>getComputedStyle(el).transform),'none');await page.mouse.up();
+  await page.waitForFunction(()=>{const el=document.querySelector('#examTaskList [role=option]');return el.matches(':active')&&getComputedStyle(el).transform==='none'&&getComputedStyle(el).filter==='brightness(0.9)';});await page.mouse.up();
  }finally{await browser.close();server.close();}
 });
