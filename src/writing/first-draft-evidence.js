@@ -5,7 +5,7 @@ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const text=(v,min,max)=>typeof v==='string'&&v.trim().length>=min&&v.length<=max;
 const timestamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v));
 function exactSnapshot(v){
- if(!apps.has(v?.appKey)||!text(v.task,10,12000)||!text(v.response,1,30000)||!text(v.assessmentResponse,1,6000)||
+ if(!apps.has(v?.appKey)||!text(v.task,10,12000)||!text(v.response,1,30000)||!text(v.assessmentResponse,1,30000)||
     !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.taskId??'')||!Number.isInteger(v.taskVersion)||v.taskVersion<1||
     !uuid(v.assignmentId)||!uuid(v.sessionId)||!Array.isArray(v.sections)||v.sections.some(s=>typeof s!=='string'))throw Error('Exact authorised assignment/session snapshot required');
  const sections=Object.freeze([...v.sections]);
@@ -42,6 +42,7 @@ export function createFirstDraftFlow({enabled=false,persistFirstDraft,requestFee
    if(busy)throw Error('First-draft action already running');
    const draft=exactSnapshot(snapshot);
    if(!saved||saved.key!==signature(draft))throw Error('Save this exact first draft before feedback');
+   if(draft.assessmentResponse.length>6000)throw Error('Response exceeds feedback limit');
    busy=true;
    try{return await requestFeedback({captureId:saved.proof.captureId,sessionId:draft.sessionId,assignmentId:draft.assignmentId,appKey:draft.appKey,task:draft.task,taskId:draft.taskId,taskVersion:draft.taskVersion,response:draft.assessmentResponse,privacyNoticeAccepted:true});}
    finally{busy=false;}
@@ -86,4 +87,25 @@ export function comparableWritingProgress(records,{studentId}={}){
   return {...g,n:g.points.length,growth:comparable?{content:last.content-first.content,language:last.language-first.language,total:last.total-first.total}:null,reason:comparable?null:'At least two chronologically distinct, moderated independent forms with teacher-confirmed marks are required.'};
  });
  return {series,exclusions,observed:records.length,limitations:'Teacher-confirmed marks on comparable supervised forms only. Descriptive change, not causal effectiveness. Revisions, unverified practice, AI-only marks and repeated forms excluded.'};
+}
+
+// Explicitly disabled until the migration, privacy and Worker release gates pass.
+export const WRITING_FIRST_DRAFT_UI_ENABLED=false;
+// Plain Homework Centre response route. No AI transport is enabled in this screen.
+// Preserve the original text exactly and reserve the server session only on explicit submission.
+export function createAssignedDraftCapture(client,context,{enabled=WRITING_FIRST_DRAFT_UI_ENABLED,uuidForRequest}={}){
+ let flow=null,sessionId=null,busy=false;
+ const rpc=async(name,args={})=>{const {data,error}=await client.rpc(name,args);if(error)throw Error('First-draft capture unavailable');return data;};
+ return {async submit(response,{explicitSubmit=false}={}){
+  if(!enabled)throw Error('First-draft capture is disabled');
+  if(explicitSubmit!==true||!text(response,1,30000)||!uuid(context?.assignmentId))throw Error('Explicit valid assignment response required');
+  if(busy)throw Error('First-draft action already running');
+  busy=true;
+  try{
+   if(await rpc('writing_first_draft_status')!==true)throw Error('First-draft capture is disabled');
+   if(!sessionId){sessionId=await rpc('writing_first_draft_begin',{p_assignment:context.assignmentId});if(!uuid(sessionId)){sessionId=null;throw Error('First-draft session unavailable');}}
+   if(!flow)flow=createFirstDraftFlow({enabled:true,uuidForRequest,persistFirstDraft:({requestId,snapshot})=>rpc('writing_first_draft_capture',{p_session:snapshot.sessionId,p_request:requestId,p_response:snapshot.response,p_sections:null}),requestFeedback:()=>{throw Error('Feedback is not available on this route');}});
+   return await flow.save({...context,sessionId,response,assessmentResponse:response,sections:[]},{explicitSubmit:true});
+  }finally{busy=false;}
+ }};
 }

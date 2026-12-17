@@ -1,4 +1,5 @@
 import { WRITING_RETENTION_UI_ENABLED, createWritingVersionController } from '../writing/retention.js';
+import { WRITING_FIRST_DRAFT_UI_ENABLED, createAssignedDraftCapture } from '../writing/first-draft-evidence.js';
 import { escapeHtml as h } from '../views/html.js';
 export const WRITING_HOMEWORK_APPS=Object.freeze({email_writing:'Informal Email',review_writing:'Review Writing',essay_writing:'Essay Writing'});
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,12 +22,13 @@ export function assignmentContext(rows,id){
   if(a.id!==id||!isWritingHomework(a)||!Object.hasOwn(WRITING_HOMEWORK_APPS,a.writing_app)||typeof a.writing_task!=='string'||a.writing_task.length<10||a.writing_task.length>12000||!(/^[a-z0-9][a-z0-9_-]{0,79}$/.test(a.writing_task_id??''))||!Number.isInteger(a.writing_task_version)||a.writing_task_version<1||a.archived_at||a.cancelled_at||a.students?.length!==1||student.current_eligible!==true||student.active===false||student.transferred_at||student.completed_at)throw new Error('This writing assignment is unavailable or already completed.');
   return Object.freeze({appKey:a.writing_app,task:a.writing_task,taskId:a.writing_task_id,taskVersion:a.writing_task_version,assignmentId:a.id});
 }
-export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITING_RETENTION_UI_ENABLED}){
+export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITING_RETENTION_UI_ENABLED,firstDraftEnabled=WRITING_FIRST_DRAFT_UI_ENABLED}){
   if(!await writingHomeworkAvailable(client,{enabled}))throw new Error('Writing homework is not available.');
   const {data,error}=await client.rpc('homework_read',{p_assignment:id});
   if(error)throw new Error('This writing assignment is unavailable.');
   const context=assignmentContext(data,id),a=data[0];
   const retention=createWritingVersionController(client,{enabled});
+  const capture=firstDraftEnabled?createAssignedDraftCapture(client,context,{enabled:enabled&&firstDraftEnabled}):null;
   host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3><p class="hw-instructions">${h(context.task)}</p>${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p>Submit your own writing to your authorised teacher. No AI feedback is requested on this screen.</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;
   const back=host.querySelector('[data-hw-writing-back]'),form=host.querySelector('form'),status=form.querySelector('[role=status]'),submit=form.querySelector('button'),response=form.elements.response,consent=form.elements.consent;
   host.querySelector('h2').focus();
@@ -38,7 +40,8 @@ export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITIN
     const text=response.value;busy=true;submit.disabled=response.disabled=consent.disabled=back.disabled=true;status.textContent='Submitting…';
     try{
       if(!await writingHomeworkAvailable(client,{enabled}))throw new Error('Writing homework is not available.');
-      await retention.submit({...context,response:text,omitReceipt:true});
+      if(capture)await capture.submit(text,{explicitSubmit:true});
+      else await retention.submit({...context,response:text,omitReceipt:true});
       complete=true;status.textContent='Writing submitted. Your homework is complete.';
       response.value='';submit.hidden=true;consent.closest('label').hidden=true;response.closest('label').hidden=true;
     }catch{status.textContent='Not submitted. Your writing is still here. Please try again.';}

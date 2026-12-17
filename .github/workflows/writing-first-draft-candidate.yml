@@ -5,6 +5,9 @@ on:
     paths:
       - 'docs/writing/first-draft-capture-candidate.sql'
       - 'tests/fixtures/writing-first-draft-assertions.sql'
+      - 'src/writing/first-draft-evidence.js'
+      - 'src/homework/writing.js'
+      - 'tests/first-draft-evidence.test.mjs'
       - '.github/workflows/writing-first-draft-candidate.yml'
 permissions:
   contents: read
@@ -23,6 +26,10 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/first-draft-evidence.test.mjs
       - name: Apply exact prerequisite candidate in disposable stack
         env:
           DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/first_draft_test

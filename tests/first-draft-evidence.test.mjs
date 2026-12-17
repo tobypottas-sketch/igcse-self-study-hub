@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createFirstDraftFlow,comparableWritingProgress} from '../src/writing/first-draft-evidence.js';
+import {createFirstDraftFlow,comparableWritingProgress,createAssignedDraftCapture} from '../src/writing/first-draft-evidence.js';
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const snap=()=>({appKey:'review_writing',task:'Review a fictional museum.',response:'Original response.',assessmentResponse:'Original response.',taskId:'museum_a',taskVersion:1,assignmentId:id(1),sessionId:id(2),sections:['Original response.']});
 const proof=({requestId,snapshot})=>({submissionId:id(3),captureId:id(4),requestId,sessionId:snapshot.sessionId,assignmentId:snapshot.assignmentId,capturedAt:'2026-12-01T08:00:00Z',condition:'pre_feedback_capture'});
@@ -41,4 +41,18 @@ test('rejects out-of-scope or duplicate evidence and ignores premature AI feedba
  assert.throws(()=>comparableWritingProgress([row(1,{studentId:id(11)})],{studentId:id(10)}),/out-of-scope/);
  assert.throws(()=>comparableWritingProgress([row(1),row(1)],{studentId:id(10)}),/Duplicate/);
  const r=comparableWritingProgress([row(1,{firstHubFeedbackAt:'2026-12-01T07:59:00Z'})],{studentId:id(10)});assert.equal(r.exclusions.notSupervised,1);assert.equal(r.series.length,0);
+});
+
+test('assigned capture defaults off; enabled requires explicit submission and a verified server gate',async()=>{
+ let calls=[];const client={rpc:async(name)=>{calls.push(name);return {data:false};}};
+ const context=snap();await assert.rejects(createAssignedDraftCapture(client,context).submit('a draft',{explicitSubmit:true}),/disabled/);
+ const active=createAssignedDraftCapture(client,context,{enabled:true});await assert.rejects(active.submit('a draft'),/Explicit/);assert.deepEqual(calls,[]);
+ await assert.rejects(active.submit('a draft',{explicitSubmit:true}),/disabled/);assert.deepEqual(calls,['writing_first_draft_status']);
+});
+test('assigned capture calls actual RPC contract, keeps precise retry and never requests feedback',async()=>{
+ let calls=[],fail=true;const context=snap();const client={rpc:async(name,args)=>{calls.push([name,args]);if(name==='writing_first_draft_status')return {data:true};if(name==='writing_first_draft_begin')return {data:id(2)};if(name==='writing_first_draft_capture'){if(fail)return {error:true};return {data:proof({requestId:args.p_request,snapshot:{sessionId:args.p_session,assignmentId:context.assignmentId}})};}throw Error('unexpected RPC');}};
+ const capture=createAssignedDraftCapture(client,context,{enabled:true,uuidForRequest:()=>id(5)}),raw='  Original response.  ';
+ await assert.rejects(capture.submit(raw,{explicitSubmit:true}),/unavailable/);await assert.rejects(capture.submit('changed',{explicitSubmit:true}),/Retry exact/);fail=false;
+ const result=await capture.submit(raw,{explicitSubmit:true});assert.equal(result.condition,'pre_feedback_capture');assert.equal(calls.filter(([n])=>n==='writing_first_draft_begin').length,1);
+ const captured=calls.filter(([n])=>n==='writing_first_draft_capture').map(([,a])=>a);assert.deepEqual(captured,[{p_session:id(2),p_request:id(5),p_response:raw,p_sections:null},{p_session:id(2),p_request:id(5),p_response:raw,p_sections:null}]);
 });
