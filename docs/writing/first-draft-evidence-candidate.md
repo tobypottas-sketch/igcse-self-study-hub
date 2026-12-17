@@ -1,6 +1,6 @@
 # First-draft capture and comparable writing progress — prospective evidence adapter
 
-The module is not wired into live apps or imported in production. Its default capture gate is false. Seven local unit tests pass on synthetic fixtures. It does not create a database record or call AI unless an authorised adapter is explicitly injected, and does not infer supervised independence.
+The module is wired into the existing shared assigned-writing form on this development branch, not published. Both the client capture and criterion-history gates remain false. Synthetic unit, disposable SQL, browser and full authenticated schema tests pass at 4d5c8b43dc779c2dbbeb3435d58bf89a29cc9195. It does not create a database record or call AI unless an authorised adapter is explicitly injected, and does not infer supervised independence.
 
 ## Required server contract before integration
 
@@ -10,4 +10,4 @@ The module is not wired into live apps or imported in production. Its default ca
 - A bounded, authorised RLS-scoped RPC should return the minimal evidence fields required by the calculator (no raw writing or AI feedback for reporting), only for the chosen student. Display separate practice/revision history and independent comparable marks; never mix AI estimates into attainment. Preserve missing/zero, disclose excluded records and do not report growth from one form.
 - Integrate into all three writing apps and existing Writing Activity/student history after the assignment contract is complete. Test concurrent capture, retry, stale changes, protected exam route, same task across assignments, transfers, access denial, privacy and no extra AI requests. Verify genuine activation stays disabled. Full DB/Worker/client integration and actual browser acceptance remain outstanding.
 
-This is an implementation checkpoint, not a production release or grant of permission to retain student writing.
+The plain Homework Centre submission route covers all three genres and captures its exact first response before any AI feedback; it does not offer AI feedback. A disabled proof-aware transport is available for later integration with the existing feedback panel. Standalone practice app context and moderated comparable independent evidence remain outstanding. No genuine student activation, retention, feedback processing or deletion is granted.

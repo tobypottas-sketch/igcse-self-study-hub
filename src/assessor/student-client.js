@@ -3,6 +3,9 @@ import { WRITING_RETENTION_UI_ENABLED } from '../writing/retention.js';
 // Never stores anything. The only numbers accepted are the three estimated scores; anything else that is not on the allow-list is dropped here as well.
 export const FEEDBACK_ENDPOINT = 'https://igcse-writing-assessor.toby-pottas.workers.dev/feedback';
 const APPS = ['email', 'review', 'essay'];
+const CAPTURE_FIELDS=['captureId','sessionId','assignmentId','taskId','taskVersion'];
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const WRITING_CAPTURE_FEEDBACK_UI_ENABLED=false;
 export class FeedbackError extends Error {
   constructor(message, code, retryAfterSeconds = 0) { super(message); this.code = code; this.retryAfterSeconds = retryAfterSeconds; }
 }
@@ -40,9 +43,9 @@ export function parseFeedback(body) {
   return { partial, strengths: partial ? [] : strengths, improvements: partial ? [] : improvements, nextStep: partial ? '' : text(f.nextStep, 450), lengthNotice, scores, scoreReasons };
 }
 const TIMEOUT_MS = 90000;
-export async function requestFeedback(client, input, { signal, fetcher = globalThis.fetch, timeoutMs = TIMEOUT_MS, now = Date.now } = {}) {
+export async function requestFeedback(client, input, { signal, fetcher = globalThis.fetch, timeoutMs = TIMEOUT_MS, now = Date.now, captureRequired=false } = {}) {
   if (!input || !APPS.includes(input.app) || input.privacyNoticeAccepted !== true || typeof input.task !== 'string' || input.task.trim().length < 10 || input.task.length > 1500 ||
-      typeof input.response !== 'string' || input.response.trim().length < 4 || input.response.length > 6000 || Object.keys(input).some(k => !['app', 'task', 'response', 'privacyNoticeAccepted'].includes(k)))
+      typeof input.response !== 'string' || input.response.trim().length < 4 || input.response.length > 6000 || Object.keys(input).some(k => !['app', 'task', 'response', 'privacyNoticeAccepted',...(captureRequired?CAPTURE_FIELDS:[])].includes(k)) || (captureRequired&&(!UUID.test(input.captureId??'')||!UUID.test(input.sessionId??'')||!UUID.test(input.assignmentId??'')||!(/^[a-z0-9][a-z0-9_-]{0,79}$/).test(input.taskId??'')||!Number.isInteger(input.taskVersion)||input.taskVersion<1)))
     throw new FeedbackError('Write something first, then ask for feedback. Check the box to confirm you have removed personal details.', 'invalid_submission');
   const { data, error } = await client.auth.getSession();
   if (error || !data?.session?.access_token) throw new FeedbackError('Please sign in again with your student account to get feedback.', 'access_denied');
@@ -65,4 +68,12 @@ export async function requestFeedback(client, input, { signal, fetcher = globalT
   if (!feedback) throw new FeedbackError('We could not read the feedback this time. Your writing is still here. Please try again in a minute.', 'invalid_response');
   if (WRITING_RETENTION_UI_ENABLED && typeof body?.receipt?.body==='string' && body.receipt.body.length<=24000 && /^[0-9a-f]{64}$/.test(body.receipt.mac??'')) Object.defineProperty(feedback,'receipt',{value:body.receipt,enumerable:false});
   return feedback;
+}
+
+// Transport for the explicitly authorised first-draft route only. No calls are
+// made when disabled; the Worker independently verifies exact proof and text.
+export async function requestCapturedFeedback(client,input,{enabled=WRITING_CAPTURE_FEEDBACK_UI_ENABLED,...options}={}){
+ if(!enabled)throw new FeedbackError('First-draft feedback is not available.','not_available');
+ const app={email_writing:'email',review_writing:'review',essay_writing:'essay'}[input?.appKey];
+ return requestFeedback(client,{app,task:input?.task,response:input?.response,privacyNoticeAccepted:input?.privacyNoticeAccepted,captureId:input?.captureId,sessionId:input?.sessionId,assignmentId:input?.assignmentId,taskId:input?.taskId,taskVersion:input?.taskVersion},{...options,captureRequired:true});
 }
