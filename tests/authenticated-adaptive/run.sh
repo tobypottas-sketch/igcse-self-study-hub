@@ -62,6 +62,16 @@ node --input-type=module -e "import {membershipRowsForUnit,membershipSql} from '
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/rewards-verified-wallet-sync.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/sql/hotfix-teacher-class-row-access.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
+# Reuse the exact local-stack migration replay for the separate writing homework candidate.
+# Do not run adaptive scenarios or start unrelated Edge Functions in this mode.
+if [[ "${WRITING_HOMEWORK_ONLY:-false}" == true ]]; then
+  [[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
+  psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/writing/homework-writing-contract-candidate.sql
+  psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
+  sleep 2
+  node --test tests/authenticated-adaptive/writing-homework.spec.mjs
+  exit
+fi
 deno cache --node-modules-dir=none \
   supabase/functions/vocabulary-{adaptive-action,attempt-action,merit-atomic,reward-wallet-sync,reward-cohort-audit,reward-cohort-fund,reward-production,battles,retention-action,retention-sandbox}/index.ts
 # The production source intentionally has no private bank. Stage a public-data

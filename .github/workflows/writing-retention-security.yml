@@ -112,3 +112,28 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/homework-writing-contract-candidate.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-assertions.sql
+
+  writing-homework-full-schema:
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/mandate-writing-homework-contract'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      WRITING_HOMEWORK_ONLY: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.75.0'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Replay migrations and verify authenticated synthetic writing homework
+        run: bash tests/authenticated-adaptive/run.sh
+      - name: Stop disposable Supabase stack
+        if: always()
+        run: |
+          if [ -f supabase/config.toml ]; then supabase stop --no-backup; fi
