@@ -2,6 +2,7 @@
 -- Run after the candidate in a disposable synthetic DB; never against hosted production.
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
+do $ begin if public.homework_writing_status() is distinct from false then raise exception 'STATUS_DISABLED';end if;end $;
 select set_config('test.due',(now()+interval '7 days')::text,false);
 do $$ begin
  begin
@@ -23,11 +24,12 @@ do $$ begin if exists(select 1 from public.homework_assignments) then raise exce
 update private.writing_retention_policy set homework_enabled=true;
 
 set role authenticated;
+do $ begin if public.homework_writing_status() is distinct from true then raise exception 'STATUS_ENABLED';end if;end $;
 select public.homework_publish_writing('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Writing homework','','review_writing','Review a fictional museum.','museum_1',1,current_setting('test.due')::timestamptz) as assignment \gset
 select set_config('test.assignment',:'assignment',false);
 do $$ declare a uuid:=current_setting('test.assignment')::uuid; begin
  if public.homework_publish_writing('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Writing homework','','review_writing','Review a fictional museum.','museum_1',1,current_setting('test.due')::timestamptz)<>a then raise exception 'IDEMPOTENCY'; end if;
- if (public.homework_read(a)->0->'summary'->>'assigned')::int<>1 then raise exception 'ELIGIBILITY_SNAPSHOT'; end if;
+ if (public.homework_read(a)->0->'summary'->>'assigned')::int is distinct from 1 then raise exception 'ELIGIBILITY_SNAPSHOT'; end if;
  begin
   perform public.homework_publish_writing('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','Changed homework','','review_writing','Review a fictional museum.','museum_1',1,current_setting('test.due')::timestamptz);
   raise exception 'CHANGED_RETRY_ACCEPTED';
@@ -53,7 +55,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001'
 -- Unassigned response with identical prompt and task ID does not complete homework.
 select public.writing_submit_version('30000000-0000-0000-0000-000000000004','review_writing','Review a fictional museum.','Synthetic unassigned writing','museum_1',1);
 do $$ declare a uuid:=current_setting('test.assignment')::uuid; begin
- if (public.homework_read(a)->0->'summary'->>'completed')::int<>0 then raise exception 'PROMPT_MATCHED';end if;
+ if (public.homework_read(a)->0->'summary'->>'completed')::int is distinct from 0 then raise exception 'PROMPT_MATCHED';end if;
  begin
   perform public.writing_submit_version('30000000-0000-0000-0000-000000000005','review_writing','Review a different museum.','Wrong prompt','museum_1',1,p_assignment=>a);
   raise exception 'WRONG_PROMPT_ACCEPTED';
@@ -70,17 +72,17 @@ end $$;
 select public.writing_submit_version('30000000-0000-0000-0000-000000000007','review_writing','Review a fictional museum.','Synthetic assigned response','museum_1',1,p_assignment=>current_setting('test.assignment')::uuid) as version \gset
 select set_config('test.version',:'version',false);
 do $$ declare a uuid:=current_setting('test.assignment')::uuid; begin
- if (public.homework_read(a)->0->'summary'->>'completed')::int<>1 then raise exception 'EXACT_SUBMISSION_NOT_COUNTED';end if;
+ if (public.homework_read(a)->0->'summary'->>'completed')::int is distinct from 1 then raise exception 'EXACT_SUBMISSION_NOT_COUNTED';end if;
  if public.writing_submit_version('30000000-0000-0000-0000-000000000007','review_writing','Review a fictional museum.','Synthetic assigned response','museum_1',1,p_assignment=>a)<>current_setting('test.version')::uuid then raise exception 'SUBMISSION_RETRY_CHANGED';end if;
 end $$;
 select public.writing_submit_version('30000000-0000-0000-0000-000000000008','review_writing','Review a fictional museum.','Synthetic revised response','museum_1',1,p_parent=>current_setting('test.version')::uuid,p_assignment=>current_setting('test.assignment')::uuid);
 do $$ begin
- if (public.homework_read(current_setting('test.assignment')::uuid)->0->'summary'->>'completed')::int<>1 then raise exception 'REVISION_DUPLICATE_COMPLETION';end if;
+ if (public.homework_read(current_setting('test.assignment')::uuid)->0->'summary'->>'completed')::int is distinct from 1 then raise exception 'REVISION_DUPLICATE_COMPLETION';end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
 select public.homework_manage(current_setting('test.assignment')::uuid,'archive');
 do $$ declare a uuid:=current_setting('test.assignment')::uuid; begin
- if (public.homework_read(a)->0->'summary'->>'completed')::int<>1 then raise exception 'ARCHIVE_LOST_COMPLETION';end if;
+ if (public.homework_read(a)->0->'summary'->>'completed')::int is distinct from 1 then raise exception 'ARCHIVE_LOST_COMPLETION';end if;
  begin perform public.homework_delete(a);raise exception 'WRITING_HISTORY_DELETION';exception when invalid_parameter_value then null;end;
 end $$;
 select public.homework_publish_writing('30000000-0000-0000-0000-000000000009','10000000-0000-0000-0000-000000000001','Transfer test','','review_writing','Review a fictional museum.','museum_1',1,current_setting('test.due')::timestamptz) as second \gset

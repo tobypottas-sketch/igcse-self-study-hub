@@ -18,6 +18,11 @@ create function private.writing_homework_enabled() returns boolean language sql 
  select coalesce((select enabled and homework_enabled from private.writing_retention_policy where singleton),false)
 $$;
 revoke all on function private.writing_homework_enabled() from public,anon,authenticated;
+create function public.homework_writing_status() returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce(private.current_role()::text in ('student','teacher','admin'),false) and private.writing_homework_enabled()
+$$;
+revoke all on function public.homework_writing_status() from public,anon;
+grant execute on function public.homework_writing_status() to authenticated;
 
 alter table public.homework_assignments
  add column writing_app text,
