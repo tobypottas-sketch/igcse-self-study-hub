@@ -1,3 +1,4 @@
+import {mountSandboxWritingTeacher} from './writing-sandbox.js';
 import {UNIT_REGISTRY} from '../../content/vocabulary/unit-registry.js';
 import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 import {IMPACT_ADVANCED_ANALYSIS_ENABLED,IMPACT_METRICS,headlineComparison,impactPeriod,comparisonStatus,initialImpactLimitations} from './impact-evidence.js';
@@ -72,6 +73,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   body.replaceChildren();
   const panel=el('section',null,{class:'assessment-impact-panel'});body.append(panel);
   panel.append(el('h2','Moderated assessment cycles'),el('p','SYNTHETIC SANDBOX · No genuine assessment activation or school impact claim.',{class:'assessment-synthetic-warning'}),btn('Back to Educational Impact',()=>impact()));
+  mountSandboxWritingTeacher(panel,{invoke,classId:selectedClass,isCurrent:()=>!disposed&&epoch===viewEpoch});
   const drafts=await call({action:'list',classId:selectedClass});if(!drafts||disposed||epoch!==viewEpoch)return;
   const cycles=await call({action:'cycles',classId:selectedClass});if(!cycles||disposed||epoch!==viewEpoch)return;
   const form=el('form',null,{class:'assessment-impact-panel'});form.append(el('h3','Register a prospective cycle'),el('p','Create three draft assessments first. Moderate questions for equivalent difficulty and the same coverage and duration. This does not open or schedule assessments.'));

@@ -97,7 +97,7 @@ test('authenticated teacher and student browser journey using real transport and
    await page.route('http://localhost:4179/**',async route=>{
     const p=new URL(route.request().url()).pathname;
     if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
-    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js')return route.abort();
+    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js'&&p!=='/src/writing/first-draft-evidence.js')return route.abort();
     return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
    });
    await page.goto('http://localhost:4179/');
@@ -416,5 +416,67 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
    await page.goto('http://localhost:4180/admin-sandbox.html');
    await page.getByText('Administrator sandbox unavailable.',{exact:false}).waitFor();
   }
+ }finally{await browser.close();}
+});
+
+test('synthetic supervised writing: real database scope, immutable first response, teacher marks and matched evidence',{timeout:120000},async()=>{
+ const owner=await profile('writing-owner','admin'), outsider=await profile('writing-other','admin'), student=await profile('writing-real-role','student');
+ const classes=(await post(owner,{action:'sandbox-classes'})).body, klass=classes[0], [learner,unverified]=klass.learners;
+ const request=(operation,extra={},actor=owner)=>post(actor,{action:'writing-sandbox',operation,classId:klass.id,...extra});
+ assert.equal((await request('list',{},outsider)).status,403);
+ assert.equal((await request('list',{},student)).status,403);
+ assert.ok((await owner.client.rpc('assessment_candidate_writing_sandbox',{p_actor:owner.id,p_class:klass.id,p_operation:'list'})).error);
+ const payload={title:'Synthetic writing comparison',app:'email_writing',baseline:'Write to a friend about a fictional museum visit.',followup:'Write to a friend about a fictional park visit.',duration:120,note:'Equal difficulty, genre, time and supervision.',moderated:true};
+ assert.notEqual((await request('create',{payload:{...payload,followup:payload.baseline}})).status,200);
+ const created=await request('create',{payload});assert.equal(created.status,200);const cycleId=created.body.id;
+ const phase=(operation,phase,extra={})=>request(operation,{cycleId,phase,...extra});
+ assert.equal((await phase('open','followup')).status,409);
+ assert.equal((await phase('begin','baseline',{learnerId:learner.id})).status,409);
+ const list=await request('list');assert.equal(JSON.stringify(list.body).includes(payload.baseline),false);
+ for(const p of ['baseline','followup']){
+  assert.equal((await phase('open',p)).status,200);
+  assert.equal((await phase('review',p)).status,409);
+  assert.equal((await phase('begin',p,{learnerId:classes[1].learners[0].id})).status,403);
+  for(const l of [learner,unverified]){
+   const picked=await phase('begin',p,{learnerId:l.id});assert.equal(picked.status,200);assert.equal(picked.body.task,payload[p]);
+   const submission={learnerId:l.id,payload:{requestId:crypto.randomUUID(),response:'Fictional '+p+' first response.  '}};
+   assert.equal((await phase('submit',p,submission)).status,200);
+   assert.equal((await phase('submit',p,submission)).status,200);
+   assert.equal((await phase('submit',p,{...submission,payload:{...submission.payload,response:'Changed'}})).status,409);
+  }
+  assert.equal((await phase('close',p)).status,200);
+  assert.equal((await phase('release',p)).status,409);
+  const review=await phase('review',p);assert.equal(review.status,200);assert.equal(review.body.find(l=>l.learnerId===learner.id).response,'Fictional '+p+' first response.  ');
+  assert.equal((await phase('mark',p,{learnerId:learner.id,payload:{content:7,language:9,supervised:true}})).status,409);
+  for(const l of [learner,unverified]){
+   const marks={learnerId:l.id,payload:{content:p==='baseline'?0:4,language:p==='baseline'?2:6,supervised:l.id===learner.id}};
+   assert.equal((await phase('mark',p,marks)).status,200);
+   assert.equal((await phase('mark',p,marks)).status,409);
+  }
+  assert.equal((await phase('release',p)).status,200);
+ }
+ const evidence=await request('impact',{cycleId});assert.equal(evidence.status,200);assert.equal(JSON.stringify(evidence.body).includes('Fictional'),false);
+ const {summarizeSandboxWritingImpact}=await import('../../src/assessment/impact-evidence.js');const report=summarizeSandboxWritingImpact(evidence.body);
+ assert.equal(report.matched,1);assert.equal(report.eligible,klass.learners.length);assert.equal(report.missing,klass.learners.length-1);
+ assert.deepEqual(report.criteria.map(r=>r.change),[4,4,8]);
+ const learnerList=await request('learner-list',{learnerId:learner.id});assert.equal(learnerList.status,200);assert.equal(learnerList.body.length,2);
+ const {chromium}=await import('playwright'),{readFile}=await import('node:fs/promises');
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({acceptDownloads:true});
+  await page.exposeFunction('writingRPC',async body=>{const result=await post(owner,body);if(result.status!==200)throw Error('HTTP '+result.status);return result.body;});
+  await page.route('http://localhost:4180/**',async route=>{
+   const p=new URL(route.request().url()).pathname;
+   if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><main id="teacher"></main><main id="student"></main>'});
+   if(!['/src/assessment/writing-sandbox.js','/src/assessment/impact-evidence.js','/src/writing/first-draft-evidence.js'].includes(p))return route.abort();
+   return route.fulfill({contentType:'text/javascript',body:await readFile('.'+p,'utf8')});
+  });
+  await page.goto('http://localhost:4180/');
+  await page.evaluate(async ({classId,learnerId})=>{const m=await import('/src/assessment/writing-sandbox.js');m.mountSandboxWritingTeacher(document.querySelector('#teacher'),{invoke:window.writingRPC,classId});m.mountSandboxWritingStudent(document.querySelector('#student'),{invoke:window.writingRPC,classId,learnerId});},{classId:klass.id,learnerId:learner.id});
+  await page.getByRole('button',{name:'Writing attainment',exact:true}).click();
+  await page.getByText('1 matched / 3 eligible · 2 missing or unverified',{exact:true}).waitFor();
+  await page.getByText('Content /6: 0.00 → 4.00 · change 4.00',{exact:true}).waitFor();
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export aggregate CSV',exact:true}).click();const csv=await readFile(await (await download).path(),'utf8');assert.match(csv,/SYNTHETIC EVIDENCE ONLY/);assert.doesNotMatch(csv,/Fictional|Learner A|Learner B|Learner C/);
+  await page.locator('#student').getByText('Content 4/6 · Language 6/9',{exact:true}).waitFor();
  }finally{await browser.close();}
 });
