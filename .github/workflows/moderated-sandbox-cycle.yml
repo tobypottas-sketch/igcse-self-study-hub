@@ -9,6 +9,8 @@ on:
       - 'tests/supervised-assessment-cycle.test.mjs'
       - 'tests/supervised-assessment-cycle-browser.test.mjs'
       - 'src/assessment/teacher-view.js'
+      - 'src/assessment/impact-evidence.js'
+      - 'tests/supervised-assessment-impact-evidence*.mjs'
       - '.github/workflows/moderated-sandbox-cycle.yml'
 jobs:
   cycle:
@@ -25,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/supervised-assessment-cycle.test.mjs
+      - run: node --test tests/supervised-assessment-cycle.test.mjs tests/supervised-assessment-impact-evidence.test.mjs
       - run: |
           psql -v ON_ERROR_STOP=1 -f tests/fixtures/moderated-cycle-fixture.sql
           psql -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql
@@ -49,7 +51,7 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install --with-deps chromium
           export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
-          CYCLE_EVIDENCE_DIR=cycle-evidence node --test tests/supervised-assessment-cycle-browser.test.mjs | tee /tmp/cycle-browser.log
+          CYCLE_EVIDENCE_DIR=cycle-evidence node --test tests/supervised-assessment-cycle-browser.test.mjs tests/supervised-assessment-impact-evidence-browser.test.mjs | tee /tmp/cycle-browser.log
           grep -Fx '# skipped 0' /tmp/cycle-browser.log
       - uses: actions/upload-artifact@v4
         if: always()
