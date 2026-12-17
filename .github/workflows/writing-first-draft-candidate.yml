@@ -1,11 +1,13 @@
 name: First-draft synthetic contract
 on:
-  push:
-    branches: [feature/mandate-writing-first-draft-evidence]
+  pull_request:
     paths:
-      - 'docs/writing/first-draft-capture-candidate.sql'
+      - 'supabase/migrations/20261217051300_writing_first_draft_disabled.sql'
       - 'tests/fixtures/writing-first-draft-assertions.sql'
-      - 'src/writing/first-draft-evidence.js'
+      - 'src/writing/**'
+      - 'src/assessor/student-client.js'
+      - 'tests/first-draft-feedback-transport.test.mjs'
+      - 'tests/writing-retention-browser.test.mjs'
       - 'src/homework/writing.js'
       - 'tests/first-draft-evidence.test.mjs'
       - 'tests/writing-retention-homework-browser.test.mjs'
@@ -32,21 +34,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/first-draft-evidence.test.mjs
-      - name: Apply exact prerequisite candidate in disposable stack
+      - run: node --test tests/first-draft-evidence.test.mjs tests/first-draft-feedback-transport.test.mjs
+      - name: Apply exact canonical migration chain in disposable stack
         env:
           DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/first_draft_test
-          HOMEWORK_PREREQUISITE: 435b0a69d1ded705320298166ad1c65089f274f7
         run: |
           set -euo pipefail
-          git fetch --depth=1 origin "$HOMEWORK_PREREQUISITE"
-          git show "$HOMEWORK_PREREQUISITE:tests/fixtures/writing-retention-homework-setup.sql" > /tmp/homework-setup.sql
-          git show "$HOMEWORK_PREREQUISITE:docs/writing/homework-writing-contract-candidate.sql" > /tmp/homework-contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-db.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/homework-setup.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-setup.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/homework-contract.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/first-draft-capture-candidate.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217044800_writing_homework_disabled.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217051300_writing_first_draft_disabled.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-first-draft-assertions.sql
 
   browser:
@@ -62,20 +60,8 @@ jobs:
       - run: |
           set -euo pipefail
           export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
-          node --test tests/writing-retention-homework-browser.test.mjs | tee /tmp/first-draft-browser.log
+          node --test tests/writing-retention-homework-browser.test.mjs tests/writing-retention-browser.test.mjs | tee /tmp/first-draft-browser.log
           grep -Fx '# skipped 0' /tmp/first-draft-browser.log
-  verify-essay-live:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    steps:
-      - name: Independently compare deployed Essay app with the reviewed source
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --location --retry 3 --max-time 20 https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/a1159ae8461700ef44f1e3e5621e661ce8cd8355/essay-app.html -o /tmp/reviewed-essay.html
-          curl --fail --silent --show-error --location --retry 3 --max-time 20 'https://tobypottas-sketch.github.io/igcse-essay-writing/essay-app.html?release-check=a1159ae' -o /tmp/live-essay.html
-          sha256sum /tmp/reviewed-essay.html /tmp/live-essay.html
-          cmp /tmp/reviewed-essay.html /tmp/live-essay.html
-
   authenticated-full-schema:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

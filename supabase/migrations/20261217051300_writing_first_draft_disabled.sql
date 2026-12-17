@@ -1,6 +1,8 @@
 -- Disabled first-draft capture, dependent on the writing homework contract (#948).
 -- No backfill, new student activation, extra copy of writing, or deletion.
 begin;
+set local lock_timeout='2s';
+set local statement_timeout='30s';
 alter table private.writing_retention_policy add column first_draft_enabled boolean not null default false;
 alter table private.writing_retention_policy add constraint writing_capture_requires_homework
  check(not first_draft_enabled or (enabled and homework_enabled));

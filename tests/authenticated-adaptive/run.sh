@@ -67,10 +67,6 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 if [[ "${WRITING_HOMEWORK_ONLY:-false}" == true ]]; then
   [[ "$DB_URL" == *@127.0.0.1:54322/postgres ]]
   psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
-  if [[ "${WRITING_FIRST_DRAFT_ONLY:-false}" == true ]]; then
-    psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/writing/first-draft-capture-candidate.sql
-    psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
-  fi
   sleep 2
   node --test tests/authenticated-adaptive/writing-homework.spec.mjs
   exit
