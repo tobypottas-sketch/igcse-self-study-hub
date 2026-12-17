@@ -21,6 +21,23 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin if exists(select 1 from public.homework_assignments) then raise exception 'DISABLED_WRITE';end if;end $$;
+-- Vocabulary assignment must function even with writing homework disabled.
+set role authenticated;
+select public.homework_publish('30000000-0000-0000-0000-000000000100','10000000-0000-0000-0000-000000000001','Vocabulary parity','','1'::int,'meaning',2,current_setting('test.due')::timestamptz) as vocab \gset
+select set_config('test.vocab',:'vocab',false);
+reset role;
+insert into public.vocabulary_missions values('40000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001',1,'pathway','meaning','recognise',clock_timestamp(),1);
+insert into public.vocabulary_mission_starts values('40000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000001','completed',1,'pathway','meaning','recognise');
+insert into public.vocabulary_adaptive_completions values('40000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000001',1,'meaning','verified_accelerated',clock_timestamp());
+set role authenticated;
+do $$ declare a uuid:=current_setting('test.vocab')::uuid; begin
+ if (public.homework_read(a)->0->'summary'->>'completed')::int is distinct from 1 then raise exception 'VOCABULARY_REAL_EVIDENCE_NOT_COUNTED';end if;
+end $$;
+select public.homework_manage(current_setting('test.vocab')::uuid,'archive');
+do $$ declare a uuid:=current_setting('test.vocab')::uuid; begin
+ if (public.homework_read(a)->0->'summary'->>'completed')::int is distinct from 1 then raise exception 'VOCABULARY_ARCHIVE_PARITY';end if;
+end $$;
+reset role;
 update private.writing_retention_policy set homework_enabled=true;
 
 set role authenticated;

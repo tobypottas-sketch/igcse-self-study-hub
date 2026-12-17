@@ -28,8 +28,77 @@ AS $function$
   select coalesce(private.current_role() = 'admin'
     or (p_owner = auth.uid() and private.teacher_has_class(p_class)), false)
 $function$;
--- A deterministic vocabulary progress stub to assert dispatch parity. Real vocabulary DB/CI remains mandatory.
-create function private.homework_vocabulary_progress(p_assignment uuid,p_student uuid,p_unit integer,p_pathway text,p_target integer,p_start timestamptz,p_end timestamptz) returns table(mission_count integer,completed_at timestamptz) language sql stable as $$ select 0,null::timestamptz $$;
+-- Exact deployed vocabulary evidence calculations, using synthetic table definitions. Full migration-chain verification remains mandatory.
+-- Relevant synthetic tables for the exact deployed vocabulary progress functions.
+create table public.vocabulary_missions(mission_id uuid,student_id uuid,unit_number integer,mission_kind text,pathway_id text,pathway_stage text,completed_at timestamptz,set_number integer);
+create table public.vocabulary_mission_starts(mission_id uuid,student_id uuid,status text,unit_number integer,mission_kind text,pathway_id text,pathway_stage text);
+create table public.vocabulary_adaptive_completions(challenge_id uuid,student_id uuid,unit_number integer,pathway_id text,classification text,verified_at timestamptz);
+create table private.homework_revision_cutover(singleton boolean primary key,cutover_at timestamptz);
+insert into private.homework_revision_cutover values(true,now()-interval '1 day');
+create table public.vocabulary_set_members(unit_number integer,pathway_id text,occurrence_id uuid,set_number integer);
+create table public.vocabulary_unit_occurrences(occurrence_id uuid,unit_number integer,active boolean,status text);
+insert into public.vocabulary_set_members values(1,'meaning','40000000-0000-0000-0000-000000000001',1);
+insert into public.vocabulary_unit_occurrences values('40000000-0000-0000-0000-000000000001',1,true,'live');
+CREATE OR REPLACE FUNCTION private.homework_vocabulary_progress(p_student uuid, p_unit integer, p_pathway text, p_target integer, p_start timestamp with time zone, p_end timestamp with time zone)
+ RETURNS TABLE(mission_count integer, completed_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  select count(*)::integer, case when count(*) = p_target then max(e.completed_at) end
+  from (
+    select completed_at from (
+      (select m.completed_at from public.vocabulary_missions m
+       where m.student_id = p_student and m.unit_number = p_unit and m.mission_kind = 'pathway'
+         and m.pathway_id = p_pathway and m.completed_at >= p_start and m.completed_at <= p_end
+         and exists (
+           select 1 from public.vocabulary_mission_starts s
+           where s.mission_id = m.mission_id and s.student_id = m.student_id
+             and s.status = 'completed' and s.unit_number = m.unit_number and s.mission_kind = m.mission_kind
+             and s.pathway_id = m.pathway_id and s.pathway_stage = m.pathway_stage)
+       order by m.completed_at limit p_target)
+      union all
+      (select c.verified_at from public.vocabulary_adaptive_completions c
+       where c.student_id = p_student and c.unit_number = p_unit and c.pathway_id = p_pathway
+         and c.classification = 'verified_accelerated' and c.verified_at >= p_start and c.verified_at <= p_end
+       order by c.verified_at limit p_target)
+    ) evidence
+    order by completed_at limit p_target
+  ) e
+$function$
+;
+CREATE OR REPLACE FUNCTION private.homework_vocabulary_progress(p_assignment uuid, p_student uuid, p_unit integer, p_pathway text, p_target integer, p_start timestamp with time zone, p_end timestamp with time zone)
+ RETURNS TABLE(mission_count integer, completed_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with evidence as (
+    select m.mission_id::text as id,m.completed_at
+    from public.vocabulary_missions m
+    join public.vocabulary_mission_starts s
+      on s.mission_id=m.mission_id and s.student_id=m.student_id
+      and s.status='completed'
+    where m.student_id=p_student and m.unit_number=p_unit
+      and m.mission_kind='pathway' and m.pathway_id=p_pathway
+      and m.completed_at>=p_start and m.completed_at<=p_end
+      and (m.set_number is not null
+        or m.completed_at < (select cutover_at from private.homework_revision_cutover where singleton)
+        or exists (select 1 from public.homework_revision_missions rm
+          join public.homework_assignments a on a.id=rm.assignment_id
+          where rm.assignment_id=p_assignment and rm.mission_id=m.mission_id and rm.student_id=p_student
+            and rm.unit_number=p_unit and rm.pathway_id=p_pathway
+            and a.assigned_at=p_start and rm.started_at>=p_start))
+    union all
+    select c.challenge_id::text,c.verified_at
+    from public.vocabulary_adaptive_completions c
+    where c.student_id=p_student and c.unit_number=p_unit and c.pathway_id=p_pathway
+      and c.classification='verified_accelerated'
+      and c.verified_at>=p_start and c.verified_at<=p_end
+  ), ordered as (select completed_at from evidence group by id,completed_at order by completed_at limit p_target)
+  select count(*)::integer, case when count(*)=p_target then max(completed_at) end from ordered
+$function$
+;
 CREATE OR REPLACE FUNCTION private.homework_add_recipients(p_assignment uuid, p_class uuid, p_students uuid[])
  RETURNS integer
  LANGUAGE plpgsql
@@ -375,7 +444,7 @@ end $function$;
 revoke all on function public.homework_read(uuid,uuid,boolean),public.homework_manage(uuid,text,text,text,timestamptz,uuid[]),public.homework_delete(uuid),public.homework_start_revision(uuid,boolean),public.homework_publish(uuid,uuid,text,text,integer,text,integer,timestamptz,uuid[]) from public,anon;
 grant execute on function public.homework_read(uuid,uuid,boolean),public.homework_manage(uuid,text,text,text,timestamptz,uuid[]),public.homework_delete(uuid),public.homework_start_revision(uuid,boolean),public.homework_publish(uuid,uuid,text,text,integer,text,integer,timestamptz,uuid[]) to authenticated;
 
--- Stub only for testing the actual notification dispatch query; real vocabulary evidence is covered by existing suites.
+-- Test the actual notification dispatch query using synthetic tables only.
 create role service_role;
 create table private.student_notification_receipts(student_id uuid,notification_key text,read_at timestamptz,primary key(student_id,notification_key));
-create function private.homework_vocabulary_progress(p_student uuid,p_unit integer,p_pathway text,p_target integer,p_start timestamptz,p_end timestamptz) returns table(mission_count integer,completed_at timestamptz) language sql stable as $$ select 0,null::timestamptz $$;
+-- Both exact vocabulary progress overloads were installed above.
