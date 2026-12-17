@@ -113,3 +113,20 @@ for(const app of Object.keys(studioRoutes))test('actual studio assignment route 
   assert.equal(await wrong.evaluate(()=>window.studioCalls.some(c=>c.name==='writing_first_draft_begin')),false);
  }finally{await browser.close();server.close();}
 });
+
+test('Informal Email task picker has tactile feedback and reduced-motion protection',{skip:!pw||!executablePath},async()=>{
+ const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
+ try{
+  const page=await browser.newPage({viewport:{width:1100,height:900}});
+  await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await page.goto(origin+'/email-writing-app.html');
+  await page.evaluate(()=>switchTab('task'));
+  const trigger=page.locator('#examTaskCombo');await trigger.waitFor();await trigger.click();
+  const option=page.locator('#examTaskList [role=option]').first();await option.waitFor();
+  const value=await option.getAttribute('data-value');const bounds=await option.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#examTaskList [role=option]')).transform!=='none');
+  await page.mouse.up();assert.equal(await page.locator('#examTaskSelect').inputValue(),value);
+  await page.emulateMedia({reducedMotion:'reduce'});await trigger.click();await option.waitFor();const b=await option.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+  assert.equal(await option.evaluate(el=>getComputedStyle(el).transform),'none');await page.mouse.up();
+ }finally{await browser.close();server.close();}
+});
