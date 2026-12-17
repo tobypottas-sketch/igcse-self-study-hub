@@ -43,3 +43,27 @@ for(const mode of ['mouse','touch','reduced'])test('writing controls: '+mode,{sk
   assert.equal(await style(page.locator('#passive'),'scale'),'none');
  }finally{await browser.close();server.close();}
 });
+
+test('shared Hub fallback covers semantic native and custom controls without scaling disabled or passive elements',{skip:!playwright},async()=>{
+ const {server,origin}=await serve(root),browser=await playwright.chromium.launch(executablePath?{executablePath}:{});
+ try{for(const reducedMotion of ['reduce','no-preference']){
+  const page=await browser.newPage({reducedMotion});
+  await page.route('**/shared-tactile-fixture',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><link rel="stylesheet" href="/theme.css"><div style="display:grid;gap:14px;width:250px;padding:30px"><button id="b">Action</button><a href="#target">Link</a><div role="tab">Tab</div><div role="option">Option</div><div role="switch">Switch</div><details><summary>Details</summary></details><input type="checkbox"><button disabled>Disabled</button><div role="option" aria-disabled="true">Unavailable</div><div id="passive">Passive</div></div>'}));
+  await page.goto(origin+'/shared-tactile-fixture');
+  for(const selector of ['#b','a','[role=tab]','[role=option]:not([aria-disabled])','[role=switch]','summary','input[type=checkbox]','button:disabled','[aria-disabled=true]','#passive']){
+   const el=page.locator(selector),rect=await el.boundingBox();await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();
+   const active=!['button:disabled','[aria-disabled=true]','#passive'].includes(selector);
+   assert.equal(await el.evaluate(e=>getComputedStyle(e).filter),active?'brightness(0.9)':'none',selector);
+   assert.equal(await el.evaluate(e=>getComputedStyle(e).transform),'none');await page.mouse.up();
+  }await page.close();
+ }}finally{await browser.close();server.close();}
+});
+test('legacy Review custom task options provide pressed response and reduced-motion feedback',{skip:!playwright},async()=>{
+ const {server,origin}=await serve(root),browser=await playwright.chromium.launch(executablePath?{executablePath}:{});
+ try{for(const reducedMotion of ['reduce','no-preference']){
+  const page=await browser.newPage({reducedMotion});await page.goto(origin+'/review-writing.html');await page.locator('#questionCombo').click();
+  const option=page.locator('#questionList [role=option]').first();await option.waitFor({state:'visible'});const b=await option.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(160);
+  assert.equal(await option.evaluate(e=>getComputedStyle(e).filter),'brightness(0.9)');
+  assert.equal(await option.evaluate(e=>getComputedStyle(e).transform==='none'),reducedMotion==='reduce');await page.mouse.up();await page.close();
+ }}finally{await browser.close();server.close();}
+});

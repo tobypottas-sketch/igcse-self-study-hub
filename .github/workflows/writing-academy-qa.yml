@@ -41,7 +41,7 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/writing-tactile-feedback.test.mjs | tee /tmp/writing-tactile.log
-          grep -Fx '# tests 3' /tmp/writing-tactile.log
+          grep -Fx '# tests 5' /tmp/writing-tactile.log
           grep -Fx '# skipped 0' /tmp/writing-tactile.log
       - run: |
           python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/writing-http.log 2>&1 &
