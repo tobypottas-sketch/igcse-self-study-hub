@@ -12,7 +12,7 @@ const MARK_TALK = /\b(?:marks?|bands?|scores?|scored|grades?|graded|levels?)\b|\
 // otherwise nonsense could be resubmitted every minute without ever using up the daily limit.
 const PLATFORM_FAILURES = new Set(['quota_or_rate_limit', 'model_timeout', 'model_unavailable', 'model_permission', 'paid_model_not_allowed']);
 const PHONE = /(?:\+?\d[\s().-]?){9,}/;
-async function readStudentSubmission(request, includeExact = false) {
+async function readStudentSubmission(request, includeExact = false, requireCapture = false) {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new AssessmentError(400, 'json_required');
   if (Number(request.headers.get('Content-Length')) > BODY_BYTES) throw new AssessmentError(413, 'submission_too_large');
   const reader = request.body?.getReader();
@@ -29,16 +29,17 @@ async function readStudentSubmission(request, includeExact = false) {
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
     const input = JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
     if (!input || Array.isArray(input) || typeof input !== 'object' ||
-        Object.keys(input).some(key => !['app','task','response','privacyNoticeAccepted'].includes(key)) ||
+        Object.keys(input).some(key => !['app','task','response','privacyNoticeAccepted',...(requireCapture?['captureId','sessionId','assignmentId','taskId','taskVersion']:[])].includes(key)) ||
         !Object.hasOwn(STUDENT_APPS, input.app) || input.privacyNoticeAccepted !== true ||
         typeof input.task !== 'string' || typeof input.response !== 'string' ||
         input.task.trim().length < 10 || input.task.length > 1500 ||
-        input.response.trim().length < 4 || input.response.length > 6000)
+        input.response.trim().length < 4 || input.response.length > 6000 ||
+        (requireCapture && (!UUID.test(input.captureId??'') || !UUID.test(input.sessionId??'') || !UUID.test(input.assignmentId??'') || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(input.taskId??'') || !Number.isInteger(input.taskVersion) || input.taskVersion<1)))
       throw new AssessmentError(400, 'invalid_submission');
     const combined = input.task + '\n' + input.response;
     if (/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(combined) || PHONE.test(combined) || /\b(?:student name|candidate number|student id|full name)\s*:/i.test(combined))
       throw new AssessmentError(400, 'remove_personal_identifiers');
-    return { taskType:STUDENT_APPS[input.app].taskType, task:input.task.trim(), response:input.response.trim(), ...(includeExact ? { exactTask:input.task,exactResponse:input.response } : {}) };
+    return { taskType:STUDENT_APPS[input.app].taskType, task:input.task.trim(), response:input.response.trim(), ...(includeExact ? { exactTask:input.task,exactResponse:input.response } : {}), ...(requireCapture?{capture:{captureId:input.captureId,sessionId:input.sessionId,assignmentId:input.assignmentId,taskId:input.taskId,taskVersion:input.taskVersion}}:{}) };
   } catch (error) {
     if (error instanceof AssessmentError) throw error;
     throw new AssessmentError(400, 'invalid_submission');
@@ -115,7 +116,16 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     if (!profile || profile.active !== true || profile.must_change_password !== false || profile.role !== 'student') throw new AssessmentError(403, 'active_student_required');
     // Validate first: a malformed request must never use up a student's allowance.
     const receiptEnabled=env.WRITING_RETENTION_ENABLED==='true' && typeof env.WRITING_RECEIPT_SECRET==='string' && env.WRITING_RECEIPT_SECRET.length>=32;
-    const {exactTask,exactResponse,...input}=await readStudentSubmission(request,receiptEnabled);
+    const captureRequired=env.WRITING_FIRST_DRAFT_ENABLED==='true';
+    if(captureRequired&&!receiptEnabled)throw new AssessmentError(503,'feedback_not_available');
+    const {exactTask,exactResponse,capture,...input}=await readStudentSubmission(request,receiptEnabled,captureRequired);
+    // Prospective gated route: validate the exact persisted draft before quota or AI.
+    // Leave the gate off until every authorised client and privacy approval is ready.
+    if(captureRequired){
+      const digest=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(exactResponse)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+      const proof=await fetch(config.supabase+'/rest/v1/rpc/writing_first_draft_feedback_allowed',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{apikey:config.key,Authorization:request.headers.get('Authorization'),'Content-Type':'application/json'},body:JSON.stringify({p_capture:capture.captureId,p_session:capture.sessionId,p_assignment:capture.assignmentId,p_app:input.taskType+'_writing',p_task:exactTask,p_task_id:capture.taskId,p_task_version:capture.taskVersion,p_assessment_digest:digest})});
+      if(!proof.ok||await proof.json()!==true)throw new AssessmentError(403,'feedback_not_available');
+    }
     if(receiptEnabled){
       const gate=await fetch(config.supabase+'/rest/v1/rpc/writing_retention_feedback_allowed',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),headers:{apikey:config.key,Authorization:request.headers.get('Authorization'),'Content-Type':'application/json'},body:JSON.stringify({p_app:input.taskType==='email'?'email_writing':input.taskType+'_writing'})});
       if(!gate.ok||await gate.json()!==true)throw new AssessmentError(403,'feedback_not_available');
