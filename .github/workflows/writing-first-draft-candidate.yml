@@ -1,0 +1,40 @@
+name: First-draft synthetic contract
+on:
+  push:
+    branches: [feature/mandate-writing-first-draft-evidence]
+    paths:
+      - 'docs/writing/first-draft-capture-candidate.sql'
+      - 'tests/fixtures/writing-first-draft-assertions.sql'
+      - '.github/workflows/writing-first-draft-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-test
+          POSTGRES_DB: first_draft_test
+        ports: [5432/tcp]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply exact prerequisite candidate in disposable stack
+        env:
+          DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/first_draft_test
+          HOMEWORK_PREREQUISITE: 435b0a69d1ded705320298166ad1c65089f274f7
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$HOMEWORK_PREREQUISITE"
+          git show "$HOMEWORK_PREREQUISITE:tests/fixtures/writing-retention-homework-setup.sql" > /tmp/homework-setup.sql
+          git show "$HOMEWORK_PREREQUISITE:docs/writing/homework-writing-contract-candidate.sql" > /tmp/homework-contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-db.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/homework-setup.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/homework-contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/first-draft-capture-candidate.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-first-draft-assertions.sql
