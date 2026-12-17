@@ -57,3 +57,12 @@
   --c-control-border:#7a95a4;       /* input and button outlines: 3:1 against white */
   --focus-ring:3px solid #2e73d6;
 }
+
+/* Low-specificity fallback for native and semantic controls in Hub pages.
+   Existing application-specific pressed transforms, filters and focus rings win.
+   No scaling, transition, layout change or global listener is imposed here. */
+@media screen {
+  :where(button,a[href],summary,input[type="button"],input[type="submit"],input[type="reset"],input[type="checkbox"],input[type="radio"],[role="button"],[role="tab"],[role="option"],[role="switch"],[role="checkbox"],[role="radio"],[role="menuitem"]):where(:not(:disabled):not([aria-disabled="true"]):not([hidden]):not([inert] *):not([aria-disabled="true"] *)):active {
+    filter:brightness(.90);
+  }
+}
