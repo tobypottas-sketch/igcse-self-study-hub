@@ -5,12 +5,36 @@ const mark=(v,max)=>v==null?'Not assessed':v+'/'+max;
 const options=items=>items.map(([v,n])=>'<option value="'+e(v)+'">'+e(n)+'</option>').join('');
 const dayStart=v=>v?new Date(v+'T00:00:00+08:00').toISOString():null;
 const PAGE=30;
+// Disabled until first-draft schema, controls and moderated evidence receive approval.
+const WRITING_CRITERION_HISTORY_UI_ENABLED=false;
 const rpc=async(client,name,p)=>{const {data,error}=await client.rpc(name,p);if(error)throw Error('Unable to load writing. Try again.');return data;};
-export async function openRetainedWriting(root,client,{onBack,classes=[],roster=[],initialId=null,canDelete=false}={}){
+export async function openRetainedWriting(root,client,{onBack,classes=[],roster=[],initialId=null,canDelete=false,criterionHistoryEnabled=WRITING_CRITERION_HISTORY_UI_ENABLED}={}){
  root.innerHTML='<section class="shell wa-page wa-retained"><header class="wa-hero"><div><h1>Writing Activity</h1><p>Submitted versions and teacher feedback</p></div><button class="wa-back" data-return>Back to submissions</button></header><section class="wa-panel wa-filters" data-filters><div class="wa-filter-grid"><label>Class<select data-class>'+options([['','All authorised classes'],...classes.map(c=>[c.id,c.class_name])])+'</select></label><label>Student<select data-student></select></label><label>Writing type<select data-app>'+options([['','All writing types'],...Object.entries(WRITING_APPS)])+'</select></label><label>Review status<select data-status>'+options([['','All'],['unreviewed','Unreviewed'],['reviewed','Reviewed'],['returned','Returned'],['resubmitted','Resubmitted']])+'</select></label><label>From<input type="date" data-from></label><label>To (inclusive)<input type="date" data-to></label><label>Exact task ID<input type="text" data-task placeholder="Optional exact ID"></label></div><p class="wa-note">Counts represent submitted versions, not assigned-task completion. China time · UTC+8.</p></section><section data-list aria-live="polite"></section><section data-detail hidden></section></section>';
  const page=root.firstElementChild,$=name=>page.querySelector('[data-'+name+']'),list=$('list'),detail=$('detail'),filters=$('filters');let rows=[],generation=0,next=null,dirty=false,currentId=null;
  $('return').onclick=()=>{if(!dirty||page.ownerDocument.defaultView.confirm('Discard unsaved review?'))onBack?.();};
  const rosterOptions=()=>{$('student').innerHTML=options([['','All students'],...roster.filter(r=>!$('class').value||r.classId===$('class').value).map(r=>[r.studentId,r.displayName])]);};rosterOptions();
+ if(criterionHistoryEnabled){
+  const button=page.ownerDocument.createElement('button');button.type='button';button.className='button';button.textContent='Criterion history';
+  const history=page.ownerDocument.createElement('section');history.className='wa-panel';history.hidden=true;history.setAttribute('aria-live','polite');filters.after(history);filters.append(button);
+  let historyGeneration=0;
+  const invalidate=()=>{historyGeneration++;history.hidden=true;button.disabled=!$('class').value||!$('student').value;};invalidate();
+  for(const name of ['class','student','app','status','from','to','task'])$(name).addEventListener('change',()=>{invalidate();if(name==='class')queueMicrotask(invalidate);});
+  button.onclick=async()=>{
+   const token=++historyGeneration,cls=$('class').value,student=$('student').value;if(!cls||!student)return;
+   const until=new Date(),from=new Date(until.getTime()-365*86400000);
+   history.hidden=false;history.textContent='Loading teacher-confirmed criterion marks…';button.disabled=true;
+   try{
+    const data=await rpc(client,'writing_staff_criterion_history',{p_class:cls,p_student:student,p_from:from.toISOString(),p_until:until.toISOString()});
+    if(!page.isConnected||token!==historyGeneration)return;
+    const labels={pre_feedback_capture:'Captured before Hub feedback',practice_unknown:'Practice · conditions unknown',assisted:'AI-assisted practice',revision:'Revision'};
+    history.innerHTML='<h2>Teacher-confirmed criterion history</h2><p>Last 365 days · all writing types · China dates. Only returned teacher marks. This is descriptive practice evidence, not verified independent attainment or growth.</p>'+ (data.truncated?'<p>Showing the most recent 100 submissions.</p>':'')+
+     '<div class="wa-table-wrap"><table class="wa-table"><thead><tr><th>Date</th><th>Writing type</th><th>Conditions</th><th>Content /6</th><th>Language /9</th><th>Total /15</th></tr></thead><tbody>'+
+     data.rows.map(r=>'<tr><td>'+e(date(r.submitted_at))+'</td><td>'+e(WRITING_APPS[r.app_key]??r.app_key)+'</td><td>'+e(labels[r.condition]??'Conditions unknown')+'</td><td>'+e(mark(r.content,6))+'</td><td>'+e(mark(r.language,9))+'</td><td>'+e(mark(r.content==null||r.language==null?null:r.content+r.language,15))+'</td></tr>').join('')+
+     '</tbody></table></div>'+(!data.rows.length?'<p>No recorded submissions in this period.</p>':'');
+   }catch{if(token===historyGeneration)history.textContent='Criterion history is unavailable or access has changed.';}
+   finally{if(token===historyGeneration)button.disabled=false;}
+  };
+ }
  const statusText={unreviewed:'Unreviewed',reviewed:'Reviewed',returned:'Returned',resubmitted:'Resubmitted'};
  const param=()=>({p_class:$('class').value||null,p_student:$('student').value||null,p_app:$('app').value||null,p_status:$('status').value||null,p_task_id:$('task').value.trim()||null,p_from:dayStart($('from').value),p_until:$('to').value?new Date(Date.parse(dayStart($('to').value))+86400000).toISOString():null,p_before:next?.submitted_at??null,p_before_id:next?.submission_id??null,p_limit:PAGE});
  function draw(){list.innerHTML='<div class="wa-panel"><h2>Submitted versions</h2><div class="wa-table-wrap"><table class="wa-table"><thead><tr><th>Student</th><th>Type / date</th><th>AI estimate</th><th>Review status</th><th></th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+e(r.display_name)+'</td><td>'+e(WRITING_APPS[r.app_key]??r.app_key)+'<br><small>'+e(date(r.submitted_at))+'</small></td><td>'+e(mark(r.ai_total,15))+'</td><td>'+e(statusText[r.review_status]??r.review_status)+'</td><td><button class="button" data-open="'+i+'">View</button></td></tr>').join('')+'</tbody></table></div>'+(!rows.length?'<p>No submitted versions for these filters.</p>':'')+'<button class="button" data-more '+(!next?'disabled':'')+'>Load more</button></div>';list.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>open(rows[Number(b.dataset.open)].submission_id));list.querySelector('[data-more]').onclick=()=>refresh(true);}
