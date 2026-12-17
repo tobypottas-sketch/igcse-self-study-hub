@@ -65,11 +65,11 @@ begin
   if not exists(select 1 from assessment_candidate.sandbox_learners where id=p_learner and class_id=p_class) then raise exception 'ACCESS_DENIED'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'app',x.app_key,'phase',p.phase,
     'opened',p.opened,'closed',p.closed,'released',p.released,'duration',x.duration_seconds,
-    'submitted',a.submitted_at is not null,'content',case when p.released is not null then a.content end,'language',case when p.released is not null then a.language end)
+    'submitted',attempt.submitted_at is not null,'content',case when p.released is not null then attempt.content end,'language',case when p.released is not null then attempt.language end)
     order by x.moderated_at desc,p.phase)
    from (select * from assessment_candidate.sandbox_writing_cycles where class_id=p_class order by moderated_at desc limit 100) x
    cross join lateral (values ('baseline',x.baseline_opened,x.baseline_closed,x.baseline_released),('followup',x.followup_opened,x.followup_closed,x.followup_released)) p(phase,opened,closed,released)
-   left join assessment_candidate.sandbox_writing_attempts a on a.cycle_id=x.id and a.phase=p.phase and a.learner_id=p_learner
+   left join assessment_candidate.sandbox_writing_attempts attempt on attempt.cycle_id=x.id and attempt.phase=p.phase and attempt.learner_id=p_learner
    where x.class_id=p_class and p_learner=any(x.cohort) and p.opened is not null),'[]'::jsonb);
  end if;
  -- Serialize teacher transitions, first submission and marking for a cycle.

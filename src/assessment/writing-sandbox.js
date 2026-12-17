@@ -61,6 +61,8 @@ export function mountSandboxWritingTeacher(root,{invoke,classId,isCurrent=()=>tr
   card.querySelector('[data-writing-detail]')?.remove();const detail=el('section','',{class:'assessment-impact-panel','data-writing-detail':''});detail.append(el('h4','Writing attainment · matched evidence'),el('p',data.matched+' matched / '+data.eligible+' eligible · '+data.missing+' missing or unverified'),el('p',data.limitation));
   const fmt=x=>x===null?'Unavailable':x.toFixed(2);
   for(const r of data.criteria)detail.append(el('p',r.key[0].toUpperCase()+r.key.slice(1)+' /'+r.max+': '+fmt(r.baseline)+' → '+fmt(r.followup)+' · change '+fmt(r.change)));
+  const rows=[['SYNTHETIC EVIDENCE ONLY','Cycle',c.title],['Eligible','Matched','Missing or unverified'],[data.eligible,data.matched,data.missing],['Criterion','Maximum','Matched baseline','Matched follow-up','Change'],...data.criteria.map(r=>[r.key,r.max,r.baseline,r.followup,r.change]),['Limitation',data.limitation]];
+  detail.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a','',{href:url,download:'synthetic-writing-attainment.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
   card.append(detail);
  }
  void action(draw);return ()=>{disposed=true;epoch++;shell.remove();};

@@ -463,7 +463,7 @@ test('synthetic supervised writing: real database scope, immutable first respons
  const {chromium}=await import('playwright'),{readFile}=await import('node:fs/promises');
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage();
+  const page=await browser.newPage({acceptDownloads:true});
   await page.exposeFunction('writingRPC',async body=>{const result=await post(owner,body);if(result.status!==200)throw Error('HTTP '+result.status);return result.body;});
   await page.route('http://localhost:4180/**',async route=>{
    const p=new URL(route.request().url()).pathname;
@@ -476,6 +476,7 @@ test('synthetic supervised writing: real database scope, immutable first respons
   await page.getByRole('button',{name:'Writing attainment',exact:true}).click();
   await page.getByText('1 matched / 3 eligible · 2 missing or unverified',{exact:true}).waitFor();
   await page.getByText('Content /6: 0.00 → 4.00 · change 4.00',{exact:true}).waitFor();
+  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export aggregate CSV',exact:true}).click();const csv=await readFile(await (await download).path(),'utf8');assert.match(csv,/SYNTHETIC EVIDENCE ONLY/);assert.doesNotMatch(csv,/Fictional|Learner A|Learner B|Learner C/);
   await page.locator('#student').getByText('Content 4/6 · Language 6/9',{exact:true}).waitFor();
  }finally{await browser.close();}
 });

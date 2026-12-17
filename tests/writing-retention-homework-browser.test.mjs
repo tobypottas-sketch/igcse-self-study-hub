@@ -84,7 +84,7 @@ async function studioFixture(page,origin,app,{enabled=true,returnedApp=app,role=
  default:throw Error('Unexpected RPC '+name);
  }}};}`;
  await page.route('**/src/supabase.js',r=>r.fulfill({contentType:'text/javascript',body:mock}));
- await page.route('**/src/auth.js',r=>r.fulfill({contentType:'text/javascript',body:'export async function getCurrentProfile(){return '+JSON.stringify({role,active:true,must_change_password:false})+'}'}));
+ await page.route('**/src/auth.js',r=>r.fulfill({contentType:'text/javascript',body:'export async function getCurrentProfile(){return '+JSON.stringify({id:'synthetic-browser-profile',role,active:true,must_change_password:false})+'}'}));
  await page.route(origin+'/?view=homework',r=>r.fulfill({contentType:'text/html',body:'<h1>My Homework return</h1>'}));
 }
 for(const app of Object.keys(studioRoutes))test('actual studio assignment route '+app,{skip:!pw||!executablePath},async()=>{
@@ -118,8 +118,9 @@ test('Informal Email task picker has tactile feedback and reduced-motion protect
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
  try{
   const page=await browser.newPage({viewport:{width:1100,height:900}});
-  await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
+  await studioFixture(page,origin,'email_writing',{enabled:false});
   await page.goto(origin+'/email-writing-app.html');
+  await page.locator('html.email-auth-ready').waitFor({state:'attached'});
   await page.evaluate(()=>switchTab('task'));
   const trigger=page.locator('#examTaskCombo');await trigger.waitFor();await trigger.click();
   const option=page.locator('#examTaskList [role=option]').first();await option.waitFor();
@@ -127,6 +128,6 @@ test('Informal Email task picker has tactile feedback and reduced-motion protect
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#examTaskList [role=option]')).transform!=='none');
   await page.mouse.up();assert.equal(await page.locator('#examTaskSelect').inputValue(),value);
   await page.emulateMedia({reducedMotion:'reduce'});await trigger.click();await option.waitFor();const b=await option.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
-  assert.equal(await option.evaluate(el=>getComputedStyle(el).transform),'none');await page.mouse.up();
+  await page.waitForFunction(()=>{const el=document.querySelector('#examTaskList [role=option]');return el.matches(':active')&&getComputedStyle(el).transform==='none'&&getComputedStyle(el).filter==='brightness(0.9)';});await page.mouse.up();
  }finally{await browser.close();server.close();}
 });
