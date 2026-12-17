@@ -1,7 +1,9 @@
--- CANDIDATE ONLY. Do not apply before isolated DB and complete UI acceptance.
+-- Disabled infrastructure publication approved on 17 Dec 2026; no activation.
 -- Compatible with vocabulary assignments; no existing records changed or deleted.
 -- Genuine writing and writing homework remain disabled. No activation in this migration.
 begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '30s';
 alter table private.writing_retention_policy add column homework_enabled boolean not null default false;
 alter table private.writing_retention_policy add constraint writing_homework_requires_retention check(not homework_enabled or enabled);
 -- Preserve the existing emergency retention kill switch: turning it off resets homework too.

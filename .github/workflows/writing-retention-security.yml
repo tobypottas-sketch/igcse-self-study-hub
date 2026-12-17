@@ -9,7 +9,7 @@ on:
       - 'assessor-prototype/**'
       - 'tests/writing-retention*.test.mjs'
       - 'tests/fixtures/writing-retention-*.sql'
-      - 'docs/writing/homework-writing-contract-candidate.sql'
+      - 'supabase/migrations/20261217044800_writing_homework_disabled.sql'
       - '.github/workflows/writing-retention-security.yml'
   push:
     branches: [main]
@@ -21,7 +21,7 @@ on:
       - 'assessor-prototype/**'
       - 'tests/writing-retention*.test.mjs'
       - 'tests/fixtures/writing-retention-*.sql'
-      - 'docs/writing/homework-writing-contract-candidate.sql'
+      - 'supabase/migrations/20261217044800_writing_homework_disabled.sql'
       - '.github/workflows/writing-retention-security.yml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -110,7 +110,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-db.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-setup.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216044000_writing_retention_disabled.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/homework-writing-contract-candidate.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217044800_writing_homework_disabled.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-retention-homework-assertions.sql
 
   writing-homework-full-schema:
