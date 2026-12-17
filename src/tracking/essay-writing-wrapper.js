@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../supabase.js';
+import {hasStudioHomework,openStudioHomework} from '../homework/studio-assignment.js';
 import { buildTrackingEvent, shouldCountActiveTime } from './core.js';
 
 const FRAME_ID = 'practiceFrame';
@@ -286,8 +287,10 @@ function attachToLoadedFrame(frame) {
 }
 
 async function initialise() {
+  if(hasStudioHomework()){document.body.classList.add('studio-assignment-mode');await openStudioHomework(document.body,'essay_writing');return;}
   const frame = document.getElementById(FRAME_ID);
   if (!frame) return;
+  frame.src=frame.dataset.src;
 
   frame.addEventListener('load', () => {
     if (enabled) attachToLoadedFrame(frame);

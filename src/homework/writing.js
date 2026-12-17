@@ -16,17 +16,19 @@ export async function writingHomeworkAvailable(client,{enabled=WRITING_RETENTION
   if(!enabled)return false;
   try{const {data,error}=await client.rpc('homework_writing_status');return !error&&data===true;}catch{return false;}
 }
-export function assignmentContext(rows,id){
+export const WRITING_STUDIO_PATHS=Object.freeze({email_writing:'email-writing.html',review_writing:'review-writing.html',essay_writing:'essay-writing.html'});
+export function writingStudioHref(app,id){if(!Object.hasOwn(WRITING_STUDIO_PATHS,app)||!uuidPattern.test(id))throw Error('Invalid writing assignment route');return './'+WRITING_STUDIO_PATHS[app]+'?homework='+encodeURIComponent(id);}
+export function assignmentContext(rows,id,expectedApp){
   if(!uuidPattern.test(id)||!Array.isArray(rows)||rows.length!==1)throw new Error('This writing assignment is unavailable.');
   const a=rows[0],student=a.students?.[0];
-  if(a.id!==id||!isWritingHomework(a)||!Object.hasOwn(WRITING_HOMEWORK_APPS,a.writing_app)||typeof a.writing_task!=='string'||a.writing_task.length<10||a.writing_task.length>12000||!(/^[a-z0-9][a-z0-9_-]{0,79}$/.test(a.writing_task_id??''))||!Number.isInteger(a.writing_task_version)||a.writing_task_version<1||a.archived_at||a.cancelled_at||a.students?.length!==1||student.current_eligible!==true||student.active===false||student.transferred_at||student.completed_at)throw new Error('This writing assignment is unavailable or already completed.');
+  if(a.id!==id||(expectedApp!=null&&a.writing_app!==expectedApp)||!isWritingHomework(a)||!Object.hasOwn(WRITING_HOMEWORK_APPS,a.writing_app)||typeof a.writing_task!=='string'||a.writing_task.length<10||a.writing_task.length>12000||!(/^[a-z0-9][a-z0-9_-]{0,79}$/.test(a.writing_task_id??''))||!Number.isInteger(a.writing_task_version)||a.writing_task_version<1||a.archived_at||a.cancelled_at||a.students?.length!==1||student.current_eligible!==true||student.active===false||student.transferred_at||student.completed_at)throw new Error('This writing assignment is unavailable or already completed.');
   return Object.freeze({appKey:a.writing_app,task:a.writing_task,taskId:a.writing_task_id,taskVersion:a.writing_task_version,assignmentId:a.id});
 }
-export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITING_RETENTION_UI_ENABLED,firstDraftEnabled=WRITING_FIRST_DRAFT_UI_ENABLED}){
+export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITING_RETENTION_UI_ENABLED,firstDraftEnabled=WRITING_FIRST_DRAFT_UI_ENABLED,expectedApp}){
   if(!await writingHomeworkAvailable(client,{enabled}))throw new Error('Writing homework is not available.');
   const {data,error}=await client.rpc('homework_read',{p_assignment:id});
   if(error)throw new Error('This writing assignment is unavailable.');
-  const context=assignmentContext(data,id),a=data[0];
+  const context=assignmentContext(data,id,expectedApp),a=data[0];
   const retention=createWritingVersionController(client,{enabled});
   const capture=firstDraftEnabled?createAssignedDraftCapture(client,context,{enabled:enabled&&firstDraftEnabled}):null;
   host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3><p class="hw-instructions">${h(context.task)}</p>${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p>Submit your own writing to your authorised teacher. No AI feedback is requested on this screen.</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;

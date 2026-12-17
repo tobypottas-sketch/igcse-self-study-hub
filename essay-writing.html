@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <style>
     html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#f8fbfc}
+    html:has(body.studio-assignment-mode),body.studio-assignment-mode{height:auto;overflow:auto;min-height:100vh}
     #practiceFrame{display:block;width:100%;height:100%;border:0;background:#fff}
     #wrapperStatus{position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:20;max-width:min(720px,calc(100% - 32px));padding:10px 14px;border:1px solid #e0b6b2;border-radius:10px;background:#faeded;color:#2f3a3d;font:600 14px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.08)}
   </style>
@@ -17,7 +18,7 @@
   <div id="wrapperStatus" role="status" hidden></div>
   <iframe
     id="practiceFrame"
-    src="https://tobypottas-sketch.github.io/igcse-essay-writing/"
+    data-src="https://tobypottas-sketch.github.io/igcse-essay-writing/"
     title="IGCSE Essay Writing practice"
   ></iframe>
   <script type="module" src="src/tracking/essay-writing-wrapper.js"></script>

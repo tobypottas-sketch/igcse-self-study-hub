@@ -68,7 +68,7 @@ import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomewor
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
 const checkedClient={rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
-await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:{enabled:true,firstDraftEnabled:${firstDraft}}});window.fixtureReady=true;
+await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});

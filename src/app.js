@@ -681,6 +681,10 @@ export async function bootApp(clientOverride = null) {
       }
       if (currentState.profile?.role === 'admin' && currentState.profile.active !== false) preloadAdminData().catch(() => {});
       startMerits();
+      if(currentState.profile?.role==='student'&&new URLSearchParams(globalThis.location?.search??'').get('view')==='homework'){
+        const url=new URL(globalThis.location.href);url.searchParams.delete('view');globalThis.history.replaceState(null,'',url);
+        root.querySelector('[data-action="homework-centre"]')?.click();return;
+      }
       if(staffProgress()&&takeVocabularyUsageLink(globalThis.location,globalThis.history))await openProgress('vocabulary');
       return;
     }
