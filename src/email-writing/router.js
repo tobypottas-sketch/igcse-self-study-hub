@@ -1,5 +1,6 @@
 import { getSupabaseClient } from '../supabase.js';
 import { getCurrentProfile } from '../auth.js';
+import {hasStudioHomework,openStudioHomework} from '../homework/studio-assignment.js';
 
 const root = document.getElementById('emailWritingApp');
 const hubHref = './';
@@ -21,6 +22,7 @@ function renderError() {
 
 async function boot() {
   if (!root) return;
+  if(hasStudioHomework()){await openStudioHomework(root,'email_writing');return;}
   try {
     const client = await getSupabaseClient();
     const profile = await getCurrentProfile(client);

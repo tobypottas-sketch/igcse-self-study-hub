@@ -111,7 +111,12 @@ fieldset{min-width:0;border:0;margin:0;padding:0}.label{display:block;font-size:
 <script type="module">
 import {getSupabaseClient} from './src/supabase.js';
 import {getCurrentProfile} from './src/auth.js';
-try {
+import {hasStudioHomework,openStudioHomework} from './src/homework/studio-assignment.js';
+if(hasStudioHomework()){
+ document.body.classList.add('studio-assignment-mode');
+ await openStudioHomework(document.body,'review_writing');
+ document.documentElement.classList.add('review-auth-ready');
+} else try {
  const client=await getSupabaseClient();
  const profile=await getCurrentProfile(client);
  if(profile.must_change_password || !['student','teacher','admin'].includes(profile.role)) throw new Error('Not authorised');
@@ -325,6 +330,7 @@ try {
 <footer class="footer">Independent classroom practice · Cambridge IGCSE 0511 Exercise 6 · Not an official Cambridge product · Work is stored temporarily in this tab.</footer>
 </div>
 <script>
+if(!new URLSearchParams(location.search).has('homework')){
 'use strict';
 const CATEGORY_NAMES = Object.freeze({restaurant:'Restaurant & Food',film:'Film & Entertainment',book:'Books & Reading',experience:'Experiences & Activities'});
 // Twenty original practice tasks (not Cambridge past-paper questions). Each has a publication context, an audience and three content requirements.
@@ -856,7 +862,8 @@ $('downloadReview').addEventListener('click',downloadText);
 window.reviewWritingFeedbackSource=()=>({task:currentPrompt(),sections:Object.keys(FIELD_MAP).map(key=>state.draft[key]||'')});
 questionCombo=enhanceQuestionSelect($('questionSelect'));
 load();
+}
 </script>
-<script type="module" src="./src/assessor/review-feedback.js?v=review-score-notes-v1"></script>
+<script type="module">if(!new URLSearchParams(location.search).has('homework'))await import('./src/assessor/review-feedback.js?v=review-score-notes-v1');</script>
 </body>
 </html>
