@@ -16,9 +16,9 @@ create function private.writing_capture_enabled() returns boolean language sql s
  select coalesce((select enabled and homework_enabled and first_draft_enabled from private.writing_retention_policy where singleton),false)
 $$;
 revoke all on function private.writing_capture_enabled() from public,anon,authenticated;
-create function public.writing_first_draft_status() returns boolean language sql stable security definer set search_path='' as $
+create function public.writing_first_draft_status() returns boolean language sql stable security definer set search_path='' as $$
  select coalesce(private.current_role()::text='student',false) and private.writing_capture_enabled()
-$;
+$$;
 revoke all on function public.writing_first_draft_status() from public,anon;
 grant execute on function public.writing_first_draft_status() to authenticated;
 create table private.writing_first_draft_sessions (

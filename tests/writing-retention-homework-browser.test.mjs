@@ -12,19 +12,22 @@ const client={rpc:async(name,p)=>{calls.push({name,p});switch(name){
  case 'homework_read':return {data:p?.p_assignment?(assignment&&p.p_assignment===id?[assignment]:[]):[vocab,...(assignment?[assignment]:[])]};
  case 'homework_writing_status':return {data:true};
  case 'writing_retention_status':return {data:true};
+ case 'writing_first_draft_status':return {data:true};
+ case 'writing_first_draft_begin':if(p.p_assignment!==id)throw Error('invalid assignment');return {data:'33333333-3333-4333-8333-333333333333'};
+ case 'writing_first_draft_capture':if(p.p_session!=='33333333-3333-4333-8333-333333333333'||p.p_sections!==null||p.p_response!=='An independently written fictional response.')throw Error('invalid capture');assignment.students[0]={...assignment.students[0],status:'completed',completed_at:new Date().toISOString(),mission_count:1};assignment.summary={assigned:1,completed:1};return {data:{submissionId:'44444444-4444-4444-8444-444444444444',captureId:'55555555-5555-4555-8555-555555555555',requestId:p.p_request,sessionId:p.p_session,assignmentId:id,capturedAt:new Date().toISOString(),condition:'pre_feedback_capture'}};
  case 'homework_mastered_students':return {data:[]};
  case 'homework_publish_writing':assignment={id,module:'writing',title:p.p_title,instructions:p.p_instructions,writing_app:p.p_app,writing_task:p.p_task,writing_task_id:p.p_task_id,writing_task_version:p.p_task_version,class_id:'c1',class_name:cls.name,due_at:p.p_due,students:[{student_id:'s1',display_name:learner.name,current_eligible:true,active:true,mission_count:0,status:'not_started'}],summary:{assigned:1,not_started:1}};return {data:id};
  case 'writing_submit_version':if(p.p_assignment!==id||p.p_task!==assignment.writing_task||p.p_task_id!==assignment.writing_task_id||p.p_task_version!==1||p.p_app!==assignment.writing_app)throw Error('mismatched assignment');assignment.students[0]={...assignment.students[0],status:'completed',completed_at:new Date().toISOString(),mission_count:1};assignment.summary={assigned:1,completed:1};return {data:'version1'};
  default:throw Error('Unexpected RPC '+name);
 }}};
 window.openStudent=async()=>{staff=false;await open();};window.openTeacher=async()=>{staff=true;await open();};
-const mount=document.querySelector('#app');const open=()=>openHomework({mount,client,staff,onBack:()=>{},writingPolicy:{enabled:!location.search.includes('disabled')}});
+const mount=document.querySelector('#app');const open=()=>openHomework({mount,client,staff,onBack:()=>{},writingPolicy:{enabled:!location.search.includes('disabled'),firstDraftEnabled:location.search.includes('capture')}});
 await open();
 </script>`;
-for(const app of ['email_writing','review_writing','essay_writing'])test('homework composer and exact submission '+app,{skip:!pw||!executablePath},async()=>{
+for(const capture of [false,true])for(const app of ['email_writing','review_writing','essay_writing'])test('homework composer and exact submission '+app+(capture?' first draft':''),{skip:!pw||!executablePath},async()=>{
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
  try{const page=await browser.newPage({viewport:{width:app==='essay_writing'?390:1280,height:900}});await page.route('**/writing-homework-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture()}));
- await page.goto(origin+'/writing-homework-fixture');
+ await page.goto(origin+'/writing-homework-fixture'+(capture?'?capture':''));
  await page.getByRole('button',{name:'Create homework'}).click();
  await page.locator('[name=title]').fill('Synthetic writing assignment');
  await page.locator('[name=module]').selectOption(app);
@@ -45,8 +48,8 @@ for(const app of ['email_writing','review_writing','essay_writing'])test('homewo
  await page.locator('[name=consent]').check();
  await page.getByRole('button',{name:'Submit writing'}).click();
  await page.getByText('Writing submitted. Your homework is complete.').waitFor();
- const call=await page.evaluate(()=>calls.find(c=>c.name==='writing_submit_version').p);
- assert.equal(call.p_assignment,'22222222-2222-4222-8222-222222222222');assert.equal(call.p_app,app);assert.equal(call.p_task,'Write about the fictional museum visit.');assert.equal(call.p_receipt,null);
+ if(capture){const calls=await page.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.name==='writing_first_draft_capture').length,1);assert.equal(calls.some(c=>c.name==='writing_submit_version'),false);assert.equal(calls.find(c=>c.name==='writing_first_draft_begin').p.p_assignment,'22222222-2222-4222-8222-222222222222');assert.equal(calls.some(c=>c.name.includes('feedback')),false);}
+ else {const call=await page.evaluate(()=>calls.find(c=>c.name==='writing_submit_version').p);assert.equal(call.p_assignment,'22222222-2222-4222-8222-222222222222');assert.equal(call.p_app,app);assert.equal(call.p_task,'Write about the fictional museum visit.');assert.equal(call.p_receipt,null);}
  await page.getByRole('button',{name:'My Homework'}).click();
  await page.getByText('Writing submitted',{exact:true}).waitFor({state:'attached'});
  await page.evaluate(()=>openTeacher());

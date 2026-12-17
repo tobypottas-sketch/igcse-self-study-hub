@@ -8,6 +8,7 @@ on:
       - 'src/writing/first-draft-evidence.js'
       - 'src/homework/writing.js'
       - 'tests/first-draft-evidence.test.mjs'
+      - 'tests/writing-retention-homework-browser.test.mjs'
       - '.github/workflows/writing-first-draft-candidate.yml'
 permissions:
   contents: read
@@ -45,3 +46,30 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /tmp/homework-contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f docs/writing/first-draft-capture-candidate.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/fixtures/writing-first-draft-assertions.sql
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          node --test tests/writing-retention-homework-browser.test.mjs | tee /tmp/first-draft-browser.log
+          grep -Fx '# skipped 0' /tmp/first-draft-browser.log
+  verify-essay-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Independently compare deployed Essay app with the reviewed source
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --max-time 20 https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/a1159ae8461700ef44f1e3e5621e661ce8cd8355/essay-app.html -o /tmp/reviewed-essay.html
+          curl --fail --silent --show-error --location --retry 3 --max-time 20 'https://tobypottas-sketch.github.io/igcse-essay-writing/essay-app.html?release-check=a1159ae' -o /tmp/live-essay.html
+          sha256sum /tmp/reviewed-essay.html /tmp/live-essay.html
+          cmp /tmp/reviewed-essay.html /tmp/live-essay.html
