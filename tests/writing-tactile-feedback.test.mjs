@@ -61,7 +61,12 @@ test('shared Hub fallback covers semantic native and custom controls without sca
 test('legacy Review custom task options provide pressed response and reduced-motion feedback',{skip:!playwright},async()=>{
  const {server,origin}=await serve(root),browser=await playwright.chromium.launch(executablePath?{executablePath}:{});
  try{for(const reducedMotion of ['reduce','no-preference']){
-  const page=await browser.newPage({reducedMotion});await page.goto(origin+'/review-writing.html');await page.locator('#questionCombo').click();
+  const page=await browser.newPage({reducedMotion});
+  // Isolate the existing authenticated Review app in this browser fixture; never contact hosted Supabase.
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:'export async function getSupabaseClient(){return {auth:{onAuthStateChange(){}}};}'}));
+  await page.route('**/src/auth.js',route=>route.fulfill({contentType:'text/javascript',body:'export async function getCurrentProfile(){return {role:"teacher",active:true,must_change_password:false};}'}));
+  await page.goto(origin+'/review-writing.html');await page.locator('html.review-auth-ready').waitFor();await page.locator('#questionCombo').click();
   const option=page.locator('#questionList [role=option]').first();await option.waitFor({state:'visible'});const b=await option.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(160);
   assert.equal(await option.evaluate(e=>getComputedStyle(e).filter),'brightness(0.9)');
   assert.equal(await option.evaluate(e=>getComputedStyle(e).transform==='none'),reducedMotion==='reduce');await page.mouse.up();await page.close();
