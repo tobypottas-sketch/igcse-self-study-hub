@@ -1,5 +1,6 @@
 // The administrator switches between the real shared workspaces. All calls
 // use an administrator-owned synthetic class scope in the hosted backend.
+import {mountSandboxWritingStudent} from './writing-sandbox.js';
 import {assessmentTransport,loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
 import {mountAssessmentTeacher} from './teacher-view.js?v=assessment-centre-v1';
 import {mountStudentAssessmentCentre} from './student-centre.js?v=assessment-centre-v1';
@@ -36,13 +37,13 @@ export async function mountAssessmentSandbox(root,{client,actorId,onBack,initial
    select.value=activeClass??classes[0]?.id??'';activeClass=select.value;
    const learners=classes.find(c=>c.id===activeClass)?.learners??[];
    const learnerLabel=doc.createElement('label');learnerLabel.textContent='Synthetic learner ';const ls=doc.createElement('select');ls.setAttribute('aria-label','Synthetic learner');for(const l of learners){const o=doc.createElement('option');o.value=l.id;o.textContent=l.name;ls.append(o);}ls.value=learners.some(l=>l.id===activeLearner)?activeLearner:learners[0]?.id??'';activeLearner=ls.value;learnerLabel.append(ls);learnerLabel.className='assessment-sandbox-class';
-   chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');mount.append(chooser,learnerLabel,studentRoot);
+   chooser.append(select);chooser.className='assessment-sandbox-class';const studentRoot=doc.createElement('div');const writingRoot=doc.createElement('div');mount.append(chooser,learnerLabel,studentRoot,writingRoot);
    select.onchange=()=>{activeClass=select.value;void show('student');};
    ls.onchange=()=>{activeLearner=ls.value;void show('student');};
    const learnerId=activeLearner,classId=activeClass;
    const scoped=body=>invoke(body.action==='list'?{action:'sandbox-student-list',classId,learnerId}:{...body,sandboxLearnerId:learnerId});
    const stop=await mountStudentAssessmentCentre(studentRoot,{invoke:scoped,actorId:'sandbox:'+actorId+':'+learnerId,onBack:initialRole==='student'?()=>{dispose();onBack();}:()=>show('teacher')});
-   if(disposed||!isCurrent()||run!==epoch)stop?.();else cleanup=stop;
+   if(disposed||!isCurrent()||run!==epoch)stop?.();else {const stopWriting=mountSandboxWritingStudent(writingRoot,{invoke,classId,learnerId,isCurrent:()=>!disposed&&run===epoch&&isCurrent()});cleanup=()=>{stop?.();stopWriting?.();};}
   }
  }
  async function initialise(){try{classes=await invoke({action:'sandbox-classes'});if(!Array.isArray(classes)||!classes.length)throw Error('No classes');if(disposed||!isCurrent())return dispose;activeClass=classes[0].id;await show(initialRole);}

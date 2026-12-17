@@ -65,6 +65,14 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     case 'sandbox-impact':
      if(!keys(body,['action','sessionId'])||!uuid(body.sessionId))break;
      rpc='sandbox_impact';args.p_session=body.sessionId;break;
+    case 'writing-sandbox':
+     if(!keys(body,['action','operation','classId','cycleId','learnerId','phase','payload'])||!uuid(body.classId)||
+       !['create','list','learner-list','impact','open','close','release','review','begin','submit','mark'].includes(body.operation)||
+       [body.cycleId,body.learnerId].some(v=>v!=null&&!uuid(v))||
+       (body.phase!=null&&!['baseline','followup'].includes(body.phase))||
+       (body.payload!=null&&(typeof body.payload!=='object'||Array.isArray(body.payload))))break;
+     if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
+     rpc='writing_sandbox';Object.assign(args,{p_class:body.classId,p_operation:body.operation,p_cycle:body.cycleId??null,p_learner:body.learnerId??null,p_phase:body.phase??null,p_payload:body.payload??{}});break;
     case 'sandbox-classes':
      if(!keys(body,['action']))break;
      rpc='sandbox_classes';break;
@@ -137,7 +145,7 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
    }
    if(!rpc)return reply(400,{error:'INVALID_REQUEST'});
    if(sandboxOnly&&!['sandbox_init','sandbox_classes'].includes(rpc)){
-    if(['list','create','impact','sandbox_student_list','create_cycle','cycles','cycle_report'].includes(rpc)){
+    if(['list','create','impact','sandbox_student_list','create_cycle','cycles','cycle_report','writing_sandbox'].includes(rpc)){
      if(!await sandboxClass(args.p_class))return reply(403,{error:'ACCESS_DENIED'});
     }else{
      if(!args.p_session||!['student','save','submit','manage','teacher_report','event','sandbox_impact','edit','edit_item','phase','copy','delete_draft','schedule','cancel_ready'].includes(rpc))return reply(403,{error:'ACCESS_DENIED'});
