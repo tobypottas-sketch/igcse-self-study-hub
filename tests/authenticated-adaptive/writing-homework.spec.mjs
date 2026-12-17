@@ -39,16 +39,23 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
  try{
   assert.equal(await rpc(teacher,'homework_writing_status'),true);
   assert.ok((await otherTeacher.client.rpc('homework_publish_writing',args(cls,'review_writing'))).error);
+  const catalogue=await rpc(teacher,'homework_catalogue');assert.ok(Array.isArray(catalogue)&&catalogue.length>0,'Synthetic catalogue unavailable');
+  const roster=await rpc(teacher,'homework_classes');assert.ok(roster.some(c=>c.id===cls),'Teacher class not visible');
   const {server:s,origin}=await serve(root);server=s;browser=await chromium.launch();
   const open=async(who,staff,app)=>{
    const page=await browser.newPage({viewport:{width:staff?1280:390,height:900}});
    const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><div id="app"></div><script type="module">
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
 const client=createClient(${JSON.stringify(api)},${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
-const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw error;
-await openHomework({mount:document.querySelector('#app'),client,staff:${staff},onBack:()=>{},writingPolicy:{enabled:true}});
+try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
+const checkedClient={rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
+await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:{enabled:true}});window.fixtureReady=true;
+}catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
-   await page.route('**/authenticated-writing-homework*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/authenticated-writing-homework');return page;
+   const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
+   await page.route('**/authenticated-writing-homework*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/authenticated-writing-homework');
+   try{await page.waitForFunction(()=>window.fixtureReady||window.fixtureError,{},{timeout:12000});const e=await page.evaluate(()=>window.fixtureError??null);assert.equal(e,null);assert.equal(await page.locator('.hw-error:not([hidden])').count(),0);}catch(error){throw Error('Synthetic browser fixture failed: '+(await page.locator('#app').innerText()).slice(0,500)+'; '+errors.join(' | ')+'; '+error.message);}
+   return page;
   };
   // Exercise a genuine authenticated teacher browser composer before learner routing.
   const teacherPage=await open(teacher,true,'email_writing');
