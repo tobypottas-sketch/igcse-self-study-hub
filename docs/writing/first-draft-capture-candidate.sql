@@ -125,7 +125,7 @@ grant execute on function public.writing_first_draft_feedback_allowed(uuid,uuid,
 -- No historical relabelling or inferred scores. A bounded staff-only criterion record,
 -- separate from comparable supervised attainment and from AI-estimated feedback.
 create function public.writing_staff_criterion_history(p_class uuid,p_student uuid,p_from timestamptz,p_until timestamptz)
- returns jsonb language plpgsql stable security definer set search_path='' as $
+ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare actor uuid:=private.writing_actor('staff'); result jsonb;
 begin
  if not private.writing_capture_enabled() then raise exception 'WRITING_FIRST_DRAFT_DISABLED' using errcode='42501'; end if;
@@ -156,7 +156,7 @@ begin
  ), numbered as (select *,row_number() over(order by submitted_at desc,submission_id desc) rn from bounded)
  select jsonb_build_object('truncated',count(*)>100,'rows',coalesce(jsonb_agg(to_jsonb(numbered)-'rn' order by submitted_at,submission_id) filter(where rn<=100),'[]'::jsonb)) into result from numbered;
  return result;
-end $;
+end $$;
 revoke all on function public.writing_staff_criterion_history(uuid,uuid,timestamptz,timestamptz) from public,anon;
 grant execute on function public.writing_staff_criterion_history(uuid,uuid,timestamptz,timestamptz) to authenticated;
 
