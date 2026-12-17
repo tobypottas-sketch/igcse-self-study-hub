@@ -46,13 +46,22 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
    const page=await browser.newPage({viewport:{width:staff?1280:390,height:900}});
    const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><div id="app"></div><script type="module">
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
-const client=createClient(${JSON.stringify(api)},${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
+const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
 const checkedClient={rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
 await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:{enabled:true}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
+   // Same-origin fixture transport: forward actual local Auth and PostgREST requests.
+   // No stubbed responses, no production endpoint, and no browser security bypass.
+   for(const prefix of ['/auth/v1/','/rest/v1/']){
+    await page.route(origin+prefix+'**',async route=>{
+     const target=new URL(route.request().url());assert.equal(target.origin,origin);
+     const upstream=await route.fetch({url:api+target.pathname+target.search,maxRedirects:0});
+     await route.fulfill({response:upstream});
+    });
+   }
    await page.route('**/authenticated-writing-homework*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/authenticated-writing-homework');
    try{await page.waitForFunction(()=>window.fixtureReady||window.fixtureError,{},{timeout:12000});const e=await page.evaluate(()=>window.fixtureError??null);assert.equal(e,null);assert.equal(await page.locator('.hw-error:not([hidden])').count(),0);}catch(error){throw Error('Synthetic browser fixture failed: '+(await page.locator('#app').innerText()).slice(0,500)+'; '+errors.join(' | ')+'; '+error.message);}
    return page;
