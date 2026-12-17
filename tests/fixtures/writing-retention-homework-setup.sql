@@ -12,7 +12,7 @@ alter table public.homework_assignments
  add constraint homework_assignments_module_check check(module='vocabulary'),
  add unique(owner_id,request_id), add check(due_at>assigned_at);
 alter table public.homework_assignments alter column id set default gen_random_uuid();
-create table public.homework_recipients(assignment_id uuid references public.homework_assignments(id),student_id uuid references public.profiles(id),membership_id uuid references public.student_class_memberships(id),primary key(assignment_id,student_id));
+create table public.homework_recipients(assignment_id uuid references public.homework_assignments(id),student_id uuid references public.profiles(id),membership_id uuid references public.student_class_memberships(id),added_at timestamptz not null default now(),primary key(assignment_id,student_id));
 create table public.homework_audit(assignment_id uuid,actor_id uuid,action text,detail jsonb);
 create table private.homework_archive_snapshots(assignment_id uuid primary key,archived_at timestamptz,summary jsonb,students jsonb);
 create table private.homework_deletion_receipts(assignment_id uuid,actor_id uuid);
@@ -374,3 +374,8 @@ begin
 end $function$;
 revoke all on function public.homework_read(uuid,uuid,boolean),public.homework_manage(uuid,text,text,text,timestamptz,uuid[]),public.homework_delete(uuid),public.homework_start_revision(uuid,boolean),public.homework_publish(uuid,uuid,text,text,integer,text,integer,timestamptz,uuid[]) from public,anon;
 grant execute on function public.homework_read(uuid,uuid,boolean),public.homework_manage(uuid,text,text,text,timestamptz,uuid[]),public.homework_delete(uuid),public.homework_start_revision(uuid,boolean),public.homework_publish(uuid,uuid,text,text,integer,text,integer,timestamptz,uuid[]) to authenticated;
+
+-- Stub only for testing the actual notification dispatch query; real vocabulary evidence is covered by existing suites.
+create role service_role;
+create table private.student_notification_receipts(student_id uuid,notification_key text,read_at timestamptz,primary key(student_id,notification_key));
+create function private.homework_vocabulary_progress(p_student uuid,p_unit integer,p_pathway text,p_target integer,p_start timestamptz,p_end timestamptz) returns table(mission_count integer,completed_at timestamptz) language sql stable as $$ select 0,null::timestamptz $$;
