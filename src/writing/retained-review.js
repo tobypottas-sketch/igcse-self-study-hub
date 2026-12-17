@@ -8,17 +8,17 @@ const PAGE=30;
 // Disabled until first-draft schema, controls and moderated evidence receive approval.
 const WRITING_CRITERION_HISTORY_UI_ENABLED=false;
 const rpc=async(client,name,p)=>{const {data,error}=await client.rpc(name,p);if(error)throw Error('Unable to load writing. Try again.');return data;};
-export async function openRetainedWriting(root,client,{onBack,classes=[],roster=[],initialId=null,canDelete=false}={}){
+export async function openRetainedWriting(root,client,{onBack,classes=[],roster=[],initialId=null,canDelete=false,criterionHistoryEnabled=WRITING_CRITERION_HISTORY_UI_ENABLED}={}){
  root.innerHTML='<section class="shell wa-page wa-retained"><header class="wa-hero"><div><h1>Writing Activity</h1><p>Submitted versions and teacher feedback</p></div><button class="wa-back" data-return>Back to submissions</button></header><section class="wa-panel wa-filters" data-filters><div class="wa-filter-grid"><label>Class<select data-class>'+options([['','All authorised classes'],...classes.map(c=>[c.id,c.class_name])])+'</select></label><label>Student<select data-student></select></label><label>Writing type<select data-app>'+options([['','All writing types'],...Object.entries(WRITING_APPS)])+'</select></label><label>Review status<select data-status>'+options([['','All'],['unreviewed','Unreviewed'],['reviewed','Reviewed'],['returned','Returned'],['resubmitted','Resubmitted']])+'</select></label><label>From<input type="date" data-from></label><label>To (inclusive)<input type="date" data-to></label><label>Exact task ID<input type="text" data-task placeholder="Optional exact ID"></label></div><p class="wa-note">Counts represent submitted versions, not assigned-task completion. China time · UTC+8.</p></section><section data-list aria-live="polite"></section><section data-detail hidden></section></section>';
  const page=root.firstElementChild,$=name=>page.querySelector('[data-'+name+']'),list=$('list'),detail=$('detail'),filters=$('filters');let rows=[],generation=0,next=null,dirty=false,currentId=null;
  $('return').onclick=()=>{if(!dirty||page.ownerDocument.defaultView.confirm('Discard unsaved review?'))onBack?.();};
  const rosterOptions=()=>{$('student').innerHTML=options([['','All students'],...roster.filter(r=>!$('class').value||r.classId===$('class').value).map(r=>[r.studentId,r.displayName])]);};rosterOptions();
- if(WRITING_CRITERION_HISTORY_UI_ENABLED){
+ if(criterionHistoryEnabled){
   const button=page.ownerDocument.createElement('button');button.type='button';button.className='button';button.textContent='Criterion history';
   const history=page.ownerDocument.createElement('section');history.className='wa-panel';history.hidden=true;history.setAttribute('aria-live','polite');filters.after(history);filters.append(button);
   let historyGeneration=0;
   const invalidate=()=>{historyGeneration++;history.hidden=true;button.disabled=!$('class').value||!$('student').value;};invalidate();
-  for(const name of ['class','student','app','status','from','to','task'])$(name).addEventListener('change',invalidate);
+  for(const name of ['class','student','app','status','from','to','task'])$(name).addEventListener('change',()=>{invalidate();if(name==='class')queueMicrotask(invalidate);});
   button.onclick=async()=>{
    const token=++historyGeneration,cls=$('class').value,student=$('student').value;if(!cls||!student)return;
    const until=new Date(),from=new Date(until.getTime()-365*86400000);
