@@ -122,4 +122,42 @@ begin
 end $$;
 revoke all on function public.writing_first_draft_feedback_allowed(uuid,uuid,uuid,text,text,text,integer,text) from public,anon;
 grant execute on function public.writing_first_draft_feedback_allowed(uuid,uuid,uuid,text,text,text,integer,text) to authenticated;
+-- No historical relabelling or inferred scores. A bounded staff-only criterion record,
+-- separate from comparable supervised attainment and from AI-estimated feedback.
+create function public.writing_staff_criterion_history(p_class uuid,p_student uuid,p_from timestamptz,p_until timestamptz)
+ returns jsonb language plpgsql stable security definer set search_path='' as $
+declare actor uuid:=private.writing_actor('staff'); result jsonb;
+begin
+ if not private.writing_capture_enabled() then raise exception 'WRITING_FIRST_DRAFT_DISABLED' using errcode='42501'; end if;
+ if p_class is null or p_student is null or p_from is null or p_until is null or p_from>=p_until or p_until-p_from>interval '366 days' then
+  raise exception 'INVALID_WRITING_HISTORY_RANGE'; end if;
+ -- Current authorised class/student only, including an empty history.
+ if not exists(select 1 from public.student_class_memberships m join public.classes c on c.id=m.class_id and c.active
+ join public.profiles p on p.id=m.student_id and p.active
+ where m.class_id=p_class and m.student_id=p_student and m.ended_at is null
+ and (exists(select 1 from public.profiles x where x.id=actor and x.role::text='admin') or
+ exists(select 1 from public.teacher_classes tc where tc.teacher_id=actor and tc.class_id=m.class_id))) then
+  raise exception 'WRITING_ACCESS_DENIED' using errcode='42501';
+ end if;
+ with bounded as (
+ select s.id submission_id,s.app_key,s.task_id,s.task_version,s.submitted_at,
+ case when s.parent_submission_id is not null then 'revision'
+      when d.submission_id is not null then 'pre_feedback_capture'
+      else v.condition end condition,
+ case when latest.returned then latest.content end content,
+ case when latest.returned then latest.language end language
+ from private.writing_retained_versions v join public.student_writing_submissions s on s.id=v.submission_id
+ left join private.writing_first_draft_sessions d on d.submission_id=v.submission_id
+ left join lateral (select r.returned,r.content,r.language from private.writing_teacher_reviews r where r.submission_id=s.id
+ order by r.created_at desc,r.id desc limit 1) latest on true
+ where v.student_id=p_student and v.class_id=p_class and s.submitted_at>=p_from and s.submitted_at<p_until
+ and private.writing_staff_can_read(actor,v.submission_id)
+ order by s.submitted_at desc,s.id desc limit 101
+ ), numbered as (select *,row_number() over(order by submitted_at desc,submission_id desc) rn from bounded)
+ select jsonb_build_object('truncated',count(*)>100,'rows',coalesce(jsonb_agg(to_jsonb(numbered)-'rn' order by submitted_at,submission_id) filter(where rn<=100),'[]'::jsonb)) into result from numbered;
+ return result;
+end $;
+revoke all on function public.writing_staff_criterion_history(uuid,uuid,timestamptz,timestamptz) from public,anon;
+grant execute on function public.writing_staff_criterion_history(uuid,uuid,timestamptz,timestamptz) to authenticated;
+
 commit;
