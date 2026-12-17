@@ -210,7 +210,7 @@ try {
   :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.studio-back,a.studio-control,a.btn,a.pill,[role="button"],[role="option"],summary):is(:disabled,[aria-disabled="true"]){cursor:not-allowed}
   @media(prefers-reduced-motion:reduce){
     :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.studio-back,a.studio-control,a.btn,a.pill,[role="button"],[role="option"],summary){transition:none!important}
-    :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.studio-back,a.studio-control,a.btn,a.pill,[role="button"],[role="option"],summary):active{transform:none!important}
+    :is(button,input[type="button"],input[type="submit"],input[type="reset"],a.studio-back,a.studio-control,a.btn,a.pill,[role="button"],[role="option"],summary):not(:disabled):not([aria-disabled="true"]):not([hidden]):active{transform:none!important}
   }
 }
 </style>
