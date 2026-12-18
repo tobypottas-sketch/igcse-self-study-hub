@@ -44,7 +44,7 @@ for(const width of [1440,768,390])test('real Hub assessor flow, cleanup and dupl
  await page.locator('[data-assessor-practice]').selectOption('review');assert.match(await page.locator('[name=task]').inputValue(),/science museum/);
  await page.locator('[name=response]').fill('The museum was fascinating because the interactive exhibits explained science clearly. I recommend visiting with friends.');await page.locator('[name=privacyConfirmed]').check();
  assert.match(await page.locator('[data-assessor-word-count]').innerText(),/16 words/);
- await page.locator('.assessor-rubric summary').click(); await page.locator('label[for=rubric-language]').click(); assert.ok(await page.locator('.rubric-language').isVisible()); await shot('rubric');
+ assert.ok(await page.locator('.assessor-rubric').evaluate(el => el.open)); await page.locator('.assessor-rubric summary').click(); assert.ok(!(await page.locator('.assessor-rubric').evaluate(el => el.open))); await page.locator('.assessor-rubric summary').click(); await page.locator('label[for=rubric-language]').click(); assert.ok(await page.locator('.rubric-language').isVisible()); await shot('rubric');
  h.hold();await page.locator('[data-assessor-form]').evaluate(form=>{form.requestSubmit();form.requestSubmit();});
  await page.waitForFunction(()=>document.querySelector('[type=submit]').disabled);await new Promise(resolve=>setTimeout(resolve,30));assert.equal(calls.length,1); await shot('loading');
  assert.equal(calls[0].headers.authorization,'Bearer synthetic-session-token');assert.deepEqual(Object.keys(calls[0].body).sort(),['privacyConfirmed','response','task','taskType']);
