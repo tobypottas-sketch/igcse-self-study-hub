@@ -19,9 +19,9 @@ const rangeLabel = ([min,max]) => min === max ? String(min) : min + '–' + max;
 export const countAssessorWords = text => (String(text ?? '').match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? []).length;
 function rubricPanel() {
   const rows = name => RUBRIC[name].map(band => `<li data-rubric-band="${name}-${band[0]}"><strong>${rangeLabel(band)}</strong><span>${band[2]}<span class="assessor-awarded" hidden>AI estimate: this band</span></span></li>`).join('');
-  return `<details class="admin-card assessor-rubric"><summary>Cambridge marking criteria</summary>
+  return `<details class="admin-card assessor-rubric" open><summary>Cambridge marking criteria</summary>
   <p class="muted">Original summaries of 0511/11, May/June 2024, Questions 16–17. <a href="https://www.cambridgeinternational.org/Images/523233-june-2024-mark-scheme-paper-11.pdf#page=9" target="_blank" rel="noopener noreferrer">Official mark scheme (pp. 9–10)</a>.</p>
-  <fieldset class="assessor-rubric-tabs"><legend>Choose criterion</legend>
+  <fieldset class="assessor-rubric-tabs"><legend>Marking bands</legend>
   <input type="radio" id="rubric-content" name="rubric-criterion" checked><label for="rubric-content">Content /6</label>
   <input type="radio" id="rubric-language" name="rubric-criterion"><label for="rubric-language">Language /9</label>
   <section class="rubric-content"><h3>Task fulfilment · Development of ideas</h3><ul>${rows('Content')}</ul></section>
