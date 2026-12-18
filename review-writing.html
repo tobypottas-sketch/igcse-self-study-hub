@@ -219,7 +219,24 @@ if(hasStudioHomework()){
   }
 }
 </style>
-</head>
+<style>
+@media screen{
+.shell>#writingStudioBanner{margin-bottom:7px}.tabs{margin-top:8px}.content{margin-top:14px;max-width:1180px}.card-head{padding:12px 16px}.card-body{padding:16px}
+#view-task .prompt{padding:12px 16px;margin:10px 0}
+.teacher-question{border:1px solid #d5e6e8;border-radius:10px;padding:9px 12px;margin-top:10px}.teacher-question summary{cursor:pointer;font-weight:750;color:#294656;font-size:.88rem}.teacher-question .field{margin-top:10px}
+#view-task .steps{margin:12px 0 6px}#view-task .session-warning{margin:8px 0;font-size:.8rem}
+#view-task .topic{border-color:var(--topic-color);color:var(--topic-color)}#view-task .topic[aria-pressed=true]{background:var(--topic-bg);box-shadow:inset 0 0 0 1px var(--topic-color)}
+[data-topic=restaurant],.review-plan-grid .stage:nth-child(1),[data-section=intro]{--topic-color:#2563a6;--topic-bg:#edf5ff}
+[data-topic=film],.review-plan-grid .stage:nth-child(2),[data-section=description]{--topic-color:#087e83;--topic-bg:#e9f7f6}
+[data-topic=book],.review-plan-grid .stage:nth-child(3),[data-section=opinion]{--topic-color:#986414;--topic-bg:#fff5e4}
+[data-topic=experience],.review-plan-grid .stage:nth-child(4),[data-section=recommendation]{--topic-color:#7950a5;--topic-bg:#f5effc}
+.review-plan-grid{display:grid;gap:10px}.review-plan-grid .stage{margin:0;padding:12px;background:var(--topic-bg);border-left:3px solid var(--topic-color)}.review-plan-grid .stage h3,#view-write .writing-section h3{color:var(--topic-color)}.review-plan-grid .stage p{margin:3px 0 8px}.review-plan-grid textarea{min-height:62px;padding:8px 10px}
+#view-write .writing-paper{padding:16px 20px;margin:0}#view-write .writing-section{padding:10px 0}#view-write .writing-section textarea{min-height:82px;height:90px;padding:9px 11px}#view-write .wordmeter{padding:8px 12px;margin:0 0 10px}#view-write .section-help{margin:4px 0}
+.review-reference{min-width:0}.review-reference .task-context,.review-reference .draft-plan-reference{margin:0 0 10px}.review-reference .card{margin-bottom:10px}.review-reference .card-body{padding:12px 14px}.review-checklist label{display:flex;gap:8px;align-items:flex-start;font-size:.86rem;margin:6px 0}.review-checklist input{accent-color:#138284}.review-mark-row{display:flex;justify-content:space-between;padding:5px 0;font-size:.88rem}.review-mark-row:last-child{border-top:1px solid #d5e6e8;font-weight:750}
+@media(min-width:901px){#writingStudioBanner{min-height:94px;padding:10px 18px;grid-template-columns:130px minmax(0,1fr) 269px;gap:14px}#writingStudioBanner .studio-logo{width:130px;height:60px}#writingStudioBanner .studio-title h1{font-size:27px}.review-plan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.review-plan-grid .formgrid{grid-template-columns:1fr;gap:7px}.review-write-grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(260px,1fr);gap:14px;align-items:start}.review-write-grid .writing-paper{grid-column:1;grid-row:1}.review-write-grid .review-reference{grid-column:2;grid-row:1}}
+}
+@media print{.review-reference{display:none!important}}
+</style></head>
 <body>
 <div class="shell">
 <header id="writingStudioBanner" class="studio-banner">
@@ -253,11 +270,9 @@ if(hasStudioHomework()){
 <p class="hint" id="taskBusyNote" role="status" hidden>Feedback is being prepared. You can change tasks when it's ready.</p>
 <div class="task-override-banner" id="taskOverrideBanner" hidden role="status">Teacher's question is active. It replaces the selected practice task throughout Plan and Write.</div>
 <div class="prompt" id="promptDisplay"></div>
-<div class="field"><label class="label" for="customPrompt">Teacher's question (optional)</label><textarea id="customPrompt" rows="3" placeholder="Paste the exact review-writing task from your teacher here."></textarea><div class="hint">Enter a question to override the practice task. Clear this box to return to the selected practice task.</div>
-<p class="session-warning">Your notes and draft are saved in this tab only. Reloading normally retains them, but closing the tab or browser may end the session. Copy or export your finished review before leaving.</p></div>
-<div class="actions"><button class="btn primary" data-next="plan">Start planning →</button></div>
-</div></div>
-<div class="card"><div class="card-head"><h2>What makes a useful review?</h2></div><div class="card-body"><div class="steps"><span class="step">01 · Introduce</span><span class="step">02 · Describe</span><span class="step">03 · Evaluate</span><span class="step">04 · Recommend</span></div><p class="muted" style="margin:0">Give the reader enough context, share balanced opinions with reasons and specific details, then offer a clear recommendation. Adapt the structure to the actual task and audience.</p></div></div>
+<details class="teacher-question" id="teacherQuestionDetails"><summary>Teacher’s question (optional)</summary><div class="field"><label class="label" for="customPrompt">Enter your teacher’s question</label><textarea id="customPrompt" rows="3" placeholder="Paste the exact review-writing task from your teacher here."></textarea><div class="hint">Enter a question to override the practice task. Clear this box to return to the selected practice task.</div>
+</div></details><p class="session-warning">Your notes and draft are saved in this tab only. Reloading normally retains them, but closing the tab or browser may end the session. Copy or export your finished review before leaving.</p>
+<h3 style="font-size:.9rem;margin:12px 0 0">What makes a useful review?</h3><div class="steps"><span class="step">01 · Introduce</span><span class="step">02 · Describe</span><span class="step">03 · Evaluate</span><span class="step">04 · Recommend</span></div><p class="muted" style="margin:0">Give the reader enough context, share balanced opinions with reasons and specific details, then offer a clear recommendation. Adapt the structure to the actual task and audience.</p><div class="actions"><button class="btn primary" data-next="plan">Start planning →</button></div></div></div>
 </section>
 <section id="view-plan" class="view" aria-labelledby="planHeading">
 <details class="task-context" open>
@@ -269,36 +284,36 @@ if(hasStudioHomework()){
 <div class="task-change-note no-print" data-task-note role="status" hidden></div>
 <div class="card"><div class="card-head"><h2 id="planHeading">Plan your review</h2></div><div class="card-body">
 <p class="muted" style="margin-top:0">Short notes are enough. These prompts adapt to your selected practice topic. Use the exact task above to decide what matters.</p>
-<div class="stage"><h3>01 · Introduction</h3><p>What are you reviewing, and what should the reader know first?</p><div class="formgrid"><div class="field"><label class="label" for="planSubject">Name and context</label><textarea id="planSubject" rows="2" placeholder="Name, place or type of experience"></textarea></div><div class="field"><label class="label" for="planOpening">Your overall impression</label><textarea id="planOpening" rows="2" placeholder="Positive, mixed or negative? Why?"></textarea></div></div></div>
+<div class="review-plan-grid"><div class="stage"><h3>01 · Introduction</h3><p>What are you reviewing, and what should the reader know first?</p><div class="formgrid"><div class="field"><label class="label" for="planSubject">Name and context</label><textarea id="planSubject" rows="2" placeholder="Name, place or type of experience"></textarea></div><div class="field"><label class="label" for="planOpening">Your overall impression</label><textarea id="planOpening" rows="2" placeholder="Positive, mixed or negative? Why?"></textarea></div></div></div>
 <div class="stage"><h3>02 · Description</h3><p>Select the most relevant details — don't just list features.</p><div class="formgrid"><div class="field"><label class="label" for="planDetails">What stood out?</label><textarea id="planDetails" rows="2" placeholder="Atmosphere, food, plot, facilities, service..."></textarea></div><div class="field"><label class="label" for="planExample">A memorable example</label><textarea id="planExample" rows="2" placeholder="One specific detail you could describe"></textarea></div></div></div>
 <div class="stage"><h3>03 · Opinion</h3><p>Give a judgement and support it.</p><div class="formgrid"><div class="field"><label class="label" for="planPositive">Best aspect + reason</label><textarea id="planPositive" rows="2" placeholder="What worked especially well?"></textarea></div><div class="field"><label class="label" for="planImprovement">Limitation or contrast</label><textarea id="planImprovement" rows="2" placeholder="What could have been better, if anything?"></textarea></div></div></div>
 <div class="stage"><h3>04 · Recommendation</h3><p>Decide who would enjoy it and why.</p><div class="field"><label class="label" for="planAudience">Who would you recommend it to?</label><textarea id="planAudience" rows="2" placeholder="Your final recommendation and a reason"></textarea></div></div>
-<div class="actions"><button class="btn ghost" data-next="task">← Task</button><button class="btn primary" data-next="write">Start writing →</button></div>
+</div><div class="actions"><button class="btn ghost" data-next="task">← Task</button><button class="btn primary" data-next="write">Start writing →</button></div>
 </div></div>
 </section>
 <section id="view-write" class="view" aria-labelledby="writeHeading">
-<details class="task-context" open>
-<summary>Your writing task · <span class="task-source-label">Practice task</span></summary>
-<div class="task-context-source">Keep this question in view as you work</div>
-<p class="task-context-prompt"></p>
-<p class="task-context-help">Check the audience, purpose and required content before you write.</p>
-</details>
 <div class="task-change-note no-print" data-task-note role="status" hidden></div>
 <div class="wordmeter no-print" aria-label="Current review word count"><div class="row between"><b>Word count</b><strong id="wordTotal">0</strong></div><div class="track"><div class="fill" id="wordFill"></div></div><div class="wordmeta"><span>0</span><span id="wordStatus">Target: 120–160</span><span>200+</span></div></div>
-<details class="draft-plan-reference no-print" id="draftPlanReference">
-<summary>My planning notes</summary>
-<div class="draft-plan-notes" id="draftPlanNotes"></div>
-<p class="draft-plan-no-notes hidden" id="draftPlanNoNotes">You haven't added any planning notes yet. You can still write, or return to Plan.</p>
-<button type="button" class="btn ghost" data-next="plan">Edit my plan →</button>
-</details>
-<div class="writing-paper">
+<div class="review-write-grid"><div class="writing-paper">
 <div class="eyebrow">Your review</div><h2 id="writeHeading">Build your draft</h2><p class="lead">Write one section at a time. Your writing is saved temporarily in this tab. Copy or export it before leaving.</p>
 <div class="writing-section" data-section="intro"><div class="section-head"><h3>Introduction</h3><button class="btn ghost clear-section no-print" data-clear="intro">Clear section</button></div><p class="section-help" id="help-intro">Name what you're reviewing and briefly set the scene.</p><textarea aria-label="Introduction paragraph" id="draftIntro" rows="4" placeholder="Introduce what you are reviewing and give some context."></textarea><div class="section-foot" id="countIntro">0 words</div></div>
 <div class="writing-section" data-section="description"><div class="section-head"><h3>Description</h3><button class="btn ghost clear-section no-print" data-clear="description">Clear section</button></div><p class="section-help" id="help-description">Select relevant, specific details rather than listing everything.</p><textarea aria-label="Description paragraph" id="draftDescription" rows="5" placeholder="Describe important features. Include a memorable, specific detail."></textarea><div class="section-foot" id="countDescription">0 words</div></div>
 <div class="writing-section" data-section="opinion"><div class="section-head"><h3>Opinion and evaluation</h3><button class="btn ghost clear-section no-print" data-clear="opinion">Clear section</button></div><p class="section-help" id="help-opinion">Explain what worked, what did not, and why.</p><textarea aria-label="Opinion and evaluation paragraph" id="draftOpinion" rows="5" placeholder="Explain what worked well, what was less successful, and why."></textarea><div class="section-foot" id="countOpinion">0 words</div></div>
 <div class="writing-section" data-section="recommendation"><div class="section-head"><h3>Recommendation</h3><button class="btn ghost clear-section no-print" data-clear="recommendation">Clear section</button></div><p class="section-help" id="help-recommendation">Say who would enjoy it, whether you recommend it and why.</p><textarea aria-label="Recommendation paragraph" id="draftRecommendation" rows="3" placeholder="Say whether you recommend it, to whom, and give a reason."></textarea><div class="section-foot" id="countRecommendation">0 words</div></div>
 </div>
-<div class="actions"><button class="btn primary" data-next="review">Review my writing →</button><button class="btn ghost" data-next="preview">Preview</button></div>
+<aside class="review-reference no-print"><details class="task-context" open>
+<summary>Your writing task · <span class="task-source-label">Practice task</span></summary>
+<div class="task-context-source">Keep this question in view as you work</div>
+<p class="task-context-prompt"></p>
+<p class="task-context-help">Check the audience, purpose and required content before you write.</p>
+</details>
+<details class="draft-plan-reference no-print" id="draftPlanReference" open>
+<summary>My planning notes</summary>
+<div class="draft-plan-notes" id="draftPlanNotes"></div>
+<p class="draft-plan-no-notes hidden" id="draftPlanNoNotes">You haven't added any planning notes yet. You can still write, or return to Plan.</p>
+<button type="button" class="btn ghost" data-next="plan">Edit my plan →</button>
+</details>
+<div class="card review-checklist"><div class="card-head"><h2>Review checklist</h2></div><div class="card-body"><p class="hint">Self-check before submitting.</p><label><input type="checkbox"> Clear introduction</label><label><input type="checkbox"> Specific details</label><label><input type="checkbox"> Supported opinions</label><label><input type="checkbox"> Clear recommendation or task-appropriate conclusion</label><label><input type="checkbox"> Appropriate register</label></div></div><div class="card"><div class="card-head"><h2>Assessment criteria</h2></div><div class="card-body"><div class="review-mark-row"><span>Content</span><b>/6</b></div><div class="review-mark-row"><span>Language</span><b>/9</b></div><div class="review-mark-row"><span>Total</span><b>/15</b></div><p class="hint">Maximum marks, not an assessment of your draft.</p></div></div></aside></div><div class="actions"><button class="btn primary" data-next="review">Review my writing →</button><button class="btn ghost" data-next="preview">Preview</button></div>
 <div class="draft-clear-footer no-print"><div class="row clear-all"><button class="btn danger" id="clearDraft">Clear entire draft</button></div><span class="draft-clear-note">This keeps your task and planning notes.</span></div>
 </section>
 <section id="view-review" class="view" aria-labelledby="reviewHeading">
@@ -474,6 +489,7 @@ function load(){
  try{const data=JSON.parse(sessionStorage.getItem(STORAGE_KEY)||'null');if(data&&typeof data==='object'){state={...initial,...data,plan:data.plan||{},draft:{...initial.draft,...(data.draft||{})}};}}
  catch(e){}
  $('customPrompt').value=state.customPrompt||'';
+ if(state.customPrompt) $('teacherQuestionDetails').open=true;
  for(const id of PLAN_FIELDS) $(id).value=state.plan[id]||'';
  for(const [key,id] of Object.entries(FIELD_MAP)) $(id).value=state.draft[key]||'';
  if(!QUESTIONS[state.topic])state.topic='restaurant';
