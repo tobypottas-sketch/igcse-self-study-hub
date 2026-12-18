@@ -68,3 +68,51 @@
  .assessor-scores dd { font-size:1.45rem; white-space:nowrap; }
  .assessor-scores small { font-size:var(--fs-xs); }
 }
+
+/* Writing Assessment Studio — scoped visual refresh; no assessment logic. */
+.assessor-shell { max-width: 1280px; display:grid; grid-template-columns:minmax(0,1.75fr) minmax(290px,1fr); gap:16px; align-items:start; }
+.assessor-shell > * { min-width:0; grid-column:1 / -1; }
+.assessor-shell .admin-header { background:linear-gradient(115deg,#123344,#164e60); color:#fff; padding:24px 28px; border:0; border-radius:18px; }
+.assessor-shell .admin-header h1 { color:#fff; font-size:clamp(1.65rem,3vw,2.25rem); letter-spacing:-.035em; }
+.assessor-shell .admin-header .eyebrow { color:#9de4dc; }
+.assessor-shell .admin-header .muted { color:#d4e5ec; }
+.assessor-shell .admin-header .button { background:#fff; color:#123344; border-color:#fff; }
+.assessor-shell .assessor-privacy { margin:0; border-radius:12px; padding:12px 16px; }
+.assessor-shell .assessor-form { grid-column:1; margin:0; padding:22px; border-radius:16px; background:#fff; border:1px solid #dbe5eb; box-shadow:0 8px 24px #1233440b; gap:16px; }
+.assessor-shell .assessor-rubric { grid-column:2; margin:0; padding:20px; border-radius:16px; background:#f1f6fa; border:1px solid #dbe5eb; }
+.assessor-shell .assessor-rubric summary { color:#123344; font-size:1.05rem; }
+.assessor-shell .assessor-form label { color:#183547; font-weight:650; }
+.assessor-shell .assessor-form textarea,.assessor-shell .assessor-form select { background:#f8fafc; border:1px solid #cddce5; border-radius:10px; }
+.assessor-shell #assessor-task { min-height:96px; }
+.assessor-shell #assessor-response { min-height:230px; font-size:1rem; line-height:1.75; }
+.assessor-shell .assessor-length-row output { background:#dff3ef; color:#146c60; padding:6px 10px; border-radius:8px; }
+.assessor-shell .assessor-consent { background:#f1f6fa; border-radius:10px; padding:12px; font-size:.85rem; }
+.assessor-shell .admin-actions { gap:10px; flex-wrap:wrap; }
+.assessor-shell .admin-actions .button--primary { background:#137f80; color:#fff; border-color:#137f80; }
+.assessor-shell .button { transition:transform .12s ease,box-shadow .12s ease; }
+.assessor-shell .button:not(:disabled):active { transform:scale(.97); }
+.assessor-shell .assessor-rubric-tabs > label { border-radius:9px; padding:8px 12px; margin-right:4px; }
+.assessor-shell #rubric-content:checked + label { background:#dff3ef; color:#146c60; border-color:#146c60; }
+.assessor-shell #rubric-language:checked + label { background:#e3eafb; color:#3656a0; border-color:#3656a0; }
+.assessor-shell .rubric-language li.is-awarded { background:#e3eafb; border-color:#3656a0; }
+.assessor-shell .rubric-language .assessor-awarded { color:#3656a0; }
+.assessor-shell .assessor-result .admin-card { border-radius:14px; padding:18px; }
+.assessor-shell .assessor-scores dl { margin:0 0 12px; border:0; border-radius:14px; }
+.assessor-shell .assessor-scores .assessor-score-content { background:#dff3ef; color:#146c60; }
+.assessor-shell .assessor-scores .assessor-score-language { background:#e3eafb; color:#3656a0; }
+.assessor-shell .assessor-scores .assessor-score-total { background:#123344; color:#fff; }
+.assessor-shell .assessor-feedback > section { border-top:3px solid #168b8c; }
+.assessor-shell .assessor-feedback > section:nth-of-type(3) { border-top-color:#3656a0; }
+@media(max-width:900px) {
+ .assessor-shell { grid-template-columns:minmax(0,1fr); }
+ .assessor-shell .assessor-form,.assessor-shell .assessor-rubric { grid-column:1; }
+}
+@media(max-width:650px) {
+ .assessor-shell { gap:12px; }
+ .assessor-shell .admin-header,.assessor-shell .assessor-form,.assessor-shell .assessor-rubric { padding:14px; }
+ .assessor-shell .assessor-result .admin-card { padding:10px; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .assessor-shell .button { transition:none; }
+ .assessor-shell .button:not(:disabled):active { transform:none; }
+}
