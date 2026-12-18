@@ -7,9 +7,16 @@ const html = readFileSync(new URL('../email-writing-app.html', import.meta.url),
 const css = readFileSync(new URL('../email-writing-hub-polish.css', import.meta.url), 'utf8');
 
 test('email writer keeps the full student navigation and practice modes', () => {
-  for (const tab of ['task','examples','plan','draft','dashboard','preview','export','drafts']) {
+  for (const tab of ['task','examples','plan','draft','dashboard','preview','drafts']) {
     assert.match(html, new RegExp('data-tab="'+tab+'"'));
   }
+  assert.doesNotMatch(html, /data-tab="export"/);
+  const preview = html.slice(html.indexOf('id="panel-preview"'), html.indexOf('id="panel-drafts"'));
+  for (const action of ['copyEmail','printEmail','exportEmailHTML','downloadApp','recordSubmission']) {
+    assert.ok(preview.includes('onclick="'+action+'()"'), action+' remains available in Preview');
+  }
+  assert.match(html, /if \(tabId === "export"\) tabId = "preview"/);
+  assert.match(html, /body\.exam-active \.email-review-next\{display:none!important\}/);
   assert.match(html, /id="examModeToggle"/);
   assert.match(html, /id="writingHelpDock"/);
   assert.match(html, /id="tabTeacher"/);
