@@ -689,7 +689,7 @@ browserTest('clearing a merit keeps the selected student visible throughout a de
   const page=await browser.newPage({viewport:{width:1440,height:900}});
   try{
    page.setDefaultTimeout(15000);
-   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,true,0,false,true); export async function getSupabaseClient(){return client;}`}));
+   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,true); export async function getSupabaseClient(){return client;}`}));
    await page.goto(origin);
    const initial=page.locator('[data-merit-dialog][open] [data-merit-dismiss]');
    await initial.waitFor();await initial.click();
