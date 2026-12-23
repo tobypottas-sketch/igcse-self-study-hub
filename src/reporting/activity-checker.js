@@ -1,4 +1,4 @@
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 import {classifySetCompletion} from '../vocabulary/completion-classification.js?v=adaptive-v3-2c-v1';
 export const PATHS={meaning:'Meaning',context:'Context',word_families:'Word Families',paraphrasing:'Paraphrasing',precision_use:'Precision & Use',spelling_recall:'Spelling & Recall'};
 export function summarizeChecker(ids,members,sets,missions,period,adaptiveCompletions=[]){
