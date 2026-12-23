@@ -1,3 +1,5 @@
+import { classIntelligenceKey, renderClassIntelligence } from './reporting/class-intelligence.js?v=phase3b-v1';
+import { buildClassOverview } from './reporting/student-progress-overview.js?v=class-teacher-names-v1';
 import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
 import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
@@ -21,7 +23,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1-phase3b-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -82,9 +84,10 @@ export async function bootApp(clientOverride = null) {
   const masteryCache=createReportingCache({maxEntries:4});
   const masteryPending=new Map();
   const intelligenceCache=new Map();
+  const classIntelCache=new Map(),classIntelPending=new Map();
   const intelligencePending=new Map();
   let intelligenceGeneration=0;
-  const invalidateIntelligence=()=>{intelligenceGeneration++;intelligenceCache.clear();intelligencePending.clear();masteryCache.clear();masteryPending.clear();if(progressState)progressState={...progressState,studentIntelligence:null,studentMastery:null,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};};
+  const invalidateIntelligence=()=>{intelligenceGeneration++;classIntelCache.clear();classIntelPending.clear();intelligenceCache.clear();intelligencePending.clear();masteryCache.clear();masteryPending.clear();if(progressState)progressState={...progressState,studentIntelligence:null,classIntelligence:null,studentMastery:null,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};};
   const clearReportingData=()=>{usageStudentReturn=null;progressCache.clear();usageCache.clear();detailCache.clear();invalidateIntelligence();};
   // In-memory snapshots are tied to the current authorised reporting visit and scope.
   const reportFreshMs=30000;
@@ -296,7 +299,37 @@ export async function bootApp(clientOverride = null) {
         drawProgress();
       }).finally(()=>{if(masteryPending.get(key)===token)masteryPending.delete(key);});
   };
-  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {if(progressState.fromUsage&&progressState.studentId){const row=progressState.snapshot?.students?.find(s=>s.studentId===progressState.studentId);if(row)progressState.classId=row.classId;}renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();ensureStudentMastery();}} };
+  // One class-only RPC, independent of the existing overview paint.
+  const ensureClassIntelligence=()=>{
+    if(!staffProgress()||!progressState?.classId||progressState.studentId||progressState.tab!=='overview'||progressState.loading||progressState.refreshing||progressState.snapshot?.preview||!progressState.period||!progressState.snapshot)return;
+    const actor=currentState.profile.id, key=classIntelligenceKey(actor,progressState);
+    const {classId,scope,period}=progressState;
+    const generation=intelligenceGeneration;
+    const valid=()=>currentState.view==='student-progress'&&staffProgress()&&!usageSection()&&!progressState?.studentId&&progressState?.tab==='overview'&&generation===intelligenceGeneration&&classIntelligenceKey(currentState.profile.id,progressState)===key;
+    const display=data=>{
+      if(!valid())return;
+      progressState={...progressState,classIntelligence:{classId,scope,start:period.start,end:period.end,asOf:period.asOf,data}};
+      const group=buildClassOverview(progressState.snapshot).classes.find(c=>c.classId===classId);
+      const panel=root.querySelector('[data-class-intelligence]');
+      if(group&&panel)panel.outerHTML=renderClassIntelligence(group,data);
+    };
+    if(progressState.classIntelligence?.classId===classId&&progressState.classIntelligence?.scope===scope&&progressState.classIntelligence?.start===period.start&&progressState.classIntelligence?.end===period.end&&progressState.classIntelligence?.asOf===period.asOf)return;
+    const cached=classIntelCache.get(key);
+    if(cached&&Date.now()-cached.at<reportFreshMs){display(cached.data);return;}
+    if(classIntelPending.has(key))return;
+    const token=Symbol(key);
+    classIntelPending.set(key,token);
+    const started=performance.now();
+    Promise.resolve().then(()=>client.rpc('class_learning_intelligence',{p_class:classId,p_start:new Date(period.start).toISOString(),p_end:new Date(period.end).toISOString(),p_assigned_only:scope!=='all'})).then(({data,error})=>{
+      if(error)throw error;
+      if(generation!==intelligenceGeneration)return;
+      classIntelCache.set(key,{data,at:Date.now()});
+      while(classIntelCache.size>8)classIntelCache.delete(classIntelCache.keys().next().value);
+      display(data);
+      performance.measure('reporting-class-intelligence',{start:started,end:performance.now()});
+    }).catch(()=>display({error:true})).finally(()=>{if(classIntelPending.get(key)===token)classIntelPending.delete(key);});
+  };
+  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {if(progressState.fromUsage&&progressState.studentId){const row=progressState.snapshot?.students?.find(s=>s.studentId===progressState.studentId);if(row)progressState.classId=row.classId;}renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();ensureStudentMastery();ensureClassIntelligence();}} };
   const loadProgress = async ({reuse=false,retainCurrent=false}={}) => {
     if (!staffProgress() || !progressState) return;
     if(usageSection())return loadUsage({reuse});
@@ -1018,6 +1051,7 @@ export async function bootApp(clientOverride = null) {
         return;
       }
       if (action==='sp-back') { activityGeneration++; if(progressState.studentId){progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();}else if(progressState.classId){progressState={...progressState,classId:null,tab:'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:false};drawProgress();}else await renderCurrentState(); return; }
+      if(action==='sp-class-intelligence-retry'){progressState={...progressState,classIntelligence:null};drawProgress();return;}
       if (action==='sp-refresh' || action==='sp-apply') { if(action==='sp-refresh')invalidateIntelligence();clearRenderedReports();await loadProgress({reuse:action==='sp-apply'}); return; }
       if (action==='sp-class' || action==='sp-merits') { const id=target.dataset.classId; if(!progressState.snapshot?.classes?.some(c=>c.classId===id) && !progressState.snapshot?.students?.some(s=>s.classId===id))return; usageStudentReturn=null;progressState={...progressState,fromUsage:false,classId:id,studentId:null,studentRowLimit:10,fullVocabulary:false,tab:action==='sp-merits'?'students':'overview',search:'',inactiveOnly:false,practiceOnly:false,meritsOnly:action==='sp-merits'};drawProgress();return; }
       if(action==='sp-checker-mode'){

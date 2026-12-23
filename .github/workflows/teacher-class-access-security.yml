@@ -5,6 +5,8 @@ on:
       - .github/workflows/vocabulary-builder-ci.yml
       - "src/reporting/**"
       - "supabase/migrations/*_student_learning_intelligence.sql"
+      - "supabase/migrations/*_class_learning_intelligence.sql"
+      - "tests/class-intelligence.test.js"
       - "scripts/test-student-intelligence-db.mjs"
       - "tests/student-intelligence.test.js"
       - "scripts/test-student-progress-db.mjs"
@@ -73,7 +75,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run class/admin authorization regressions
-        run: node --test tests/teacher-class-access-hotfix.test.js tests/admin-class-assignment-roles.test.js tests/admin-class-rename-backend.test.js tests/admin-view.test.js tests/teacher-student-password-reset.test.js tests/admin-import.test.js tests/admin-import-view.test.js tests/admin-class-roster-ux.test.mjs tests/teacher-class-login-cards.test.js tests/admin-provision-validation.test.js tests/app-state.test.js tests/admin-activity-data.test.js tests/home-merit-alert.test.js tests/teacher-activity-security.test.mjs tests/merit-pathways-per-class.test.js tests/student-progress-reporting.test.js tests/admin-activity-model.test.js tests/admin-activity-list-navigation.test.mjs tests/vocabulary-teacher-data.test.js tests/student-progress-overview.test.mjs tests/student-progress-cache.test.mjs tests/student-intelligence.test.js
+        run: node --test tests/teacher-class-access-hotfix.test.js tests/admin-class-assignment-roles.test.js tests/admin-class-rename-backend.test.js tests/admin-view.test.js tests/teacher-student-password-reset.test.js tests/admin-import.test.js tests/admin-import-view.test.js tests/admin-class-roster-ux.test.mjs tests/teacher-class-login-cards.test.js tests/admin-provision-validation.test.js tests/app-state.test.js tests/admin-activity-data.test.js tests/home-merit-alert.test.js tests/teacher-activity-security.test.mjs tests/merit-pathways-per-class.test.js tests/student-progress-reporting.test.js tests/admin-activity-model.test.js tests/admin-activity-list-navigation.test.mjs tests/vocabulary-teacher-data.test.js tests/student-progress-overview.test.mjs tests/student-progress-cache.test.mjs tests/student-intelligence.test.js tests/class-intelligence.test.js
   activity-browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 7
