@@ -1,3 +1,4 @@
+import { renderClassIntelligence } from '../reporting/class-intelligence.js?v=phase3b-v1';
 import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
@@ -330,7 +331,7 @@ export function renderStudentProgress(root,state,{resultsOnly=false}={}) {
  else if(!model.available) body='<p role="alert">Student progress is unavailable.</p>'+button('sp-refresh','Try again');
  else if(selected) body=studentDetail(selected,state);
  else if(state.fromUsage&&state.studentId) body=state.loading?'<p role="status">Loading individual learning record…</p>':'<p role="alert">This individual learning record is unavailable.</p>';
- else if(group) body=(state.tab==='overview'?kpis(group):'')+'<div class="sp-tabs">'+tabs.map(t=>button('sp-tab',({overview:'Overview',students:'Students',learning:'Learning areas',checker:'Activity Checker'})[t],'data-tab="'+t+'" aria-pressed="'+(state.tab===t)+'"')).join('')+'</div>'+(state.tab==='checker'?checker(group,state):state.tab==='students'?table(group,state):state.tab==='learning'?modules(group):analyticsTrend(group,state.period,state)+classInsights(group));
+ else if(group) body=(state.tab==='overview'?kpis(group):'')+'<div class="sp-tabs">'+tabs.map(t=>button('sp-tab',({overview:'Overview',students:'Students',learning:'Learning areas',checker:'Activity Checker'})[t],'data-tab="'+t+'" aria-pressed="'+(state.tab===t)+'"')).join('')+'</div>'+(state.tab==='checker'?checker(group,state):state.tab==='students'?table(group,state):state.tab==='learning'?modules(group):analyticsTrend(group,state.period,state)+(model.preview?'':renderClassIntelligence(group,state.classIntelligence?.classId===group.classId&&state.classIntelligence?.start===state.period?.start&&state.classIntelligence?.end===state.period?.end&&state.classIntelligence?.asOf===state.period?.asOf&&state.classIntelligence?.scope===state.scope?state.classIntelligence.data:null))+classInsights(group));
  else body=warmOverview(model,state);
  const status=state.refreshing?'<div class="sp-load-status" role="status"><i></i> Refreshing… showing the previous snapshot.</div>':state.snapshot?.rosterPendingAnalytics?'<div class="sp-load-status" role="status"><i></i> Classes ready · loading statistics…</div>':state.snapshot?.detailsPending?'<div class="sp-load-status" role="status"><i></i> Usage ready · loading mastery and pending merits…</div>':'';
  const results=status+(state.error?'<p role="alert">'+h(state.error)+'</p>':'')+(model.preview?'<p>Illustrative preview data</p>':'')+body;

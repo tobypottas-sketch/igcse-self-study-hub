@@ -65,6 +65,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
   window.progressFixture={
     failures(value){failEvidence=value;},
     hold(){let release;deferred=new Promise(resolve=>{release=resolve});this.release=release;},
+    holdClassIntelligence(){let release;this.classGate=new Promise(resolve=>{release=resolve});this.releaseClassIntelligence=release;},
     holdDetails(){let release;detailDeferred=new Promise(resolve=>{release=resolve});this.releaseDetails=release;},
     signOut(){user=null;authChange?.('SIGNED_OUT');},
     failNextUsage:false,routes:{},
@@ -81,6 +82,14 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
     },
     from(table){return query(table);},
     rpc(name, args){
+      if(name==='class_learning_intelligence'){
+        window.progressFixture.classIntelCalls=(window.progressFixture.classIntelCalls??0)+1;
+        const ids=roster.filter(row=>row.payload.class_id===args.p_class).map(row=>row.payload.student_id);
+        const affected=ids.slice(0,2);
+        const result={error:null,data:{classId:args.p_class,evidenceContract:'phase3b-v1',eligibleStudents:ids,studentsWithEvidence:affected.length,paths:ids.length?[{unit_number:1,pathway_id:'paraphrasing',observed:affected.length,sufficient:affected.length,affected:affected.length,foundation:affected,consolidation:[],extension:[],pooled_correct:8,pooled_known:20,student_weighted_accuracy:.4}]:[],targets:[]}};
+        const gate=args.p_class==='assigned'?window.progressFixture.classGate:null;
+        return gate?gate.then(()=>result):Promise.resolve(result);
+      }
       if(name==='student_learning_intelligence'){
         window.progressFixture.intelligenceCalls=(window.progressFixture.intelligenceCalls??0)+1;
         const n=args.p_student==='a'?12:24;
@@ -783,4 +792,35 @@ browserTest('Vocabulary Usage starts the scoped report RPC even while its render
   assert.equal(await page.evaluate(()=>window.progressFixture.usageRpcCalls),1);
   await page.close();
  }finally{releaseModule();await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+browserTest('class intelligence does not block class overview and rejects responses from a previous class',async()=>{
+ const {server,origin}=await serve(process.cwd());let browser;
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,false,true); export async function getSupabaseClient(){return client;}`}));
+   await page.goto(origin);
+   await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+   await page.evaluate(()=>window.progressFixture.holdClassIntelligence());
+   await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
+   await page.getByText('Loading class learning evidence…').waitFor();
+   await page.getByRole('heading',{name:'Learning activity'}).waitFor();
+   await page.waitForFunction(()=>window.progressFixture.classIntelCalls===1);
+   await page.locator('.sp-class-nav summary').click();
+   await page.locator('.sp-sidebar').getByRole('button',{name:'Empty assigned class',exact:true}).click();
+   await page.getByText('No qualifying practice opportunities.',{exact:false}).waitFor();
+   await page.evaluate(()=>window.progressFixture.releaseClassIntelligence());
+   await page.waitForFunction(()=>performance.getEntriesByName('reporting-class-intelligence').length>=2);
+   assert.equal(await page.locator('[data-class-intelligence]').getByText('Unit 1 · Paraphrasing',{exact:true}).count(),0);
+   await page.locator('.sp-class-nav summary').click();
+   await page.locator('.sp-sidebar').getByRole('button',{name:'Assigned class',exact:true}).click();
+   await page.locator('[data-class-intelligence]').getByText('Unit 1 · Paraphrasing',{exact:true}).waitFor();
+   await page.locator('[data-class-intelligence] summary').filter({hasText:'Unit 1 · Paraphrasing'}).click();
+   await page.locator('[data-class-intelligence] summary').filter({hasText:'Foundation · 2'}).click();
+   await page.locator('[data-class-intelligence]').getByRole('button',{name:'Alex Fixture',exact:true}).waitFor();
+   assert.equal(await page.evaluate(()=>window.progressFixture.compactCalls),1);
+  }finally{await page.close();}
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
