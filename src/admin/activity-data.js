@@ -8,6 +8,7 @@ import { loadLifetimePractice } from '../reporting/lifetime-practice.js?v=last-p
 import { fetchClassSummary, validateClassSummary, loadClassSummary, loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1-server-summary-v1';
 import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
+import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
 import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
@@ -40,13 +41,14 @@ function previewDashboard(now, meritOnly) {
     pendingMerits:students[0].pendingMerits, preview:true };
 }
 
-function loadActivityRows(client, meritOnly, requestedTypes = null, assignedActorId = null) {
+function loadActivityRows(client, meritOnly, requestedTypes = null, assignedActorId = null, studentId = null) {
   const types = requestedTypes ?? ['student','vocabulary_global_mastery','vocabulary_unit_mastery','merit_award'];
   if (!requestedTypes && !meritOnly) types.push('unit_check');
   return fetchAllRows(() => ({
     async range(from, to) {
-      const result = await client.rpc('teacher_activity_rows',{p_types:types,p_assigned_only:assignedActorId!==null}, { count:'exact' })
-        .in('record_type',types).order('record_type').order('payload').range(from,to);
+      let query = client.rpc('teacher_activity_rows',{p_types:types,p_assigned_only:assignedActorId!==null}, { count:'exact' }).in('record_type',types);
+      if(studentId!==null)query=query.eq('payload->>student_id',studentId);
+      const result=await query.order('record_type').order('payload').range(from,to);
       if (result.error) throw Object.assign(new Error('Unable to load staff activity records.'), {
         code:result.error.code, status:result.status
       });
@@ -111,6 +113,51 @@ export async function loadClassTeacherNames(client, classIds) {
     }
     return new Map([...names].map(([id,values])=>[id,[...values].sort((a,b)=>a.localeCompare(b))]));
   } catch { return new Map(); } // Optional names must not block reporting.
+}
+
+// The individual overview already has authorised engagement and merit totals.
+// Only the Mastery tab requests lifetime detail, for the selected learner.
+// Unit checks are staff-only through the existing scoped RPC; other tables
+// retain their existing RLS. Confirm the current class before issuing reads.
+export async function loadStudentMasteryDetails(client,{studentId,classId,assignedActorId=null,asOf,measure=(_,work)=>work()}={}){
+  if(!studentId||!classId||!Number.isFinite(asOf))throw Error('Invalid student mastery scope.');
+  const records=await measure('mastery-authorisation',()=>loadActivityRows(client,false,['student','unit_check'],assignedActorId,studentId));
+  if(records.some(row=>row.payload?.student_id!==studentId)||
+    !payloads(records,'student').some(row=>row.class_id===classId)){
+    throw Object.assign(Error('Student is outside the authorised reporting scope.'),{code:'42501'});
+  }
+  const read=(table,columns,order,extra=q=>q)=>fetchAllRows(()=>extra(client.from(table)
+    .select(columns,{count:'exact'}).eq('student_id',studentId)).order(order),{label:table});
+  const revisionRequest=loadOverviewCatalogueRevision(client);
+  const [globalRows,unitRows,missions,adaptive,revision,occurrences]=await Promise.all([
+    measure('mastery-global',()=>read('vocabulary_global_mastery','student_id,vocabulary_id,status,strand_evidence,recent_error_pattern,updated_at','vocabulary_id')),
+    measure('mastery-unit',()=>read('vocabulary_unit_mastery','student_id,occurrence_id,status,contextual_evidence,recent_error_pattern,updated_at','occurrence_id')),
+    measure('mastery-missions',()=>read('vocabulary_missions','student_id,unit_number,pathway_id,outcome,completed_at,mission_id','mission_id')),
+    measure('mastery-adaptive',()=>read('vocabulary_verified_adaptive_evidence','student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot','pathway_id',q=>q.eq('unit_number',4).order('set_number')).catch(e=>{
+      if(['PGRST205','42P01'].includes(e?.code))return [];throw e;
+    })),
+    revisionRequest,
+    revisionRequest.then(()=>fetchAllRows(()=>client.from('vocabulary_unit_occurrences')
+      .select('occurrence_id,vocabulary_id,unit_number,unit_title,set_number,position_in_unit,sense_id',{count:'exact'})
+      .eq('status','live').eq('active',true).order('occurrence_id'),{label:'published vocabulary occurrences'}))
+  ]);
+  // Reject an unexpected response rather than including another learner.
+  if([globalRows,unitRows,missions,adaptive].some(rows=>rows.some(r=>r.student_id!==studentId)))
+    throw Object.assign(Error('Unexpected student scope.'),{code:'42501'});
+  const [coverage,verified]=await Promise.all([
+    loadOverviewCoverage(client,occurrences,revision,measure),
+    adaptive.length?fetchAllRows(()=>client.from('vocabulary_set_members')
+      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'}).eq('unit_number',4)
+      .order('pathway_id').order('set_number').order('occurrence_id'),{label:'published adaptive membership'})
+      .then(members=>filterCurrentVerifiedAdaptiveEvidence(adaptive,members)):Promise.resolve([])
+  ]);
+  return {
+    unitPathways:reportUnitPathways(occurrences.map(r=>({occurrenceId:r.occurrence_id,vocabularyId:r.vocabulary_id,unitNumber:Number(r.unit_number),unitTitle:r.unit_title})),
+      unitRows.map(r=>({occurrenceId:r.occurrence_id,status:r.status,contextualEvidence:r.contextual_evidence??{},recentErrorPattern:r.recent_error_pattern,updatedAt:r.updated_at})),
+      globalRows.map(r=>({vocabularyId:r.vocabulary_id,status:r.status,strandEvidence:r.strand_evidence??{},recentErrorPattern:r.recent_error_pattern,updatedAt:r.updated_at})),coverage,verified),
+    unitChecks:summarizeUnitChecks(payloads(records,'unit_check').map(r=>({unitNumber:Number(r.unit_number),formId:r.form_id,attemptNumber:Number(r.attempt_number),score:Number(r.score),maxScore:Number(r.max_score),completedAt:r.completed_at})),asOf),
+    missionHistory:missions.map(m=>({unitNumber:Number(m.unit_number),pathwayId:m.pathway_id,outcome:m.outcome,completedAt:m.completed_at}))
+  };
 }
 
 export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, deferMastery = false, measure = (_,work) => work() } = {}) {
