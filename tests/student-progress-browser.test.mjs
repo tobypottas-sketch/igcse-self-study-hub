@@ -101,6 +101,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
           missions:[],submissions:[]},true).then(data=>({data,error:null}));
       }
       if(name==='vocabulary_usage_summary'){
+        window.progressFixture.usageRpcCalls=(window.progressFixture.usageRpcCalls??0)+1;
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
         if(window.progressFixture.failNextUsage){
           window.progressFixture.failNextUsage=false;
@@ -758,4 +759,28 @@ browserTest('compact class overview opens intelligence without cohort reload and
    assert.equal(await page.evaluate(()=>window.progressFixture.compactCalls),before.calls);
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+browserTest('Vocabulary Usage starts the scoped report RPC even while its renderer module is held',async()=>{
+ const {server,origin}=await serve(process.cwd());let browser;let releaseModule;
+ const moduleGate=new Promise(resolve=>{releaseModule=resolve;});
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  const page=await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,true,0,false,true); export async function getSupabaseClient(){return client;}`}));
+  await page.route(url=>url.pathname.endsWith('/src/vocabulary/staff-usage.js'),async route=>{await moduleGate;await route.continue();});
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+  await page.locator('.sp-warm-summary').waitFor();
+  assert.equal(await page.evaluate(()=>window.progressFixture.usageRpcCalls??0),0);
+  await page.getByRole('button',{name:'Vocabulary Usage',exact:true}).click();
+  await page.waitForFunction(()=>window.progressFixture.usageRpcCalls===1);
+  assert.equal(await page.locator('[data-staff-usage]').count(),0);
+  releaseModule();
+  await page.locator('[data-staff-usage]').waitFor();
+  assert.equal(await page.evaluate(()=>window.progressFixture.usageRpcCalls),1);
+  await page.close();
+ }finally{releaseModule();await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
