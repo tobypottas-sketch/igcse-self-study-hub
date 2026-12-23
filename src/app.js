@@ -21,7 +21,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -184,6 +184,7 @@ export async function bootApp(clientOverride = null) {
       progressState={...progressState,usageLoading:false,usageData:transient?retained:null,usageError:true};drawUsage();
     }
   };
+  const confirmedRecommendations=new Set();
   const intelParams=(studentId,offset=0,limit=1)=>({
     p_student:studentId,p_start:new Date(progressState.period.start).toISOString(),
     p_end:new Date(progressState.period.end).toISOString(),
@@ -991,6 +992,30 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
       if(action==='sp-intel-tab'&&['overview','performance','trouble','mastery','homework'].includes(target.dataset.intelTab)){progressState={...progressState,studentIntelTab:target.dataset.intelTab};drawProgress();return;}
       if(action==='sp-intel-trend'){progressState={...progressState,intelTrend:target.dataset.trend};drawProgress();return;}
+      if(action==='sp-intel-recommend'){
+        const studentId=progressState?.studentId,key=intelKey(studentId),actor=currentState.profile?.id;
+        if(!studentId||!staffProgress()||progressState.studentIntelligence?.key!==key)return;
+        const {learningPriorities}=await import('./reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1');
+        const {buildVocabularyInterventionDraft,createLearningIntervention}=await import('./vocabulary/interventions.js');
+        if(!staffProgress()||currentState.view!=='student-progress'||intelKey(studentId)!==key||progressState.studentId!==studentId||!target.isConnected)return;
+        const priority=learningPriorities(progressState.studentIntelligence?.data,progressState).find(p=>p.key===target.dataset.priorityKey);
+        if(!priority)return;
+        const intent=JSON.stringify([actor,key,priority.key]);
+        const status=target.parentElement?.querySelector('[data-priority-status]');
+        if(confirmedRecommendations.has(intent)){if(status)status.textContent='Already requested in this session. Check the existing follow-up workflow.';return;}
+        confirmedRecommendations.add(intent);target.disabled=true;
+        if(status)status.textContent='Saving recommendation…';
+        try{
+          const draft=buildVocabularyInterventionDraft({studentId,strand:priority.pathway_id,unitNumber:priority.unit_number,vocabularyIds:priority.vocabulary_id?[priority.vocabulary_id]:[]});
+          draft.context.pathwayId=priority.pathway_id;
+          if(priority.occurrence_id)draft.context.occurrenceId=priority.occurrence_id;
+          await createLearningIntervention(client,draft);
+          if(status?.isConnected)status.textContent='Practice recommended. Review it in the shared follow-up workflow.';
+        }catch{
+          if(status?.isConnected)status.textContent='Recommendation status unavailable. Check the existing follow-up workflow before retrying.';
+        }
+        return;
+      }
       if(action==='sp-intel-more'){progressState={...progressState,intelShowAll:!progressState.intelShowAll};drawProgress();return;}
       if(action==='sp-intel-homework-more'){progressState={...progressState,intelHomeworkAll:!progressState.intelHomeworkAll};drawProgress();return;}
       if(action==='sp-intel-history'){await loadIntelligenceHistory(0);return;}

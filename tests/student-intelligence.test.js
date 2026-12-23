@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pathwayStatus,renderStudentIntelligence,renderStudentEvidenceNotes,MIN_PATHWAY_EVIDENCE } from '../src/reporting/student-intelligence.js';
+import { pathwayStatus,renderStudentIntelligence,renderStudentEvidenceNotes,MIN_PATHWAY_EVIDENCE,learningPriorities } from '../src/reporting/student-intelligence.js';
 
 const base=()=>({
+ evidenceContract:'phase3a-v1',comparisonCondition:'descriptive_only',
  summary:{attempts:12,correct:8,incorrect:2,known:10,independent_correct:6,
    assistance_known:8,assisted:1,first_known:8,first_correct:7},
  pathways:[],daily:[],troubleSpots:[],homework:[],history:[],historyTotal:12
@@ -35,7 +36,7 @@ test('first-attempt accuracy uses only identifiable first attempts',()=>{
 test('unknown assistance is not described as independent',()=>{
  const data=base();data.summary.assistance_known=0;data.summary.independent_correct=0;
  const html=renderStudentIntelligence(data);
- assert.match(html,/Assistance status known for 0 attempts/);
+ assert.match(html,/No presented support/);
  assert.doesNotMatch(html,/12 independent/);
 });
 test('empty daily evidence and missing time remain distinct from zero',()=>{
@@ -100,4 +101,29 @@ test('daily chart uses British dates including cross-year labels',()=>{
  const html=renderStudentIntelligence(data,{studentIntelTab:'overview'});
  assert.match(html,/<small>08\/12<\/small>/);assert.match(html,/<small>02\/01<\/small>/);
  assert.match(html,/08\/12\/2026/);assert.match(html,/02\/01\/2027/);
+});
+
+test('priorities require qualifying first responses and recurring errors across distinct sessions',()=>{
+ const data=base(),state={studentIntelTab:'overview'};
+ data.pathways=[{unit_number:4,pathway_id:'paraphrasing',diagnostic_known:9,diagnostic_total:10,diagnostic_correct:3}];
+ data.troubleSpots=[{unit_number:4,pathway_id:'paraphrasing',occurrence_id:'o',vocabulary_id:'v',term:'synthetic phrase',known:3,correct:1,incorrect:2,error_sessions:2}];
+ assert.equal(learningPriorities(data,state).length,0);
+ data.pathways[0].diagnostic_known=10;
+ assert.equal(learningPriorities(data,state)[0].vocabulary_id,'v');
+ assert.match(renderStudentIntelligence(data,state),/1 \/ 3 correct · first responses, no presented support/);
+ data.pathways[0].diagnostic_correct=9;
+ data.troubleSpots[0].error_sessions=1;
+ assert.equal(learningPriorities(data,state).length,0);
+ assert.doesNotMatch(renderStudentIntelligence(data,state),/Improving · recheck/);
+ delete data.evidenceContract;
+ assert.equal(learningPriorities(data,state).length,0);
+});
+test('comparison is descriptive only, never inferred independent growth',()=>{
+ const data=base();data.currentComparable={attempts:20,known:20,correct:16};data.previousComparable={attempts:20,known:20,correct:8};
+ assert.match(renderStudentIntelligence(data),/descriptive accuracy difference \+40 percentage points .*not evidence of growth/);
+});
+test('filter exception is explicit and history scope is shown without a misleading denominator',()=>{
+ const html=renderStudentIntelligence(base(),{intelUnit:'4',intelPathway:'context'});
+ assert.match(html,/Vocabulary practice · all units and pathways/);
+ assert.match(html,/On-demand · Unit 4 · Context · load to see count/);
 });

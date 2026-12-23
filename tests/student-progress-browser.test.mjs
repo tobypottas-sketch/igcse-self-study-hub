@@ -73,7 +73,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
   let meritCleared=false;
   const numbered=()=>({assignedClassCount:2,students:[{studentId:'a',displayName:'Alex Fixture',className:'Assigned class',pendingNumbers:meritCleared?[]:[1],awarded:meritCleared?1:0}]});
   const client={
-    functions:{invoke:async(name,{body})=>{if(meritTest&&name==='vocabulary-merit-atomic'){meritCleared=true;return {data:{ok:true,recordedCount:body.entries.length},error:null};}throw Error('Unexpected function');}},
+    functions:{invoke:async(name,{body})=>{if(name==='learning-intervention-action'){window.progressFixture.recommendation=body;return {data:{ok:true,intervention:{id:'synthetic-recommendation'}},error:null};}if(meritTest&&name==='vocabulary-merit-atomic'){meritCleared=true;return {data:{ok:true,recordedCount:body.entries.length},error:null};}throw Error('Unexpected function');}},
     auth:{
       getUser:async()=>({data:{user}}),
       onAuthStateChange(callback){authChange=callback;},
@@ -84,7 +84,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
       if(name==='student_learning_intelligence'){
         window.progressFixture.intelligenceCalls=(window.progressFixture.intelligenceCalls??0)+1;
         const n=args.p_student==='a'?12:24;
-        return Promise.resolve({error:null,data:{summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2}],daily:[],troubleSpots:[{term:'confidence',unit_number:1,pathway_id:'meaning',known:5,incorrect:3,last_incorrect:activityDate},{term:'extraordinarily long vocabulary target',unit_number:1,pathway_id:'precision_use',known:9,incorrect:4,recovery_count:1,last_incorrect:activityDate}],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
+        return Promise.resolve({error:null,data:{evidenceContract:'phase3a-v1',summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2,no_support_known:n,no_support_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2,no_support_known:n,no_support_correct:n-2,diagnostic_known:n,diagnostic_correct:n-2,diagnostic_total:n}],daily:[],troubleSpots:args.p_student==='a'?[{term:'confidence',unit_number:1,pathway_id:'meaning',occurrence_id:'fixture-occurrence',vocabulary_id:'fixture-vocabulary',known:5,correct:2,incorrect:3,error_sessions:2,last_incorrect:activityDate},{term:'extraordinarily long vocabulary target',unit_number:1,pathway_id:'precision_use',known:9,correct:5,incorrect:4,error_sessions:2,last_incorrect:activityDate}]:[],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
       }
       if(meritTest&&name==='read_conditional_merit_inputs')return Promise.resolve({data:{state:'numbered',numbered:numbered()},error:null});
       if(name==='read_staff_numbered_merits')return Promise.resolve({data:meritTest?numbered():null,error:null});
@@ -618,6 +618,16 @@ browserTest('individual analytics loads scoped student evidence and lazy history
     const panel=page.locator('.sp-intel');
     await panel.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
     assert.equal(await page.locator('.sp-evidence-card,.sp-learning-areas').count(),0);
+    const focus=panel.locator('.sp-focus-summary');
+    await focus.getByText('Review practice recommendation',{exact:true}).click();
+    assert.equal(await page.evaluate(()=>window.progressFixture.recommendation??null),null);
+    await focus.getByRole('button',{name:'Confirm recommendation'}).click();
+    await focus.getByText('Practice recommended. Review it in the shared follow-up workflow.').waitFor();
+    const recommendation=await page.evaluate(()=>window.progressFixture.recommendation);
+    assert.deepEqual(recommendation.studentIds,['a']);
+    assert.equal(recommendation.interventionType,'recommendation');
+    assert.deepEqual(recommendation.context,{unitNumber:1,vocabularyIds:['fixture-vocabulary'],pathwayId:'meaning',occurrenceId:'fixture-occurrence'});
+
     assert.ok(await page.locator('.sp-workspace header .sp-student-last-practice').isVisible());
     assert.equal(await page.locator('.sp-report-info').count(),0);
     const notes=page.locator('.sp-period-info-row .sp-evidence-notes');
