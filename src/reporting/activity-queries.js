@@ -1,4 +1,4 @@
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 
 export async function loadClassEvidence(client, students, period, {assignedOnly=null}={}) {
   const start = new Date(period.start).toISOString();
@@ -30,7 +30,7 @@ export async function loadClassEvidence(client, students, period, {assignedOnly=
       .is('ended_at',null).order('id'), { label:'current memberships' }),
     fetchAllRowsForIds(ids, batch => client.from('activity_events')
       .select('id, attempt_id, user_id, class_id, app_key, event_type, occurred_at, active_seconds, mode, result_type:metadata->>result_type, preview:metadata->>preview, synthetic:metadata->>synthetic', { count:'exact' })
-      .in('user_id',batch).gte('occurred_at',start).lt('occurred_at',end).lte('occurred_at',asOf).order('occurred_at').order('id'), { label:'recent activity' }),
+      .in('user_id',batch).gte('occurred_at',start).lt('occurred_at',end).lte('occurred_at',asOf).order('occurred_at').order('id'), { label:'recent activity', concurrency:4 }),
     fetchAllRowsForIds(ids, batch => client.from('vocabulary_missions')
       .select('mission_id, student_id, completed_at', { count:'exact' }).in('student_id',batch)
       .gte('completed_at',start).lt('completed_at',end).lte('completed_at',asOf).order('completed_at').order('mission_id'), { label:'recent missions' }),

@@ -17,7 +17,7 @@ function chunk(values, size) {
 
 // `makeQuery()` returns a fresh builder: select(columns, { count:'exact' }), filters, and a deterministic order that ends in a
 // unique key. Returns every row, or throws.
-export async function fetchAllRows(makeQuery, { label = 'data', pageSize = PAGE_SIZE, maxPages = MAX_PAGES } = {}) {
+export async function fetchAllRows(makeQuery, { label = 'data', pageSize = PAGE_SIZE, maxPages = MAX_PAGES, concurrency = 1 } = {}) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const rows = [];
     let total = null;
@@ -34,6 +34,32 @@ export async function fetchAllRows(makeQuery, { label = 'data', pageSize = PAGE_
       if (typeof result?.count === 'number') total = result.count;
       rows.push(...data);
       if (data.length < pageSize) { finished = true; break; }
+      // Opt-in bounded parallel pages for large, read-only reporting windows.
+      if (page === 0 && Number.isInteger(total) && total > pageSize && concurrency > 1) {
+        const pages = Math.ceil(total / pageSize);
+        if (pages > maxPages) throw new IncompleteDataError(label);
+        const width = Math.min(4, Math.max(1, Math.floor(concurrency)));
+        let consistent = true;
+        for (let next = 1; next < pages; next += width) {
+          const results = await Promise.all(Array.from({length:Math.min(width,pages-next)}, (_,i) => {
+            const offset = (next+i)*pageSize;
+            return makeQuery().range(offset,offset+pageSize-1);
+          }));
+          for (let i=0;i<results.length;i++) {
+            const result=results[i];
+            if (result?.error) throw Object.assign(new Error(`Unable to load ${label}.`),{code:result.error.code});
+            const expected=Math.min(pageSize,total-(next+i)*pageSize);
+            if (result?.count !== total || !Array.isArray(result.data) || result.data.length !== expected) consistent=false;
+            else rows.push(...result.data);
+          }
+          if (!consistent) break;
+        }
+        if (consistent && rows.length === total) return rows;
+        // Retry the entire snapshot rather than accepting inconsistent pages.
+        finished=true;
+        rows.length=0;
+        break;
+      }
     }
     if (!finished) throw new IncompleteDataError(label);
     if (total == null || rows.length === total) return rows;
