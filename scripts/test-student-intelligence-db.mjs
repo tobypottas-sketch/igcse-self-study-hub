@@ -118,6 +118,12 @@ try{
  assert.equal(path.pooled_correct,individual.pathways[0].diagnostic_correct+20);
  assert.ok(Math.abs(path.student_weighted_accuracy-(individual.pathways[0].diagnostic_correct/individual.pathways[0].diagnostic_known+1)/2)<1e-8);
  assert.ok(cohort.targets.some(t=>t.affected===1&&t.students.includes(student)));
+ // Replacing the quadratic identity join must preserve the entire report, including conflicting duplicates.
+ await db.exec(await readFile(new URL('../supabase/migrations/20261223134551_class_learning_intelligence_window_identity.sql',import.meta.url),'utf8'));
+ assert.deepEqual(await as(teacher,()=>classReport()),cohort);
+ for(const actor of [null,student,disabled,reset,unassigned]) await assert.rejects(as(actor,()=>classReport()),{code:'42501'});
+ await assert.rejects(as(null,()=>classReport(),'anon'),{code:'42501'});
+ await assert.rejects(as(teacher,()=>classReport(c2,false)),{code:'42501'});
  await db.query("update classes set class_name='TEST CLASS' where id=$1",[c1]);
  assert.equal((await as(teacher,()=>classReport())).eligibleStudents.length,0);
  await db.query("update classes set class_name='Synthetic class' where id=$1",[c1]);
