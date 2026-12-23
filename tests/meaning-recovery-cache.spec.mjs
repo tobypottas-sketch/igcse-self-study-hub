@@ -265,7 +265,12 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of [...modules].filter(path => path.startsWith('src/') && !separateEntryModules(path) && ![edgeOnly, operatorOnly, meritV3OperatorOnly, lazyHomework, lazyStudentNotifications, homeworkReference, 'src/admin/sandbox-shop.js', 'src/admin/sandbox-student-data.js', lazyRewardsSandbox, lazyVocabularyUsage, ...activeLearningOffStartup, ...assessmentAndReviewOffStartup].includes(path))) {
         const revision = releaseModules.has(path) ? releaseModules.get(path) : adaptiveModules.has(path) ? adaptiveVersion : version;
         const expected = '/' + path + (revision ? '?v=' + revision : '');
-        const expectedUrls = path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
+        // The old cached vocabulary entry can still import its read-only paging helper.
+        // The new reporting graph must use the bounded helper, and a fresh browser
+        // must never fetch the legacy alias. Neither is on the aggregate RPC path.
+        const legacyPagingAlias = path === 'src/vocabulary/teacher-paging.js' && label === 'returning' &&
+          ['a803c3f111032c940c9cd82cf1db7c6fb226fb6b','d5649775d77cfddb29cbadcc117fa0426d45abef','0698fa4f96682a3e31d786e7284899b86d9de975'].includes(previousRelease);
+        const expectedUrls = legacyPagingAlias ? [expected, '/src/vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/data.js' ? [expected, '/src/vocabulary/data.js?v=adaptive-v3-2c-v1'] : path === 'src/vocabulary/rewards-equipped-home.js' ? ['/src/vocabulary/rewards-equipped-home.js'] : path === 'src/vocabulary/engagement-model.js'
           ? [expected, '/' + path + '?v=' + adaptiveVersion + '-merit-integrity-v1-numbered-merits-v2']
           : path === 'src/vocabulary/views.js' ? [expected, '/' + path]
           : path === 'src/vocabulary/mission-cache.js' ? [expected, '/' + path] : [expected];
