@@ -122,3 +122,15 @@ test('personal feed with no class assignments never falls back to school-wide ro
  const client={rpc(){return {in(){return this},order(){return this},async range(){return {data:[{record_type:'student',payload:{student_id:'s1',class_id:'other'}}],error:null}}}},from(name){if(name==='vocabulary_missions')throw Error('No out-of-scope mission request');return occurrenceQuery()}};
  const result=await loadTeacherActivityData(client,{meritOnly:true,assignedActorId:'admin1'});assert.deepEqual(result,{students:[],pendingMerits:0,assignedClassCount:0});
 });
+
+ test('fully populated compact overview makes only two concurrent RPCs and defers mastery',async()=>{
+ const s={id:'s1',classId:'c1',className:'Class 1',displayName:'Synthetic',studentNumber:'123'};
+ const summary={studentId:s.id,classId:s.classId,sufficient:true,activeDays:1,completedActivities:2,estimatedSeconds:60,lastPractice:'2026-12-01T00:00:00Z',learningAreas:['reading'],activeDateKeys:['2026-12-01'],recentActivity:[],individualUsage:{attempts:2,daily:[],areas:[]}};
+ const calls=[];const client={from(){throw Error('Raw table reads must not occur in the compact overview');},async rpc(name){calls.push(name);if(name==='teacher_progress_summary')return {data:{version:1,students:[summary],roster:[s],classes:[{classId:'c1',className:'Class 1'}],vocabUnits:[],lifetimePractice:[{student_id:'s1',last_practice:summary.lastPractice}]}};if(name==='read_staff_numbered_merits')return {data:{students:[{studentId:'s1',awarded:4,pendingNumbers:[5]}]}};if(name==='teacher_progress_last_practice')return {data:[{student_id:'s1',last_practice:summary.lastPractice}]};throw Error(name);}};
+ const report=await loadTeacherActivityData(client,{selectedPeriod:{start:0,end:1000,asOf:999},assignedActorId:'teacher',useEvidenceRpc:true,deferMastery:true,onUsageReady:()=>{throw Error('No provisional report needed');}});
+ assert.deepEqual(calls.sort(),['read_staff_numbered_merits','teacher_progress_summary']);assert.equal(report.masteryDeferred,true);assert.equal(report.students[0].unitPathways,null);assert.equal(report.students[0].activeDays,1);assert.equal(report.students[0].completedActivities,2);assert.equal(report.students[0].awardedMerits,4);assert.equal(report.pendingMerits,1);
+ });
+ test('compact overview does not fall back on an authorisation failure',async()=>{
+ const client={from(){throw Error('Do not fall back');},async rpc(name){return name==='teacher_progress_summary'?{error:{code:'42501'}}:{data:null};}};
+ await assert.rejects(loadTeacherActivityData(client,{selectedPeriod:{start:0,end:1000,asOf:999},useEvidenceRpc:true,deferMastery:true,onUsageReady:()=>{}}),{code:'42501'});
+ });
