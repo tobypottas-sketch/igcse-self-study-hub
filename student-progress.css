@@ -784,3 +784,14 @@
 .sp-info-coverage .sp-info-panel{left:auto;right:0}
 .sp-individual-dashboard .sp-mastery-hero{overflow:visible}
 @media(max-width:560px){.sp-period-info-row .sp-inline-info{position:static}.sp-period-info-row{position:relative}.sp-period-info-row .sp-info-panel{left:0;right:auto;width:min(100%,360px)}}
+
+/* Phase 3A: compact, accessible evidence-first priority rows. */
+.sp-individual-dashboard .sp-focus-summary{margin-block:0 12px}
+.sp-individual-dashboard .sp-priority-list{margin:10px 0;padding:0;list-style:none;display:grid;gap:8px}
+.sp-individual-dashboard .sp-priority-list>li{padding:10px 12px;border:1px solid var(--profile-line,#dce7e6);border-radius:10px;background:#f7fbfa;overflow-wrap:anywhere}
+.sp-individual-dashboard .sp-priority-list p{margin:4px 0;font-size:.9rem;line-height:1.45}
+.sp-individual-dashboard .sp-focus-summary summary{cursor:pointer;min-height:32px;display:list-item;padding-block:6px;color:var(--profile-ink,#173f42);font-weight:600}
+.sp-individual-dashboard .sp-focus-summary summary:focus-visible,.sp-individual-dashboard .sp-priority-list button:focus-visible{outline:2px solid #087f83;outline-offset:3px}
+.sp-individual-dashboard .sp-priority-list button{min-height:44px}
+.sp-individual-dashboard .sp-priority-list [role=status]{display:block;font-size:.85rem}
+.sp-individual-dashboard .sp-intel-status[data-status="Recurring errors · recheck"]{background:#fdf1d9;color:#83550b}

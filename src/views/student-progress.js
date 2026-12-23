@@ -1,4 +1,4 @@
-import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1';
+import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
 import { buildClassOverview } from '../reporting/student-progress-overview.js?v=class-teacher-names-v1';
@@ -260,7 +260,7 @@ function studentDetail(s,state) {
  const masteryPanel='<section class="sp-student-mastery"><div class="sp-section-head"><div><p class="sp-kicker">Achievement · lifetime evidence</p><h2>Vocabulary progress</h2></div>'+unitSelector+'</div>'+progress+'</section>';
  const overview='<div class="sp-stats">'+stat('Practice time · estimate',s.estimatedSeconds==null?'—':s.estimatedSeconds>=3600?Math.floor(s.estimatedSeconds/3600)+'h '+Math.floor(s.estimatedSeconds%3600/60)+'m':duration(s.estimatedSeconds),'Selected period')+stat('Active days',metric(s.activeDays),'Selected period')+stat('Completed activities',metric(s.completedActivities),'Selected period')+stat('Merits awarded',metric(s.awardedMerits),'Lifetime')+stat('Pending merits',metric(s.pendingMerits),'Lifetime')+'</div>';
  const report=renderStudentIntelligence(currentStudentIntelligence(s,state),state);
- return '<div class="sp-individual-dashboard"><div class="sp-individual-toolbar"><div class="sp-period-info-row"><span>Reporting period <strong>'+h(periodLabel)+'</strong> · China time</span>'+individualInfo('About these statistics','<p>'+h(individualStatsNote)+'</p>'+renderStudentEvidenceNotes(currentStudentIntelligence(s,state)))+'</div>'+nav+'</div>'+(tab==='overview'?overview:'')+(tab==='mastery'?masteryPanel+(checks?'<section class="sp-card"><h3>Vocabulary unit checks</h3>'+checks+button('sp-full-student',state.fullVocabulary?'Hide full Vocabulary record':'Open full Vocabulary record','data-student-id="'+attr(s.studentId)+'" aria-expanded="'+Boolean(state.fullVocabulary)+'"')+'</section>':'')+(checks&&state.fullVocabulary?fullVocabulary(s):''):report)+'</div>';
+ return '<div class="sp-individual-dashboard"><div class="sp-individual-toolbar"><div class="sp-period-info-row"><span>Reporting period <strong>'+h(periodLabel)+'</strong> · China time</span>'+individualInfo('About these statistics','<p>'+h(individualStatsNote)+'</p>'+renderStudentEvidenceNotes(currentStudentIntelligence(s,state)))+'</div>'+nav+'</div>'+(tab==='mastery'?masteryPanel+(checks?'<section class="sp-card"><h3>Vocabulary unit checks</h3>'+checks+button('sp-full-student',state.fullVocabulary?'Hide full Vocabulary record':'Open full Vocabulary record','data-student-id="'+attr(s.studentId)+'" aria-expanded="'+Boolean(state.fullVocabulary)+'"')+'</section>':'')+(checks&&state.fullVocabulary?fullVocabulary(s):'') :report)+(tab==='overview'?overview:'')+'</div>';
 }
 
 function checkerMark(status){
@@ -305,6 +305,8 @@ export function updateStudentIntelligenceFilter(root,state,control) {
    const footer=section.querySelector('.sp-trouble-footer');
    const nextFooter=next.querySelector('.sp-trouble-footer');
    if(footer&&nextFooter)footer.replaceChildren(...nextFooter.childNodes);
+   const focus=root.querySelector('.sp-focus-summary'),nextFocus=template.content.querySelector('.sp-focus-summary');
+   if(focus&&nextFocus)focus.replaceWith(nextFocus);
  }
  // A changed filter invalidates previously loaded attempt history.
  const history=root.querySelector('.sp-intel-history');
