@@ -14,7 +14,7 @@ function indexByStudent(rows, studentId = row => row.studentId) {
 }
 
 export function buildActivityDashboard({
-  lifetimePractice = new Map(), students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
+  masteryDeferred = false, summaryByMembership = null, lifetimePractice = new Map(), students = [], occurrences = [], globalMastery = [], unitMastery = [], activity = [],
   unitChecks = [], awards = [], missions = [], adaptiveCompletions = [], now = new Date(), coverageByUnit, engagementAvailable = true, selectedPeriod = null, detailsPending = false, numberedMerits = null, measure = (_,work) => work()
 } = {}) {
   const period = selectedPeriod ?? reportingPeriod('thisWeek', { now });
@@ -49,13 +49,15 @@ export function buildActivityDashboard({
         source:'unit-check', occurredAt:attempt.completedAt
       });
     }
-    const engagement = engagementAvailable
+    const compact=summaryByMembership?.get(JSON.stringify([student.id,student.classId]));
+    const engagement = !compact && engagementAvailable
       ? summarizeEngagement(selectedPeriod ? evidence.filter(row => { const t=timestampOf(row.occurredAt); return t>=period.start && t<period.end; }) : evidence, period, { classId:student.classId, startedAt:student.startedAt })
       : null;
     const merit = merits.get(student.id);
     // Individual analytics reuse scoped, deduplicated reporting evidence.
     let individualUsage;
     function usage(){
+      if(compact)return compact.sufficient?compact.individualUsage:null;
       if(!engagement?.sufficient)return null;
       if(individualUsage)return individualUsage;
       const daily=new Map(),areas=new Map();
@@ -81,26 +83,26 @@ export function buildActivityDashboard({
       studentId:student.id, displayName:student.displayName, classId:student.classId,
       className:student.className, studentNumber:student.studentNumber,
       lifetimeLastPractice:lifetimePractice.has(student.id)?lifetimePractice.get(student.id):undefined,
-      lastPractice:engagement?.lastPractice?.occurredAt ?? null,
-      lastInteraction:engagement?.lastInteraction?.occurredAt ?? null,
-      activeDays:engagement?.sufficient ? engagement.activeDays : null,
-      practiceState:!engagement ? 'retrieval-failure' : !engagement.sufficient ? 'insufficient-evidence'
+      lastPractice:compact?compact.lastPractice??null:engagement?.lastPractice?.occurredAt ?? null,
+      lastInteraction:compact?compact.lastInteraction??null:engagement?.lastInteraction?.occurredAt ?? null,
+      activeDays:compact?(compact.sufficient?compact.activeDays:null):engagement?.sufficient ? engagement.activeDays : null,
+      practiceState:compact?(!compact.sufficient?'insufficient-evidence':compact.activeDays?'recorded':'no-records'):!engagement ? 'retrieval-failure' : !engagement.sufficient ? 'insufficient-evidence'
         : engagement.activeDays ? 'recorded' : 'no-records',
-      estimatedSeconds:engagement?.sufficient && [...engagement.modules.values()].some(m=>m.estimatedSeconds>0) ? [...engagement.modules.values()].reduce((n,m)=>n+m.estimatedSeconds,0) : null,
-      completedActivities:engagement?.sufficient ? [...engagement.modules.values()].reduce((n,m)=>n+m.activityCompletions+m.assessmentCompletions+m.writingSubmissions,0) : null,
-      learningAreas:engagement?.learningAreas ?? [],
-      activeDateKeys:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
-      recentModule:engagement?.lastPractice?.appKey ?? null,
+      estimatedSeconds:compact?(compact.sufficient?compact.estimatedSeconds:null):engagement?.sufficient && [...engagement.modules.values()].some(m=>m.estimatedSeconds>0) ? [...engagement.modules.values()].reduce((n,m)=>n+m.estimatedSeconds,0) : null,
+      completedActivities:compact?(compact.sufficient?compact.completedActivities:null):engagement?.sufficient ? [...engagement.modules.values()].reduce((n,m)=>n+m.activityCompletions+m.assessmentCompletions+m.writingSubmissions,0) : null,
+      learningAreas:compact?compact.learningAreas??[]:engagement?.learningAreas ?? [],
+      activeDateKeys:compact?compact.activeDateKeys??[]:engagement ? [...new Set([...engagement.modules.values()].flatMap(m => [...m.activeDays]))].sort() : [],
+      recentModule:compact?compact.recentModule??null:engagement?.lastPractice?.appKey ?? null,
       get individualUsage(){return usage();},
       get unitPathways(){
-        if(detailsPending)return null;
+        if(detailsPending||masteryDeferred)return null;
         return unitPathways??=reportUnitPathways(
           occurrences,contextual.get(student.id)??[],global.get(student.id)??[],coverageByUnit,adaptive.get(student.id)??[]
         );
       },
-      unitChecks:history, numberedMerits:Boolean(numberedMerits), passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending?null:(missionsByStudent.get(student.id)??[]).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?awardedCount(student.id):merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
+      unitChecks:history, numberedMerits:Boolean(numberedMerits), passedMissions:detailsPending?null:merit.passedMissions, missionHistory:detailsPending||masteryDeferred?null:(missionsByStudent.get(student.id)??[]).map(m=>({unitNumber:Number(m.unit_number??m.unitNumber),pathwayId:m.pathway_id??m.pathwayId,outcome:m.outcome})), awardedMerits:detailsPending?awardedCount(student.id):merit.awarded, eligibleMerits:detailsPending?null:merit.eligibleByProgress,
       pendingMerits:detailsPending?null:merit.pendingNumbers.length, pendingMeritNumbers:detailsPending?null:merit.pendingNumbers,...(!detailsPending&&merit.pendingEarnings?.length?{pendingMeritEarnings:merit.pendingEarnings}:{}),
-      recentActivity:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)
+      recentActivity:compact?compact.recentActivity??[]:engagement?.visible.sort((a,b) => timestampOf(b.occurredAt) - timestampOf(a.occurredAt)).slice(0,12)
         .map(row => ({ occurredAt:row.occurredAt, appKey:row.appKey, label:(row.eventType ?? row.source).replaceAll('_',' ') })) ?? []
     };
   });

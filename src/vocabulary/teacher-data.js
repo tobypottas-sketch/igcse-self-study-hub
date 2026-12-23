@@ -1,5 +1,5 @@
 import { filterCurrentVerifiedAdaptiveEvidence } from './adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from './teacher-paging.js?v=bounded-reporting-pages-v1';
 import { plannerContent } from './data.js?v=adaptive-v3-2c-v1';
 
 const SAFE_ACTIVITY_METADATA = new Set([

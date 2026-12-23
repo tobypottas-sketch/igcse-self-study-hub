@@ -8,6 +8,8 @@ on:
       - "scripts/test-student-intelligence-db.mjs"
       - "tests/student-intelligence.test.js"
       - "scripts/test-student-progress-db.mjs"
+      - "scripts/test-student-progress-summary.mjs"
+      - "supabase/migrations/20261223065303_teacher_progress_summary.sql"
       - "scripts/test-vocabulary-reporting-summary.mjs"
       - "supabase/migrations/*_vocabulary_usage_summary.sql"
       - "supabase/migrations/*_teacher_progress_evidence.sql"
@@ -128,6 +130,8 @@ jobs:
         env:
           STUDENT_PROGRESS_TEST_DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/student_progress_test
         run: node scripts/test-student-progress-db.mjs
+      - name: Verify compact overview metric parity and scoped roles
+        run: node scripts/test-student-progress-summary.mjs
       - name: Verify vocabulary summary authorisation, accuracy and payload bounds
         run: node scripts/test-vocabulary-reporting-summary.mjs
 

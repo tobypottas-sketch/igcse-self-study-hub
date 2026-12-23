@@ -1,5 +1,5 @@
 import { escapeHtml } from '../views/html.js';
-import { fetchAllRows } from './teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows } from './teacher-paging.js?v=bounded-reporting-pages-v1';
 import { VOCABULARY_PATHWAYS } from './pathway-model.js';
 import { verifiedAdaptiveTargets } from './merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 

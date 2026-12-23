@@ -1,15 +1,15 @@
 import { saveVocabularyMeritSelection } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 import { filterCurrentVerifiedAdaptiveEvidence } from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
 import { loadFastMeritSnapshot, numberedMeritAlertsWithDates } from './fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2-merit-dates-v1';
-import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1';
+import { buildActivityDashboard } from './activity-model.js?v=adaptive-v3-2c-v1-merit-integrity-v1-reporting-architecture-v1-cold-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1-server-summary-v1';
 import { buildMeritStatus, loadStaffNumberedMerits } from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 
 import { loadLifetimePractice } from '../reporting/lifetime-practice.js?v=last-practice-v1';
-import { loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1';
+import { fetchClassSummary, validateClassSummary, loadClassSummary, loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1-server-summary-v1';
 import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds } from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 import { saveVocabularyMerits } from '../vocabulary/merit-awards.js?v=adaptive-v3-2c-v1-numbered-merits-v2';
 
 const previewAwarded = new Set();
@@ -113,7 +113,7 @@ export async function loadClassTeacherNames(client, classIds) {
   } catch { return new Map(); } // Optional names must not block reporting.
 }
 
-export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, measure = (_,work) => work() } = {}) {
+export async function loadTeacherActivityData(client, { now = new Date(), meritOnly = false, selectedPeriod = null, onUsageReady = null, onRosterReady = null, assignedActorId = null, loadSharedDetails = (_,fetch) => fetch(), useEvidenceRpc = false, deferMastery = false, measure = (_,work) => work() } = {}) {
   if (shouldUsePreviewFixture()) return previewDashboard(now,meritOnly);
 
   // Student Progress only: fetch the small authorised roster, check and award payload first.
@@ -125,6 +125,32 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
     if(value)return numberedMeritAlertsWithDates(value);
   }
   const progressive = !meritOnly && selectedPeriod && typeof onUsageReady === 'function';
+  // Fast overview: one scoped compact report plus the existing numbered merit
+  // read, launched together. Lifetime practice is part of the compact response. Never load mastery/catalogue rows here.
+  if(progressive && useEvidenceRpc && deferMastery){
+    const assignedOnly=assignedActorId!==null;
+    const [compact,numbered]=await Promise.all([
+      measure('compact-overview',()=>fetchClassSummary(client,selectedPeriod,assignedOnly)),
+      numberedRequest
+    ]);
+    if(numbered.error)throw numbered.error;
+    if(compact&&numbered.value){
+      if(!Array.isArray(compact.roster)||!Array.isArray(compact.classes)||!Array.isArray(compact.vocabUnits)||!Array.isArray(numbered.value.students))throw Error('Invalid compact overview response.');
+      const students=compact.roster;
+      const validClasses=new Set(compact.classes.map(c=>c.classId));
+      if(students.some(s=>!s.id||!validClasses.has(s.classId)))throw Error('Invalid compact roster.');
+      const balances=new Set(numbered.value.students.map(s=>s.studentId));
+      // Do not represent an absent balance as zero. The legacy route remains
+      // available if the numbered service is missing or incomplete.
+      if(students.every(s=>balances.has(s.id))){
+        const ids=new Set(students.map(s=>s.id));
+        const lifetimePractice=new Map((Array.isArray(compact.lifetimePractice)?compact.lifetimePractice:[]).filter(r=>ids.has(r.student_id)).map(r=>[r.student_id,r.last_practice]));
+        const summaryByMembership=validateClassSummary(compact,students);
+        const dashboard=buildActivityDashboard({summaryByMembership,lifetimePractice,students,numberedMerits:numbered.value,masteryDeferred:true,now,selectedPeriod,measure});
+        return {...dashboard,classes:compact.classes,vocabUnits:compact.vocabUnits,masteryDeferred:true};
+      }
+    }
+  }
   const rosterFirst=progressive && typeof onRosterReady==='function';
   const batched = progressive && useEvidenceRpc;
   const revisionRequest = batched ? measure('catalogue-revision', () => loadOverviewCatalogueRevision(client)) : null;
@@ -175,7 +201,7 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const missionsRequest=progressive?null:loadMissions();
   const lifetimeRequest = progressive && useEvidenceRpc ? measure('lifetime-practice', () => loadLifetimePractice(client,students,assignedActorId!==null)) : Promise.resolve(new Map());
   const numbersRequest = meritOnly ? Promise.resolve(new Map()) : measure('student-numbers', () => loadScopedStudentNumbers(client, students));
-  const evidenceRequest = meritOnly ? Promise.resolve(null) : measure('class-evidence', () => loadClassEvidence(client, students, selectedPeriod ?? reportingPeriod('last30',{now}),{assignedOnly:progressive&&useEvidenceRpc?assignedActorId!==null:null})).then(value=>({value}),error=>({error}));
+  const evidenceRequest = meritOnly ? Promise.resolve(null) : measure('class-evidence', async () => { const period=selectedPeriod ?? reportingPeriod('last30',{now}); const assignedOnly=progressive&&useEvidenceRpc?assignedActorId!==null:null; if(assignedOnly!==null){const summary=await loadClassSummary(client,students,period,assignedOnly);if(summary)return {summary};} return loadClassEvidence(client,students,period,{assignedOnly}); }).then(value=>({value}),error=>({error}));
   if(rosterFirst){
     const extra=await loadActivityRows(client,false,['unit_check','merit_award'],assignedActorId);
     rows=[...rows,...extra];
@@ -244,21 +270,25 @@ export async function loadTeacherActivityData(client, { now = new Date(), meritO
   const [numbers,evidenceResult,lifetimePractice]=await Promise.all([numbersRequest,evidenceRequest,lifetimeRequest]);
   for (const student of students) student.studentNumber = numbers.get(student.id) ?? null;
   let activity = [];
+  let summaryByMembership=null;
   let engagementAvailable = true;
   try {
     if(evidenceResult.error)throw evidenceResult.error;
-    const { memberships, evidence } = evidenceResult.value;
+    const { memberships, evidence, summary } = evidenceResult.value;
+    if(summary)summaryByMembership=summary;
+    else {
     const current = new Map(memberships.map(row => [row.student_id, row]));
     for (const student of students) {
       const membership = current.get(student.id);
       if (membership?.class_id === student.classId) student.startedAt = membership.started_at;
     }
     activity = evidence;
+    }
   } catch(error) {
     if(error?.code==='42501')throw error;
     engagementAvailable = false;
   }
-  const common={lifetimePractice,students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
+  const common={summaryByMembership,lifetimePractice,students,occurrences:normalizedOccurrences,activity,unitChecks,awards,now,engagementAvailable,selectedPeriod};
   if(progressive){
     const usage=await measure('provisional-model', () => buildActivityDashboard({...common,detailsPending:true}));
     // A false return means the requesting view/account is no longer current.

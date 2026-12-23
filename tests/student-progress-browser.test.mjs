@@ -88,6 +88,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
       }
       if(meritTest&&name==='read_conditional_merit_inputs')return Promise.resolve({data:{state:'numbered',numbered:numbered()},error:null});
       if(name==='read_staff_numbered_merits')return Promise.resolve({data:meritTest?numbered():null,error:null});
+      if(name==='teacher_progress_summary')return Promise.resolve({error:{code:'PGRST202'}});
       if(name==='teacher_progress_evidence'){
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
         return transfer({memberships:roster.filter(row=>!adminBenchmark||!args.p_assigned_only||assignedLearners.has(row.payload.student_id)).map(({payload})=>({student_id:payload.student_id,class_id:payload.class_id,started_at:'2026-01-01T00:00:00Z'})),

@@ -1,5 +1,5 @@
 import { plannerContent } from '../vocabulary/data.js?v=adaptive-v3-2c-v1';
-import { fetchAllRows, fetchAllRowsForIds, ID_CHUNK } from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import { fetchAllRows, fetchAllRowsForIds, ID_CHUNK } from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 import { evaluateUnitReadiness } from '../vocabulary/pathway-readiness.js?v=meaning-recovery-v1';
 import { coverageFromReadiness } from '../vocabulary/pathway-coverage.js?v=meaning-recovery-v1';
 

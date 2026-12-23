@@ -1,5 +1,5 @@
 import {filterCurrentVerifiedAdaptiveEvidence} from '../vocabulary/adaptive-current-membership.js?v=adaptive-v3-2c-v1';
-import {fetchAllRows} from '../vocabulary/teacher-paging.js?v=adaptive-v3-2c-v1';
+import {fetchAllRows} from '../vocabulary/teacher-paging.js?v=bounded-reporting-pages-v1';
 import {buildMeritStatus,numberedMeritAlerts} from '../vocabulary/merits.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import {validateMeritCoverageSnapshot} from '../reporting/merit-coverage-snapshot.js?v=adaptive-v3-2c-v1';
 
