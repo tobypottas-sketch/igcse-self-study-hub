@@ -73,3 +73,16 @@ test('individual coverage and reporting notes are compact disclosures, not a per
  assert.doesNotMatch(root.innerHTML,/missions passed in this unit/);
  assert.match(root.innerHTML,/Unit progress includes partial practice evidence/);
 });
+
+test('deferred mastery displays only matching learner, class and period detail and offers retry on failure',()=>{
+ const root={innerHTML:''};
+ const snapshot={masteryDeferred:true,vocabUnits:[{unitNumber:1}],students:[row('a','G9',1,{unitPathways:null,unitChecks:[]})]};
+ const state={snapshot,period,kind:'custom',scope:'mine',classId:'G9',studentId:'a',studentIntelTab:'mastery'};
+ const detail={studentId:'a',classId:'G9',scope:'mine',asOf:period.asOf,data:{unitPathways:[],unitChecks:[{unitNumber:1,latestScore:9,bestScore:9,attemptsUsed:1,rows:[]}],missionHistory:[]}};
+ renderStudentProgress(root,state);assert.match(root.innerHTML,/Loading Vocabulary progress/);
+ renderStudentProgress(root,{...state,studentMastery:detail});assert.match(root.innerHTML,/9\/10/);
+ for(const stale of [{...detail,studentId:'b'},{...detail,classId:'G10'},{...detail,scope:'all'},{...detail,asOf:period.asOf-1}]){
+  renderStudentProgress(root,{...state,studentMastery:stale});assert.doesNotMatch(root.innerHTML,/9\/10/);assert.match(root.innerHTML,/Loading Vocabulary progress/);
+ }
+ renderStudentProgress(root,{...state,studentMastery:{...detail,data:null,error:true}});assert.match(root.innerHTML,/Vocabulary progress is unavailable/);assert.match(root.innerHTML,/sp-mastery-retry/);
+});

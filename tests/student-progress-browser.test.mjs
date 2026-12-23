@@ -8,7 +8,7 @@ const browserTest=executablePath && playwright ? test : test.skip;
 
 // Drives the real app and its authentication UI gates with a synthetic session.
 // Database permissions are tested separately against isolated PostgreSQL.
-function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=false) {
+function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=false, compact=false) {
   let user={ id:'fixture-user', role, display_name:'Fixture teacher', active, must_change_password:reset };
   let failEvidence=false, deferred=null, detailDeferred=null, authChange=null;
   const learners=benchmark?Array.from({length:benchmark},(_,i)=>['s'+i,'Learner '+i,String(i+100)]):
@@ -87,8 +87,12 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
         return Promise.resolve({error:null,data:{evidenceContract:'phase3a-v1',summary:{attempts:n,known:n,correct:n-2,incorrect:2,first_known:n,first_correct:n-2,no_support_known:n,no_support_correct:n-2},pathways:[{unit_number:1,pathway_id:'meaning',attempts:n,known:n,correct:n-2,no_support_known:n,no_support_correct:n-2,diagnostic_known:n,diagnostic_correct:n-2,diagnostic_total:n}],daily:[],troubleSpots:args.p_student==='a'?[{term:'confidence',unit_number:1,pathway_id:'meaning',occurrence_id:'fixture-occurrence',vocabulary_id:'fixture-vocabulary',known:5,correct:2,incorrect:3,error_sessions:2,last_incorrect:activityDate},{term:'extraordinarily long vocabulary target',unit_number:1,pathway_id:'precision_use',known:9,correct:5,incorrect:4,error_sessions:2,last_incorrect:activityDate}]:[],homework:[],historyTotal:n,history:args.p_include_history?[{recorded_at:activityDate,unit_number:1,pathway_id:'meaning',correct:false,assisted:null,vocabulary_target:'Fixture target'}]:[]}});
       }
       if(meritTest&&name==='read_conditional_merit_inputs')return Promise.resolve({data:{state:'numbered',numbered:numbered()},error:null});
-      if(name==='read_staff_numbered_merits')return Promise.resolve({data:meritTest?numbered():null,error:null});
-      if(name==='teacher_progress_summary')return Promise.resolve({error:{code:'PGRST202'}});
+      if(name==='read_staff_numbered_merits')return Promise.resolve({data:compact?{assignedClassCount:2,students:learners.map(([studentId,displayName])=>({studentId,displayName,awarded:0,pendingNumbers:[]}))}:meritTest?numbered():null,error:null});
+      if(name==='teacher_progress_summary'){
+        if(!compact)return Promise.resolve({error:{code:'PGRST202'}});
+        window.progressFixture.compactCalls=(window.progressFixture.compactCalls??0)+1;
+        return Promise.resolve({error:null,data:{version:1,classes:classes.map(c=>({classId:c.id,className:c.class_name,teacherNames:[]})),vocabUnits:[{unitNumber:1,unitTitle:'Fixture'}],roster:roster.map(({payload:p})=>({id:p.student_id,classId:p.class_id,className:p.class_name,displayName:p.display_name})),students:roster.map(({payload:p})=>({studentId:p.student_id,classId:p.class_id,sufficient:true,activeDays:1,completedActivities:1,estimatedSeconds:60,learningAreas:['vocabulary_paraphrase'],activeDateKeys:[activityDate.slice(0,10)],recentActivity:[],individualUsage:{attempts:1,daily:[],areas:[]}})),lifetimePractice:[]}});
+      }
       if(name==='teacher_progress_evidence'){
         if(!benchmark)return Promise.resolve({error:{code:'PGRST202'}});
         return transfer({memberships:roster.filter(row=>!adminBenchmark||!args.p_assigned_only||assignedLearners.has(row.payload.student_id)).map(({payload})=>({student_id:payload.student_id,class_id:payload.class_id,started_at:'2026-01-01T00:00:00Z'})),
@@ -147,6 +151,12 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
         if(params.record_type?.includes('vocabulary_global_mastery')&&!params.record_type?.includes('student'))await detailDeferred;
         data=params.record_type?.includes('student') ? roster : (params.record_type??[]).flatMap(kind=>detailRows[kind]??[]);
         if(adminBenchmark&&args?.p_assigned_only)data=data.filter(row=>assignedLearners.has(row.payload.student_id));
+        if(compact&&params['payload->>student_id']){
+          const id=params['payload->>student_id'];
+          (window.progressFixture.masteryIds??=[]).push(id);
+          data=data.filter(row=>row.payload.student_id===id);
+          data.push({record_type:'unit_check',payload:{student_id:id,unit_number:1,form_id:'A',attempt_number:1,score:id==='a'?8:4,max_score:10,completed_at:activityDate}});
+        }
       }
       if(benchmark&&table==='profiles'&&params.role==='student')data=idsFor(params).map(id=>({id,display_name:learnersById.get(id)[1],active:true,role:'student'}));
       if(table==='student_class_memberships') data=learners.map(([student_id])=>({student_id,class_id:'assigned',ended_at:null,started_at:'2026-01-01T00:00:00Z'}));
@@ -158,6 +168,10 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
         data=[{id:'fixture-event',user_id:'a',class_id:'assigned',app_key:'reading',
           event_type:'question_attempt',occurred_at:new Date(Date.now()-1000).toISOString()}];
         if(benchmark)data=params.user_id?.includes('s0')?[{...data[0],user_id:'s0'}]:[];
+      }
+      if(compact&&['vocabulary_global_mastery','vocabulary_unit_mastery','vocabulary_missions','vocabulary_verified_adaptive_evidence'].includes(table)){
+        (window.progressFixture.scopedMastery??=[]).push([table,params.student_id??null]);
+        await detailDeferred;
       }
       if(benchmark){
         const ids=new Set(idsFor(params));
@@ -705,6 +719,43 @@ browserTest('clearing a merit keeps the selected student visible throughout a de
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.deepEqual(await page.evaluate(()=>{window.progressFixture.flashObserver.disconnect();return window.progressFixture.flashes;}),[]);
    assert.equal(await page.locator('[data-intel-tab="performance"]').getAttribute('aria-pressed'),'true');
+  }finally{await page.close();}
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+browserTest('compact class overview opens intelligence without cohort reload and defers selected student mastery',async()=>{
+ const {server,origin}=await serve(process.cwd());let browser;
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   page.setDefaultTimeout(15000);
+   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,false,true); export async function getSupabaseClient(){return client;}`}));
+   await page.goto(origin);
+   await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+   await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
+   await page.locator('.sp-tabs').getByRole('button',{name:'Students',exact:true}).click();
+   const before=await page.evaluate(()=>({calls:window.progressFixture.compactCalls,queries:window.progressFixture.queries}));
+   await page.getByRole('button',{name:'Alex Fixture',exact:true}).click();
+   await page.locator('.sp-intel-stat').first().getByText('12',{exact:true}).waitFor();
+   assert.deepEqual(await page.evaluate(()=>({calls:window.progressFixture.compactCalls,queries:window.progressFixture.queries})),before);
+   assert.deepEqual(await page.evaluate(()=>window.progressFixture.masteryIds??[]),[]);
+   await page.evaluate(()=>window.progressFixture.holdDetails());
+   await page.locator('[data-intel-tab="mastery"]').click();
+   await page.getByText('Loading Vocabulary progress…').waitFor();
+   await page.waitForFunction(()=>window.progressFixture.scopedMastery?.length===4);
+   assert.deepEqual(await page.evaluate(()=>window.progressFixture.masteryIds),['a']);
+   assert.ok(await page.evaluate(()=>window.progressFixture.scopedMastery.every(([,id])=>id==='a')));
+   // Switch before the slow request resolves: Alex's mastery cannot appear for Bela.
+   await page.locator('.sp-sidebar [data-action="sp-tab"][data-tab="students"]').click();
+   await page.getByRole('button',{name:'Bela Fixture',exact:true}).click();
+   await page.locator('.sp-intel-stat').first().getByText('24',{exact:true}).waitFor();
+   await page.evaluate(()=>window.progressFixture.releaseDetails());
+   await page.locator('[data-intel-tab="mastery"]').click();
+   await page.getByText('4/10',{exact:true}).waitFor();
+   assert.equal(await page.getByText('8/10',{exact:true}).count(),0);
+   assert.deepEqual(await page.evaluate(()=>window.progressFixture.masteryIds),['a','b']);
+   assert.equal(await page.evaluate(()=>window.progressFixture.compactCalls),before.calls);
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });

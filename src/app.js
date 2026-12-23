@@ -13,7 +13,7 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1-class-teacher-names-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1-server-summary-v1';
+import { loadStudentMasteryDetails, loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1-class-teacher-names-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1-server-summary-v1-individual-detail-v1';
 import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2-merit-dates-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
@@ -21,7 +21,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -79,10 +79,12 @@ export async function bootApp(clientOverride = null) {
   const progressCache = createReportingCache();
   const usageCache = createReportingCache();
   const detailCache = createReportingCache({maxEntries:2});
+  const masteryCache=createReportingCache({maxEntries:4});
+  const masteryPending=new Map();
   const intelligenceCache=new Map();
   const intelligencePending=new Map();
   let intelligenceGeneration=0;
-  const invalidateIntelligence=()=>{intelligenceGeneration++;intelligenceCache.clear();intelligencePending.clear();if(progressState)progressState={...progressState,studentIntelligence:null,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};};
+  const invalidateIntelligence=()=>{intelligenceGeneration++;intelligenceCache.clear();intelligencePending.clear();masteryCache.clear();masteryPending.clear();if(progressState)progressState={...progressState,studentIntelligence:null,studentMastery:null,intelHistoryLoaded:false,intelHistoryLoading:false,intelOffset:0};};
   const clearReportingData=()=>{usageStudentReturn=null;progressCache.clear();usageCache.clear();detailCache.clear();invalidateIntelligence();};
   // In-memory snapshots are tied to the current authorised reporting visit and scope.
   const reportFreshMs=30000;
@@ -240,7 +242,39 @@ export async function bootApp(clientOverride = null) {
     progressState={...progressState,intelHistoryLoaded:true,intelHistoryOpen:true,intelHistoryLoading:false,intelOffset:offset,studentIntelligence:{studentId,key,periodStart:progressState.period.start,periodEnd:progressState.period.end,scope:progressState.scope,data:{...progressState.studentIntelligence?.data,history:data.history,historyTotal:data.historyTotal}}};
     drawProgress();
   };
-  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {if(progressState.fromUsage&&progressState.studentId){const row=progressState.snapshot?.students?.find(s=>s.studentId===progressState.studentId);if(row)progressState.classId=row.classId;}renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();}} };
+  const masteryKey=()=>JSON.stringify([reportIdentity(),progressState?.studentId,progressState?.classId,progressState?.period?.asOf]);
+  const ensureStudentMastery=()=>{
+    if(!staffProgress()||!progressState?.studentId||!progressState.period||progressState.loading||
+      progressState.studentIntelTab!=='mastery'||!progressState.snapshot?.masteryDeferred)return;
+    const studentId=progressState.studentId,classId=progressState.classId,asOf=progressState.period.asOf;
+    if(!progressState.snapshot.students?.some(s=>s.studentId===studentId&&s.classId===classId))return;
+    const key=masteryKey();
+    if(progressState.studentMastery?.key===key||masteryPending.has(key))return;
+    const cached=masteryCache.get(key);
+    const context={key,studentId,classId,asOf,scope:progressState.scope};
+    const matches=()=>currentState.view==='student-progress'&&staffProgress()&&progressState?.studentId===studentId&&masteryKey()===key;
+    if(masteryCache.fresh(key)){
+      progressState={...progressState,studentMastery:{...context,data:cached.value}};
+      queueMicrotask(()=>{if(matches())drawProgress();});return;
+    }
+    const token=Symbol(key),generation=intelligenceGeneration;
+    masteryPending.set(key,token);
+    const started=performance.now();
+    const assignedActorId=progressState.scope==='all'?null:currentState.profile.id;
+    masteryCache.load(key,()=>loadStudentMasteryDetails(client,{studentId,classId,asOf,assignedActorId}))
+      .then(data=>{
+        if(generation!==intelligenceGeneration||!matches())return;
+        progressState={...progressState,studentMastery:{...context,data}};drawProgress();
+        performance.measure('reporting-student-mastery',{start:started,end:performance.now()});
+      }).catch(error=>{
+        if(generation!==intelligenceGeneration||!matches())return;
+        if(error?.code==='42501'){
+          clearReportingData();progressState={...progressState,snapshot:null,snapshotKey:null,error:'Student reporting access is unavailable. Refresh to retry.'};
+        }else progressState={...progressState,studentMastery:{...context,error:true}};
+        drawProgress();
+      }).finally(()=>{if(masteryPending.get(key)===token)masteryPending.delete(key);});
+  };
+  const drawProgress = options => { if (currentState.view === 'student-progress' && staffProgress() && progressState) {if(usageSection())drawUsage();else {if(progressState.fromUsage&&progressState.studentId){const row=progressState.snapshot?.students?.find(s=>s.studentId===progressState.studentId);if(row)progressState.classId=row.classId;}renderedReports.delete('classes');renderStudentProgress(root,progressState,options);ensureIntelligence();ensureStudentMastery();}} };
   const loadProgress = async ({reuse=false,retainCurrent=false}={}) => {
     if (!staffProgress() || !progressState) return;
     if(usageSection())return loadUsage({reuse});
@@ -254,10 +288,8 @@ export async function bootApp(clientOverride = null) {
     const scope=currentState.profile.role==='admin'&&progressState.scope==='all'?'all':'mine';
     const periodKey=JSON.stringify([progressState.kind,progressState.kind==='custom'?progressState.from:null,progressState.kind==='custom'?progressState.to:null,schoolDay(period.asOf),scope]);
     const identity=reportIdentity();
-    const wantDetail=Boolean(progressState.studentId);
     const overviewKey=JSON.stringify([identity,periodKey,'overview']);
-    const overviewCached=progressCache.get(overviewKey);
-    const key=wantDetail&&(!overviewCached||overviewCached.value.snapshot?.masteryDeferred)?JSON.stringify([identity,periodKey,'detail']):overviewKey;
+    const key=overviewKey;
     const cached=progressCache.get(key);
     const currentSnapshot=retainCurrent&&progressState.snapshotKey===periodKey?progressState.snapshot:null;
     const retained=currentSnapshot??cached?.value.snapshot??null;
@@ -270,7 +302,7 @@ export async function bootApp(clientOverride = null) {
     if(fresh){reportPaint('overview-cache-hit',start);return;}
     try {
       const result=await progressCache.load(key,async publish=>{
-        const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,deferMastery:!wantDetail,
+        const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,deferMastery:true,
           measure:(stage,work)=>{
             const start=performance.now();
             const finish=()=>performance.measure('reporting-overview-'+stage,{start,end:performance.now()});
@@ -993,6 +1025,7 @@ export async function bootApp(clientOverride = null) {
       if (action==='sp-overview-day') {progressState={...progressState,overviewDay:target.dataset.day};drawProgress();return;}
       if (['sp-insight-time','sp-insight-inactive','sp-insight-practice','sp-insight-completed','sp-insight-awarded','sp-clear-inactive'].includes(action)) {progressState={...progressState,tab:'students',search:'',studentRowLimit:10,meritsOnly:false,inactiveOnly:action==='sp-insight-inactive',practiceOnly:action==='sp-insight-practice',sort:({'sp-insight-time':'time','sp-insight-completed':'completed','sp-insight-awarded':'awarded','sp-insight-practice':'days'})[action]??'name'};drawProgress();return;}
       if (action==='sp-toggle-merits') {progressState={...progressState,studentRowLimit:10,inactiveOnly:false,practiceOnly:false,meritsOnly:!progressState.meritsOnly};drawProgress();return;}
+      if(action==='sp-mastery-retry'){progressState={...progressState,studentMastery:null};drawProgress();return;}
       if(action==='sp-intel-tab'&&['overview','performance','trouble','mastery','homework'].includes(target.dataset.intelTab)){progressState={...progressState,studentIntelTab:target.dataset.intelTab};drawProgress();return;}
       if(action==='sp-intel-trend'){progressState={...progressState,intelTrend:target.dataset.trend};drawProgress();return;}
       if(action==='sp-intel-recommend'){
@@ -1025,7 +1058,7 @@ export async function bootApp(clientOverride = null) {
       if(action==='sp-intel-page'){await loadIntelligenceHistory(Math.max(0,(progressState.intelOffset??0)+20*Number(target.dataset.direction||0)));return;}
       if (action==='sp-student-back') {progressState={...progressState,studentId:null,fullVocabulary:false};drawProgress();return;}
       if (action==='sp-student' || action==='sp-full-student') {const id=target.dataset.studentId;if(!progressState.snapshot?.students?.some(s=>s.studentId===id && s.classId===progressState.classId))return;
-        if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null,studentIntelTab:'overview',intelUnit:'all',intelPathway:'all',intelHistoryLoaded:false,intelHistoryOpen:false,intelHistoryLoading:false,intelOffset:0};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});if(progressState.snapshot?.masteryDeferred)await loadProgress({reuse:true,retainCurrent:true});return;}
+        if(action==='sp-student'){progressState={...progressState,studentId:id,fullVocabulary:false,vocabUnit:null,studentIntelTab:'overview',intelUnit:'all',intelPathway:'all',intelHistoryLoaded:false,intelHistoryOpen:false,intelHistoryLoading:false,intelOffset:0};drawProgress();root.querySelector('.sp-shell')?.scrollIntoView({block:'start'});return;}
         progressState={...progressState,studentId:id,fullVocabulary:!progressState.fullVocabulary};drawProgress();if(progressState.fullVocabulary){const record=root.querySelector('#sp-full-record');record?.focus?.({preventScroll:true});record?.scrollIntoView({block:'start'});}return;}
       return;
     }

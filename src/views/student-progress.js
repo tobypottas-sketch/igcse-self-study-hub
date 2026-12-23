@@ -246,13 +246,17 @@ function currentStudentIntelligence(s,state){
  return s&&state.period&&state.studentIntelligence?.studentId===s.studentId&&state.studentIntelligence.periodStart===state.period.start&&state.studentIntelligence.periodEnd===state.period.end&&state.studentIntelligence.scope===state.scope?state.studentIntelligence.data:null;
 }
 function studentDetail(s,state) {
+ const detail=state.studentMastery;
+ const matching=detail?.studentId===s.studentId&&detail.classId===s.classId&&detail.scope===state.scope&&detail.asOf===state.period?.asOf;
+ const failed=matching&&detail.error;
+ if(matching&&detail.data)s={...s,...detail.data};
  const units=s.unitPathways;
  const checks=(s.unitChecks??[]).map(c=>'<div class="sp-check-row"><strong>Unit '+h(c.unitNumber)+'</strong><div>'+progressBar(c.latestScore,10,'Latest Unit Check')+'<small>'+h(c.attemptsUsed)+' / 3 attempts · Best '+h(c.bestScore)+'/10</small></div><b>'+h(c.latestScore)+'/10</b></div>').join('');
  const unitOptions=[...new Map([...(state.snapshot?.vocabUnits??[]),...(units??[])].map(u=>[u.unitNumber,u])).values()].sort((a,b)=>a.unitNumber-b.unitNumber);
  const selectedUnit=unitOptions.some(u=>String(u.unitNumber)===String(state.vocabUnit))?String(state.vocabUnit):String((s.missionHistory??[]).slice().sort((a,b)=>new Date(b.completedAt??0)-new Date(a.completedAt??0)).find(m=>unitOptions.some(o=>o.unitNumber===m.unitNumber))?.unitNumber??(units??[]).find(u=>unitOptions.some(o=>o.unitNumber===u.unitNumber))?.unitNumber??unitOptions[0]?.unitNumber??'');
  const unitSelector='<label class="sp-unit-selector">Unit <select data-sp-vocab-unit aria-label="Vocabulary unit" '+(!unitOptions.length?'disabled':'')+'>'+(!unitOptions.length?'<option value="">No units available</option>':'')+unitOptions.map(u=>'<option value="'+u.unitNumber+'" '+(String(u.unitNumber)===String(selectedUnit)?'selected':'')+'>Unit '+h(u.unitNumber)+(u.unitTitle?' · '+h(u.unitTitle):'')+'</option>').join('')+'</select></label>';
  const filtered=(units??[]).filter(u=>String(u.unitNumber)===selectedUnit).slice(0,1);
- const progress=units==null?'<p role="status">Loading Vocabulary progress…</p>':!filtered.length?'<p class="sp-muted">No contextual Vocabulary progress recorded for this selection.</p>':filtered.map(u=>unitProgress(u,s.missionHistory)).join('');
+ const progress=failed?'<p role="alert">Vocabulary progress is unavailable.</p>'+button('sp-mastery-retry','Try again'):units==null?'<p role="status">Loading Vocabulary progress…</p>':!filtered.length?'<p class="sp-muted">No contextual Vocabulary progress recorded for this selection.</p>':filtered.map(u=>unitProgress(u,s.missionHistory)).join('');
  const tab=state.studentIntelTab??'overview';
  const tabs=[['overview','Overview','◫'],['performance','Performance','▥'],['trouble','Trouble spots','◎'],['mastery','Mastery','◇'],['homework','Homework','✓']];
  const nav='<nav class="sp-individual-tabs" aria-label="Individual student sections">'+tabs.map(([key,label,icon])=>'<button type="button" class="sp-button" data-action="sp-intel-tab" data-intel-tab="'+key+'" aria-pressed="'+(tab===key)+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'</nav>';

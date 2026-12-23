@@ -134,3 +134,35 @@ test('personal feed with no class assignments never falls back to school-wide ro
  const client={from(){throw Error('Do not fall back');},async rpc(name){return name==='teacher_progress_summary'?{error:{code:'42501'}}:{data:null};}};
  await assert.rejects(loadTeacherActivityData(client,{selectedPeriod:{start:0,end:1000,asOf:999},useEvidenceRpc:true,deferMastery:true,onUsageReady:()=>{}}),{code:'42501'});
  });
+
+test('individual mastery reads only selected learner and retains lifetime unit checks', async()=>{
+ const {loadStudentMasteryDetails}=await import('../src/admin/activity-data.js');
+ const calls=[];
+ const client={
+  rpc(name,args){
+   assert.equal(name,'teacher_activity_rows');assert.equal(args.p_assigned_only,true);
+   assert.deepEqual(args.p_types,['student','unit_check']);
+   return {in(){return this;},eq(key,value){assert.equal(key,'payload->>student_id');assert.equal(value,'a');return this;},order(){return this;},
+    async range(){return {data:[{record_type:'student',payload:{student_id:'a',class_id:'c'}},{record_type:'unit_check',payload:{student_id:'a',unit_number:1,form_id:'A',attempt_number:1,score:8,max_score:10,completed_at:'2026-12-01T00:00:00Z'}}],count:2,error:null};}};
+  },
+  from(table){
+   const filters={};const q={select(){return q;},eq(k,v){filters[k]=v;return q;},order(){return q;},async range(){
+    calls.push([table,{...filters}]);
+    if(table==='vocabulary_missions')return {data:[{student_id:'a',unit_number:1,pathway_id:'meaning',outcome:'passed',completed_at:'2026-12-01T00:00:00Z'}],count:1,error:null};
+    return {data:[],count:0,error:null};
+   }};return q;
+  }
+ };
+ const result=await loadStudentMasteryDetails(client,{studentId:'a',classId:'c',assignedActorId:'teacher',asOf:Date.parse('2026-12-23')});
+ assert.equal(result.unitChecks[0].latestScore,8);
+ assert.equal(result.missionHistory[0].completedAt,'2026-12-01T00:00:00Z');
+ assert.deepEqual(result.unitPathways,[]);
+ for(const [table,filters] of calls.filter(([t])=>['vocabulary_global_mastery','vocabulary_unit_mastery','vocabulary_missions','vocabulary_verified_adaptive_evidence'].includes(t)))assert.equal(filters.student_id,'a',table);
+ assert.equal(calls.some(([t])=>['activity_events','classes','profiles'].includes(t)),false);
+});
+
+test('individual mastery fails closed when selected class is no longer authorised', async()=>{
+ const {loadStudentMasteryDetails}=await import('../src/admin/activity-data.js');
+ const client={rpc(){return {in(){return this;},eq(){return this;},order(){return this;},async range(){return {data:[{record_type:'student',payload:{student_id:'a',class_id:'other'}}],count:1};}};},from(){assert.fail('must not request detail without authorised membership');}};
+ await assert.rejects(loadStudentMasteryDetails(client,{studentId:'a',classId:'c',assignedActorId:'teacher',asOf:Date.now()}),{code:'42501'});
+});
