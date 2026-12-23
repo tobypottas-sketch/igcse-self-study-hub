@@ -113,7 +113,7 @@ const assessmentAndReviewOffStartup = [
   // These are reached only from the lazy assessment/homework workspace or standalone studio entry.
   'src/assessment/impact-evidence.js', 'src/email-writing/router.js', 'src/homework/studio-assignment.js',
   'src/homework/writing.js', 'src/tracking/essay-writing-wrapper.js', 'src/writing/first-draft-evidence.js',
-  'src/assessment/student-view.js', 'src/assessment/teacher-view.js',
+  'src/assessment/student-view.js', 'src/assessment/teacher-view.js', 'src/assessment/writing-sandbox.js',
   'src/reporting/vocabulary-retention-report.js', 'src/vocabulary/daily-review-session.js',
   'src/vocabulary/daily-review-view.js', 'src/vocabulary/ngsl-teacher-results.js', 'src/vocabulary/ngsl-teacher-report-polished.js'
 ];
