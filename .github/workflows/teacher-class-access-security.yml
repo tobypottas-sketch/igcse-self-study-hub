@@ -9,7 +9,7 @@ on:
       - "tests/student-intelligence.test.js"
       - "scripts/test-student-progress-db.mjs"
       - "scripts/test-student-progress-summary.mjs"
-      - "supabase/sql/teacher-progress-aggregation-candidate.sql"
+      - "supabase/migrations/20261223065303_teacher_progress_summary.sql"
       - "scripts/test-vocabulary-reporting-summary.mjs"
       - "supabase/migrations/*_vocabulary_usage_summary.sql"
       - "supabase/migrations/*_teacher_progress_evidence.sql"

@@ -36,7 +36,7 @@ try{
  await db.query('insert into vocabulary_missions values($1,$2,$3)',[mission.id,learner,mission.occurredAt]);await db.query('insert into student_writing_submissions values($1,$2,$3,$4)',[submission.id,learner,submission.appKey,submission.occurredAt]);
  const check={studentId:learner,unitNumber:1,attemptNumber:1,score:6,maxScore:10,completedAt:'2026-12-13T00:00:00Z'};
  await db.query('insert into vocabulary_unit_check_attempts values($1,$2,$3,$4,$5,$6,$7)',[uid(502),learner,check.unitNumber,check.attemptNumber,check.score,check.maxScore,check.completedAt]);
- await db.exec(await readFile(new URL('../supabase/sql/teacher-progress-aggregation-candidate.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261223065303_teacher_progress_summary.sql',import.meta.url),'utf8'));
  const result=await request(teacher);assert.deepEqual(result.roster.map(r=>r.id),[learner,empty]);assert.deepEqual(result.classes.map(c=>c.classId),[c1,c3]);assert.equal(result.roster[0].studentNumber,'123');assert.deepEqual(result.classes[0].teacherNames,['teacher']);assert.equal(result.vocabUnits.length,1);
  const students=result.roster.map(s=>({...s,startedAt:started}));
  const legacy=buildActivityDashboard({students,activity:[...rows,mission,submission],unitChecks:[check],selectedPeriod:period,detailsPending:true});
