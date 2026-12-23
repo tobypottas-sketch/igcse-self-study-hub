@@ -6,7 +6,7 @@ import { buildMeritStatus, loadStaffNumberedMerits } from '../vocabulary/merits.
 
 import { loadLifetimePractice } from '../reporting/lifetime-practice.js?v=last-practice-v1';
 import { fetchClassSummary, validateClassSummary, loadClassSummary, loadClassEvidence, loadReportingCatalogue } from '../reporting/activity-queries.js?v=adaptive-v3-2c-v1-reporting-architecture-v1-cold-v1-server-summary-v1';
-import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1';
+import { loadOverviewCoverage, loadOverviewCatalogueRevision, fetchOverviewRowsForIds } from '../reporting/overview-coverage.js?v=cold-v1-mastery-parallel-v1';
 import { reportingPeriod } from '../reporting/periods.js';
 import { reportUnitPathways, summarizeUnitChecks } from '../reporting/vocabulary.js?v=adaptive-v3-2c-v1-merit-integrity-v1-numbered-merits-v2';
 import { loadReportingCoverage } from '../reporting/pathway-coverage.js?v=adaptive-v3-2c-v1';
@@ -128,29 +128,38 @@ export async function loadStudentMasteryDetails(client,{studentId,classId,assign
   }
   const read=(table,columns,order,extra=q=>q)=>fetchAllRows(()=>extra(client.from(table)
     .select(columns,{count:'exact'}).eq('student_id',studentId)).order(order),{label:table});
-  const revisionRequest=loadOverviewCatalogueRevision(client);
-  const [globalRows,unitRows,missions,adaptive,revision,occurrences]=await Promise.all([
+  // Catalogue revision, compact published coverage and occurrence metadata
+  // are independent reads. Validate the revision before accepting any snapshot.
+  // Begin catalogue validation while the selected learner's evidence transfers.
+  const catalogueRequest=Promise.all([
+    measure('mastery-catalogue-revision',()=>loadOverviewCatalogueRevision(client)),
+    measure('mastery-catalogue-occurrences',()=>fetchAllRows(()=>client.from('vocabulary_unit_occurrences')
+      .select('occurrence_id,vocabulary_id,unit_number,unit_title,set_number,position_in_unit,sense_id',{count:'exact'})
+      .eq('status','live').eq('active',true).order('occurrence_id'),{label:'published vocabulary occurrences'})),
+    measure('mastery-coverage-snapshot',()=>client.from('merit_catalogue_snapshot')
+      .select('revision,version,coverage').range(0,0))
+  ]).then(async ([revision,occurrences,snapshot])=>({
+    occurrences,coverage:await loadOverviewCoverage(client,occurrences,revision,measure,snapshot)
+  }));
+  const adaptiveRequest=measure('mastery-adaptive',()=>read('vocabulary_verified_adaptive_evidence','student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot','pathway_id',q=>q.eq('unit_number',4).order('set_number')).catch(e=>{
+    if(['PGRST205','42P01'].includes(e?.code))return [];throw e;
+  })).then(async adaptive=>{
+    if(adaptive.some(r=>r.student_id!==studentId))throw Object.assign(Error('Unexpected student scope.'),{code:'42501'});
+    if(!adaptive.length)return [];
+    const members=await measure('mastery-adaptive-membership',()=>fetchAllRows(()=>client.from('vocabulary_set_members')
+      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'}).eq('unit_number',4)
+      .order('pathway_id').order('set_number').order('occurrence_id'),{label:'published adaptive membership'}));
+    return filterCurrentVerifiedAdaptiveEvidence(adaptive,members);
+  });
+  const [globalRows,unitRows,missions,{occurrences,coverage},verified]=await Promise.all([
     measure('mastery-global',()=>read('vocabulary_global_mastery','student_id,vocabulary_id,status,strand_evidence,recent_error_pattern,updated_at','vocabulary_id')),
     measure('mastery-unit',()=>read('vocabulary_unit_mastery','student_id,occurrence_id,status,contextual_evidence,recent_error_pattern,updated_at','occurrence_id')),
     measure('mastery-missions',()=>read('vocabulary_missions','student_id,unit_number,pathway_id,outcome,completed_at,mission_id','mission_id')),
-    measure('mastery-adaptive',()=>read('vocabulary_verified_adaptive_evidence','student_id,unit_number,pathway_id,set_number,route_version,classification,verified_at,challenge_id,membership_snapshot','pathway_id',q=>q.eq('unit_number',4).order('set_number')).catch(e=>{
-      if(['PGRST205','42P01'].includes(e?.code))return [];throw e;
-    })),
-    revisionRequest,
-    revisionRequest.then(()=>fetchAllRows(()=>client.from('vocabulary_unit_occurrences')
-      .select('occurrence_id,vocabulary_id,unit_number,unit_title,set_number,position_in_unit,sense_id',{count:'exact'})
-      .eq('status','live').eq('active',true).order('occurrence_id'),{label:'published vocabulary occurrences'}))
+    catalogueRequest,adaptiveRequest
   ]);
   // Reject an unexpected response rather than including another learner.
-  if([globalRows,unitRows,missions,adaptive].some(rows=>rows.some(r=>r.student_id!==studentId)))
+  if([globalRows,unitRows,missions].some(rows=>rows.some(r=>r.student_id!==studentId)))
     throw Object.assign(Error('Unexpected student scope.'),{code:'42501'});
-  const [coverage,verified]=await Promise.all([
-    loadOverviewCoverage(client,occurrences,revision,measure),
-    adaptive.length?fetchAllRows(()=>client.from('vocabulary_set_members')
-      .select('unit_number,pathway_id,set_number,occurrence_id',{count:'exact'}).eq('unit_number',4)
-      .order('pathway_id').order('set_number').order('occurrence_id'),{label:'published adaptive membership'})
-      .then(members=>filterCurrentVerifiedAdaptiveEvidence(adaptive,members)):Promise.resolve([])
-  ]);
   return {
     unitPathways:reportUnitPathways(occurrences.map(r=>({occurrenceId:r.occurrence_id,vocabularyId:r.vocabulary_id,unitNumber:Number(r.unit_number),unitTitle:r.unit_title})),
       unitRows.map(r=>({occurrenceId:r.occurrence_id,status:r.status,contextualEvidence:r.contextual_evidence??{},recentErrorPattern:r.recent_error_pattern,updatedAt:r.updated_at})),

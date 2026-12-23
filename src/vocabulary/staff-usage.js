@@ -19,11 +19,11 @@ function scopeClassRows(classes,memberships,teacherAssignments,profile) {
   const allowed=new Set(teacherAssignments.filter(row=>row.teacher_id===profile.id).map(row=>row.class_id));
   return classes.filter(row=>allowed.has(row.id));
 }
-export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine',days=0,now=new Date()}={}) {
+export async function loadVocabularyStaffUsage(client,profile,{scope=profile?.role==='admin'?'all':'mine',days=0,now=new Date(),summaryResult}={}) {
   if(!client || !profile?.id || profile.active===false || profile.must_change_password || !['teacher','admin'].includes(profile.role))throw Error('Staff authorisation required.');
   const all=profile.role==='admin'&&scope==='all';
   if(typeof client.rpc==='function'){
-    const {data,error}=await client.rpc('vocabulary_usage_summary',{p_assigned_only:!all,p_as_of:new Date(now).toISOString()});
+    const {data,error}=summaryResult??await client.rpc('vocabulary_usage_summary',{p_assigned_only:!all,p_as_of:new Date(now).toISOString()});
     if(!error){
       if(!data || !Array.isArray(data.totals) || !Array.isArray(data.daily))throw Error('Invalid vocabulary reporting summary.');
       return data;

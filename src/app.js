@@ -13,7 +13,7 @@ import { getSupabaseClient } from './supabase.js';
 import { createStudentAccount, createTeacherAccount, resetAccountPassword, setAccountActive, deleteAccount } from './admin/accounts.js';
 import { createClass, renameClass, assignTeacherToClass, unassignTeacherFromClass, transferStudent, retireClass } from './admin/classes.js';
 import { loadAdminData } from './admin/data.js';
-import { loadStudentMasteryDetails, loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1-class-teacher-names-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1-server-summary-v1-individual-detail-v1';
+import { loadStudentMasteryDetails, loadTeacherActivityData, markMeritAwarded, markMeritsAwardedBatch, shouldUsePreviewFixture } from './admin/activity-data.js?v=merit-notification-revision-v1-merit-integrity-v1-scope-v1-timeout-v1-reporting-architecture-v1-cold-v1-class-teacher-names-v1-numbered-merits-v2-last-practice-v1-individual-analytics-v1-merit-dates-v1-server-summary-v1-individual-detail-v1-mastery-usage-v1';
 import { refreshFastMeritSnapshot } from './admin/fast-merit-snapshot.js?v=merit-notification-revision-v1-merit-integrity-v1-numbered-merits-v2-merit-dates-v1';
 import { applyActivityListFilters, newActivityListState } from './admin/activity-list-ui.js?v=focused-v1';
 import { parseStudentCsv, validateStudentImport, bulkProvisionStudents } from './admin/import.js';
@@ -94,7 +94,27 @@ export async function bootApp(clientOverride = null) {
       if(generation===progressGeneration)performance.measure('reporting-'+name,{start,end:performance.now()});
     }));
   };
-  let usageStylePromise=null;
+  let usageStylePromise=null,usageModulePromise=null;
+  const measureReportingStage=(name,work)=>{
+    const started=performance.now();
+    return Promise.resolve().then(work).finally(()=>performance.measure('reporting-'+name,{start:started,end:performance.now()}));
+  };
+  const prepareUsageModule=()=>usageModulePromise??=measureReportingStage('usage-module',()=>import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1-calendar-v1-parallel-v1'))
+    .catch(error=>{usageModulePromise=null;throw error;});
+  // Only warm static assets after the authorised class report has painted.
+  // Never fetch learner data before the user opens Vocabulary Usage.
+  const warmUsageAssets=()=>{
+    const warm=()=>{
+      if(currentState.view!=='student-progress'||!staffProgress()||usageSection())return;
+      prepareUsageModule().catch(()=>{});
+      if(!document.querySelector('link[data-sp-usage-preload],link[data-sp-usage-style]')){
+        const link=document.createElement('link');
+        link.rel='preload';link.as='style';link.href=new URL('../vocabulary-staff-usage.css',import.meta.url).href;
+        link.dataset.spUsagePreload='true';document.head.append(link);
+      }
+    };
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(warm);else setTimeout(warm,0);}));
+  };
   // Detached DOM preserves controls and avoids duplicate IDs or hidden selectors.
   const renderedReports=new Map();
   const clearRenderedReports=()=>renderedReports.clear();
@@ -160,8 +180,12 @@ export async function bootApp(clientOverride = null) {
     const valid=()=>generation===progressGeneration&&currentState.view==='student-progress'&&staffProgress()&&reportIdentity()===identity&&usageSection();
     try{
       const data=await usageCache.load(key,async()=>{
-        const moduleRequest=import('./vocabulary/staff-usage.js?v=unified-reporting-v1-window-v1-spotlight-v1-architecture-v1-calendar-v1');
-        const styleRequest=usageStylePromise??=new Promise((resolve,reject)=>{
+        const now=new Date();
+        // Initiate the authorised RPC independently of lazy JS/CSS. No serial
+        // wait for the renderer's module graph before the network request.
+        const summaryRequest=typeof client.rpc==='function'?measureReportingStage('usage-rpc',()=>client.rpc('vocabulary_usage_summary',{p_assigned_only:scope!=='all',p_as_of:now.toISOString()})):Promise.resolve(undefined);
+        const moduleRequest=prepareUsageModule();
+        const styleRequest=usageStylePromise??=measureReportingStage('usage-style',()=>new Promise((resolve,reject)=>{
           const existing=document.querySelector('link[data-sp-usage-style]');
           if(existing?.sheet){resolve();return;}
           const link=existing??document.createElement('link');
@@ -170,12 +194,10 @@ export async function bootApp(clientOverride = null) {
           link.addEventListener('load',resolve,{once:true});
           link.addEventListener('error',()=>{link.remove();reject(Error('Usage stylesheet unavailable'));},{once:true});
           if(!existing)document.head.append(link);
-        }).catch(error=>{usageStylePromise=null;throw error;});
-        const [summary]=await Promise.all([moduleRequest.then(module=>{
-          usageModule=module;
-          return module.loadVocabularyStaffUsage(client,profile,{scope,days});
-        }),styleRequest]);
-        return summary;
+        })).catch(error=>{usageStylePromise=null;throw error;});
+        const [module,summaryResult]=await Promise.all([moduleRequest,summaryRequest,styleRequest]);
+        usageModule=module;
+        return module.loadVocabularyStaffUsage(client,profile,{scope,days,now,summaryResult});
       });
       if(!valid())return;
       progressState={...progressState,usageData:data,usageSavedAt:usageCache.get(key)?.savedAt,usageLoading:false,usageClassId:data.classes.some(c=>c.id===progressState.usageClassId)?progressState.usageClassId:'all'};drawUsage();reportPaint('usage-ready',start);
@@ -261,11 +283,11 @@ export async function bootApp(clientOverride = null) {
     masteryPending.set(key,token);
     const started=performance.now();
     const assignedActorId=progressState.scope==='all'?null:currentState.profile.id;
-    masteryCache.load(key,()=>loadStudentMasteryDetails(client,{studentId,classId,asOf,assignedActorId}))
+    masteryCache.load(key,()=>loadStudentMasteryDetails(client,{studentId,classId,asOf,assignedActorId,measure:(stage,work)=>measureReportingStage(stage,work)}))
       .then(data=>{
         if(generation!==intelligenceGeneration||!matches())return;
         progressState={...progressState,studentMastery:{...context,data}};drawProgress();
-        performance.measure('reporting-student-mastery',{start:started,end:performance.now()});
+        reportPaint('student-mastery',started);
       }).catch(error=>{
         if(generation!==intelligenceGeneration||!matches())return;
         if(error?.code==='42501'){
@@ -299,7 +321,7 @@ export async function bootApp(clientOverride = null) {
     progressState={...progressState,period:keepVisible?progressState.period:cached?.value.period??period,snapshot:retained,snapshotKey:retained?periodKey:null,snapshotSavedAt:cached?.savedAt,loading:!fresh,refreshing:!fresh&&Boolean(retained),error:null,awaitingDates:false};
     // Ordinary merit reconciliation must not replace an authorised student page with a loading overview.
     if(!keepVisible)drawProgress();
-    if(fresh){reportPaint('overview-cache-hit',start);return;}
+    if(fresh){reportPaint('overview-cache-hit',start);warmUsageAssets();return;}
     try {
       const result=await progressCache.load(key,async publish=>{
         const snapshot=await loadTeacherActivityData(client,{now:new Date(period.asOf),selectedPeriod:period,assignedActorId:scope==='mine'?actor:null,useEvidenceRpc:true,deferMastery:true,
@@ -325,7 +347,7 @@ export async function bootApp(clientOverride = null) {
         reportPaint(partial.snapshot.rosterPendingAnalytics?'roster-ready':'overview-usage-ready',start);
       });
       if(!isCurrent()||!result)return;
-      progressState={...progressState,...result,snapshotKey:periodKey,snapshotSavedAt:progressCache.get(key)?.savedAt,refreshing:false,loading:false}; drawProgress();reportPaint('overview-ready',start);
+      progressState={...progressState,...result,snapshotKey:periodKey,snapshotSavedAt:progressCache.get(key)?.savedAt,refreshing:false,loading:false}; drawProgress();reportPaint('overview-ready',start);warmUsageAssets();
     } catch(error) {
       if(!isCurrent())return;
       // Fail closed on any access error, and never present stale data as refreshed.

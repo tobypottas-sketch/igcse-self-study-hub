@@ -48,6 +48,7 @@ try {
   `);
   await db.exec(migration);
   await db.exec(await readFile(new URL('../supabase/migrations/20261210143000_vocabulary_usage_china_calendar.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261223103838_vocabulary_usage_summary.sql',import.meta.url),'utf8'));
   await db.exec(`
     alter table student_class_memberships add column id bigint generated always as identity;
     alter table student_class_memberships add column started_at timestamptz not null default '2026-01-01Z';

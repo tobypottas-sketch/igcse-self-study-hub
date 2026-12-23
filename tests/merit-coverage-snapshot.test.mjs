@@ -101,6 +101,18 @@ test('Class Overview reuses revision-matched coverage and batches the canonical 
   await loadOverviewCoverage(fast,catalogue.occurrences,'revision-2');
   assert.equal(fast.stats.requests,4);
   await assert.rejects(loadOverviewCoverage(clientFixture({published:true}),catalogue.occurrences,'old'),/changed/);
+  const parallel=clientFixture({published:true});
+  assert.deepEqual(await loadOverviewCoverage(parallel,catalogue.occurrences,'revision-1',(_,work)=>work(),{
+    data:[{revision:'revision-1',version:snapshot.version,coverage:snapshot.units}]
+  }),snapshot.units);
+  assert.equal(parallel.stats.requests,1,'prefetched current snapshot needs only final revision validation');
+  const stale=clientFixture();
+  const staleCoverage=structuredClone(snapshot.units);
+  staleCoverage[Object.keys(staleCoverage)[0]].meaning={available:false,occurrenceIds:[]};
+  assert.deepEqual(await loadOverviewCoverage(stale,catalogue.occurrences,'revision-1',(_,work)=>work(),{
+    data:[{revision:'old',version:snapshot.version,coverage:staleCoverage}]
+  }),before.value,'stale prefetched coverage must never determine mastery');
+
   const denied=clientFixture();denied.failItems();
   await assert.rejects(loadOverviewCoverage(denied,catalogue.occurrences,'revision-1'),{code:'57014'});
 });

@@ -40,7 +40,7 @@ export async function fetchOverviewRowsForIds(ids, makeQuery, options) {
   return rows;
 }
 
-export async function loadOverviewCoverage(client, occurrences, revision, measure = (_, work) => work()) {
+export async function loadOverviewCoverage(client, occurrences, revision, measure = (_, work) => work(), prefetchedSnapshot = null) {
   if (!occurrences.length) return {};
   const signature = JSON.stringify([revision, occurrences.map(row => [
     row.unit_number, row.occurrence_id, row.vocabulary_id, row.position_in_unit, row.set_number, row.sense_id
@@ -50,13 +50,13 @@ export async function loadOverviewCoverage(client, occurrences, revision, measur
 
   const result = (async () => {
     if (revision !== null) {
-      const { data, error } = await measure('coverage-snapshot', () => client.from('merit_catalogue_snapshot')
+      const { data, error } = prefetchedSnapshot ?? await measure('coverage-snapshot', () => client.from('merit_catalogue_snapshot')
         .select('version, coverage').eq('revision', revision).range(0, 0));
       if (error && !['PGRST205', '42P01'].includes(error.code)) {
         throw Object.assign(new Error('Unable to load published reporting coverage.'), { code:error.code });
       }
       const snapshot = {version:data?.[0]?.version,units:data?.[0]?.coverage};
-      if (validateMeritCoverageSnapshot(snapshot,occurrences)) {
+      if ((!prefetchedSnapshot || data?.[0]?.revision===revision) && validateMeritCoverageSnapshot(snapshot,occurrences)) {
         if (await publishedRevision(client) !== revision) {
           throw new Error('Vocabulary catalogue changed while reporting loaded. Refresh to retry.');
         }
