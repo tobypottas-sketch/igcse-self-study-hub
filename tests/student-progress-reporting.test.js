@@ -187,3 +187,27 @@ test('class evidence queries respect the custom range end and pass preview marke
 });
 
 test('individual usage reuses scoped deduplicated evidence and excludes previews, future and pre-enrolment rows',()=>{const student={id:'learner',displayName:'Fixture',classId:'new',startedAt:'2026-11-23T16:00:00Z'};const rows=[event('question_attempt',{id:'a',attemptId:'a'}),event('question_attempt',{id:'duplicate',attemptId:'a'}),event('question_attempt',{id:'b',preview:true}),event('question_attempt',{id:'c',classId:'old'}),event('question_attempt',{id:'d',occurredAt:'2026-11-23T15:59:59Z'}),event('question_attempt',{id:'e',occurredAt:'2026-11-23T16:30:01Z'}),event('active_time',{id:'t',activeSeconds:60}),event('exercise_result',{id:'completed'})].map(r=>({...r,studentId:'learner'}));const result=buildActivityDashboard({students:[student],activity:rows,selectedPeriod:period,detailsPending:true}).students[0];assert.equal(result.individualUsage.attempts,1);assert.equal(result.individualUsage.daily[0].day,'2026-11-24');assert.equal(result.individualUsage.daily[0].seconds,60);assert.equal(result.individualUsage.areas[0].attempts,1);assert.equal(buildActivityDashboard({students:[student],engagementAvailable:false,detailsPending:true,selectedPeriod:period}).students[0].individualUsage,null);});
+
+test('reporting pagination is bounded, ordered and complete across parallel pages', async () => {
+  const {fetchAllRows}=await import('../src/vocabulary/teacher-paging.js');
+  let active=0,peak=0,calls=0;
+  const rows=Array.from({length:19},(_,id)=>({id}));
+  const result=await fetchAllRows(()=>({async range(from,to){
+    calls++;active++;peak=Math.max(peak,active);
+    await new Promise(resolve=>setTimeout(resolve,from===3?8:1));
+    active--;return {data:rows.slice(from,to+1),count:rows.length};
+  }}),{pageSize:3,concurrency:4});
+  assert.deepEqual(result,rows);assert.equal(calls,7);assert.equal(peak,4);
+});
+test('parallel reporting pagination refuses inconsistent snapshots after retry', async () => {
+  const {fetchAllRows,IncompleteDataError}=await import('../src/vocabulary/teacher-paging.js');
+  await assert.rejects(fetchAllRows(()=>({async range(from,to){
+    return {data:Array.from({length:3},(_,i)=>({id:from+i})),count:from===0?9:10};
+  }}),{pageSize:3,concurrency:4}),IncompleteDataError);
+});
+test('parallel reporting pagination preserves permission failures', async () => {
+  const {fetchAllRows}=await import('../src/vocabulary/teacher-paging.js');
+  await assert.rejects(fetchAllRows(()=>({async range(from){
+    return from===0?{data:[1,2,3],count:6}:{error:{code:'42501'}};
+  }}),{pageSize:3,concurrency:4}),{code:'42501'});
+});
