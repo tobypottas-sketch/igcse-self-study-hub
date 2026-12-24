@@ -39,16 +39,16 @@ export function renderClassIntelligence(group,data){
 }
 
 // All controls operate on the authorised, in-memory report. No new requests or assignments.
-export function bindClassIntelligenceControls(root){
+export function handleClassIntelligenceControl(event){
  const updateSelection=priority=>{
   const selected=new Map();
   for(const input of priority.querySelectorAll('[data-class-evidence-selection]:checked'))selected.set(input.value,input.getAttribute('aria-label').slice(7));
   priority.querySelector('[data-ci-selection]').textContent=selected.size?selected.size+' selected: '+[...selected.values()].sort((a,b)=>a.localeCompare(b)).join(', '):'No students selected.';
   priority.querySelector('[data-ci-clear]').disabled=!selected.size;
  };
- root.addEventListener('change',event=>{
+ if(event.type==='change'){
   const target=event.target,panel=target?.closest?.('[data-class-intelligence]');
-  if(!panel)return;
+  if(!panel)return false;
   if(target.matches('[data-ci-filter]')){
    const value=key=>panel.querySelector('[data-ci-filter="'+key+'"]').value;
    let count=0;
@@ -61,13 +61,16 @@ export function bindClassIntelligenceControls(root){
    const priority=target.closest('.sp-ci-priority');
    for(const input of priority.querySelectorAll('[data-class-evidence-selection]'))if(input.value===target.value)input.checked=target.checked;
    updateSelection(priority);
-  }
- });
- root.addEventListener('click',event=>{
+  }else return false;
+  return true;
+ }
+ if(event.type==='click'){
   const clear=event.target?.closest?.('[data-ci-clear]');
-  if(!clear)return;
+  if(!clear)return false;
   const priority=clear.closest('.sp-ci-priority');
   for(const input of priority.querySelectorAll('[data-class-evidence-selection]'))input.checked=false;
   updateSelection(priority);
- });
+  return true;
+ }
+ return false;
 }

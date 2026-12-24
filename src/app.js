@@ -1,4 +1,4 @@
-import { classIntelligenceKey, renderClassIntelligence, bindClassIntelligenceControls } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1';
+import { classIntelligenceKey, renderClassIntelligence, handleClassIntelligenceControl } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1';
 import { buildClassOverview } from './reporting/student-progress-overview.js?v=class-teacher-names-v1';
 import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
 import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
@@ -908,8 +908,8 @@ export async function bootApp(clientOverride = null) {
     if (menu && !menu.contains(event.target)) menu.open = false;
   }, { capture: true });
 
-  bindClassIntelligenceControls(root);
   root.addEventListener('click', async (event) => {
+    if(handleClassIntelligenceControl(event))return;
     if(WRITING_RETENTION_UI_ENABLED&&event.target?.closest?.('[data-merit-bell]')&&['teacher','admin'].includes(currentState.profile?.role)){
       const dialog=root.querySelector('[data-merit-dialog]');
       void import('./writing/staff-notifications.js').then(({loadWritingNotifications})=>loadWritingNotifications(dialog,client)).catch(()=>{});
@@ -1437,6 +1437,7 @@ export async function bootApp(clientOverride = null) {
     if (event.target?.dataset?.activityFilter) applyActivityFilters(event.target);
   });
   root.addEventListener('change', async event => {
+    if(handleClassIntelligenceControl(event))return;
     if (currentState.view==='student-progress' && staffProgress() && progressState) {
       const target=event.target;
       if(usageSection()&&target?.matches?.('[data-action="staff-usage-select-class"]')){const value=target.value;if(value==='all'||progressState.usageData?.classes.some(c=>c.id===value)){progressState.usageClassId=value;progressState.usageStudentId=null;drawUsage();}return;}
