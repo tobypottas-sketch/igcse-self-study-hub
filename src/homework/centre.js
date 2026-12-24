@@ -217,9 +217,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     for(const c of classes){const grade=/^G(\d+)(?:\s|$)/i.exec(c.name)?.[1];const key=grade?'Grade '+grade:'Other classes';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(c);}
     const grouped=[...groups].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
     centre.classList.add('hw-centre--create');
-    content.innerHTML = `<header class="hw-hero hw-hero--create"><button class="button" data-hw-list>← Assignments</button>
-      <div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} Create homework</h1><p>${writingEnabled?'Set practice for your class in just a few steps.':'Set vocabulary practice for your class in just a few steps.'}</p></div>${artwork('create')}</header>
-      <form class="hw-form hw-composer">
+    content.innerHTML = `<header class="hw-hero hw-hero--create${targeted?' hw-hero--targeted':''}"><button class="button" data-hw-list>← Assignments</button>
+      <div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${targeted?'Prepare targeted homework':'Create homework'}</h1><p>${writingEnabled?'Set practice for your class in just a few steps.':'Set vocabulary practice for your class in just a few steps.'}</p></div>${artwork('create')}</header>
+      <form class="hw-form hw-composer${targeted?' hw-composer--targeted':''}">
         <section class="hw-form-panel" aria-labelledby="hw-assignment-details">${panelHeading('hw-assignment-details', 'list', 'Assignment details', 'details')}
         <label>Title<input name="title" required maxlength="120" placeholder="e.g. Unit 3 Vocabulary Practice"></label>
         <label>Instructions (optional)<textarea name="instructions" maxlength="4000" rows="3" placeholder="e.g. Review the vocabulary and complete the missions."></textarea></label></section>
@@ -230,7 +230,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         <label data-hw-vocab-field>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
         <label>Deadline (China time)<input type="datetime-local" name="due" required></label>
         </div><div data-hw-mastered-warning role="region" aria-label="Mastery review" hidden></div></section>
-        <section class="hw-form-panel" aria-labelledby="hw-audience">${panelHeading('hw-audience', 'people', 'Who is it for?', 'recipients')}
+        <section class="hw-form-panel" aria-labelledby="hw-audience">${panelHeading('hw-audience', 'people', targeted?'Students and vocabulary':'Who is it for?', 'recipients')}
         <fieldset class="hw-class-picker"><legend>Select classes</legend><div class="hw-class-toolbar"><strong data-hw-class-count role="status">0 classes selected</strong><div><button type="button" class="button" data-hw-select-all>Select all</button> <button type="button" class="button" data-hw-clear-all>Clear selection</button></div></div><div class="hw-class-groups" data-columns="${Math.max(1,Math.min(3,grouped.length))}">${grouped.length?Array.from({length:Math.min(3,grouped.length)},(_,column)=>`<div class="hw-grade-column">${grouped.map(([name,members],i)=>({name,members,i})).filter(({i})=>Math.min(i,2)===column).map(({name,members,i})=>`<section class="hw-class-group" aria-label="${h(name)}"><label class="hw-check hw-class-group-title"><input type="checkbox" data-hw-grade="${i}"> ${h(name)}</label><div class="hw-class-grid">${members.map(c=>`<label class="hw-check"><input type="checkbox" name="class" value="${h(c.id)}"> ${h(c.name)}</label>`).join('')}</div></section>`).join('')}</div>`).join(''):'<p>No authorised classes available.</p>'}</div><p data-hw-class-summary>Select at least one class.</p></fieldset>
         <fieldset class="hw-recipients"><legend>Recipients</legend><div class="hw-recipient-options">
           <label class="hw-check"><input type="radio" name="scope" value="class" checked> Entire class</label>
@@ -259,6 +259,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const total=counts.reduce((n,c)=>n+c.count,0);
       const label=total+' student'+(total===1?'':'s')+' selected';
       form.querySelector('[data-hw-student-count]').textContent=label;
+      if(targeted)form.querySelector('[data-hw-footer-count]').textContent=label+' · '+(classes.map(c=>c.name).join(' · ')||'No class selected');
       picker.querySelector('[data-hw-picker-count]').textContent=label;
       form.querySelector('[data-hw-student-summary]').textContent=targeted&&total
         ? classes.map(c=>c.name+': '+(rosters.get(c.id)??[]).filter(st=>selection.get(c.id)?.has(st.id)).map(st=>st.name).join(', ')).join(' · ')
@@ -415,12 +416,16 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.elements.target.value=String(targeted.missionTarget);
       if(targeted.targets.length){
         form.elements.target.closest('label').firstChild.textContent='Targeted rounds to complete';
-        const targets=document.createElement('fieldset');targets.className='hw-form-panel';
-        targets.innerHTML='<legend>Vocabulary targets</legend><p>Choose the exact words for each practice round.</p><div class="hw-class-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked> '+h(t.term)+'</label>').join('')+'</div>';
-        form.querySelector('.hw-recipients').before(targets);
+        const targets=document.createElement('fieldset');targets.className='hw-target-picker';
+        targets.innerHTML='<legend>Vocabulary targets <span data-hw-target-count role="status"></span></legend><div class="hw-target-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked> <span>'+h(t.term)+'</span></label>').join('')+'</div>';
+        const updateTargetCount=()=>{targets.querySelector('[data-hw-target-count]').textContent=targets.querySelectorAll('input:checked').length+' selected';};
+        targets.addEventListener('change',updateTargetCount);
+        form.querySelector('.hw-recipients').after(targets);
+        updateTargetCount();
       }
       form.elements.due.value='';
-      content.querySelector('.hw-hero-copy p').textContent='Review the recommended recipients and vocabulary, choose a deadline, then preview. Nothing is assigned until you confirm.';
+      content.querySelector('.hw-hero-copy p').textContent='Review the recommendations and set a deadline. Nothing is assigned until you confirm.';
+      form.querySelector('.hw-recipients').after(form.querySelector('[data-hw-mastered-warning]'));
       for(const el of form.querySelectorAll('.hw-class-picker,.hw-recipient-options')){el.hidden=true;el.style.display='none';}
       content.querySelector('[data-hw-list]').onclick=event=>confirmDiscard(event.currentTarget);
       const picked=inputs.find(i=>i.value===targeted.classId);
