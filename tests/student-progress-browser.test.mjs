@@ -82,6 +82,23 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
     },
     from(table){return query(table);},
     rpc(name, args){
+      if(name==='homework_catalogue')return Promise.resolve({data:[{unit_number:1,title:'Fixture unit',pathways:['paraphrasing','meaning']}],error:null});
+      if(name==='homework_classes')return Promise.resolve({data:args?.p_class?[{id:args.p_class,students:roster.filter(row=>row.payload.class_id===args.p_class).map(row=>({id:row.payload.student_id,name:row.payload.display_name}))}]:classes.map(c=>({id:c.id,name:c.class_name})),error:null});
+      if(name==='homework_mastered_students')return Promise.resolve({data:[],error:null});
+      if(name==='homework_writing_status')return Promise.resolve({data:false,error:null});
+      if(name==='homework_publish_intervention'){
+        window.progressFixture.targetedHomeworkArgs=args;
+        return Promise.resolve({data:'targeted-fixture',error:null});
+      }
+      if(name==='homework_read'&&args?.p_assignment==='targeted-fixture'){
+        const a=window.progressFixture.targetedHomeworkArgs;
+        const completed=window.progressFixture.targetedCompleted===true;
+        return Promise.resolve({data:[{id:'targeted-fixture',title:a.p_title,class_id:a.p_class,class_name:'Assigned class',unit_number:a.p_unit,pathway_id:a.p_pathway,mission_target:a.p_target,due_at:a.p_due,instructions:a.p_instructions,summary:{assigned:1,completed:completed?1:0,not_started:completed?0:1},students:[{student_id:'a',display_name:'Alex Fixture',status:completed?'completed':'not_started',mission_count:completed?a.p_target:0}]}],error:null});
+      }
+      if(name==='homework_intervention_read'){
+        const a=window.progressFixture.targetedHomeworkArgs;
+        return Promise.resolve({data:a?{id:'linked-fixture',context:{evidenceStart:a.p_start,evidenceEnd:a.p_end},outcomeStatus:'pending'}:null,error:null});
+      }
       if(name==='class_learning_intelligence'){
         window.progressFixture.classIntelCalls=(window.progressFixture.classIntelCalls??0)+1;
         const ids=roster.filter(row=>row.payload.class_id===args.p_class).map(row=>row.payload.student_id);
@@ -838,6 +855,50 @@ browserTest('class intelligence does not block class overview and rejects respon
    assert.ok(ticks.every((tick,i)=>i===0||tick.left>=ticks[i-1].right),'date ticks must not overlap');
    await chart.locator('[data-action="sp-overview-day"]').first().click();
    await page.locator('.sp-day-detail').waitFor();
+  }finally{await page.close();}
+ }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+browserTest('class priority handoff requires explicit confirmation and links only selected recipients',async()=>{
+ const {server,origin}=await serve(process.cwd());let browser;
+ try{
+  browser=await playwright.chromium.launch({executablePath});
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,false,true); export async function getSupabaseClient(){return client;}`}));
+   await page.goto(origin);
+   await page.getByRole('button',{name:'Student Progress',exact:true}).click();
+   await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
+   const priority=page.locator('.sp-ci-priority').filter({hasText:'Unit 1 · Paraphrasing'});
+   await priority.locator('summary').first().click();
+   await priority.locator('.sp-ci-group.is-foundation summary').click();
+   await priority.getByRole('checkbox',{name:'Select Alex Fixture'}).check();
+   await priority.getByRole('button',{name:'Prepare homework'}).click();
+   const form=page.locator('.hw-composer');
+   await form.waitFor();
+   await page.getByText('1 student selected',{exact:true}).first().waitFor();
+   assert.equal(await form.locator('[name="unit"]').inputValue(),'1');
+   assert.equal(await form.locator('[name="pathway"]').inputValue(),'paraphrasing');
+   assert.equal(await form.locator('[name="scope"][value="selected"]').isChecked(),true);
+   await form.locator('[name="due"]').fill('2099-12-30T12:00');
+   await form.getByRole('button',{name:'Preview'}).click();
+   await page.getByRole('heading',{name:'Unit 1 · Paraphrasing follow-up'}).waitFor();
+   assert.equal(await page.evaluate(()=>window.progressFixture.targetedHomeworkArgs??null),null);
+   const roster=page.locator('.hw-preview-roster');
+   await roster.locator('summary').click();
+   await roster.getByText('Alex Fixture').waitFor();
+   assert.equal(await roster.getByText('Bela Fixture').count(),0);
+   await page.getByRole('button',{name:'Publish targeted homework'}).click();
+   const linked=page.getByRole('region',{name:'Targeted intervention'});
+   await linked.waitFor();
+   const published=await page.evaluate(()=>window.progressFixture.targetedHomeworkArgs);
+   assert.deepEqual(published.p_students,['a']);
+   assert.equal(published.p_unit,1);
+   assert.equal(published.p_pathway,'paraphrasing');
+   await page.evaluate(()=>window.progressFixture.targetedCompleted=true);
+   await page.getByRole('button',{name:'Refresh data'}).click();
+   await linked.getByText('Pending comparable independent check',{exact:false}).waitFor();
+
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });

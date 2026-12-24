@@ -1,4 +1,4 @@
-import { classIntelligenceKey, renderClassIntelligence, handleClassIntelligenceControl } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1';
+import { classIntelligenceKey, renderClassIntelligence, handleClassIntelligenceControl } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1-phase3c-v1';
 import { buildClassOverview } from './reporting/student-progress-overview.js?v=class-teacher-names-v1';
 import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
 import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
@@ -23,7 +23,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1-phase3b-v1-ux-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1-phase3b-v1-ux-v1-phase3c-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -954,11 +954,30 @@ export async function bootApp(clientOverride = null) {
       }catch{renderError(root,'Assessment Centre unavailable. Return to the Hub and try again.');}
       return;
     }
-    if (action === 'homework-centre') {
+    if (['homework-centre','sp-ci-homework','sp-intel-homework'].includes(action)) {
       if (!['home','student-progress'].includes(currentState.view) || !currentState.profile?.active) return;
       const staff = staffProgress();
       if(currentState.view==='student-progress' && !staff)return;
       const focusAssignmentId = staff && currentState.view==='student-progress' ? target.dataset.homeworkId : null;
+      let interventionDraft=null;
+      if(action!=='homework-centre'){
+        if(!staff||currentState.view!=='student-progress'||usageSection()||!progressState||!target.isConnected)return;
+        const originalState=progressState, actor=currentState.profile.id;
+        const {classTargetedDraft,individualTargetedDraft}=await import('./reporting/targeted-practice.js?v=phase3c-v1');
+        if(progressState!==originalState||currentState.profile?.id!==actor||currentState.view!=='student-progress'||!staffProgress()||!target.isConnected)return;
+        if(action==='sp-ci-homework'){
+          const row=target.closest('.sp-ci-priority');
+          if(!row)return;
+          interventionDraft=classTargetedDraft(progressState,{unit:Number(row.dataset.ciUnit),pathway:row.dataset.ciPath,studentIds:[...row.querySelectorAll('[data-class-evidence-selection]:checked')].map(input=>input.value)});
+        }else{
+          const studentId=progressState.studentId;
+          if(!studentId||progressState.studentIntelligence?.key!==intelKey(studentId))return;
+          const {learningPriorities}=await import('./reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1-phase3c-v1');
+          if(progressState!==originalState||currentState.profile?.id!==actor||currentState.view!=='student-progress'||!staffProgress()||!target.isConnected)return;
+          interventionDraft=individualTargetedDraft(progressState,learningPriorities(progressState.studentIntelligence.data,progressState).find(p=>p.key===target.dataset.priorityKey));
+        }
+        if(!interventionDraft)return;
+      }
       if (!staff && currentState.profile.role !== 'student') return;
       stopMerits();
       clearStudentNotifications();
@@ -967,8 +986,8 @@ export async function bootApp(clientOverride = null) {
       mount.textContent = 'Loading homework…';
       root.replaceChildren(mount);
       try {
-        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1');
-        if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, onBack: renderCurrentState });
+        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1-phase3c-v1');
+        if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, interventionDraft, onBack: interventionDraft?()=>{currentState={...currentState,view:'student-progress'};drawProgress();}:renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
       }
@@ -1088,7 +1107,7 @@ export async function bootApp(clientOverride = null) {
       if(action==='sp-intel-recommend'){
         const studentId=progressState?.studentId,key=intelKey(studentId),actor=currentState.profile?.id;
         if(!studentId||!staffProgress()||progressState.studentIntelligence?.key!==key)return;
-        const {learningPriorities}=await import('./reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1');
+        const {learningPriorities}=await import('./reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1-phase3c-v1');
         const {buildVocabularyInterventionDraft,createLearningIntervention}=await import('./vocabulary/interventions.js');
         if(!staffProgress()||currentState.view!=='student-progress'||intelKey(studentId)!==key||progressState.studentId!==studentId||!target.isConnected)return;
         const priority=learningPriorities(progressState.studentIntelligence?.data,progressState).find(p=>p.key===target.dataset.priorityKey);
