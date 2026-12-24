@@ -1,4 +1,4 @@
-import { renderClassIntelligence } from '../reporting/class-intelligence.js?v=phase3b-v1';
+import { renderClassIntelligence } from '../reporting/class-intelligence.js?v=phase3b-v1-ux-v1';
 import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
@@ -39,7 +39,10 @@ function daily(group,period,selectedDay) {
   const step=Math.max(1,Math.ceil(peak/4));
   const max=step*4;
   const weekdays=new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'Asia/Shanghai'});
-  return '<div class="sp-chart" role="group" aria-label="'+attr(days.map(d=>displayDay(d.key,true)+': '+d.count+' learners').join('; '))+'"><div class="sp-plot" style="--days:'+days.length+'"><div class="sp-axis">'+[4,3,2,1,0].map(n=>'<span>'+n*step+'</span>').join('')+'</div><div class="sp-plot-body"><div class="sp-gridlines" aria-hidden="true">'+[0,1,2,3,4].map(()=>'<i></i>').join('')+'</div><div class="sp-columns">'+days.map(d=>'<button type="button" class="sp-column sp-day-button" data-action="sp-overview-day" data-day="'+attr(d.key)+'" aria-pressed="'+(selectedDay===d.key)+'" aria-label="'+attr(displayDay(d.key,true)+': '+d.count+' students')+'"><div class="sp-column-mark" style="--value:'+100*d.count/max+'%"><span class="sp-column-count">'+d.count+'</span><i class="sp-column-bar'+(d.count===peak&&peak>0?' is-peak':'')+'"></i></div><div class="sp-column-date">'+(days.length<=7?h(weekdays.format(new Date(d.key+'T12:00:00+08:00')))+'<small>'+h(displayDay(d.key))+'</small>':h(displayDay(d.key)))+'</div></button>').join('')+'</div></div></div></div>';
+  // Keep every day interactive; sparse date ticks prevent overlapping long-period labels.
+  const tickStep=days.length<=7?1:Math.ceil((days.length-1)/6);
+  const showTick=i=>i===days.length-1||(i%tickStep===0&&(days.length-1-i>=tickStep||i===0));
+  return '<div class="sp-chart'+(days.length>7?' sp-chart-long':'')+'" role="group" aria-label="'+attr(days.map(d=>displayDay(d.key,true)+': '+d.count+' learners').join('; '))+'"><div class="sp-plot" style="--days:'+days.length+'"><div class="sp-axis">'+[4,3,2,1,0].map(n=>'<span>'+n*step+'</span>').join('')+'</div><div class="sp-plot-body"><div class="sp-gridlines" aria-hidden="true">'+[0,1,2,3,4].map(()=>'<i></i>').join('')+'</div><div class="sp-columns">'+days.map((d,i)=>'<button type="button" class="sp-column sp-day-button" data-action="sp-overview-day" data-day="'+attr(d.key)+'" title="'+attr(displayDay(d.key,true)+': '+d.count+' students')+'" aria-pressed="'+(selectedDay===d.key)+'" aria-label="'+attr(displayDay(d.key,true)+': '+d.count+' students')+'"><div class="sp-column-mark" style="--value:'+100*d.count/max+'%"><span class="sp-column-count">'+d.count+'</span><i class="sp-column-bar'+(d.count===peak&&peak>0?' is-peak':'')+'"></i></div><div class="sp-column-date"'+(showTick(i)?'':' aria-hidden="true" hidden')+'>'+(days.length<=7?h(weekdays.format(new Date(d.key+'T12:00:00+08:00')))+'<small>'+h(displayDay(d.key))+'</small>':h(displayDay(d.key)))+'</div></button>').join('')+'</div></div></div></div>';
 }
 function card(c,period,detail=false) {
   const participation=c.participation==null?'—':pct(c.participation);

@@ -1,4 +1,4 @@
-import { classIntelligenceKey, renderClassIntelligence } from './reporting/class-intelligence.js?v=phase3b-v1';
+import { classIntelligenceKey, renderClassIntelligence, handleClassIntelligenceControl } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1';
 import { buildClassOverview } from './reporting/student-progress-overview.js?v=class-teacher-names-v1';
 import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
 import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/transport.js?v=assessment-centre-v1';
@@ -23,7 +23,7 @@ import { renderLogin } from './views/login.js?v=public-demo-v1';
 import { renderChangePassword } from './views/change-password.js';
 import { renderHome, resetMeritPopup, updateHomeMerits, renderExternalMerits, updateHomeHomeworkCount } from './views/home.js?v=admin-sandbox-v1-notifications-v1-design-v2-click-v1-homework-card-v1-merit-dates-v1';
 import { renderAdmin } from './views/admin.js?v=numbered-merits-v2';
-import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1-phase3b-v1';
+import { renderStudentProgress, updateProgressStudentRows, updateStudentIntelligenceFilter } from './views/student-progress.js?v=chart-alignment-v31-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-reporting-architecture-v1-class-teacher-names-v1-last-practice-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-phase3a-v1-individual-detail-v1-phase3b-v1-ux-v1';
 import { reportingPeriod, schoolDay } from './reporting/periods.js';
 import { escapeHtml } from './views/html.js';
 
@@ -909,6 +909,7 @@ export async function bootApp(clientOverride = null) {
   }, { capture: true });
 
   root.addEventListener('click', async (event) => {
+    if(handleClassIntelligenceControl(event))return;
     if(WRITING_RETENTION_UI_ENABLED&&event.target?.closest?.('[data-merit-bell]')&&['teacher','admin'].includes(currentState.profile?.role)){
       const dialog=root.querySelector('[data-merit-dialog]');
       void import('./writing/staff-notifications.js').then(({loadWritingNotifications})=>loadWritingNotifications(dialog,client)).catch(()=>{});
@@ -1436,6 +1437,7 @@ export async function bootApp(clientOverride = null) {
     if (event.target?.dataset?.activityFilter) applyActivityFilters(event.target);
   });
   root.addEventListener('change', async event => {
+    if(handleClassIntelligenceControl(event))return;
     if (currentState.view==='student-progress' && staffProgress() && progressState) {
       const target=event.target;
       if(usageSection()&&target?.matches?.('[data-action="staff-usage-select-class"]')){const value=target.value;if(value==='all'||progressState.usageData?.classes.some(c=>c.id===value)){progressState.usageClassId=value;progressState.usageStudentId=null;drawUsage();}return;}

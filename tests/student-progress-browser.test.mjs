@@ -820,7 +820,24 @@ browserTest('class intelligence does not block class overview and rejects respon
    await page.locator('[data-class-intelligence] summary').filter({hasText:'Unit 1 · Paraphrasing'}).click();
    await page.locator('[data-class-intelligence] summary').filter({hasText:'Foundation · 2'}).click();
    await page.locator('[data-class-intelligence]').getByRole('button',{name:'Alex Fixture',exact:true}).waitFor();
+   await page.locator('.sp-ci-group.is-foundation').getByRole('checkbox',{name:'Select Alex Fixture'}).check();
+   await page.locator('.sp-ci-priority[open] [data-ci-selection]').filter({hasText:'1 selected: Alex Fixture'}).waitFor();
+   await page.locator('.sp-ci-priority[open]').getByRole('button',{name:'Clear selection'}).click();
+   await page.locator('.sp-ci-priority[open] [data-ci-selection]').filter({hasText:'No students selected.'}).waitFor();
+   await page.locator('[data-ci-filter="path"]').selectOption('meaning');
+   assert.equal(await page.locator('.sp-ci-priority:visible').count(),0);
+   await page.locator('[data-ci-filter="path"]').selectOption('all');
+   assert.equal(await page.locator('.sp-ci-priority:visible').count(),1);
    assert.equal(await page.evaluate(()=>window.progressFixture.compactCalls),1);
+   await page.locator('[data-sp-period]').selectOption('last30');
+   await page.locator('.sp-chart-long').waitFor();
+   const chart=page.locator('.sp-chart-long');
+   assert.ok(await chart.locator('[data-action="sp-overview-day"]').count()>=30);
+   const ticks=await chart.locator('.sp-column-date:visible').evaluateAll(nodes=>nodes.map(n=>({left:n.getBoundingClientRect().left,right:n.getBoundingClientRect().right})));
+   assert.ok(ticks.length<=7);
+   assert.ok(ticks.every((tick,i)=>i===0||tick.left>=ticks[i-1].right),'date ticks must not overlap');
+   await chart.locator('[data-action="sp-overview-day"]').first().click();
+   await page.locator('.sp-day-detail').waitFor();
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
