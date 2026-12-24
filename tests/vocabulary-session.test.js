@@ -47,3 +47,9 @@ test('timer expiry during feedback preserves earned evidence and does not record
   assert.equal(expired.completedAttempts.some(attempt => attempt.targetId === 'v2'), false);
   assert.equal(expired.summary.strengthened, 1);
 });
+
+test('targeted homework permits twenty selected words without changing normal mission size', () => {
+  const targetIds=Array.from({length:20},(_,i)=>'v'+i);
+  assert.deepEqual(createSession({unitNumber:1,targetIds,targetedRound:true,now:NOW}).targetIds,targetIds);
+  assert.deepEqual(createSession({unitNumber:1,targetIds,now:NOW}).targetIds,targetIds.slice(0,10));
+});

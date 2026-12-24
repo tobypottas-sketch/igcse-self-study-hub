@@ -9,7 +9,7 @@ function draft({classId,studentIds,unit,pathway,period,source,targets=[],scope})
  return {classId,studentIds:unique(studentIds),unitNumber:unit,pathwayId:pathway,source,scope,
   evidence:{start:new Date(period.start).toISOString(),end:new Date(period.end).toISOString(),asOf:new Date(period.asOf).toISOString(),condition:'first-response-no-presented-support'},
   targets:vocabulary,title:'Unit '+unit+' · '+PATHS[pathway]+' follow-up',
-  instructions:'Practise '+PATHS[pathway].toLowerCase()+' in Unit '+unit+'.'+(vocabulary.length?' Review these vocabulary targets: '+unique(vocabulary.map(t=>t.term)).join(', ')+'.':''),missionTarget:3};
+  instructions:'Practise '+PATHS[pathway].toLowerCase()+' in Unit '+unit+'.'+(vocabulary.length?' Practise the teacher-selected vocabulary targets in each round.':''),missionTarget:3};
 }
 export function classTargetedDraft(state,{unit,pathway,studentIds}){
  const record=state.classIntelligence, data=record?.data, p=state.period;

@@ -8,7 +8,7 @@ const selection={unit:7,pathway:'paraphrasing',studentIds:['a','a']};
 test('class evidence handoff retains actual selected recipients and stable target identities',()=>{
  const d=classTargetedDraft(state,selection);
  assert.deepEqual(d.studentIds,['a']);assert.equal(d.classId,'c');assert.equal(d.unitNumber,7);assert.equal(d.pathwayId,'paraphrasing');
- assert.deepEqual(d.targets,[{vocabularyId:'v',occurrenceId:'o',term:'acquire'}]);assert.match(d.instructions,/acquire/);assert.doesNotMatch(d.instructions,/unrelated/);
+ assert.deepEqual(d.targets,[{vocabularyId:'v',occurrenceId:'o',term:'acquire'}]);assert.match(d.instructions,/teacher-selected vocabulary targets/);assert.doesNotMatch(d.instructions,/unrelated/);
  assert.equal(d.evidence.condition,'first-response-no-presented-support');
 });
 test('rejects stale, unauthorised, preview, loading and unrelated report contexts',()=>{

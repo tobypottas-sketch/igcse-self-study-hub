@@ -22,7 +22,7 @@ export function mountStaffAssessmentCentre(root,{client,profile,isCurrent=()=>tr
    if(disposed||!allowed())return;
    launch.disabled=true;
    try{
-    const {mountAssessmentSandbox}=await import('./sandbox.js?v=teacher-hub-v1');
+    const {mountAssessmentSandbox}=await import('./sandbox.js?v=teacher-hub-v1-phase3c-v1');
     if(disposed||!allowed())return;
     const area=el('div');root.replaceChildren(area);
     const stop=await mountAssessmentSandbox(area,{client,actorId:profile.id,onBack,isCurrent:()=>!disposed&&allowed(),backLabel:'Back to Teacher Hub'});

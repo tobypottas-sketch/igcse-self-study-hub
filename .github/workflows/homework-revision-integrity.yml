@@ -7,6 +7,13 @@ on:
       - 'supabase/migrations/*homework_active_membership.sql'
       - 'supabase/migrations/*homework_pathway_revision.sql'
       - 'supabase/migrations/*homework_mastered_warning.sql'
+      - 'supabase/migrations/*targeted_homework*.sql'
+      - 'scripts/test-targeted-homework-db.mjs'
+      - 'scripts/test-intervention-follow-up-db.mjs'
+      - 'supabase/functions/_shared/intervention-follow-up.js'
+      - 'supabase/functions/_shared/supervised-assessment-http.js'
+      - 'docs/vocabulary/supervised-assessment-intervention-review-candidate.sql'
+      - 'tests/intervention-follow-up.test.mjs'
       - 'src/homework/centre.js'
       - 'src/vocabulary/app.js'
       - 'src/vocabulary/data.js'
@@ -46,6 +53,12 @@ jobs:
         run: |
           createdb homework_revision_fixture
           psql -v ON_ERROR_STOP=1 -d homework_revision_fixture -f tests/db/homework-revision-scenarios.sql
+      - name: Isolated targeted intervention and supervised follow-up
+        run: |
+          npm install --no-save --package-lock=false @electric-sql/pglite@0.5.13
+          node scripts/test-targeted-homework-db.mjs
+          node scripts/test-intervention-follow-up-db.mjs
+          node --test tests/intervention-follow-up.test.mjs tests/vocabulary-session.test.js
       - uses: actions/upload-artifact@v4
         with:
           name: verified-homework-active-membership-migration

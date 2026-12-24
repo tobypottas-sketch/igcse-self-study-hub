@@ -37,6 +37,7 @@ begin
  or p_end<=p_start or p_end-p_start>interval '366 days' or p_as_of<p_start
  or p_assigned_only is null or p_occurrences is null or cardinality(p_occurrences)>20
  or array_position(p_occurrences,null) is not null
+ or cardinality(p_occurrences)<>(select count(distinct id) from unnest(p_occurrences) id)
  then raise exception 'Invalid intervention request' using errcode='22023'; end if;
  select array_agg(distinct student order by student) into v_students from unnest(p_students) student;
  if cardinality(v_students)<>cardinality(p_students) then
@@ -92,11 +93,12 @@ begin
     and x->>'occurrence_id'=any(p_occurrences) and (x->>'known')::integer>=3 and (x->>'error_sessions')::integer>=2;
   if v_path is null and jsonb_array_length(v_targets)=0 then raise exception 'Practice evidence unavailable' using errcode='22023'; end if;
  end if;
+ if jsonb_array_length(v_targets)<>cardinality(p_occurrences) then raise exception 'Selected target evidence changed; review the targets again' using errcode='22023'; end if;
  -- Only actual evidence identities are retained, no other students' scores or names.
  v_context:=jsonb_build_object('source','phase3c','evidenceSource',p_source,'evidenceStart',p_start,
    'evidenceEnd',v_cutoff,'evidenceAsOf',p_as_of,'assignedOnly',p_assigned_only,
    'evidenceCondition','first-response-no-presented-support','unitNumber',p_unit,'pathwayId',p_pathway,
-   'targetScope','unit-pathway','targets',v_targets,
+   'targetScope',case when jsonb_array_length(v_targets)>0 then 'exact-targets' else 'unit-pathway' end,'targets',v_targets,
    'requestedOccurrences',(select coalesce(jsonb_agg(x order by x),'[]') from (select distinct unnest(p_occurrences) x) t));
  v_scope:=case when cardinality(v_students)=1 then 'student' else 'group' end;
  -- Existing Homework Centre creates and freezes eligible recipients with all existing safeguards.

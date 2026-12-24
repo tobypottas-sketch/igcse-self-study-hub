@@ -102,7 +102,7 @@ export function renderStudentIntelligence(data,state={}) {
  const onTime=activeHomework.filter(a=>a.status==='completed');
  const overdue=activeHomework.filter(a=>a.status==='overdue');
  const outstanding=activeHomework.filter(a=>!['completed','completed_late'].includes(a.status));
- const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row"><button class="sp-button" data-action="homework-centre" data-homework-id="'+esc(a.id)+'">'+esc(a.title)+'</button></th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+'</td><td>'+'<span class="sp-homework-status" data-status="'+esc(a.status)+'">'+esc(a.status.replaceAll('_',' '))+'</span>'+'</td><td>'+esc(date(a.assigned_at))+'</td><td>'+esc(date(a.due_at))+'</td><td>'+esc(date(a.completed_at))+'</td></tr>').join('');
+ const homeworkRows=homework.slice(0,state.intelHomeworkAll?250:8).map(a=>'<tr><th scope="row"><button class="sp-button" data-action="homework-centre" data-homework-id="'+esc(a.id)+'">'+esc(a.title)+'</button></th><td>Unit '+esc(a.unit_number)+' · '+esc(PATHWAYS[a.pathway_id]??a.pathway_id)+(num(a.target_count)>0?' · '+num(a.target_count)+' targets':'')+'</td><td>'+num(a.progress)+' / '+num(a.mission_target)+(num(a.target_count)>0?' rounds':'')+'</td><td>'+'<span class="sp-homework-status" data-status="'+esc(a.status)+'">'+esc(a.status.replaceAll('_',' '))+'</span>'+(a.intervention_reviewed_at?'<br><small>Practice reviewed</small>':'')+'</td><td>'+esc(date(a.assigned_at))+'</td><td>'+esc(date(a.due_at))+'</td><td>'+esc(date(a.completed_at))+'</td></tr>').join('');
 
  const tab=state.studentIntelTab??'all';
  const show=(...tabs)=>tab==='all'||tabs.includes(tab);

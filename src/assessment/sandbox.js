@@ -2,7 +2,7 @@
 // use an administrator-owned synthetic class scope in the hosted backend.
 import {mountSandboxWritingStudent} from './writing-sandbox.js';
 import {assessmentTransport,loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
-import {mountAssessmentTeacher} from './teacher-view.js?v=assessment-centre-v1';
+import {mountAssessmentTeacher} from './teacher-view.js?v=assessment-centre-v1-phase3c-v1';
 import {mountStudentAssessmentCentre} from './student-centre.js?v=assessment-centre-v1';
 export async function mountAssessmentSandbox(root,{client,actorId,onBack,initialRole='teacher',backLabel='Back to Sandbox',isCurrent=()=>true}){
  const doc=root.ownerDocument,invoke=assessmentTransport(client);

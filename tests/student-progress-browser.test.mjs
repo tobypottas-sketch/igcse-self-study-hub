@@ -93,17 +93,18 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
       if(name==='homework_read'&&args?.p_assignment==='targeted-fixture'){
         const a=window.progressFixture.targetedHomeworkArgs;
         const completed=window.progressFixture.targetedCompleted===true;
-        return Promise.resolve({data:[{id:'targeted-fixture',title:a.p_title,class_id:a.p_class,class_name:'Assigned class',unit_number:a.p_unit,pathway_id:a.p_pathway,mission_target:a.p_target,due_at:a.p_due,instructions:a.p_instructions,summary:{assigned:1,completed:completed?1:0,not_started:completed?0:1},students:[{student_id:'a',display_name:'Alex Fixture',status:completed?'completed':'not_started',mission_count:completed?a.p_target:0}]}],error:null});
+        return Promise.resolve({data:[{id:'targeted-fixture',title:a.p_title,class_id:a.p_class,class_name:'Assigned class',unit_number:a.p_unit,pathway_id:a.p_pathway,mission_target:a.p_target,target_count:a.p_occurrences?.length??0,due_at:a.p_due,instructions:a.p_instructions,summary:{assigned:1,completed:completed?1:0,not_started:completed?0:1},students:[{student_id:'a',display_name:'Alex Fixture',status:completed?'completed':'not_started',mission_count:completed?a.p_target:0}]}],error:null});
       }
       if(name==='homework_intervention_read'){
         const a=window.progressFixture.targetedHomeworkArgs;
-        return Promise.resolve({data:a?{id:'linked-fixture',context:{evidenceStart:a.p_start,evidenceEnd:a.p_end},outcomeStatus:'pending'}:null,error:null});
+        return Promise.resolve({data:a?{id:'linked-fixture',context:{evidenceStart:a.p_start,evidenceEnd:a.p_end,targetScope:a.p_occurrences?.length?'exact-targets':'unit-pathway'},reviewedAt:window.progressFixture.targetedReviewed?'2026-12-24T00:00:00Z':null,outcomeStatus:'pending'}:null,error:null});
       }
+      if(name==='homework_review_intervention'){window.progressFixture.targetedReviewed=true;return Promise.resolve({data:true,error:null});}
       if(name==='class_learning_intelligence'){
         window.progressFixture.classIntelCalls=(window.progressFixture.classIntelCalls??0)+1;
         const ids=roster.filter(row=>row.payload.class_id===args.p_class).map(row=>row.payload.student_id);
         const affected=ids.slice(0,2);
-        const result={error:null,data:{classId:args.p_class,evidenceContract:'phase3b-v1',eligibleStudents:ids,studentsWithEvidence:affected.length,paths:ids.length?[{unit_number:1,pathway_id:'paraphrasing',observed:affected.length,sufficient:affected.length,affected:affected.length,foundation:affected,consolidation:[],extension:[],pooled_correct:8,pooled_known:20,student_weighted_accuracy:.4}]:[],targets:[]}};
+        const result={error:null,data:{classId:args.p_class,evidenceContract:'phase3b-v1',eligibleStudents:ids,studentsWithEvidence:affected.length,paths:ids.length?[{unit_number:1,pathway_id:'paraphrasing',observed:affected.length,sufficient:affected.length,affected:affected.length,foundation:affected,consolidation:[],extension:[],pooled_correct:8,pooled_known:20,student_weighted_accuracy:.4}]:[],targets:window.progressFixture.includeTargets?['one','two'].map((term,i)=>({unit_number:1,pathway_id:'paraphrasing',occurrence_id:'o'+(i+1),vocabulary_id:'v'+(i+1),term:'Fixture '+term,students:affected,sufficient:affected.length,affected:affected.length})):[]}};
         const gate=args.p_class==='assigned'?window.progressFixture.classGate:null;
         return gate?gate.then(()=>result):Promise.resolve(result);
       }
@@ -867,6 +868,7 @@ browserTest('class priority handoff requires explicit confirmation and links onl
   try{
    await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`const client=(${fixture})('teacher',true,false,false,0,false,true); export async function getSupabaseClient(){return client;}`}));
    await page.goto(origin);
+   await page.evaluate(()=>window.progressFixture.includeTargets=true);
    await page.getByRole('button',{name:'Student Progress',exact:true}).click();
    await page.locator('.sp-grid').getByRole('button',{name:'Assigned class',exact:true}).click();
    const priority=page.locator('.sp-ci-priority').filter({hasText:'Unit 1 · Paraphrasing'});
@@ -880,6 +882,7 @@ browserTest('class priority handoff requires explicit confirmation and links onl
    assert.equal(await form.locator('[name="unit"]').inputValue(),'1');
    assert.equal(await form.locator('[name="pathway"]').inputValue(),'paraphrasing');
    assert.equal(await form.locator('[name="scope"][value="selected"]').isChecked(),true);
+   await form.locator('[name="vocabularyTarget"][value="o2"]').uncheck();
    await form.locator('[name="due"]').fill('2099-12-30T12:00');
    await form.getByRole('button',{name:'Preview'}).click();
    await page.getByRole('heading',{name:'Unit 1 · Paraphrasing follow-up'}).waitFor();
@@ -893,11 +896,15 @@ browserTest('class priority handoff requires explicit confirmation and links onl
    await linked.waitFor();
    const published=await page.evaluate(()=>window.progressFixture.targetedHomeworkArgs);
    assert.deepEqual(published.p_students,['a']);
+   assert.deepEqual(published.p_occurrences,['o1']);
    assert.equal(published.p_unit,1);
    assert.equal(published.p_pathway,'paraphrasing');
    await page.evaluate(()=>window.progressFixture.targetedCompleted=true);
    await page.getByRole('button',{name:'Refresh data'}).click();
    await linked.getByText('Pending comparable independent check',{exact:false}).waitFor();
+   await linked.getByRole('button',{name:'Mark practice reviewed'}).click();
+   await page.getByRole('button',{name:'Confirm review'}).click();
+   await linked.getByText('Insufficient independent follow-up evidence',{exact:false}).waitFor();
 
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

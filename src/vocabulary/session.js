@@ -7,7 +7,7 @@ function date(value) {
   return result;
 }
 
-export function createSession({ unitNumber, mode = 'adaptive', practiceMode = 'adaptive', durationMinutes = null, targetIds = [], now = new Date(), optionNonce = crypto.randomUUID() } = {}) {
+export function createSession({ unitNumber, mode = 'adaptive', practiceMode = 'adaptive', durationMinutes = null, targetIds = [], targetedRound = false, now = new Date(), optionNonce = crypto.randomUUID() } = {}) {
   if (!Number.isInteger(unitNumber) || unitNumber < 1 || unitNumber > 20) throw new Error('Invalid unit number.');
   if (!['adaptive','timed'].includes(mode)) throw new Error('Invalid session mode.');
   if (!PRACTICE_MODES.has(practiceMode)) throw new Error('Invalid vocabulary practice mode.');
@@ -21,7 +21,7 @@ export function createSession({ unitNumber, mode = 'adaptive', practiceMode = 'a
     durationMinutes:mode === 'timed' ? durationMinutes : null,
     startedAt,
     expiresAt:mode === 'timed' ? new Date(date(now).getTime() + durationMinutes * 60 * 1000).toISOString() : null,
-    targetIds:mode === 'adaptive' ? [...targetIds].slice(0,10) : [],
+    targetIds:mode === 'adaptive' ? [...targetIds].slice(0,targetedRound ? 20 : 10) : [],
     completedTargetIds:[],
     completedAttempts:[],
     phase:'question',

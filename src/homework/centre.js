@@ -1,4 +1,4 @@
-import {reconcileTargetedRecipients} from '../reporting/targeted-practice.js?v=phase3c-v1';
+import {reconcileTargetedRecipients} from '../reporting/targeted-practice.js?v=phase3c-v2';
 import { escapeHtml as h } from '../views/html.js';
 import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 import { WRITING_HOMEWORK_APPS, isWritingHomework, writingAppLabel, writingTaskArgs, writingHomeworkAvailable, mountAssignedWriting, writingStudioHref } from './writing.js';
@@ -73,10 +73,10 @@ export async function homeworkRpc(client, name, args = {}) {
   return data;
 }
 
-function progressBar(count, target, writing=false) {
+function progressBar(count, target, writing=false, targeted=false) {
   if(writing)return Number.isInteger(count)?`<div class="hw-progress"><progress value="${Math.min(count,1)}" max="1" aria-label="Writing submitted"></progress><span>${count>0?'Submitted':'Not submitted'}</span></div>`:'<p>Progress unavailable</p>';
   if (!Number.isInteger(count)) return '<p>Progress unavailable</p>';
-  return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="Missions completed"></progress><span>${count}/${target} missions</span></div>`;
+  return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="${targeted?'Practice rounds completed':'Missions completed'}"></progress><span>${count}/${target} ${targeted?'rounds':'missions'}</span></div>`;
 }
 
 export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, interventionDraft = null, writingPolicy, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
@@ -104,7 +104,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     if(isWritingHomework(assignment))return `${writingAppLabel(assignment)} · 1 written response`;
     const unit = catalogue.find(unit => unit.unit_number === assignment.unit_number);
     const pathway = VOCABULARY_PATHWAYS.find(path => path.id === assignment.pathway_id);
-    return `Unit ${assignment.unit_number}${unit && !compact ? ' — ' + unit.title : ''} · ${pathway?.label ?? assignment.pathway_id} · ${assignment.mission_target} ${assignment.mission_target === 1 ? 'mission' : 'missions'}`;
+    return `Unit ${assignment.unit_number}${unit && !compact ? ' — ' + unit.title : ''} · ${pathway?.label ?? assignment.pathway_id} · ${assignment.mission_target} ${assignment.target_count>0?(assignment.mission_target===1?'targeted round':'targeted rounds'):(assignment.mission_target === 1 ? 'mission' : 'missions')}`;
   };
   const showError = error => {
     errorBox.hidden = false;
@@ -411,8 +411,14 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       updatePathways();
       form.elements.pathway.value=targeted.pathwayId;
       form.elements.target.value=String(targeted.missionTarget);
+      if(targeted.targets.length){
+        form.elements.target.closest('label').firstChild.textContent='Targeted rounds to complete';
+        const targets=document.createElement('fieldset');targets.className='hw-form-panel';
+        targets.innerHTML='<legend>Vocabulary targets</legend><p>Choose the exact words for each practice round.</p><div class="hw-class-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked> '+h(t.term)+'</label>').join('')+'</div>';
+        form.querySelector('.hw-recipients').before(targets);
+      }
       form.elements.due.value='';
-      content.querySelector('.hw-hero-copy p').textContent='Targeted practice · review the recipients, task and deadline. Homework assigns the unit and pathway, not exact words.';
+      content.querySelector('.hw-hero-copy p').textContent='Targeted practice · review the recipients, task and deadline. Exact targets are shown in the confirmation when available; otherwise this is unit/pathway practice.';
       content.querySelector('[data-hw-list]').onclick=event=>confirmDiscard(event.currentTarget);
       const picked=inputs.find(i=>i.value===targeted.classId);
       if(!picked||!form.elements.unit.value||!form.elements.pathway.value){showError(Error('This class or practice pathway is unavailable. Return to learning priorities.'));form.querySelector('button[type="submit"]').disabled=true;return;}
@@ -441,6 +447,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         if(!names.length)throw new Error('Choose eligible recipients for '+c.name+'.');
         return {c,selected,names,requestId:crypto.randomUUID()};
       });
+      const selectedTargets=targeted?targeted.targets.filter(t=>data.getAll('vocabularyTarget').includes(t.occurrenceId)):[];
+      if(targeted?.targets.length&&!selectedTargets.length)throw new Error('Choose at least one vocabulary target.');
       const writing=writingSelected();
       if(writing&&!writingEnabled)throw new Error('Writing homework is not available.');
       const taskArgs=writing?writingTaskArgs(data.get('module'),data.get('writingTask')):{p_unit:targeted?targeted.unitNumber:Number(data.get('unit')),p_pathway:targeted?targeted.pathwayId:data.get('pathway'),p_target:Number(data.get('target'))};
@@ -450,11 +458,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.hidden = true;
       preview.hidden = false;
       preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview">
-        <header class="hw-preview-header"><div><p class="hw-kicker">${icon('preview')} ${targeted?'Targeted intervention':'Ready to publish'}</p><h3 tabindex="-1">${h(args.p_title)}</h3><p>${targeted?'Confirm the recipients and unit/pathway. Publishing creates linked homework; it does not establish independent improvement.':'Review the assignment before sending it to students.'}</p></div>${artwork('details')}</header>
+        <header class="hw-preview-header"><div><p class="hw-kicker">${icon('preview')} ${targeted?'Targeted intervention':'Ready to publish'}</p><h3 tabindex="-1">${h(args.p_title)}</h3><p>${targeted?'Confirm the recipients, vocabulary and practice. Publishing does not establish independent improvement.':'Review the assignment before sending it to students.'}</p></div>${artwork('details')}</header>
         <div class="hw-preview-facts">
-          <div><span>${icon('book')} Assigned practice</span><strong>${h(requirements(writing?{module:'writing',writing_app:args.p_app}:{ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target }))}</strong></div>
+          <div><span>${icon('book')} Assigned practice</span><strong>${h(requirements(writing?{module:'writing',writing_app:args.p_app}:{ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target,target_count:selectedTargets.length }))}</strong></div>
           <div><span>${icon('calendar')} Deadline</span><strong>Due ${h(dateLabel(args.p_due))} (China time)</strong></div>
         </div>
+        ${selectedTargets.length?`<section class="hw-preview-instructions"><h4>Exact vocabulary targets (${selectedTargets.length})</h4><p>Each round practises only these targets.</p><ul>${selectedTargets.map(t=>`<li>${h(t.term)}</li>`).join('')}</ul></section>`:targeted?'<p>No individual target met the evidence rule. This assignment is unit/pathway practice.</p>':''}
         ${writing?`<section class="hw-preview-instructions"><h4>Writing task</h4><p class="hw-instructions">${h(args.p_task)}</p></section>`:''}
         <section class="hw-preview-instructions"><h4>${icon('list')} Student instructions</h4><p class="hw-instructions">${h(args.p_instructions || 'No additional instructions.')}</p></section>
         ${batches.length>1?`<p>${batches.length} classes · ${total} recipients · Separate class assignments</p>`:''}
@@ -481,7 +490,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           for(const batch of batches){
             if(published.has(batch.c.id))continue;
             status.textContent='Publishing '+batch.c.name+'… ('+published.size+' of '+batches.length+' confirmed)';
-            const targeting=targeted?{p_source:targeted.source,p_start:targeted.evidence.start,p_end:targeted.evidence.end,p_as_of:targeted.evidence.asOf,p_assigned_only:targeted.scope!=='all',p_occurrences:targeted.targets.map(t=>t.occurrenceId)}:{};
+            const targeting=targeted?{p_source:targeted.source,p_start:targeted.evidence.start,p_end:targeted.evidence.end,p_as_of:targeted.evidence.asOf,p_assigned_only:targeted.scope!=='all',p_occurrences:selectedTargets.map(t=>t.occurrenceId)}:{};
             const id=await homeworkRpc(client,targeted?'homework_publish_intervention':writing?'homework_publish_writing':'homework_publish',{...args,p_request:batch.requestId,p_class:batch.c.id,p_students:batch.selected,...targeting});
             if(!id)throw new Error('Assignment confirmation unavailable.');
             published.set(batch.c.id,id);
@@ -594,6 +603,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const attention = students.filter(s=>eligibleRecipient(assignment,s)&&needsAttention(s));
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned)+'%' : '—';
     const editable = !assignment.cancelled_at && !assignment.archived_at;
+    const canReview=intervention&&!intervention.reviewedAt&&(!editable||(totals.assigned>0&&complete===totals.assigned));
     const canArchive = !assignment.archived_at;
     const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
     content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><button class="button" data-hw-refresh>Refresh data</button></div>
@@ -604,13 +614,13 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           <button type="button" class="button hw-more" data-hw-manage aria-expanded="false" aria-controls="hw-manage-actions" aria-label="Assignment actions">⋯</button>
       <div id="hw-manage-actions" class="hw-manage-actions hw-card-menu-panel" hidden>
       ${editable ? `<button type="button" class="hw-action-item" data-hw-open-edit>${icon('pencil')} Edit assignment</button>` : ''}
-      <button type="button" class="hw-action-item" data-hw-duplicate>${icon('copy')} Duplicate assignment</button>
+      ${!intervention?'<button type="button" class="hw-action-item" data-hw-duplicate>'+icon('copy')+' Duplicate assignment</button>':''}
       ${!intervention&&!isCurrent(assignment)&&!isWritingHomework(assignment) ? '<button type="button" class="hw-action-item hw-action-danger" data-hw-delete>Delete assignment</button>' : ''}
       ${!intervention && editable && Date.parse(assignment.due_at) > Date.now() ? '<details class="hw-manage-panel" data-hw-add><summary>Add students</summary><form><div data-hw-eligible></div><button type="submit" class="button">Add selected students</button></form></details>' : ''}
       ${editable ? '<button type="button" class="hw-action-item" data-hw-cancel>Cancel assignment</button>' : ''}
       ${canArchive ? `<button type="button" class="hw-action-item" data-hw-detail-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}</div></div>
       </section>
-      ${intervention?'<section class="hw-card" aria-label="Targeted intervention"><h3>Targeted intervention</h3><p>Practice evidence reference: '+h(dateLabel(intervention.context.evidenceStart))+' – '+h(dateLabel(intervention.context.evidenceEnd))+' (end exclusive). Unit/pathway assignment; exact vocabulary targets are review context only.</p><p><strong>'+h(assignment.cancelled_at?'Cancelled':assignment.archived_at?'Archived':complete===0?(totals.in_progress?'In progress':'Assigned'):complete===(totals.assigned??0)?'Practice completed':'In progress')+'</strong> · '+complete+' / '+(totals.assigned??0)+' completed</p><p><strong>Independent follow-up:</strong> '+h(complete?'Pending comparable independent check':'Not yet evaluated')+'. Completion is not evidence of improvement.</p></section>':''}
+      ${intervention?'<section class="hw-card" aria-label="Targeted intervention"><h3>Targeted intervention</h3><p>Practice evidence reference: '+h(dateLabel(intervention.context.evidenceStart))+' – '+h(dateLabel(intervention.context.evidenceEnd))+' (end exclusive). '+h(intervention.context.targetScope==='exact-targets'?assignment.target_count+' exact vocabulary targets per practice round.':'Unit/pathway practice.')+'</p><p><strong>'+h(intervention.reviewedAt?'Reviewed':assignment.cancelled_at?'Cancelled':assignment.archived_at?'Archived':complete===0?(totals.in_progress?'In progress':'Assigned'):complete===(totals.assigned??0)?'Practice completed':'In progress')+'</strong> · '+complete+' / '+(totals.assigned??0)+' completed</p><p><strong>Independent follow-up:</strong> '+h(intervention.reviewedAt?'Insufficient independent follow-up evidence':complete?'Pending comparable independent check':'Not yet evaluated')+'. Completion is not evidence of improvement.</p>'+(canReview?'<button type="button" class="button" data-hw-review>Mark practice reviewed</button>':'')+'</section>':''}
       <section class="hw-detail-summary" aria-label="Assignment completion">
         ${metric('Assigned', totals.assigned ?? 0,'',h(populationNote(totals)))}
         ${metric('Completed', complete, 'good', `${percentage} of recipients`)}
@@ -631,7 +641,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th></tr></thead>
       <tbody>${students.map(student => `<tr data-status="${h(student.status)}" data-eligible="${eligibleRecipient(assignment,student)}">
         <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred', !eligibleRecipient(assignment,student) && (isCurrent(assignment) ? 'Excluded from current totals' : 'Excluded at closure')].filter(Boolean).join(' · '))}</small></th>
-        <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target,isWritingHomework(assignment))}</td>
+        <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target,isWritingHomework(assignment),assignment.target_count>0)}</td>
         <td data-label="Status"><span class="hw-status" data-state="${h(student.status)}">${h(labels[student.status] ?? 'Unavailable')}</span></td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td></tr>`).join('')}</tbody></table>
       <p data-hw-none hidden>No students match this filter.</p></section>`;
@@ -657,7 +667,14 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         if (panel.open) for (const other of menu.querySelectorAll('details[open]')) if (other !== panel) other.open = false;
       });
     }
-    content.querySelector('[data-hw-duplicate]').onclick = () => create(assignment);
+    const reviewButton=content.querySelector('[data-hw-review]');
+    if(reviewButton)reviewButton.onclick=()=>confirmHomework({
+      title:'Mark practice reviewed?',description:'This acknowledges homework review only. No independent learning improvement will be recorded.',
+      glyph:'preview',confirmLabel:'Confirm review',trigger:reviewButton,
+      onConfirm:()=>homeworkRpc(client,'homework_review_intervention',{p_assignment:id}),onSuccess:()=>detail(id)
+    });
+    const duplicateButton=content.querySelector('[data-hw-duplicate]');
+    if(duplicateButton)duplicateButton.onclick = () => create(assignment);
     const deleteButton = content.querySelector('[data-hw-delete]');
     if (deleteButton) deleteButton.onclick = () => { dismissOpenMenu(); menu.hidden=true; menuButton.setAttribute('aria-expanded','false'); deleteAssignment(assignment,menuButton); };
     const filters = [...content.querySelectorAll('[data-hw-status]')];
@@ -743,7 +760,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         const pathway=VOCABULARY_PATHWAYS.find(p=>p.id===a.pathway_id);
         const unitLabel=writing?writingAppLabel(a):'Unit '+a.unit_number+(unit?' — '+unit.title:'');
         const pathwayLabel=writing?a.writing_task:pathway?.label??a.pathway_id;
-        const missionLabel=a.mission_target===1?'mission':'missions';
+        const missionLabel=a.target_count>0?(a.mission_target===1?'targeted round':'targeted rounds'):(a.mission_target===1?'mission':'missions');
         groups[group].push(`<article class="hw-card hw-learner-card" data-state="${h(state)}">
           <header class="hw-learner-card-head"><span class="hw-learner-icon">${icon(complete?'preview':'book')}</span><div><span class="hw-learner-eyebrow">${writing?"WRITING ACADEMY":"VOCABULARY BUILDER"}</span><h3>${h(a.title)}</h3></div><span class="hw-status" data-state="${h(state)}">${h(status)}</span></header>
           <section class="hw-learner-task" aria-label="Your task">
@@ -753,7 +770,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
             ${a.instructions?`<p class="hw-instructions hw-learner-instructions"><span>TEACHER INSTRUCTIONS</span>${h(a.instructions)}</p>`:''}
           </section>
           <div class="hw-learner-deadline">${icon('calendar')} <span class="hw-learner-deadline-copy"><strong>Deadline</strong><span>${h(dateLabel(a.due_at))} <small>· China time</small></span></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
-          <div class="hw-learner-progress"><div><strong>Your progress</strong></div>${progressBar(student?.mission_count,a.mission_target,writing)}</div>
+          <div class="hw-learner-progress"><div><strong>Your progress</strong></div>${progressBar(student?.mission_count,a.mission_target,writing,a.target_count>0)}</div>
           <footer class="hw-learner-footer">${!complete&&!closed?(writing?(writingEnabled?(writingPolicy?.inline===true?`<button class="button button--primary" data-hw-writing-id="${h(a.id)}">Start writing →</button>`:`<a class="button button--primary" href="${h(writingStudioHref(a.writing_app,a.id))}">Start writing →</a>`):'<span>Writing homework is unavailable.</span>'):`<a class="button button--primary" href="${h(practiceHref(a.unit_number, a.pathway_id, a.id))}">${student?.mission_count?'Continue homework':'Start homework'} <span aria-hidden="true">→</span></a>`):`<span class="hw-learner-finished">${icon(complete?'preview':'list')} ${complete?(writing?'Writing submitted':'Practice completed'):'Assignment closed'}</span>`}</footer></article>`);
       }
       const outstanding=[...groups.overdue,...groups.upcoming];

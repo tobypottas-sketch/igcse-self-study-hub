@@ -94,6 +94,31 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    for(const f of data.forms??[]){report.append(el('p',f.phase+' · '+f.completed+'/'+f.eligible+' completed · '+fmt(f.average)+'% · '+f.notStarted+' not started, '+f.incomplete+' incomplete'));csv.push([f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average]);}
    csv.push(['Comparison','Matched','Missing','Baseline %','Follow-up %','Change pp']);
    for(const [label,x] of [['Baseline to follow-up',data.comparison],['Follow-up to delayed',data.delayedComparison]])if(x){report.append(el('h4',label),el('p','Matched '+x.paired+' · Missing '+x.missing+' · '+fmt(x.baselineAverage)+'% → '+fmt(x.followupAverage)+'% · '+fmt(x.changePercentagePoints)+' percentage points'));csv.push([label,x.paired,x.missing,x.baselineAverage,x.followupAverage,x.changePercentagePoints]);}
+   if(data.synthetic===true&&data.interventionFollowUp){
+    const follow=data.interventionFollowUp;
+    const panel=el('section',null,{class:'assessment-impact-panel'});
+    panel.append(el('h4','Intervention follow-up · synthetic only'));
+    if(follow.status!=='teacher_review_required')panel.append(el('p','Insufficient independent evidence: '+String(follow.reason??'missing paired results').replaceAll('_',' ')));
+    else{
+     const names={improved:'Improved',persistent_weakness:'Persistent weakness',inconclusive:'Inconclusive',insufficient_evidence:'Insufficient evidence'};
+     panel.append(el('p','Proposed outcomes · at least '+follow.rules.minimumItems+' matched items; baseline below '+follow.rules.weakBelowPercent+'%. Improved requires ≥'+follow.rules.improvedMinimumGain+' percentage points and ≥'+follow.rules.improvedMinimumFollowUp+'% follow-up.'));
+     const counts=Object.fromEntries(Object.keys(names).map(k=>[k,follow.rows.filter(r=>r.proposal===k).length]));
+     for(const [key,label] of Object.entries(names)){panel.append(el('p',label+': '+counts[key]));csv.push(['Synthetic proposed outcome',label,counts[key]]);}
+     const list=el('details');list.append(el('summary','Inspect fictional learner comparisons'));
+     for(const [i,r] of follow.rows.entries())list.append(el('p','Fictional learner '+(i+1)+' · '+names[r.proposal]+' · '+fmt(r.baseline)+' → '+fmt(r.followup)+'%'));
+     panel.append(list);
+     const status=el('p',data.interventionReview?'Reviewed synthetic comparison':'Not reviewed · proposals only',{role:'status'}),review=btn('Confirm synthetic comparison review',async()=>{
+      review.disabled=true;
+      const confirmed=await call({action:'review-intervention-followup',classId:selectedClass,cycleId:c.id});
+      if(disposed||epoch!==viewEpoch)return;
+      if(confirmed?.interventionReview?.reviewedAt){status.textContent='Reviewed synthetic comparison · stored in the sandbox only.';}
+      else {status.textContent='Review not saved. Try again.';review.disabled=false;}
+     });
+     review.disabled=Boolean(data.interventionReview);
+     panel.append(status,review);
+    }
+    report.append(panel);
+   }
    for(const note of data.limitations??[]){report.append(el('p',note));csv.push(['Limitation',note]);}
    if(data.formRelationship)report.append(el('p','Form relationship: '+data.formRelationship+' · Delayed gap: '+fmt(data.delayedGapDays)+' days'));
    report.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a',null,{href:url,download:'synthetic-moderated-cycle.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Print report',()=>doc.defaultView.print()));

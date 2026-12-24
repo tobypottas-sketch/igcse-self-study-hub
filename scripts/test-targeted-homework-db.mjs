@@ -12,22 +12,22 @@ const as=async(actor,fn,role='authenticated')=>{
 };
 try{
  await db.exec(`
- create role anon; create role authenticated;
+ create role anon; create role authenticated; create role service_role;
  create schema auth; create schema private;
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.actor',true),'')::uuid $$;
  create table profiles(id uuid primary key,role text,active boolean,must_change_password boolean);
  create table classes(id uuid primary key,active boolean);
  create table teacher_classes(teacher_id uuid,class_id uuid);
  create table student_class_memberships(id uuid primary key,student_id uuid,class_id uuid,started_at timestamptz,ended_at timestamptz);
- create table vocabulary_unit_occurrences(occurrence_id text,unit_number integer,active boolean,status text);
+ create table vocabulary_unit_occurrences(occurrence_id text,unit_number integer,active boolean,status text,vocabulary_id text);
  create table vocabulary_set_members(occurrence_id text,unit_number integer,pathway_id text);
  create table homework_assignments(id uuid primary key default gen_random_uuid(),request_id uuid,class_id uuid,owner_id uuid,
   module text default 'vocabulary',title text,instructions text,unit_number integer,pathway_id text,mission_target integer,
-  assigned_at timestamptz,due_at timestamptz,unique(owner_id,request_id));
+  assigned_at timestamptz,due_at timestamptz,cancelled_at timestamptz,archived_at timestamptz,writing_app text,writing_task text,writing_task_id text,writing_task_version text,unique(owner_id,request_id));
  create table homework_recipients(assignment_id uuid,student_id uuid,membership_id uuid,primary key(assignment_id,student_id));
  create table homework_audit(assignment_id uuid,actor_id uuid,action text,detail jsonb);
  create table learning_interventions(id uuid primary key default gen_random_uuid(),created_by uuid,intervention_type text,
-  target_scope text,learning_area text,skill text,context jsonb,session jsonb,status text,reason_code text,due_at timestamptz,outcome_status text,reviewed_at timestamptz);
+  target_scope text,learning_area text,skill text,context jsonb,session jsonb,status text,reason_code text,due_at timestamptz,outcome_status text,reviewed_at timestamptz,updated_at timestamptz,outcome_summary jsonb);
  create table learning_intervention_targets(intervention_id uuid,student_id uuid);
  create function private.homework_can_manage(p_class uuid,p_owner uuid) returns boolean language sql stable as $$
   select exists(select 1 from public.teacher_classes where teacher_id=auth.uid() and class_id=p_class) and p_owner=auth.uid() $$;
@@ -41,7 +41,7 @@ try{
  create function public.student_learning_intelligence(uuid,timestamptz,timestamptz,integer,text,integer,integer,boolean,boolean)
  returns jsonb language sql stable as $$
   select '{"evidenceContract":"phase3a-v1","pathways":[{"unit_number":7,"pathway_id":"paraphrasing","diagnostic_known":10,"diagnostic_total":10}],"troubleSpots":[{"unit_number":7,"pathway_id":"paraphrasing","occurrence_id":"o7","vocabulary_id":"v7","known":4,"error_sessions":2}]}'::jsonb $$;
- insert into vocabulary_unit_occurrences values('o7',7,true,'live');
+ insert into vocabulary_unit_occurrences values('o7',7,true,'live','v7');
  insert into vocabulary_set_members values('o7',7,'paraphrasing');
  `);
  // Use the actual existing recipient and publish functions, not a second mock publisher.
@@ -66,7 +66,7 @@ try{
  await assert.rejects(as(teacher,()=>publish({title:'Different title'})),{code:'22023'});
  const {rows:[link]}=await db.query('select * from learning_interventions');
  assert.equal(link.status,'assigned');assert.equal(link.homework_assignment_id,assignment);
- assert.deepEqual(link.context.targets,[{occurrenceId:'o7',vocabularyId:'v7'}]);assert.equal(link.context.targetScope,'unit-pathway');
+ assert.deepEqual(link.context.targets,[{occurrenceId:'o7',vocabularyId:'v7'}]);assert.equal(link.context.targetScope,'exact-targets');
  assert.equal((await db.query('select count(*)::int n from homework_assignments')).rows[0].n,1);
  assert.equal((await db.query('select count(*)::int n from homework_recipients')).rows[0].n,1);
  assert.equal((await db.query('select count(*)::int n from learning_intervention_targets')).rows[0].n,1);
@@ -76,9 +76,77 @@ try{
  await assert.rejects(as(learner,()=>db.query('select public.homework_intervention_read($1)',[assignment])),{code:'42501'});
  await assert.rejects(db.query('insert into homework_recipients values($1,$2,$3)',[assignment,other,id(21)]),{code:'22023'});
  const individual=await as(teacher,()=>publish({req:request2,source:'individual'}));assert.notEqual(individual,assignment);
+ // Install the actual new progress/read functions with the minimal existing schema.
+ await db.exec(`
+ alter table profiles add column school_email text, add column display_name text default 'Synthetic learner';
+ alter table classes add column class_name text default 'Synthetic class';
+ create table private.homework_revision_cutover(singleton boolean,cutover_at timestamptz);
+ create table public.vocabulary_missions(mission_id uuid,student_id uuid,unit_number integer,mission_kind text,pathway_id text,set_number integer,completed_at timestamptz,outcome text);
+ create table public.vocabulary_mission_starts(mission_id uuid,student_id uuid,status text);
+ create table public.homework_revision_missions(mission_id uuid,assignment_id uuid,student_id uuid,unit_number integer,pathway_id text,started_at timestamptz);
+ create table public.vocabulary_adaptive_completions(challenge_id uuid,student_id uuid,unit_number integer,pathway_id text,classification text,verified_at timestamptz);
+ create table public.activity_events(id uuid default gen_random_uuid(),attempt_id uuid unique,user_id uuid,app_key text,event_type text,occurred_at timestamptz default clock_timestamp(),metadata jsonb,score integer,max_score integer,class_id uuid,active_seconds integer);
+ create table private.homework_archive_snapshots(assignment_id uuid,summary jsonb,students jsonb);
+ create function private.current_role() returns text language sql stable as $$select role from public.profiles where id=auth.uid()$$;
+ create function private.homework_assignment_progress(p_module text,p_assignment uuid,p_student uuid,p_unit integer,p_pathway text,p_target integer,p_start timestamptz,p_end timestamptz)
+ returns table(mission_count integer,completed_at timestamptz) language plpgsql stable as $$begin
+ return query select * from private.homework_vocabulary_progress(p_assignment,p_student,p_unit,p_pathway,p_target,p_start,p_end);end$$;
+ `);
+ const rounds=await readFile(new URL('../supabase/migrations/20261224112000_targeted_homework_rounds.sql',import.meta.url),'utf8');
+ await db.exec(rounds);
+ const startRound=()=>as(learner,async()=>(await db.query('select public.homework_start_target_round($1) result',[assignment])).rows[0].result);
+ const read=()=>as(teacher,async()=>(await db.query('select public.homework_read($1) result',[assignment])).rows[0].result[0]);
+ const review=()=>as(teacher,async()=>(await db.query('select public.homework_review_intervention($1) result',[assignment])).rows[0].result);
+ await assert.rejects(as(other,()=>db.query('select public.homework_start_target_round($1)',[assignment])),{code:'42501'});
+ await assert.rejects(as(teacher,()=>db.query('select public.homework_start_target_round($1)',[assignment])),{code:'42501'});
+ await assert.rejects(review(),{code:'22023'});
+ const first=await startRound();assert.equal(first.totalTargets,1);assert.deepEqual(first.remaining.map(t=>t.occurrenceId),['o7']);
+ assert.deepEqual(await startRound(),first);
+ const event=async(attemptId,{actor=learner,occurrence='o7',pathway='paraphrasing',score=0}={})=>db.query(
+ "insert into activity_events(attempt_id,user_id,app_key,event_type,metadata,score,max_score) values($1,$2,'vocabulary_paraphrase','question_attempt',$3,$4,1)",
+ [attemptId,actor,{occurrence_id:occurrence,unit_number:7,pathway_id:pathway,attempt_number:1},score]);
+ await assert.rejects(event(first.remaining[0].attemptId,{actor:other}),{code:'23514'});
+ await assert.rejects(event(first.remaining[0].attemptId,{occurrence:'other'}),{code:'23514'});
+ await assert.rejects(event(first.remaining[0].attemptId,{pathway:'meaning'}),{code:'23514'});
+ await event(id(200));assert.equal((await read()).students[0].mission_count,0);
+ assert.equal((await read()).students[0].status,'in_progress');
+ await event(first.remaining[0].attemptId);assert.equal((await read()).students[0].mission_count,1);
+ const second=await startRound();assert.equal(second.roundNumber,2);assert.notEqual(second.remaining[0].attemptId,first.remaining[0].attemptId);
+ await event(second.remaining[0].attemptId,{score:1});
+ const third=await startRound();await event(third.remaining[0].attemptId,{score:1});
+ assert.deepEqual(await startRound(),{complete:true});assert.equal((await read()).summary.completed,1);
+ assert.equal((await read()).target_count,1);
+ assert.equal((await review()).outcomeStatus,'insufficient_follow_up_evidence');
+ assert.deepEqual(await review(),await review());
+ await assert.rejects(as(learner,()=>db.query('select public.homework_review_intervention($1)',[assignment])),{code:'42501'});
+ const pending=await as(learner,async()=>(await db.query('select public.homework_start_target_round($1) result',[individual])).rows[0].result);
+ // Reconcile publication and linked reporting with the actual deployed
+ // class and individual intelligence definitions, not mocked evidence.
+ await db.exec(`
+ create table admin_reward_sandbox_bindings(student_id uuid primary key);
+ create table vocabulary_items(vocabulary_id text,term text);
+ insert into vocabulary_items values('v7','Synthetic target');
+ create table vocabulary_adaptive_attempts(attempt_id uuid,challenge_id uuid,question_id uuid,sequence integer,recorded_at timestamptz,student_id uuid,correct boolean,assisted boolean);
+ create table vocabulary_adaptive_challenges(challenge_id uuid,student_id uuid,unit_number integer,pathway_id text);
+ create table vocabulary_adaptive_assignments(challenge_id uuid,question_id uuid,occurrence_id text,question_family text);
+ create table private.student_notification_receipts(student_id uuid,notification_key text,read_at timestamptz);
+ alter table homework_recipients add column added_at timestamptz default now();
+ create function private.homework_vocabulary_progress(uuid,integer,text,integer,timestamptz,timestamptz)
+ returns table(mission_count integer,completed_at timestamptz) language sql stable as $$select 0,null::timestamptz$$;
+ `);
+ for(let n=310;n<322;n++)await db.query("insert into activity_events(attempt_id,user_id,app_key,event_type,occurred_at,metadata,score,max_score,class_id) values($1,$2,'vocabulary_paraphrase','question_attempt',now()-interval '2 days',$3,0,1,$4)",[id(n),learner,{outcome:'try_again',support_level:'none',attempt_number:1,unit_number:7,pathway_id:'paraphrasing',occurrence_id:'o7',question_type:'build_paraphrase',mission_id:'session'+n},klass]);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261223134551_class_learning_intelligence_window_identity.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../supabase/migrations/20261224113000_targeted_homework_reporting.sql',import.meta.url),'utf8'));
+ const actual=await as(teacher,()=>publish({req:id(40)}));assert.ok(actual);
+ const report=await as(teacher,async()=>(await db.query("select public.student_learning_intelligence($1,now()-interval '7 days',now(),null,null,12,0,false,true) report",[learner])).rows[0].report);
+ assert.ok(report.homework.some(a=>a.id===assignment&&a.progress===3&&a.target_count===1&&a.intervention_reviewed_at));
+ const notifications=await as(learner,async()=>(await db.query('select public.student_notifications_read() result')).rows[0].result);
+ assert.ok(notifications.some(n=>n.assignment_id===assignment&&n.kind==='completed'));
  // Transfer after preview: reject the entire request atomically, not silently shrink or assign a new class.
  await db.query("update student_class_memberships set ended_at=now() where student_id=$1",[learner]);
  await assert.rejects(as(teacher,()=>publish({req:id(30)})),{code:'22023'});
- assert.equal((await db.query('select count(*)::int n from homework_assignments')).rows[0].n,2);
- console.log('PASS: isolated targeted homework publication, exact retry, roles, target validation and transfer rejection');
+ await assert.rejects(event(pending.remaining[0].attemptId),{code:'23514'});
+ await assert.rejects(as(learner,()=>db.query('select public.homework_start_target_round($1)',[individual])),{code:'42501'});
+ assert.equal((await db.query('select count(*)::int n from homework_assignments')).rows[0].n,3);
+ console.log('PASS: isolated atomic publication, exact-target rounds, role/scope enforcement, retry, transfer and review');
 }finally{await db.close();}

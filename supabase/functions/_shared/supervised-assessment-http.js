@@ -1,3 +1,4 @@
+import {proposeInterventionOutcomes} from './intervention-follow-up.js';
 import {summarizeModeratedCycle} from './supervised-assessment-cycle.js';
 import {summarizeSupervisedImpact} from './supervised-assessment-impact.js';
 import {resolveAssessmentDraft,pathwayOccurrenceKeys} from './supervised-assessment-catalogue.js';
@@ -100,8 +101,8 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
        !Number.isInteger(body.minDays)||!Number.isInteger(body.maxDays)||body.minDays<1||body.maxDays<body.minDays||body.maxDays>365)break;
      if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      rpc='create_cycle';Object.assign(args,{p_class:body.classId,p_baseline:body.baselineId,p_followup:body.followupId,p_delayed:body.delayedId,p_plan:body.practicePlan,p_moderation:body.moderationNote,p_min:body.minDays,p_max:body.maxDays});break;
-    case 'cycles': case 'cycle-report':
-     if(!keys(body,body.action==='cycles'?['action','classId']:['action','classId','cycleId'])||!uuid(body.classId)||(body.action==='cycle-report'&&!uuid(body.cycleId)))break;
+    case 'cycles': case 'cycle-report': case 'review-intervention-followup':
+     if(!keys(body,body.action==='cycles'?['action','classId']:['action','classId','cycleId'])||!uuid(body.classId)||(body.action!=='cycles'&&!uuid(body.cycleId)))break;
      if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      rpc=body.action==='cycles'?'cycles':'cycle_report';args.p_class=body.classId;if(rpc==='cycle_report')args.p_cycle=body.cycleId;break;
     case 'impact':
@@ -163,7 +164,14 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     const code=['ACCESS_DENIED','SESSION_CLOSED','INVALID_RESPONSE','REPLAY_CONFLICT','INVALID_TRANSITION','ARCHIVED'].find(c=>result.error.message?.includes(c));
     return reply(code==='ACCESS_DENIED'?403:code?409:503,{error:code??'ASSESSMENT_UNAVAILABLE'});
    }
-   if(rpc==='cycle_report')return reply(200,{synthetic:true,...summarizeModeratedCycle(result.data)});
+   if(rpc==='cycle_report'){
+    const proposal=proposeInterventionOutcomes(result.data);
+    const reviewRequested=body.action==='review-intervention-followup';
+    if(reviewRequested&&proposal.status!=='teacher_review_required')return reply(409,{error:'INSUFFICIENT_COMPARABLE_EVIDENCE'});
+    const review=await adminClient.rpc('assessment_candidate_intervention_review',{...args,p_proposal:reviewRequested?proposal:null});
+    if(review.error)return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});
+    return reply(200,{synthetic:true,...summarizeModeratedCycle(result.data),interventionFollowUp:review.data?.proposal??proposal,interventionReview:review.data??null});
+   }
    if(rpc==='sandbox_impact')return reply(200,{synthetic:true,...summarizeSupervisedImpact(result.data)});
    if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});
    return reply(200,result.data);
