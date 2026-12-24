@@ -12,7 +12,7 @@ import { markAchievementsSeen, newAchievements } from './achievements-seen.js';
 import { trackVocabularyEvent } from './tracking.js';
 import { buildSupportStep } from './scaffolding.js';
 import { streakMomentum } from './engagement-copy.js';
-import { completeAttempt, createSession, expireSession, isSessionComplete, missionProgress } from './session.js';
+import { completeAttempt, createSession, expireSession, isSessionComplete, missionProgress } from './session.js?v=targeted-round-v1';
 import { buildTargetPracticeQuestion, buildTimedMixedQuestion, selectEligiblePriorityTargets } from './session-targets.js?v=meaning-recovery-v1';
 import { planMixedReviewQuestion } from './mixed-review.js?v=meaning-recovery-v1';
 import { planPathwayQuestion } from './pathway-planner.js?v=meaning-recovery-v1';
@@ -43,7 +43,7 @@ import { applyEvidence, markCuratedAnswer, encodeSlotAnswer } from '../../supaba
 const root = document.getElementById('vocabularyApp');
 const state = {
   client:null, profile:null, preview:false, dashboard:null, units:[], currentUnitNumber:null, currentUnitTitle:null, content:null,
-  globalMastery:{}, unitMastery:{}, session:null, queue:[], current:null, practiceFocus:null, pathwayId:null, pathwayStage:null, pathwayChoice:null, mixedReview:false, homeworkAssignmentId:null, homeworkRevision:false, missions:[], meritAwarded:null, engagementSnapshot:null,
+  globalMastery:{}, unitMastery:{}, session:null, queue:[], current:null, practiceFocus:null, pathwayId:null, pathwayStage:null, pathwayChoice:null, mixedReview:false, homeworkAssignmentId:null, homeworkRevision:false, homeworkTargetRound:null, missions:[], meritAwarded:null, engagementSnapshot:null,
   recentActivities:new Map(), usedContentIds:new Map(), recoveryNeeded:new Set(), clock:null, activeSeconds:0, lastInteractionAt:Date.now(), activeTimer:null, timedPreviousActivityType:null,
   setRows:[], setStep:null, missionCorrect:new Set(), userKey:null, finishPending:false, handoffPending:false, unitCache:new Map(), setMemberCache:new Map(), attempts:null, unitRequest:0, loadingUnit:null
 };
@@ -885,6 +885,7 @@ function setMembersFor(unitNumber) {
 async function startPathwaySession(pathwayId, continueHistory = false, choice = null, forceNew = false, standardOnly = false) {
   if (state.adaptiveJourney) return;
   state.homeworkRevision = false;
+  state.homeworkTargetRound = null;
   if (!state.content) throw new Error('Vocabulary activities are still loading. Please try again.');
   // A mission that has just finished is settled on the server before the next step is read, so Continue can never start the old step again.
   // Set membership does not depend on the settling mission or the Set rows, so its read runs alongside them (and is usually already cached).
@@ -996,7 +997,7 @@ function beginSession(request) {
   // A normal Set-based pathway mission must carry Set identity. Only a student-chosen activity (familyId) is free practice without a Set; a
   // pathway mission with neither can never start, so Continue cannot silently fall back to a null-Set (legacy, evidence-derived) mission.
   if (kind === 'pathway' && !request.setStep && !familyId) throw new Error('This pathway mission has no Set. Open the pathway again to carry on.');
-  const eligible = !state.preview && mode === 'adaptive' && selected.length === 10 && typeof state.client?.rpc === 'function';
+  const eligible = !request.targetedRound && !state.preview && mode === 'adaptive' && selected.length === 10 && typeof state.client?.rpc === 'function';
   if (!eligible) return commitSession(request, null, null);
   const slot = missionSlotFor(request);
   // Fail closed: a Set-based mission whose server answer carries no Set identity (an out-of-date function, a mismatched deploy) must never
@@ -1077,7 +1078,7 @@ function commitSession(request, acquired, slot) {
   }
   const orderedIds = ordered.map(row => row.occurrenceId);
   const nonceSeed = acquired?.missionSeed ?? null;
-  state.session = createSession({ unitNumber:state.currentUnitNumber, mode, durationMinutes, targetIds:orderedIds, practiceMode:'adaptive', now:new Date(), ...(nonceSeed ? { optionNonce:derivePresentationNonce({ missionSeed:nonceSeed, occurrenceId:'session', slot:0 }) } : {}) });
+  state.session = createSession({ unitNumber:state.currentUnitNumber, mode, durationMinutes, targetIds:orderedIds, targetedRound:Boolean(request.targetedRound), practiceMode:'adaptive', now:new Date(), ...(nonceSeed ? { optionNonce:derivePresentationNonce({ missionSeed:nonceSeed, occurrenceId:'session', slot:0 }) } : {}) });
   if (acquired) state.session = { ...state.session, missionId:acquired.missionId, missionSeed:acquired.missionSeed };
   state.queue = [...ordered]; resetSessionState(continueHistory);
   state.asks = new Map(); state.lastTiles = new Map(); state.missionLost = null; state.missionSlot = acquired ? slot : null; state.missionCorrect = new Set();
@@ -1168,11 +1169,34 @@ async function startHomeworkActivity(continueHistory = false) {
     window.location.assign('./');
     return;
   }
+  if (Number(assignment.target_count)>0) return startExactHomeworkRound(assignment, continueHistory);
+  state.homeworkTargetRound=null;
   await refreshSetRows();
   const step = pathwayStep(assignment.pathway_id);
   if (!step.available) throw new Error('This assigned pathway is not published yet.');
   if (!step.firstPassComplete) return runAfterSaves(() => startPathwaySession(assignment.pathway_id, continueHistory, null, false, true));
   return startAssignedRevision(assignment.pathway_id, continueHistory);
+}
+async function startExactHomeworkRound(assignment,continueHistory) {
+  const {data,error}=await state.client.rpc('homework_start_target_round',{p_assignment:assignment.id});
+  if(error||!data)throw new Error('Unable to open targeted homework. Your progress is safe.');
+  if(data.complete===true){window.location.assign('./');return;}
+  const remaining=data.remaining;
+  if(!Array.isArray(remaining)||!remaining.length||remaining.length>20||new Set(remaining.map(x=>x.occurrenceId)).size!==remaining.length||
+     remaining.some(x=>typeof x.attemptId!=='string'||typeof x.occurrenceId!=='string')||new Set(remaining.map(x=>x.attemptId)).size!==remaining.length)
+    throw new Error('Assigned vocabulary is unavailable. Reopen My Homework.');
+  const selected=occurrencesByIds(remaining.map(x=>x.occurrenceId));
+  if(selected.length!==remaining.length)throw new Error('Assigned vocabulary is no longer available.');
+  const pathwayId=assignment.pathway_id;
+  // Short supported practice: no server mission, Set credit, XP or assessment claim.
+  const choice={familyId:'targeted_homework',types:null};
+  return beginSession({kind:'pathway',pathwayId,stageId:'apply',familyId:choice.familyId,selected,
+    targetedRound:true,mode:'adaptive',durationMinutes:null,continueHistory,
+    prepare:()=>{state.homeworkTargetRound={id:data.roundId,attemptIds:new Map(remaining.map(x=>[x.occurrenceId,x.attemptId]))};
+      state.pathwayId=pathwayId;state.pathwayStage='apply';state.pathwayChoice=choice;state.practiceFocus=null;
+      state.mixedReview=false;state.homeworkRevision=false;state.setStep=null;},
+    announce:()=>{}
+  });
 }
 async function startAssignedRevision(pathwayId, continueHistory = false) {
   const issued = await startHomeworkRevisionMission(state.client, state.homeworkAssignmentId);
@@ -1195,6 +1219,7 @@ async function showHomeworkSettlement() {
   const assignment = await readAssignedHomework();
   const count = Number(assignment.students?.[0]?.mission_count ?? 0);
   const target = Number(assignment.mission_target);
+  const noun=Number(assignment.target_count)>0?'practice rounds':'missions';
   const heading = root.querySelector('[data-session-finish-heading]');
   if (!heading) return;
   root.querySelector('[data-homework-settlement]')?.remove();
@@ -1202,8 +1227,8 @@ async function showHomeworkSettlement() {
   notice.dataset.homeworkSettlement = '';
   notice.setAttribute('role','status');
   notice.textContent = count >= target
-    ? `Homework completed — ${target} of ${target} missions!`
-    : `Homework: ${count} of ${target} missions completed. ${Math.max(0,target-count)} remaining.`;
+    ? `Homework completed — ${target} of ${target} ${noun}!`
+    : `Homework: ${count} of ${target} ${noun} completed. ${Math.max(0,target-count)} remaining.`;
   heading.insertAdjacentElement('afterend',notice);
 }
 
@@ -1277,7 +1302,7 @@ function nextQuestion() {
   if (!current) { if (state.session.mode === 'timed') { void finishSessionWhenSaved(); return; } if (Number(state.session.summary?.practised) > 0 || state.session.completedTargetIds?.length) { void finishSessionWhenSaved(); return; } throw new Error('No suitable curated activity is available for this practice mode yet.'); }
   state.current = current; renderCurrentQuestion();
 }
-function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.homeworkRevision) { const note=document.createElement('p'); note.className='vocab-homework-revision-note'; note.textContent='Revision Mission — You have already mastered this pathway. Your practice counts towards homework.'; root.firstElementChild?.prepend(note); } if (state.attempts?.blocked) renderSyncWarning(); state.activeLearningV2?.sync(); }
+function renderCurrentQuestion(feedback = null) { if (!state.current) return; const currentMastery = state.globalMastery[state.current.target.vocabularyId] ?? freshMastery(); renderVocabularyQuestion(root, { unitNumber:state.currentUnitNumber, unitTitle:state.current.target.unitTitle, question:state.current.question, term:state.current.item.term, sessionLabel:remainingLabel(), learningStage:deriveLearningStage(currentMastery), feedback, retry:state.current.retry, support:state.current.support, matchSet:state.current.matchSet ?? null, matchState:state.current.matchState ?? null, streak:state.streak ?? 0, sessionScore:state.session?.summary?.strengthened ?? 0, missionSize:state.session?.mode === 'adaptive' ? missionProgress(state.session).total : null }); decoratePreview(); if (state.homeworkRevision || state.homeworkTargetRound) { const note=document.createElement('p'); note.className='vocab-homework-revision-note'; note.textContent=state.homeworkTargetRound?'Targeted practice — these are the vocabulary targets your teacher selected.':'Revision Mission — You have already mastered this pathway. Your practice counts towards homework.'; root.firstElementChild?.prepend(note); } if (state.attempts?.blocked) renderSyncWarning(); state.activeLearningV2?.sync(); }
 function markVocabularyAttemptLocally(current, rawAnswer) {
   const sense = Array.isArray(current.item?.senses) ? current.item.senses.find(candidate => candidate?.senseId === current.target.senseId) : null; if (!sense) throw new Error('This vocabulary question is missing its marking data.');
   const reference = current.question.markingReference ?? {}; const markingContext = { contextId:current.context?.contextId ?? current.question.contentId, activityContentId:current.activityRecord?.activityContentId ?? null, acceptedAnswers:reference.acceptedAnswers ?? [], distractors:reference.distractors ?? [], ...(Array.isArray(reference.slotAnswers) ? { slotAnswers:reference.slotAnswers } : {}) };
@@ -1301,9 +1326,11 @@ function persistVocabularyAttempt(current, rawAnswer, flags, localResult) {
   const contentSource = current.activityRecord ? 'unit_activity' : current.context ? 'context' : 'item';
   const pathwayFields = state.mixedReview && current.pathwayPlan ? { pathwayId:current.pathwayPlan.pathwayId, pathwayStage:current.pathwayPlan.learnerStage, servedPathwayStage:current.pathwayPlan.servedStage ?? current.pathwayPlan.learnerStage } : state.pathwayId ? { pathwayId:state.pathwayId, pathwayStage:current.pathwayPlan?.learnerStage ?? state.pathwayStage, servedPathwayStage:current.pathwayPlan?.servedStage ?? state.pathwayStage } : {};
   const payload = { occurrenceId:current.target.occurrenceId, contextId:current.context?.contextId ?? null, activityContentId:current.activityRecord?.activityContentId ?? null, activityVariantId:current.question.activityVariantId ?? null, contentSource, primaryEvidenceTargetId:current.primaryEvidenceTargetId, questionType:current.question.type, rawAnswer, strands:current.question.strands, evidenceStrength:current.question.evidenceStrength, supportLevel:flags.declaredSupportLevel ?? flags.supportLevel, productive:current.question.productive, repeatedGuess:false, firstAttempt:flags.firstAttempt, retryUsed:flags.retryUsed, recoveredLater:flags.recoveredLater, review:flags.review, preview:false, ...pathwayFields, ...missionFields() };
-  current.pendingAttemptId ??= crypto.randomUUID();
+  const reserved=flags.firstAttempt?state.homeworkTargetRound?.attemptIds.get(current.target.occurrenceId):null;
+  current.pendingAttemptId ??= reserved ?? crypto.randomUUID();
   payload.attemptId = current.pendingAttemptId;
   const queued = attempts().enqueue({ payload, localCorrect:localResult.correct, context:{ occurrenceId:current.target.occurrenceId, vocabularyId:current.target.vocabularyId, missionSlot:state.missionSlot ?? null, completeTarget:current.recovery || !(current.initialError || !localResult.correct), completionCandidate:Boolean(payload.missionId && state.session?.targetIds?.length===10 && (current.recovery || !(current.initialError || !localResult.correct)) && state.session.targetIds.every(id=>id===current.target.occurrenceId || state.session.completedTargetIds?.includes(id))), nextAsk:(current.retry && (current.initialError || !localResult.correct) && !current.recovery) ? (state.asks.get(current.target.occurrenceId) ?? 0) + 1 : null } });
+  if(reserved)state.homeworkTargetRound.attemptIds.delete(current.target.occurrenceId);
   current.pendingAttemptId = null;
   return queued;
 }
@@ -1314,7 +1341,7 @@ async function returnToCurrentUnit() {
   state.current = null;
   state.session = null;
   state.queue = [];
-  state.pathwayId = null; state.pathwayStage = null; state.pathwayChoice = null; state.mixedReview = false; state.setStep = null; state.practiceFocus = null;
+  state.pathwayId = null; state.pathwayStage = null; state.pathwayChoice = null; state.mixedReview = false; state.setStep = null; state.practiceFocus = null; state.homeworkTargetRound=null;
   renderCurrentUnit();
   if (attempts().blocked) showSyncWarning(new Error('Vocabulary progress is still unsaved.'));
 }
@@ -1490,7 +1517,7 @@ function finishSession() {
   const finished = state.session;
   const setContext = setFinishContext(finished);
   // Free practice (a chosen activity) never moves a Set, so its screen makes no stage claim at all.
-  const finishModel = state.pathwayId
+  const finishModel = state.pathwayId && !state.homeworkTargetRound
     ? (setContext
       ? finishModelForSet(setContext, finished)
       : buildSessionFinishModel({ summary:finished.summary, pathwayId:state.pathwayId, startStage:state.pathwayStage, preview:state.preview, fixedMissionSize:10, setInfo:{ setNumber:null, setCount:null, score:null, completedStages:[], next:null } }))
@@ -1501,6 +1528,7 @@ function finishSession() {
   const summaryArgs = { durationMinutes:finished.durationMinutes, summary:finished.summary, practiceMode:finished.practiceMode ?? 'adaptive', pathwayId:state.pathwayId, engagementPending:Boolean(missionId) };
   renderSessionSummary(root, { ...summaryArgs, finishModel });
   decoratePreview();
+  if (state.homeworkTargetRound) state.settling=showHomeworkSettlement().catch(()=>{const h=root.querySelector('[data-session-finish-heading]');if(h){const p=document.createElement('p');p.textContent='Answers saved; reopen My Homework to verify completion.';h.after(p);}}).finally(()=>{state.settling=null;});
   if (missionId) state.settling = settleMission(missionId, { finishModel, setContext, finished, summaryArgs })
     .then(async result => { if (state.homeworkAssignmentId) await showHomeworkSettlement(); return result; })
     .catch(() => {}).finally(() => { state.settling = null; });

@@ -111,6 +111,7 @@ Deno.serve(async (req:Request) => {
 
     if (input.action === 'status') {
       if (!staffAccess && !studentTargeted) return json({ error:'Intervention access denied' },403);
+      if (existing.context?.source === 'phase3c') return json({ error:'Review this linked intervention through Homework Centre.' },409);
       if (!isStaff && !['started','completed'].includes(input.status)) return json({ error:'Students may only start or complete their own intervention' },403);
       validateStatusTransition(existing.status,input.status);
       const patch:any = { status:input.status, updated_at:new Date().toISOString() };
@@ -122,6 +123,7 @@ Deno.serve(async (req:Request) => {
     }
 
     if (!staffAccess) return json({ error:'Teacher or admin access required' },403);
+    if (existing.context?.source === 'phase3c') return json({ error:'Review this linked intervention through Homework Centre.' },409);
     const { data:updated, error:updateError } = await adminClient.from('learning_interventions').update({
       outcome_status:input.outcomeStatus,
       outcome_summary:input.outcomeSummary,

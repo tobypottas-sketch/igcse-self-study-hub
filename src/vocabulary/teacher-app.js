@@ -378,7 +378,7 @@ function handleClick(event) {
   const action = target?.dataset?.action;
   if (!action) return;
   if (action === 'teacher-open-assessment' && ASSESSMENT_CENTRE_ENABLED) {
-    void import('../assessment/teacher-view.js?v=assessment-centre-v1').then(({mountAssessmentTeacher})=>{
+    void import('../assessment/teacher-view.js?v=assessment-centre-v1-phase3c-v1').then(({mountAssessmentTeacher})=>{
       let cleanup;
       cleanup=mountAssessmentTeacher(teacherState.root,{invoke:assessmentTransport(teacherState.client),classes:teacherState.data.classes,onBack:()=>{cleanup?.();renderClassChooser();}});
     }).catch(showError);
