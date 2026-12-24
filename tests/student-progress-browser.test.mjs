@@ -884,6 +884,15 @@ browserTest('class priority handoff requires explicit confirmation and links onl
    const form=page.locator('.hw-composer');
    await form.waitFor();
    await page.getByText('2 students selected',{exact:true}).first().waitFor();
+   assert.equal(await form.getAttribute('class'),'hw-form hw-composer hw-composer--targeted');
+   const recipients=form.locator('.hw-recipients');
+   const targets=form.locator('.hw-target-picker');
+   assert.ok(await recipients.evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.hw-target-picker'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+   assert.ok((await form.locator('[name="instructions"]').boundingBox()).height<110,'instructions field is compact');
+   assert.ok(await targets.locator('.hw-target-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length>1),'desktop target grid uses multiple columns');
+   await page.setViewportSize({width:390,height:844});
+   assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'targeted composer fits mobile');
+   await page.setViewportSize({width:1440,height:900});
    await form.getByRole('button',{name:'Edit selection'}).click();
    await page.locator('[data-hw-student-dialog]').getByText('Bela Fixture',{exact:true}).click();
    await page.locator('[data-hw-student-dialog]').getByRole('button',{name:'Done'}).click();
@@ -892,6 +901,7 @@ browserTest('class priority handoff requires explicit confirmation and links onl
    assert.equal(await form.locator('[name="pathway"]').inputValue(),'paraphrasing');
    assert.equal(await form.locator('[name="scope"][value="selected"]').isChecked(),true);
    await form.locator('[name="vocabularyTarget"][value="o2"]').uncheck();
+   assert.equal(await form.locator('[data-hw-target-count]').textContent(),'1 selected');
    await form.locator('[name="due"]').fill('2099-12-30T12:00');
    await form.getByRole('button',{name:'Preview'}).click();
    await page.getByRole('heading',{name:'Unit 1 · Paraphrasing follow-up'}).waitFor();
