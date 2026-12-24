@@ -842,3 +842,20 @@
 .sp-shell .sp-overview-activity .sp-chart-long .sp-plot{min-width:max(100%,calc(var(--days)*22px));max-width:none;padding-inline:8px;box-sizing:border-box}
 .sp-shell .sp-chart-long .sp-column-count{font-size:11px}
 @media(max-width:650px){.sp-ci-priority>summary{grid-template-columns:minmax(0,1fr) minmax(0,.8fr) 12px;gap:6px 10px}.sp-ci-priority>summary::after{grid-column:3;grid-row:1/3}.sp-ci-coverage{grid-column:1/3}.sp-ci-group-grid{grid-template-columns:1fr}.sp-ci-target>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px}.sp-ci-target>summary::after{grid-column:3;grid-row:1/3}.sp-ci-target>summary small{grid-column:2}}
+
+/* Phase 3C teacher action is visible before opening any evidence. */
+.sp-ci-header{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.85fr) auto;gap:12px;align-items:center;padding:12px 15px}
+.sp-ci-action{display:grid;gap:2px;justify-items:end;white-space:nowrap}
+.sp-shell .sp-ci-primary{background:#087f83;border-color:#087f83;color:#fff;font-weight:700;min-height:40px;padding:9px 14px;border-radius:8px}
+.sp-shell .sp-ci-primary:hover:not(:disabled){background:#066a6e;border-color:#066a6e}
+.sp-shell .sp-ci-primary:disabled{opacity:.55;cursor:default}
+.sp-ci-evidence>summary{list-style:none;cursor:pointer;color:#087f83;font-weight:650;font-size:13px;padding:8px 15px;border-top:1px solid #e7eeee;display:flex;justify-content:space-between;align-items:center}
+.sp-ci-evidence>summary::-webkit-details-marker{display:none}
+.sp-ci-evidence>summary::after{content:'›';font-size:19px;line-height:1}
+.sp-ci-evidence[open]>summary::after{transform:rotate(90deg)}
+.sp-ci-evidence[open]>summary,.sp-ci-evidence>summary:hover{background:#edf6f5}
+.sp-ci-review-group{grid-column:1;grid-row:3;color:#087f83;font-size:12px;font-weight:650}
+.sp-ci-group-action{padding:0 10px 10px}
+.sp-ci-header .sp-ci-coverage{min-width:0}
+@media(max-width:900px){.sp-ci-header{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}.sp-ci-header .sp-ci-coverage{grid-row:2;grid-column:1/3}.sp-ci-action{grid-column:3;grid-row:1/3}}
+@media(max-width:550px){.sp-ci-header{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px;gap:8px}.sp-ci-header .sp-ci-coverage{grid-column:1/3;grid-row:2}.sp-ci-action{grid-column:1/3;grid-row:3;justify-items:stretch;white-space:normal}.sp-ci-action small{text-align:center}.sp-ci-primary{width:100%}}

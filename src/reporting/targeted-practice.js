@@ -11,7 +11,7 @@ function draft({classId,studentIds,unit,pathway,period,source,targets=[],scope})
   targets:vocabulary,title:'Unit '+unit+' · '+PATHS[pathway]+' follow-up',
   instructions:'Practise '+PATHS[pathway].toLowerCase()+' in Unit '+unit+'.'+(vocabulary.length?' Practise the teacher-selected vocabulary targets in each round.':''),missionTarget:3};
 }
-export function classTargetedDraft(state,{unit,pathway,studentIds}){
+export function classTargetedDraft(state,{unit,pathway,studentIds,group=null}){
  const record=state.classIntelligence, data=record?.data, p=state.period;
  if(!record||!state.classId||!validPeriod(p)||state.studentId||state.tab!=='overview'||state.loading||state.refreshing||state.snapshot?.preview||
   record?.classId!==state.classId||record.scope!==state.scope||record.start!==p.start||record.end!==p.end||record.asOf!==p.asOf||
@@ -19,11 +19,15 @@ export function classTargetedDraft(state,{unit,pathway,studentIds}){
  const row=data.paths?.find(r=>r.unit_number===unit&&r.pathway_id===pathway);
  if(!row)return null;
  const eligible=new Set(data.eligibleStudents??[]);
- const selected=unique(studentIds??[]);
+ // Defaults come from the current authorised evidence, not DOM labels or counts.
+ if(group!==null&&!['foundation','consolidation','extension'].includes(group))return null;
+ const selected=unique(group?row[group]??[]:studentIds??row.foundation??[]);
  if(!selected.length||selected.some(id=>!eligible.has(id)))return null;
  const selectedSet=new Set(selected);
  const targets=(data.targets??[]).filter(t=>t.unit_number===unit&&t.pathway_id===pathway&&t.students?.some(id=>selectedSet.has(id)));
- return draft({classId:state.classId,studentIds:selected,unit,pathway,period:p,source:'class',targets,scope:state.scope});
+ const result=draft({classId:state.classId,studentIds:selected,unit,pathway,period:p,source:'class',targets,scope:state.scope});
+ if(result)result.targetEvidence=Object.fromEntries(targets.map(t=>[t.occurrence_id,t.students.filter(id=>selectedSet.has(id))]));
+ return result;
 }
 export function individualTargetedDraft(state,priority){
  const p=state.period;
@@ -40,4 +44,12 @@ export function reconcileTargetedRecipients(draft,classes,roster){
  const eligible=new Set(roster.map(s=>s.id));
  if(draft.studentIds.some(id=>!eligible.has(id)))throw Error('Class membership changed. Return to learning priorities and review the recipients again.');
  return [...draft.studentIds];
+}
+
+// A removed recipient may have been the only evidence for a selected word.
+export function validateTargetedSelection(draft,studentIds,targets){
+ if(!draft?.targetEvidence)return;
+ const selected=new Set(studentIds);
+ const unsupported=targets.filter(t=>!(draft.targetEvidence[t.occurrenceId]??[]).some(id=>selected.has(id)));
+ if(unsupported.length)throw Error('Remove vocabulary targets with no evidence for the remaining recipients: '+unsupported.map(t=>t.term).join(', ')+'.');
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {classTargetedDraft,individualTargetedDraft,reconcileTargetedRecipients} from '../src/reporting/targeted-practice.js';
+import {classTargetedDraft,individualTargetedDraft,reconcileTargetedRecipients,validateTargetedSelection} from '../src/reporting/targeted-practice.js';
 const period={start:Date.parse('2026-11-24T00:00:00+08:00'),end:Date.parse('2026-12-25T00:00:00+08:00'),asOf:Date.parse('2026-12-24T10:00:00+08:00')};
-const data={evidenceContract:'phase3b-v1',classId:'c',eligibleStudents:['a','b'],paths:[{unit_number:7,pathway_id:'paraphrasing'}],targets:[{unit_number:7,pathway_id:'paraphrasing',students:['a'],term:'acquire',vocabulary_id:'v',occurrence_id:'o'},{unit_number:6,pathway_id:'paraphrasing',students:['a'],term:'unrelated',vocabulary_id:'v2',occurrence_id:'o2'}]};
+const data={evidenceContract:'phase3b-v1',classId:'c',eligibleStudents:['a','b'],paths:[{unit_number:7,pathway_id:'paraphrasing',foundation:['a'],consolidation:['b'],extension:[]}],targets:[{unit_number:7,pathway_id:'paraphrasing',students:['a'],term:'acquire',vocabulary_id:'v',occurrence_id:'o'},{unit_number:6,pathway_id:'paraphrasing',students:['a'],term:'unrelated',vocabulary_id:'v2',occurrence_id:'o2'}]};
 const state={classId:'c',scope:'mine',tab:'overview',period,classIntelligence:{classId:'c',scope:'mine',...period,data},snapshot:{students:[{classId:'c',studentId:'a'},{classId:'c',studentId:'b'}]}};
 const selection={unit:7,pathway:'paraphrasing',studentIds:['a','a']};
 test('class evidence handoff retains actual selected recipients and stable target identities',()=>{
@@ -29,4 +29,18 @@ test('individual handoff selects only the supported active report learner',()=>{
  const d=individualTargetedDraft(s,priority);assert.deepEqual(d.studentIds,['a']);assert.equal(d.source,'individual');assert.equal(d.targets[0].occurrenceId,'o');
  assert.equal(individualTargetedDraft({...s,studentId:'outside'},priority),null);
  assert.equal(individualTargetedDraft(s,null),null);
+});
+
+test('one-click preparation defaults to Foundation; explicit group or manual selections override it',()=>{
+ assert.deepEqual(classTargetedDraft(state,{unit:7,pathway:'paraphrasing'}).studentIds,['a']);
+ assert.deepEqual(classTargetedDraft(state,{unit:7,pathway:'paraphrasing',group:'consolidation'}).studentIds,['b']);
+ assert.deepEqual(classTargetedDraft(state,{unit:7,pathway:'paraphrasing',studentIds:['b']}).studentIds,['b']);
+ assert.equal(classTargetedDraft(state,{unit:7,pathway:'paraphrasing',group:'insufficient'}),null);
+ assert.equal(classTargetedDraft(state,{unit:7,pathway:'paraphrasing',group:'extension'}),null);
+});
+
+test('recipient exclusions cannot silently retain words supported only by a removed learner',()=>{
+ const d=classTargetedDraft(state,{unit:7,pathway:'paraphrasing',studentIds:['a','b']});
+ assert.doesNotThrow(()=>validateTargetedSelection(d,['a'],d.targets));
+ assert.throws(()=>validateTargetedSelection(d,['b'],d.targets),/Remove vocabulary targets.*acquire/);
 });

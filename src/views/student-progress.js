@@ -1,4 +1,4 @@
-import { renderClassIntelligence } from '../reporting/class-intelligence.js?v=phase3b-v1-ux-v1-phase3c-v1';
+import { renderClassIntelligence } from '../reporting/class-intelligence.js?v=phase3b-v1-ux-v1-phase3c-v1-homework-ux-v1';
 import { renderStudentIntelligence, renderStudentEvidenceNotes } from '../reporting/student-intelligence.js?v=student-analytics-design-v1-premium-ui-v1-uk-date-v1-declutter-v1-stable-filters-v1-phase3a-v1-phase3c-v2';
 import { PATHS } from '../reporting/activity-checker.js?v=adaptive-v3-2c-v1';
 import { escapeHtml as h } from './html.js';
