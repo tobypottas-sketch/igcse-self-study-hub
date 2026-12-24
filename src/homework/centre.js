@@ -1,4 +1,4 @@
-import {reconcileTargetedRecipients} from '../reporting/targeted-practice.js?v=phase3c-v2';
+import {reconcileTargetedRecipients,validateTargetedSelection} from '../reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1';
 import { escapeHtml as h } from '../views/html.js';
 import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 import { WRITING_HOMEWORK_APPS, isWritingHomework, writingAppLabel, writingTaskArgs, writingHomeworkAvailable, mountAssignedWriting, writingStudioHref } from './writing.js';
@@ -260,7 +260,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const label=total+' student'+(total===1?'':'s')+' selected';
       form.querySelector('[data-hw-student-count]').textContent=label;
       picker.querySelector('[data-hw-picker-count]').textContent=label;
-      form.querySelector('[data-hw-student-summary]').textContent=counts.length?counts.map(c=>c.name+': '+c.count+' selected').join(' · '):'Choose a class first.';
+      form.querySelector('[data-hw-student-summary]').textContent=targeted&&total
+        ? classes.map(c=>c.name+': '+(rosters.get(c.id)??[]).filter(st=>selection.get(c.id)?.has(st.id)).map(st=>st.name).join(', ')).join(' · ')
+        : counts.length?counts.map(c=>c.name+': '+c.count+' selected').join(' · '):'Choose a class first.';
       chooseButton.textContent=total?'Edit selection':'Choose students';
       chooseButton.disabled=!rosterReady||!classes.length;
       for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')){
@@ -418,7 +420,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         form.querySelector('.hw-recipients').before(targets);
       }
       form.elements.due.value='';
-      content.querySelector('.hw-hero-copy p').textContent='Targeted practice · review the recipients, task and deadline. Exact targets are shown in the confirmation when available; otherwise this is unit/pathway practice.';
+      content.querySelector('.hw-hero-copy p').textContent='Review the recommended recipients and vocabulary, choose a deadline, then preview. Nothing is assigned until you confirm.';
+      for(const el of form.querySelectorAll('.hw-class-picker,.hw-recipient-options')){el.hidden=true;el.style.display='none';}
       content.querySelector('[data-hw-list]').onclick=event=>confirmDiscard(event.currentTarget);
       const picked=inputs.find(i=>i.value===targeted.classId);
       if(!picked||!form.elements.unit.value||!form.elements.pathway.value){showError(Error('This class or practice pathway is unavailable. Return to learning priorities.'));form.querySelector('button[type="submit"]').disabled=true;return;}
@@ -449,6 +452,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       });
       const selectedTargets=targeted?targeted.targets.filter(t=>data.getAll('vocabularyTarget').includes(t.occurrenceId)):[];
       if(targeted?.targets.length&&!selectedTargets.length)throw new Error('Choose at least one vocabulary target.');
+      if(targeted)validateTargetedSelection(targeted,batches.flatMap(b=>b.selected??[]),selectedTargets);
       const writing=writingSelected();
       if(writing&&!writingEnabled)throw new Error('Writing homework is not available.');
       const taskArgs=writing?writingTaskArgs(data.get('module'),data.get('writingTask')):{p_unit:targeted?targeted.unitNumber:Number(data.get('unit')),p_pathway:targeted?targeted.pathwayId:data.get('pathway'),p_target:Number(data.get('target'))};

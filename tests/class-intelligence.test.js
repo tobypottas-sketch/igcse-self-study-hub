@@ -31,7 +31,7 @@ test('priority filtering and progressive target disclosure retain all available 
  assert.match(html,/data-ci-filter="shared"/);
  assert.match(html,/Show 3 more targets/);
  assert.match(html,/word 7/);
- assert.match(html,/<details hidden class="sp-ci-priority"[^>]*data-ci-unit="2"/);
+ assert.match(html,/<article hidden class="sp-ci-priority"[^>]*data-ci-unit="2"/);
  assert.match(html,/Classroom review list/);
 });
 
@@ -45,4 +45,13 @@ test('31-day activity chart keeps every daily interaction and only seven visible
  assert.match(root.innerHTML,/title="24\/12\/2026: 0 students"/);
  assert.match(root.innerHTML,/class="sp-column-date">24\/11/);
  assert.match(root.innerHTML,/class="sp-column-date">24\/12/);
+});
+
+test('prepare homework is visible before opening evidence, with an explicit recommended count',()=>{
+ const html=renderClassIntelligence(group,data);
+ assert.match(html,/data-ci-recommend="2">Prepare homework<\/button>/);
+ assert.ok(html.indexOf('Prepare homework')<html.indexOf('class="sp-ci-evidence"'));
+ assert.match(html,/2 recommended/);
+ assert.match(html,/data-ci-prepare-group="foundation">Prepare group homework/);
+ assert.doesNotMatch(html,/data-ci-prepare-group="insufficient"/);
 });
