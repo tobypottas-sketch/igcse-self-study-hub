@@ -26,7 +26,11 @@ export function classTargetedDraft(state,{unit,pathway,studentIds,group=null}){
  const selectedSet=new Set(selected);
  const targets=(data.targets??[]).filter(t=>t.unit_number===unit&&t.pathway_id===pathway&&t.students?.some(id=>selectedSet.has(id)));
  const result=draft({classId:state.classId,studentIds:selected,unit,pathway,period:p,source:'class',targets,scope:state.scope});
- if(result)result.targetEvidence=Object.fromEntries(targets.map(t=>[t.occurrence_id,t.students.filter(id=>selectedSet.has(id))]));
+ if(result){
+  result.targetEvidence=Object.fromEntries(targets.map(t=>[t.occurrence_id,t.students.filter(id=>selectedSet.has(id))]));
+  // Presentation metadata only, derived from the same authorised group membership.
+  result.recommendationGroup=group??['foundation','consolidation','extension'].find(key=>selected.every(id=>(row[key]??[]).includes(id)))??null;
+ }
  return result;
 }
 export function individualTargetedDraft(state,priority){
