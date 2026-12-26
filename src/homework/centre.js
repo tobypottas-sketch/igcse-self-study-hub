@@ -1,4 +1,4 @@
-import {reconcileTargetedRecipients,validateTargetedSelection} from '../reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1';
+import {reconcileTargetedRecipients,validateTargetedSelection} from '../reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1-targeted-composer-v2';
 import { escapeHtml as h } from '../views/html.js';
 import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 import { WRITING_HOMEWORK_APPS, isWritingHomework, writingAppLabel, writingTaskArgs, writingHomeworkAvailable, mountAssignedWriting, writingStudioHref } from './writing.js';
@@ -253,6 +253,35 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const inputs=[...form.querySelectorAll('input[name="class"]')];
     const chosen=()=>inputs.filter(x=>x.checked).map(x=>classes.find(c=>c.id===x.value));
     const selection=new Map();
+    let targetedMastery=null, targetedMasteryPending=false, targetedMasteryAttempted=false;
+    const selectedRecipientIds=()=>new Set([...selection.values()].flatMap(ids=>[...ids]));
+    const syncTargetGrid=()=>{
+      if(!targeted)return;
+      const ids=selectedRecipientIds();
+      const controls=[...form.querySelectorAll('[name="vocabularyTarget"]')];
+      const removed=[];
+      for(const input of controls){
+        const supported=ids.size>0&&(!targeted.targetEvidence|| (targeted.targetEvidence[input.value]??[]).some(id=>ids.has(id)));
+        if(!supported&&input.checked&&rosterReady){removed.push(input.closest('label').querySelector('span').textContent);input.checked=false;}
+        input.disabled=!supported; input.closest('label').classList.toggle('hw-target-unsupported',!supported);
+      }
+      const count=controls.filter(x=>x.checked&&!x.disabled).length;
+      form.querySelector('[data-hw-target-count]').textContent=controls.length?count+' / '+controls.length+' selected':'Pathway practice';
+      form.querySelector('[data-hw-footer-count]').textContent=ids.size+' students · '+(controls.length?count+' vocabulary targets':'pathway practice');
+      if(removed.length)form.querySelector('[data-hw-target-notice]').textContent='Removed targets without evidence for the remaining recipients: '+removed.join(', ')+'.';
+      form.querySelector('button[type="submit"]').disabled=!rosterReady||!ids.size||(controls.length>0&&!count);
+    };
+    const renderTargetedRecipients=()=>{
+      if(!targeted)return;
+      const selected=[...(rosters.get(targeted.classId)??[])].filter(st=>selection.get(targeted.classId)?.has(st.id));
+      const mastered=targetedMastery?selected.filter(st=>targetedMastery.has(st.id)):[];
+      form.querySelector('[data-hw-recipient-metrics]').innerHTML=`<div class="hw-tmetric hw-tmetric-blue"><strong>${selected.length}</strong><span>Selected · ${targeted.studentIds.length} recommended</span></div><div class="hw-tmetric hw-tmetric-amber"><strong>${targetedMastery?selected.length-mastered.length:'—'}</strong><span>Practice · no recorded mastery</span></div><div class="hw-tmetric hw-tmetric-green"><strong>${targetedMastery?mastered.length:'—'}</strong><span>Revision eligible${targetedMasteryPending?' · checking':''}</span></div>`;
+      const chips=form.querySelector('[data-hw-recipient-chips]');
+      const focused=document.activeElement?.dataset?.hwRemoveRecipient;
+      chips.innerHTML=selected.length?selected.map(st=>`<button type="button" class="hw-recipient-chip${targetedMastery?.has(st.id)?' hw-chip-mastered':''}" data-hw-remove-recipient="${h(st.id)}" title="${h(st.name)}${targetedMastery?.has(st.id)?' · recorded mastery; revision eligible':''}" aria-label="Remove ${h(st.name)}${targetedMastery?.has(st.id)?', revision eligible':''}"><span>${h(st.name)}</span>${targetedMastery?.has(st.id)?'<span class="hw-chip-revision" aria-hidden="true">✓</span>':''}<span aria-hidden="true">×</span></button>`).join(''):'<span class="hw-target-muted">No recipients selected. Use Edit selection.</span>';
+      if(focused) (Array.from(chips.querySelectorAll('button')).find(b=>b.dataset.hwRemoveRecipient===focused)||chips.querySelector('button')||chooseButton).focus();
+      syncTargetGrid();
+    };
     const saveSelections=()=>{for(const section of recipientList.querySelectorAll('[data-hw-class-roster]'))selection.set(section.dataset.hwClassRoster,new Set([...section.querySelectorAll('input[name="student"]:checked')].map(x=>x.value)));};
     const updateStudentSummary=()=>{
       const classes=chosen(), counts=classes.map(c=>({name:c.name,count:[...(selection.get(c.id)??[])].filter(id=>rosters.get(c.id)?.some(s=>s.id===id)).length}));
@@ -260,9 +289,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const label=total+' student'+(total===1?'':'s')+' selected';
       form.querySelector('[data-hw-student-count]').textContent=label;
       picker.querySelector('[data-hw-picker-count]').textContent=label;
-      form.querySelector('[data-hw-student-summary]').textContent=targeted&&total
-        ? classes.map(c=>c.name+': '+(rosters.get(c.id)??[]).filter(st=>selection.get(c.id)?.has(st.id)).map(st=>st.name).join(', ')).join(' · ')
-        : counts.length?counts.map(c=>c.name+': '+c.count+' selected').join(' · '):'Choose a class first.';
+      form.querySelector('[data-hw-student-summary]').textContent=counts.length?counts.map(c=>c.name+': '+c.count+' selected').join(' · '):'Choose a class first.';
+      if(targeted)renderTargetedRecipients();
       chooseButton.textContent=total?'Edit selection':'Choose students';
       chooseButton.disabled=!rosterReady||!classes.length;
       for(const section of recipientList.querySelectorAll('[data-hw-class-roster]')){
@@ -312,6 +340,24 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const unit = Number(form.elements.unit.value);
       const pathway = form.elements.pathway.value;
       if (writingSelected() || !selectedClasses.length || !pathway || !rosterReady) { notice.hidden = true; notice.replaceChildren(); return; }
+      if(targeted){
+        notice.hidden=false;
+        if(!targetedMastery&&!targetedMasteryPending&&!targetedMasteryAttempted){
+          targetedMasteryPending=true;targetedMasteryAttempted=true;renderTargetedRecipients();
+          try{
+            const response=await client.rpc('homework_mastered_students',{p_class:targeted.classId,p_unit:unit,p_pathway:pathway,p_students:(rosters.get(targeted.classId)??[]).map(s=>s.id)});
+            if(response.error||!Array.isArray(response.data))throw Error('Mastery review unavailable');
+            targetedMastery=new Map(response.data.map(row=>[row.student_id,row.mastered_at]));
+          }catch{notice.textContent='Recorded mastery is unavailable. Current recommendations are unchanged.';return;}
+          finally{targetedMasteryPending=false;if(form.isConnected)renderTargetedRecipients();}
+        }
+        if(!targetedMastery||!form.isConnected)return;
+        const selected=(rosters.get(targeted.classId)??[]).filter(st=>selection.get(targeted.classId)?.has(st.id));
+        const mastered=selected.filter(st=>targetedMastery.has(st.id));
+        notice.innerHTML=`<details><summary>Recorded mastery & revision · ${mastered.length} eligible</summary><p>Pathway mastery is recorded attainment; the intervention recommendation is based on first responses without presented support in the selected reporting period. These measures can overlap. Revision eligibility does not establish current retention.</p>${mastered.length?'<ul>'+mastered.map(st=>'<li>'+h(st.name)+' — '+h(targetedMastery.get(st.id)?dateLabel(targetedMastery.get(st.id)):'date unavailable')+'</li>').join('')+'</ul><button type="button" class="button" data-hw-exclude-mastered>Exclude revision-eligible students</button>':''}</details>`;
+        notice.querySelector('[data-hw-exclude-mastered]')?.addEventListener('click',()=>{for(const input of recipientList.querySelectorAll('input[name="student"]'))if(targetedMastery.has(input.value))input.checked=false;saveSelections();updateStudentSummary();void updateMasteredWarning();});
+        return;
+      }
       notice.hidden = false;
       notice.textContent = 'Checking who has already mastered this pathway…';
       try {
@@ -413,15 +459,45 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       updatePathways();
       form.elements.pathway.value=targeted.pathwayId;
       form.elements.target.value=String(targeted.missionTarget);
-      if(targeted.targets.length){
-        form.elements.target.closest('label').firstChild.textContent='Targeted rounds to complete';
-        const targets=document.createElement('fieldset');targets.className='hw-form-panel';
-        targets.innerHTML='<legend>Vocabulary targets</legend><p>Choose the exact words for each practice round.</p><div class="hw-class-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked> '+h(t.term)+'</label>').join('')+'</div>';
-        form.querySelector('.hw-recipients').before(targets);
-      }
+      form.classList.add('hw-targeted-composer');
+      const groupLabel={foundation:'Foundation · further practice',consolidation:'Consolidation · reinforcement',extension:'Extension · advanced practice'}[targeted.recommendationGroup]??'Evidence-backed follow-up';
+      const header=content.querySelector('.hw-hero--create');
+      header.classList.add('hw-targeted-header');
+      header.querySelector('.hw-hero-copy').innerHTML=`<h1 tabindex="-1">Targeted homework</h1><p><strong>${h(classes.find(c=>c.id===targeted.classId)?.name??'Class')}</strong> · Unit ${targeted.unitNumber} · ${h(form.elements.pathway.selectedOptions[0]?.textContent??targeted.pathwayId)}</p><span class="hw-target-reason" data-group="${h(targeted.recommendationGroup??'')}">${h(groupLabel)} · first responses without presented support</span>`;
+      header.querySelector('[data-hw-list]').textContent='← Learning priorities';
+      header.querySelector('h1').focus();
+      const audience=form.querySelector('[aria-labelledby="hw-audience"]');
+      const recipient=audience.querySelector('.hw-recipients');
+      audience.querySelector('.hw-class-picker').hidden=true;
+      recipient.querySelector('.hw-recipient-options').hidden=true;
+      audience.querySelector('[id="hw-audience"]').textContent='Recipients';
+      recipient.querySelector('legend').textContent='Selected students';
+      recipientSummary.querySelector('[data-hw-student-summary]').hidden=true;
+      recipientSummary.insertAdjacentHTML('beforeend','<div class="hw-recipient-metrics" data-hw-recipient-metrics></div><div class="hw-recipient-chips" data-hw-recipient-chips aria-label="Selected recipients"></div>');
+      const notice=form.querySelector('[data-hw-mastered-warning]');
+      recipient.append(notice);
+      recipient.addEventListener('click',event=>{
+        const chip=event.target.closest('[data-hw-remove-recipient]');if(!chip)return;
+        for(const input of recipientList.querySelectorAll('input[name="student"]'))if(input.value===chip.dataset.hwRemoveRecipient)input.checked=false;
+        saveSelections();updateStudentSummary();void updateMasteredWarning();
+      });
+      const targets=document.createElement('fieldset');targets.className='hw-form-panel hw-target-grid-panel';
+      targets.innerHTML='<legend>Vocabulary targets</legend><div class="hw-target-toolbar"><strong data-hw-target-count role="status"></strong><div><button type="button" class="button" data-hw-target-all>Select all</button> <button type="button" class="button" data-hw-target-clear>Clear selection</button></div></div><div class="hw-target-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked><span>'+h(t.term)+'</span></label>').join('')+'</div><p class="hw-target-muted" data-hw-target-notice role="status"></p>';
+      if(!targeted.targets.length){targets.querySelector('.hw-target-toolbar div').hidden=true;targets.querySelector('[data-hw-target-notice]').textContent='No individual target met the evidence rule; practise the pathway.';}
+      audience.after(targets);
+      targets.addEventListener('change',syncTargetGrid);
+      targets.querySelector('[data-hw-target-all]').onclick=()=>{for(const input of targets.querySelectorAll('input:not(:disabled)'))input.checked=true;syncTargetGrid();};
+      targets.querySelector('[data-hw-target-clear]').onclick=()=>{for(const input of targets.querySelectorAll('input'))input.checked=false;syncTargetGrid();};
+      form.elements.target.closest('label').firstChild.textContent=targeted.targets.length?'Targeted rounds':'Practice missions';
+      for(const name of ['module','unit','pathway'])if(form.elements[name])form.elements[name].closest('label').hidden=true;
+      const details=form.querySelector('[aria-labelledby="hw-assignment-details"]');
+      const optional=document.createElement('details');optional.className='hw-target-instructions';optional.innerHTML='<summary>Instructions (optional)</summary>';
+      const instructionLabel=form.elements.instructions.closest('label');instructionLabel.firstChild.textContent='';optional.append(instructionLabel);details.append(optional);
+      form.elements.instructions.rows=3;
       form.elements.due.value='';
-      content.querySelector('.hw-hero-copy p').textContent='Review the recommended recipients and vocabulary, choose a deadline, then preview. Nothing is assigned until you confirm.';
-      for(const el of form.querySelectorAll('.hw-class-picker,.hw-recipient-options')){el.hidden=true;el.style.display='none';}
+      const footer=form.querySelector('.hw-form-footer');
+      footer.querySelector('button').insertAdjacentHTML('beforebegin','<button type="button" class="button" data-hw-target-cancel>Cancel</button>');
+      footer.querySelector('[data-hw-target-cancel]').onclick=event=>confirmDiscard(event.currentTarget);
       content.querySelector('[data-hw-list]').onclick=event=>confirmDiscard(event.currentTarget);
       const picked=inputs.find(i=>i.value===targeted.classId);
       if(!picked||!form.elements.unit.value||!form.elements.pathway.value){showError(Error('This class or practice pathway is unavailable. Return to learning priorities.'));form.querySelector('button[type="submit"]').disabled=true;return;}
@@ -438,7 +514,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         // Restrict the selection to these confirmed recipients, allowing exclusions.
         rosters.set(targeted.classId,students.filter(s=>ids.includes(s.id)));
         selection.set(targeted.classId,new Set(ids));
-        return updateRoster().then(()=>{if(form.isConnected&&rosterReady)submitButton.disabled=false;});
+        return updateRoster().then(()=>{if(form.isConnected&&rosterReady)syncTargetGrid();});
       }).catch(error=>{if(form.isConnected)showError(error);});
     }
     submit(form, data => {

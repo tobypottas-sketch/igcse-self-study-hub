@@ -100,7 +100,7 @@ jobs:
         run: |
           export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
           set -euo pipefail
-          node --test tests/admin-activity-ui-consolidation.test.js tests/student-progress-browser.test.mjs | tee /tmp/admin-browser.log
+          node --test tests/admin-activity-ui-consolidation.test.js tests/student-progress-browser.test.mjs tests/targeted-homework-composer.test.mjs | tee /tmp/admin-browser.log
           if [[ -n "${ADMIN_BASELINE_DIR:-}" ]]; then grep -Fx '# skipped 0' /tmp/admin-browser.log; else grep -Fx '# skipped 1' /tmp/admin-browser.log; fi
       - uses: actions/upload-artifact@v4
         if: always()

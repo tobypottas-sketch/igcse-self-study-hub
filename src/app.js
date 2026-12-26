@@ -963,7 +963,7 @@ export async function bootApp(clientOverride = null) {
       if(action!=='homework-centre'){
         if(!staff||currentState.view!=='student-progress'||usageSection()||!progressState||!target.isConnected)return;
         const originalState=progressState, actor=currentState.profile.id;
-        const {classTargetedDraft,individualTargetedDraft}=await import('./reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1');
+        const {classTargetedDraft,individualTargetedDraft}=await import('./reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1-targeted-composer-v2');
         if(progressState!==originalState||currentState.profile?.id!==actor||currentState.view!=='student-progress'||!staffProgress()||!target.isConnected)return;
         if(action==='sp-ci-homework'){
           const row=target.closest('.sp-ci-priority');
@@ -987,7 +987,7 @@ export async function bootApp(clientOverride = null) {
       mount.textContent = 'Loading homework…';
       root.replaceChildren(mount);
       try {
-        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1-phase3c-v2-homework-ux-v1');
+        const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1-phase3c-v2-homework-ux-v1-targeted-composer-v2');
         if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, interventionDraft, onBack: interventionDraft?()=>{currentState={...currentState,view:'student-progress'};drawProgress();}:renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
