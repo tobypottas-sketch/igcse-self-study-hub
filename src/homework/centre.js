@@ -275,7 +275,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       if(!targeted)return;
       const selected=[...(rosters.get(targeted.classId)??[])].filter(st=>selection.get(targeted.classId)?.has(st.id));
       const mastered=targetedMastery?selected.filter(st=>targetedMastery.has(st.id)):[];
-      form.querySelector('[data-hw-recipient-metrics]').innerHTML=`<div class="hw-tmetric hw-tmetric-blue"><strong>${selected.length}</strong><span>Selected · ${targeted.studentIds.length} recommended</span></div><div class="hw-tmetric hw-tmetric-amber"><strong>${selected.length}</strong><span>Recommended practice</span></div><div class="hw-tmetric hw-tmetric-green"><strong>${targetedMastery?mastered.length:'—'}</strong><span>Revision eligible${targetedMasteryPending?' · checking':''}</span></div>`;
+      form.querySelector('[data-hw-recipient-metrics]').innerHTML=`<div class="hw-tmetric hw-tmetric-blue"><strong>${selected.length}</strong><span>Selected · ${targeted.studentIds.length} recommended</span></div><div class="hw-tmetric hw-tmetric-amber"><strong>${targetedMastery?selected.length-mastered.length:'—'}</strong><span>Practice · no recorded mastery</span></div><div class="hw-tmetric hw-tmetric-green"><strong>${targetedMastery?mastered.length:'—'}</strong><span>Revision eligible${targetedMasteryPending?' · checking':''}</span></div>`;
       const chips=form.querySelector('[data-hw-recipient-chips]');
       const focused=document.activeElement?.dataset?.hwRemoveRecipient;
       chips.innerHTML=selected.length?selected.map(st=>`<button type="button" class="hw-recipient-chip${targetedMastery?.has(st.id)?' hw-chip-mastered':''}" data-hw-remove-recipient="${h(st.id)}" title="${h(st.name)}${targetedMastery?.has(st.id)?' · recorded mastery; revision eligible':''}" aria-label="Remove ${h(st.name)}${targetedMastery?.has(st.id)?', revision eligible':''}"><span>${h(st.name)}</span>${targetedMastery?.has(st.id)?'<span class="hw-chip-revision" aria-hidden="true">✓</span>':''}<span aria-hidden="true">×</span></button>`).join(''):'<span class="hw-target-muted">No recipients selected. Use Edit selection.</span>';
@@ -465,6 +465,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       header.classList.add('hw-targeted-header');
       header.querySelector('.hw-hero-copy').innerHTML=`<h1 tabindex="-1">Targeted homework</h1><p><strong>${h(classes.find(c=>c.id===targeted.classId)?.name??'Class')}</strong> · Unit ${targeted.unitNumber} · ${h(form.elements.pathway.selectedOptions[0]?.textContent??targeted.pathwayId)}</p><span class="hw-target-reason" data-group="${h(targeted.recommendationGroup??'')}">${h(groupLabel)} · first responses without presented support</span>`;
       header.querySelector('[data-hw-list]').textContent='← Learning priorities';
+      header.querySelector('h1').focus();
       const audience=form.querySelector('[aria-labelledby="hw-audience"]');
       const recipient=audience.querySelector('.hw-recipients');
       audience.querySelector('.hw-class-picker').hidden=true;
