@@ -1035,3 +1035,6 @@
 /* Compact the context header and use two-column recipient chips on phones. */
 @media(min-width:801px){.hw-centre .hw-hero.hw-targeted-header{flex-direction:row;align-items:center;justify-content:flex-start;gap:18px}.hw-centre .hw-targeted-header .hw-hero-copy{flex:1}.hw-centre .hw-targeted-header .hw-hero-copy p{display:inline-block;margin:3px 10px 0 0}.hw-centre .hw-target-reason{margin-top:3px}}
 @media(max-width:480px){.hw-recipient-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:190px;align-items:stretch}.hw-recipient-chip{font-size:.77rem;padding:5px 7px;gap:4px;justify-content:space-between}.hw-recipient-chip span:first-child{flex:1}.hw-targeted-composer :is(input,textarea,button){scroll-margin-bottom:85px}}
+
+/* Programmatic heading focus is an announcement, not an interactive control. */
+.hw-centre .hw-targeted-header h1[tabindex="-1"]:focus{outline:none}
