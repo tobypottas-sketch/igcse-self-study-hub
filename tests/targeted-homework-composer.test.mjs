@@ -34,27 +34,59 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
  if(process.env.TARGETED_BASELINE_CSS){
    const baseline=await readFile(process.env.TARGETED_BASELINE_CSS,'utf8');
    const cssUrl=origin+'/homework.css';
+   const jsUrl=origin+'/src/homework/centre.js';
+   const baselineJs=await readFile(path.join(path.dirname(process.env.TARGETED_BASELINE_CSS),'src/homework/centre.js'),'utf8');
+   await page.route(jsUrl,r=>r.fulfill({contentType:'text/javascript',body:baselineJs}));
    await page.route(cssUrl,r=>r.fulfill({contentType:'text/css',body:baseline}));
    await page.reload();await openFixture(false);
    await page.waitForFunction(()=>document.querySelectorAll('[data-hw-remove-recipient]').length===12&&document.querySelector('.hw-tmetric-green strong')?.textContent==='2');
+   await page.locator('[name=due]').fill('2099-12-30T12:00');
+   await page.locator('.hw-hero--create h1').focus();
    await page.screenshot({path:path.join(out,'targeted-composer-before-desktop.png')});
    await page.setViewportSize({width:390,height:844});
    await page.screenshot({path:path.join(out,'targeted-composer-before-mobile.png')});
-   await page.unroute(cssUrl);await page.setViewportSize({width:1440,height:900});await page.reload();
+   await page.setViewportSize({width:1440,height:900});
+   await page.getByRole('button',{name:'Preview',exact:true}).click();
+   await page.screenshot({path:path.join(out,'targeted-preview-before-desktop.png')});
+   await page.setViewportSize({width:390,height:844});
+   await page.screenshot({path:path.join(out,'targeted-preview-before-mobile.png')});
+   await page.unroute(jsUrl);await page.unroute(cssUrl);await page.setViewportSize({width:1440,height:900});await page.reload();
  }
  await openFixture(false);
- const chips=page.locator('[data-hw-remove-recipient]'), preview=page.getByRole('button',{name:'Preview',exact:true});
+ const chips=page.locator('[data-hw-remove-recipient]'), preview=page.getByRole('button',{name:'Preview assignment',exact:true});
  await page.waitForFunction(()=>document.querySelectorAll('[data-hw-remove-recipient]').length===12&&document.querySelector('.hw-tmetric-green strong')?.textContent==='2');
  assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),10);
  assert.equal(await page.locator('.hw-chip-mastered').count(),2);
  const desktop=await preview.boundingBox();assert.ok(desktop&&desktop.y+desktop.height<=900,'desktop Preview visible');
+ await page.locator('[name=due]').fill('2099-12-30T12:00');
+ await page.locator('.hw-targeted-header h1').focus();
  await page.screenshot({path:path.join(out,'targeted-composer-desktop.png')});
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:path.join(out,'targeted-composer-mobile.png')});
+ await page.setViewportSize({width:1440,height:900});
+ await preview.click();
+ const review=page.getByRole('region',{name:'Homework preview'});
+ await review.waitFor();
+ assert.equal(await review.locator('.hw-t-readonly-chip').count(),12);
+ assert.equal(await review.locator('.hw-t-readonly-word').count(),10);
+ assert.equal(await review.locator('input,[data-hw-remove-recipient]').count(),0);
+ assert.equal(await review.locator('[data-hw-summary-rounds]').textContent(),'3');
+ assert.equal(await review.getByText('30 Dec 2099, 12:00',{exact:true}).count(),1);
+ await page.screenshot({path:path.join(out,'targeted-preview-desktop.png')});
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const pub=await review.getByRole('button',{name:'Publish targeted homework'}).boundingBox();assert.ok(pub&&pub.y+pub.height<=844);
+ await page.screenshot({path:path.join(out,'targeted-preview-mobile.png')});
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
+ await page.setViewportSize({width:1440,height:900});
+ assert.equal(await page.locator('[name=due]').inputValue(),'2099-12-30T12:00');
+ assert.equal(await chips.count(),12);
  await page.locator('[name=vocabularyTarget]').first().focus();
  await page.keyboard.press('Space');
  assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
  await page.keyboard.press('Space');
  assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),10);
- await chips.first().click();assert.equal(await chips.count(),11);assert.equal(await page.locator('[name=vocabularyTarget][value=o0]').isDisabled(),true);assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
+ await chips.first().click();assert.equal(await chips.count(),11);assert.equal(await page.locator('form [data-hw-summary-students]').textContent(),'11');assert.equal(await page.locator('[name=vocabularyTarget][value=o0]').isDisabled(),true);assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
  await page.getByRole('button',{name:'Clear selection',exact:true}).last().click();assert.equal(await preview.isDisabled(),true);
  await page.getByRole('button',{name:'Select all',exact:true}).last().click();assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
  await page.getByRole('button',{name:'Edit selection'}).click();await page.getByText('Synthetic Learner 1',{exact:true}).last().click();await page.getByRole('button',{name:'Done'}).click();assert.equal(await chips.count(),12);
@@ -64,7 +96,7 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
  await page.getByText('Instructions (optional)',{exact:true}).click();
  await page.locator('[name=instructions]').fill('Review selected words.');
  await page.getByText('Instructions (optional)',{exact:true}).click();
- await page.locator('[name=target]').fill('4');
+ await page.locator('[name=target]').fill('4');assert.equal(await page.locator('form [data-hw-summary-rounds]').textContent(),'4');
  await page.locator('[name=due]').fill('2099-12-30T12:00');await preview.click();await page.getByRole('region',{name:'Homework preview'}).waitFor();
  assert.equal(await page.getByRole('heading',{name:'Synthetic revision follow-up'}).count(),1);
  assert.equal(await page.getByText('Review selected words.',{exact:true}).count(),1);
@@ -75,7 +107,7 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>window.scrollTo(0,0));
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const mobile=await preview.boundingBox();assert.ok(mobile&&mobile.y+mobile.height<=844,'mobile Preview visible');
- await page.screenshot({path:path.join(out,'targeted-composer-mobile.png')});
+ await page.screenshot({path:path.join(out,'targeted-composer-edited-mobile.png')});
  await page.getByRole('button',{name:'Cancel',exact:true}).click();await page.getByRole('button',{name:'Discard homework'}).click();
  assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.name==='homework_publish_intervention').length),0);
  await page.setViewportSize({width:1440,height:900});
@@ -89,5 +121,17 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
    const box=await preview.boundingBox();assert.ok(box&&box.y+box.height<=viewport.height);
    await page.screenshot({path:path.join(out,'targeted-composer-large-'+viewport.width+'.png')});
  }
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('[name=due]').fill('2099-12-30T12:00');
+ await preview.click();
+ assert.equal(await page.locator('.hw-t-readonly-word').count(),34);
+ assert.equal(await page.locator('.hw-t-readonly-chip').count(),12);
+ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+   await page.setViewportSize(viewport);
+   await page.evaluate(()=>window.scrollTo(0,0));
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.screenshot({path:path.join(out,'targeted-preview-large-'+viewport.width+'.png')});
+ }
+ assert.equal(await page.evaluate(()=>window.calls.filter(x=>x.name==='homework_publish_intervention').length),0);
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 });
