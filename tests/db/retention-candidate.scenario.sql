@@ -17,6 +17,8 @@ create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,stu
 \ir ../../supabase/migrations/20261213123342_vocabulary_retention_pilot_foundation.sql
 \ir ../../supabase/migrations/20261213123556_vocabulary_retention_admin_sandbox.sql
 \ir ../../supabase/migrations/20261213124200_vocabulary_retention_teacher_analytics.sql
+\ir ../../docs/vocabulary/retention-phase3d-sandbox-report.sql
+\ir ../../docs/vocabulary/retention-phase3d-class-report.sql
 do $$
 declare
  a uuid:='00000000-0000-4000-8000-000000000001';
@@ -193,4 +195,100 @@ begin
  raise exception 'unassigned teacher gained access';
  exception when sqlstate '42501' then null; end;
  if has_function_privilege('anon','public.vocabulary_retention_class_report(uuid,timestamptz,timestamptz,boolean)','EXECUTE') then raise exception 'anonymous report access'; end if;
+end $$;
+
+-- Phase 3D: exact elapsed seconds at every interval edge, and isolated
+-- synthetic administrator reporting over server-owned completed receipts.
+do $$
+declare
+ a uuid:='00000000-0000-4000-8000-000000000071';
+ b uuid:='00000000-0000-4000-8000-000000000072';
+ d date:=(statement_timestamp() at time zone 'Asia/Shanghai')::date;
+ h text:=repeat('a',64); r jsonb; n integer; boundary numeric;
+ gaps numeric[]:=array[0,86400,259200,604800,1209600,2419200,4838400];
+begin
+ for n in 1..7 loop
+  boundary:=gaps[n];
+  if private.retention_observed_bucket(boundary)<>n-1
+   or (n>1 and private.retention_observed_bucket(boundary-0.000001)<>n-2)
+  then raise exception 'interval edge %',n; end if;
+ end loop;
+ if private.retention_observed_bucket(-1) is not null or private.retention_observed_bucket(null) is not null then raise exception 'invalid gap'; end if;
+ insert into public.profiles(id,role,active) values(a,'admin',true),(b,'admin',true);
+ -- Every bucket has one successful and one failed recall, with genuine elapsed
+ -- timestamps relative to a preceding completed synthetic snapshot.
+ for n in 1..7 loop
+  for j in 1..2 loop
+   -- use preceding day for zero-duration bucket but keep actual timestamps
+   -- one second apart around China midnight, not arbitrary day-number subtraction.
+   insert into private.vocabulary_retention_sandbox_reviews(admin_id,school_day,occurrence_id,scheduled_at,content_id,content_version,prompt_snapshot,answer_snapshot,attempt_id,response_fingerprint,correct,reviewed_at,next_due_at)
+   values(a,d-1-greatest(1,ceil(gaps[n]/86400)::int),'bucket-'||n||'-'||j,(d-1-greatest(1,ceil(gaps[n]/86400)::int))::timestamp at time zone 'Asia/Shanghai',h,1,'Synthetic definition','word-'||n||'-'||j,gen_random_uuid(),'previous',true,
+    ((d-1)::timestamp at time zone 'Asia/Shanghai')-greatest(1,gaps[n])*interval '1 second',
+    ((d-1)::timestamp at time zone 'Asia/Shanghai')-greatest(1,gaps[n])*interval '1 second'+interval '1 day'),
+   (a,d-1,'bucket-'||n||'-'||j,(d-1)::timestamp at time zone 'Asia/Shanghai',h,1,'Synthetic definition','word-'||n||'-'||j,gen_random_uuid(),'current',j=1,
+    (d-1)::timestamp at time zone 'Asia/Shanghai',((d-1)::timestamp at time zone 'Asia/Shanghai')+interval '1 day');
+  end loop;
+ end loop;
+ insert into private.vocabulary_retention_sandbox_reviews(admin_id,school_day,occurrence_id,scheduled_at,content_id,content_version,prompt_snapshot,answer_snapshot)
+ values(a,d-1,'missed',(d-1)::timestamp at time zone 'Asia/Shanghai',h,1,'Not completed','do-not-leak-missed'),
+ (a,d,'open',d::timestamp at time zone 'Asia/Shanghai',h,1,'Not completed','do-not-leak-open'),
+ (b,d,'other',d::timestamp at time zone 'Asia/Shanghai',h,1,'Not completed','other-admin-secret');
+ -- Revised content must not inherit a comparable interval.
+ insert into private.vocabulary_retention_sandbox_reviews(admin_id,school_day,occurrence_id,scheduled_at,content_id,content_version,prompt_snapshot,answer_snapshot,attempt_id,response_fingerprint,correct,reviewed_at)
+ values(a,d-2,'changed',(d-2)::timestamp at time zone 'Asia/Shanghai',h,1,'Old','old',gen_random_uuid(),'old',true,(d-2)::timestamp at time zone 'Asia/Shanghai'),
+ (a,d-1,'changed',(d-1)::timestamp at time zone 'Asia/Shanghai',repeat('b',64),1,'New','new',gen_random_uuid(),'new',false,(d-1)::timestamp at time zone 'Asia/Shanghai');
+ perform set_config('app.test_actor',a::text,true);
+ r:=public.retention_sandbox_report();
+ if r->>'allocated'<>'32' or r->>'attempts'<>'30' or r->>'correct'<>'22' or r->>'failures'<>'8'
+ or r->>'knownIntervals'<>'14' or r->>'unknownIntervals'<>'16' or r->>'missed'<>'1' or r->>'open'<>'1'
+ then raise exception 'report reconciliation %',r; end if;
+ if exists(select 1 from jsonb_array_elements(r->'intervals') i where i->>'attempts'<>'2' or i->>'correct'<>'1' or i->>'failures'<>'1') then raise exception 'interval distribution %',r; end if;
+ if r::text like '%do-not-leak%' or r::text like '%other-admin-secret%' then raise exception 'unanswered prompt disclosure'; end if;
+ perform set_config('app.test_actor',b::text,true);
+ if public.retention_sandbox_report()->>'allocated'<>'1' then raise exception 'cross-admin report'; end if;
+ perform set_config('app.test_actor','00000000-0000-4000-8000-000000000086',true);
+ begin perform public.retention_sandbox_report(); raise exception 'nonadmin report access'; exception when sqlstate '42501' then null; end;
+ if has_function_privilege('anon','public.retention_sandbox_report()','EXECUTE') or has_table_privilege('authenticated','private.vocabulary_retention_sandbox_reviews','SELECT') then raise exception 'report privilege leak'; end if;
+end $$;
+
+-- Real candidate scheduler + settlement against isolated synthetic class:
+-- seven completed reviews, one missed prior slot, one open slot; exact
+-- failed current targets are the only follow-up evidence.
+do $$
+declare st uuid:='00000000-0000-4000-8000-000000000073';
+ teacher uuid:='00000000-0000-4000-8000-000000000074';
+ klass uuid:='00000000-0000-4000-8000-000000000075';
+ at_time timestamptz:=clock_timestamp(); h text:=repeat('a',64);
+ d date:=(at_time at time zone 'Asia/Shanghai')::date;
+ gaps integer[]:=array[1,86401,259201,604801,1209601,2419201,4838401];
+ i integer; target text; r jsonb; rid uuid;
+begin
+ insert into public.profiles(id,role,active) values(st,'student',true),(teacher,'teacher',true);
+ insert into public.classes values(klass,true);
+ insert into public.teacher_classes values(teacher,klass);
+ insert into public.student_class_memberships(student_id,class_id,ended_at) values(st,klass,null);
+ insert into private.vocabulary_retention_pilot(student_id,enabled) values(st,true);
+ insert into public.vocabulary_items values('phase3d-v','retain','[{"senseId":"s","meaning":"Keep in memory."}]','live');
+ for i in 1..8 loop
+  target:='phase3d-'||i;
+  insert into public.vocabulary_unit_occurrences values(target,'phase3d-v','s',true,'live');
+  insert into private.vocabulary_retention_state(student_id,occurrence_id,due_at,last_exposure_at,seed_attempt_id,seed_source)
+  values(st,target,at_time-interval '1 day',at_time-coalesce(gaps[i],86401)*interval '1 second',gen_random_uuid(),'historical');
+  r:=public.retention_issue(st,target,at_time-interval '1 day',h,1,'Keep in memory.','retain');
+  if r is null then raise exception 'fixture issue failed'; end if;
+  rid:=(r->>'review_id')::uuid;
+  if i=2 then insert into private.vocabulary_retention_daily_slots values(st,d-1,rid); end if;
+  if i<=7 then perform public.retention_settle(st,rid,gen_random_uuid(),'digest',h,1,i%2=1,true,true); end if;
+ end loop;
+ perform set_config('app.test_actor',teacher::text,true);
+ r:=public.vocabulary_retention_class_report(klass,at_time-interval '2 days',at_time+interval '1 day',true);
+ if r->>'allocated'<>'9' or r->>'attempts'<>'7' or r->>'correct'<>'4' or r->>'failures'<>'3'
+ or r->>'missed'<>'1' or r->>'open'<>'1' or jsonb_array_length(r->'followUp')<>3
+ then raise exception 'real candidate report reconciliation: %',r; end if;
+ if exists(select 1 from jsonb_array_elements(r->'intervals') item where item->>'attempts'<>'1') then raise exception 'real candidate interval reconciliation'; end if;
+ -- Changing the existing content preserves historical failure but excludes it
+ -- from current exact-target follow-up.
+ update public.vocabulary_items set senses='[{"senseId":"s","meaning":"Revised definition."}]' where vocabulary_id='phase3d-v';
+ r:=public.vocabulary_retention_class_report(klass,at_time-interval '2 days',at_time+interval '1 day',true);
+ if r->>'failures'<>'3' or jsonb_array_length(r->'followUp')<>0 then raise exception 'revision follow-up not invalidated'; end if;
 end $$;

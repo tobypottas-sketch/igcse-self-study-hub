@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'docs/vocabulary/daily-review-*.sql'
+      - 'docs/vocabulary/retention-phase3d-*.sql'
       - 'supabase/migrations/*_vocabulary_retention_pilot_foundation.sql'
       - 'supabase/migrations/*_vocabulary_retention_admin_sandbox.sql'
       - 'supabase/migrations/*_vocabulary_retention_teacher_analytics.sql'

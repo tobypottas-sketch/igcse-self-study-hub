@@ -54,6 +54,11 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
  assert.equal((await post(sandbox,administrator,sreq)).body.correct,true);
  assert.equal(sql('select count(*) from private.vocabulary_retention_evidence'),'1');
  assert.equal(sql('select count(*) from private.vocabulary_retention_sandbox_reviews where attempt_id is not null'),'1');
+ const sandboxReport=await checked(administrator.client.rpc('retention_sandbox_report'));
+ assert.equal(sandboxReport.scope,'administrator-synthetic');assert.equal(sandboxReport.allocated,10);
+ assert.equal(sandboxReport.attempts,1);assert.equal(sandboxReport.correct,1);assert.equal(sandboxReport.open,9);
+ assert.equal(sandboxReport.knownIntervals,0);assert.equal(sandboxReport.unknownIntervals,1);
+ for(const deniedActor of [learner,teacher,other])assert.ok((await deniedActor.client.rpc('retention_sandbox_report')).error);
  const report=await checked(teacher.client.rpc('vocabulary_retention_class_report',{p_class:klass.id,p_start:new Date(Date.now()-86400000).toISOString(),p_end:new Date(Date.now()+86400000).toISOString(),p_assigned_only:true}));
  assert.equal(report.attempts,1);assert.equal(report.correct,1);assert.equal(report.eligible,1);
  const studentReport=await learner.client.rpc('vocabulary_retention_class_report',{p_class:klass.id,p_start:new Date(Date.now()-86400000).toISOString(),p_end:new Date(Date.now()+86400000).toISOString()});assert.ok(studentReport.error);
