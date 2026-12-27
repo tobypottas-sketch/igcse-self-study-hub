@@ -1,12 +1,15 @@
 # Student Learning Intelligence — Phase 3 progress ledger
 
-Mandate: STUDENT_LEARNING_INTELLIGENCE_PHASE_3.md (23 December 2026). This ledger records implementation, deployment and acceptance separately. Scope authorised: Gate 0 and Phase 3A only. Budget: $0; no TinyFish.
+Mandate: STUDENT_LEARNING_INTELLIGENCE_PHASE_3.md (23 December 2026). This ledger records implementation, deployment and acceptance separately. Current authorised scope: Phase 3D sandbox-safe retention only; Phase 3E not authorised. Budget: $0; no TinyFish.
 
 | Gate/phase | Status | Implementation | Production | Acceptance |
 |---|---|---|---|---|
 | Gate 0 | Staged development clearance | Not applicable | Baseline verified | Admin UI/raw parity and isolated roles passed; hosted role-token acceptance still pending |
-| 3A | In progress | Candidate branch, targeted tests passed | Not deployed | Full CI and hosted acceptance pending |
-| 3B–3E | Not started — not authorised | None | None | None |
+| 3A | Accepted | PR #960–#961 | Deployed | Teacher accepted timings and profile workflow |
+| 3B | Accepted | PR #963–#965 | Deployed | Teacher confirmed corrected class priorities and class switching |
+| 3C | Accepted | PR #966–#971 | #971 source a043386a8c208fc63eb4d40f5965327279b2fd9e / immutable 9800d97fcc4e12b8e47ba6ed | Explicit personal teacher acceptance 27 December 2026 |
+| 3D | In progress — sandbox only | Recovered #914; report and isolated class contract candidate | Not yet released | Required CI, hosted and browser verification pending |
+| 3E | Not started — not authorised | None | None | None |
 
 ## 23 December 2026 — Gate 0 checkpoint
 - Main SHA independently fetched: `b2a95c2b52559d8283657c1ba0d49562db3076d5`, merge PR #957. Main push CI observed: Diagnostic exposure guard #51226679695, Runtime Smoke #51226679630, Vocabulary Builder CI #51226679766, all successful. These are baseline checks, not Phase 3A CI.
@@ -146,3 +149,11 @@ Gate 0 resumed from checkpoint, no duplicate branch. Administrator signed in to 
 - Production #966 backend and immutable release verified, but teacher acceptance failed: the homework entry point was hidden below all vocabulary targets, disabled until a checkbox was selected.
 - Primary Prepare homework action is now outside the collapsed evidence details, with an explicit Foundation recommendation count. One click creates a local draft from the current authorised report; explicit student selections override the default. Group review and group-specific preparation are available; insufficient evidence is review-only for group recommendations.
 - Targeted composer shows the recommended recipients by name and hides disabled class/scope pickers; existing recipient exclusions, editable exact targets, deadline, preview and explicit publication remain. Unsupported targets after recipient exclusions are rejected before preview. No new RPCs, scoring, difficulty semantics, backend changes, automatic assignments or genuine student tests. Local focused 80/80 pass; browser fixture covers direct collapsed entry, mobile bounds, recipient/target exclusions and review, but local Chrome launch is blocked (SIGABRT/EPERM). Require CI and actual teacher acceptance before marking Phase 3C complete.
+
+
+## 27 December 2026 — Phase 3C personal acceptance; Phase 3D exclusively authorised
+
+- Teacher explicitly accepted both #971 redesigned targeted homework screens ("done! much better") and authorised Phase 3D. Verified #971 production baseline source `a043386a8c208fc63eb4d40f5965327279b2fd9e`, immutable `9800d97fcc4e12b8e47ba6ed`; 14/14 CI, 88 browser tests (44 Chromium/44 WebKit), 4,606 Node tests passed, 225 skipped, authenticated prepare-to-preview 14.6 seconds. Previous rollback #970 `0dedc56b42243e2d5d30573edda547a93fc2b808` / `9e579efa4e556b5688de14af`. No real homework or merits created during verification. Phase 3C closed.
+- Phase 3D audit: genuine pilot table/report RPC absent in hosted production; dedicated sandbox table and JWT-verifying Edge routes exist. Main exactly matches #971. Existing schedule, server marker, journal, content snapshot and idempotency retained. No genuine activation, no automatic assignment, no new scheduler.
+- Candidate: read-only per-admin synthetic reporting, seven exact observed duration buckets and unknown interval handling; separate allocated/completed/success/failure/open/missed counts. Isolated class report extends the existing contract and exact target evidence bridge without mounting or deploying genuine reporting. See `docs/vocabulary/retention-phase3d-pilot.md` for approval, monitoring, limitations and rollback.
+- Local 44/44 retention tests and complete disposable PostgreSQL-compatible PGlite SQL scenario passed, including all exact interval edges, true existing candidate settlement, missing/reissued slots, content revisions, administrator isolation and reconciled totals. Hosted report deployment, CI and authenticated browser verification pending. Genuine pilot remains unapproved; Phase 3E not started.

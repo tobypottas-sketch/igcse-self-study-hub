@@ -114,6 +114,11 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-
 
 # Run after the existing pilot and benchmarks to avoid changing their synthetic cohorts.
 node --test tests/authenticated-adaptive/durable-progress.spec.mjs
+# Phase 3D report candidates are explicitly isolated; no hosted genuine pilot schema.
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/retention-phase3d-sandbox-report.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/retention-phase3d-class-report.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
+sleep 2
 node --test tests/authenticated-adaptive/retention.spec.mjs
 # Candidate assessment is exercised only inside this isolated stack, never
 # applied to hosted production. Actual Auth + PostgREST and simultaneous RPCs.

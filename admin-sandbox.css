@@ -16,3 +16,30 @@
 
 /* Local Daily Review preview */
 .sandbox-review{max-width:760px}.sandbox-review>.sandbox-tool{margin-bottom:14px}.sandbox-review .sandbox-hero{min-height:116px;padding:24px}.sandbox-review-panel{margin-top:16px;padding:clamp(18px,4vw,32px);border:1px solid #d6e4eb;border-radius:18px;background:#fff;box-shadow:0 4px 12px #16364b09}.sandbox-review-panel h2{font-size:clamp(1.15rem,3vw,1.65rem);line-height:1.45;color:#17364b;margin:18px 0}.sandbox-review-panel form{display:grid;gap:10px}.sandbox-review-panel input{box-sizing:border-box;width:100%;min-height:48px;padding:12px;border:1px solid #a6bec8;border-radius:10px;font:inherit;background:white;color:#17364b}.sandbox-review-panel button{min-height:44px;cursor:pointer}.sandbox-review-panel button:focus-visible,.sandbox-review-panel input:focus-visible{outline:3px solid #07848c;outline-offset:3px}.sandbox-review-panel progress{width:100%;height:10px;accent-color:#087f76}.sandbox-review-progress{font-size:.85rem;color:#526b7c;font-weight:700}.sandbox-review-feedback{padding:16px;border:1px solid #b8dcd7;border-radius:12px;background:#eef8f6;margin:16px 0}.sandbox-review .sandbox-note{margin-top:20px}
+
+/* Phase 3D — scoped to the Administrator Sandbox retention report.
+   Student Progress semantic palette (HUB_DESIGN_SYSTEM.md). */
+.retention-report{color:#103440}
+.retention-report .retention-period,.retention-report .retention-surface p{color:#45616e;font-size:.9rem;margin:.35rem 0 .8rem}
+.retention-report .retention-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:12px 0}
+.retention-report .retention-metric{display:flex;flex-direction:column;gap:3px;min-width:0;border-radius:14px;padding:12px 14px;background:#f4f6f7;color:#103440}
+.retention-report .retention-metric strong{font-size:clamp(1.4rem,3vw,2rem);line-height:1.15;font-variant-numeric:tabular-nums}
+.retention-report .retention-metric span{font-size:.85rem;font-weight:500}
+.retention-report .retention-metric[data-tone=blue]{background:#e2f2ff;color:#174861}
+.retention-report .retention-metric[data-tone=green]{background:#def3e8;color:#17603f}
+.retention-report .retention-metric[data-tone=amber],.retention-report .retention-missing{background:#fff0d2;color:#83550b}
+.retention-report .retention-missing{padding:10px 14px;border-radius:12px;font-size:.9rem;margin:0 0 14px}
+.retention-report .retention-surface{background:#fff;border:1px solid #dce6e8;border-radius:16px;padding:16px;margin:0 0 12px}
+.retention-report .retention-surface h2{font-size:1.14rem;margin:0 0 5px}
+.retention-report .retention-table-wrap{overflow-x:auto;max-width:100%}
+.retention-report table{border-collapse:collapse;width:100%;font-size:.85rem;text-align:left}
+.retention-report th,.retention-report td{padding:8px 10px;border-bottom:1px solid #dce6e8}
+.retention-report th{font-weight:600}
+.retention-report td{font-variant-numeric:tabular-nums}
+.retention-report .retention-words{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;padding:0;list-style:none}
+.retention-report .retention-words li{background:#fff0d2;color:#83550b;padding:10px 12px;border-radius:10px;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.retention-report .retention-words span{font-size:.8rem}
+.retention-report summary{cursor:pointer;color:#0e5f61;padding:8px 0}
+.retention-report :is(button,summary,.retention-table-wrap):focus-visible{outline:2px solid #087f83;outline-offset:3px}
+@media(max-width:640px){.retention-report .retention-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.retention-report .retention-metric:last-child{grid-column:1/-1}.retention-report .retention-surface{padding:12px}.retention-report table{min-width:530px}}
+@media(prefers-reduced-motion:reduce){.retention-report *{animation:none!important;transition:none!important}}
