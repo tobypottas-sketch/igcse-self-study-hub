@@ -46,7 +46,8 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
    await page.setViewportSize({width:390,height:844});
    await page.screenshot({path:path.join(out,'targeted-composer-before-mobile.png')});
    await page.setViewportSize({width:1440,height:900});
-   await page.getByRole('button',{name:'Preview',exact:true}).click();
+   // Baseline may be the pre-#971 composer or the accepted paired design.
+   await page.getByRole('button',{name:/^Preview(?: assignment)?$/}).click();
    await page.screenshot({path:path.join(out,'targeted-preview-before-desktop.png')});
    await page.setViewportSize({width:390,height:844});
    await page.screenshot({path:path.join(out,'targeted-preview-before-mobile.png')});
