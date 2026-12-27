@@ -4,6 +4,11 @@ import { VOCABULARY_PATHWAYS } from '../vocabulary/pathway-model.js';
 import { WRITING_HOMEWORK_APPS, isWritingHomework, writingAppLabel, writingTaskArgs, writingHomeworkAvailable, mountAssignedWriting, writingStudioHref } from './writing.js';
 
 const icons = {
+  clipboard: '<rect x="5" y="4" width="14" height="18" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="white"/><path d="m8 13 3 3 5-6"/>',
+  target: '<circle cx="11" cy="13" r="9"/><circle cx="11" cy="13" r="5"/><path d="m11 13 9-10m-5 2 5-2-1 5"/>',
+  student: '<circle cx="12" cy="7" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3z"/>',
+  check: '<path d="m5 12 4 4 10-10"/>',
+  send: '<path d="m2 11 20-9-9 20-3-8-8-3zm8 3L22 2"/>',
   pencil: '<path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
@@ -23,6 +28,11 @@ const icons = {
 const icon = name => `<svg class="hw-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
 const studentArt=(name,cls)=>`<img class="${cls}" src="assets/homework/artwork-v2/${name}.png" alt="" decoding="async" aria-hidden="true">`;
 const artwork = name => `<img class="hw-art hw-art--${name}" src="assets/homework/${name}-v1.svg" width="400" height="230" alt="" decoding="async">`;
+const targetedSummary = ({recipients=0,words=0,rounds=0,recommended,hasTargets}) => `<div class="hw-t-summary" aria-label="Assignment summary">
+  <div class="hw-t-stat hw-t-stat-blue">${icon('people')}<strong data-hw-summary-students>${recipients}</strong><div><b>${recommended===undefined?'Recipients':'Selected students'}</b><small>${recommended===undefined?'Students selected':recommended+' recommended'}</small></div></div>
+  <div class="hw-t-stat hw-t-stat-green">${icon('book')}<strong data-hw-summary-words>${words}</strong><div><b>Vocabulary targets</b><small>${hasTargets?'Selected for practice':'Pathway practice'}</small></div></div>
+  <div class="hw-t-stat hw-t-stat-amber">${icon('target')}<strong data-hw-summary-rounds>${h(rounds)}</strong><div><b>${hasTargets?'Practice rounds':'Practice missions'}</b><small>${hasTargets?'Targeted practice':'Pathway practice'}</small></div></div>
+</div>`;
 const panelHeading = (id, glyph, title, art) => `<header class="hw-panel-heading"><h3 id="${id}">${icon(glyph)} ${title}</h3>${artwork(art)}</header>`;
 
 const zone = 'Asia/Shanghai';
@@ -266,6 +276,10 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         input.disabled=!supported; input.closest('label').classList.toggle('hw-target-unsupported',!supported);
       }
       const count=controls.filter(x=>x.checked&&!x.disabled).length;
+      form.querySelector('[data-hw-summary-students]').textContent=ids.size;
+      form.querySelector('[data-hw-summary-words]').textContent=count;
+      form.querySelector('[data-hw-summary-rounds]').textContent=form.elements.target.value||'—';
+      form.querySelector('[data-hw-recipient-heading-count]').textContent=ids.size;
       form.querySelector('[data-hw-target-count]').textContent=controls.length?count+' / '+controls.length+' selected':'Pathway practice';
       form.querySelector('[data-hw-footer-count]').textContent=ids.size+' students · '+(controls.length?count+' vocabulary targets':'pathway practice');
       if(removed.length)form.querySelector('[data-hw-target-notice]').textContent='Removed targets without evidence for the remaining recipients: '+removed.join(', ')+'.';
@@ -275,10 +289,10 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       if(!targeted)return;
       const selected=[...(rosters.get(targeted.classId)??[])].filter(st=>selection.get(targeted.classId)?.has(st.id));
       const mastered=targetedMastery?selected.filter(st=>targetedMastery.has(st.id)):[];
-      form.querySelector('[data-hw-recipient-metrics]').innerHTML=`<div class="hw-tmetric hw-tmetric-blue"><strong>${selected.length}</strong><span>Selected · ${targeted.studentIds.length} recommended</span></div><div class="hw-tmetric hw-tmetric-amber"><strong>${targetedMastery?selected.length-mastered.length:'—'}</strong><span>Practice · no recorded mastery</span></div><div class="hw-tmetric hw-tmetric-green"><strong>${targetedMastery?mastered.length:'—'}</strong><span>Revision eligible${targetedMasteryPending?' · checking':''}</span></div>`;
+      form.querySelector('[data-hw-recipient-metrics]').innerHTML=`<div class="hw-tmetric hw-tmetric-amber"><strong>${targetedMastery?selected.length-mastered.length:'—'}</strong><span>Practice · no recorded mastery</span></div><div class="hw-tmetric hw-tmetric-green"><strong>${targetedMastery?mastered.length:'—'}</strong><span>Revision eligible${targetedMasteryPending?' · checking':''}</span></div>`;
       const chips=form.querySelector('[data-hw-recipient-chips]');
       const focused=document.activeElement?.dataset?.hwRemoveRecipient;
-      chips.innerHTML=selected.length?selected.map(st=>`<button type="button" class="hw-recipient-chip${targetedMastery?.has(st.id)?' hw-chip-mastered':''}" data-hw-remove-recipient="${h(st.id)}" title="${h(st.name)}${targetedMastery?.has(st.id)?' · recorded mastery; revision eligible':''}" aria-label="Remove ${h(st.name)}${targetedMastery?.has(st.id)?', revision eligible':''}"><span>${h(st.name)}</span>${targetedMastery?.has(st.id)?'<span class="hw-chip-revision" aria-hidden="true">✓</span>':''}<span aria-hidden="true">×</span></button>`).join(''):'<span class="hw-target-muted">No recipients selected. Use Edit selection.</span>';
+      chips.innerHTML=selected.length?selected.map(st=>`<button type="button" class="hw-recipient-chip${targetedMastery?.has(st.id)?' hw-chip-mastered':''}" data-hw-remove-recipient="${h(st.id)}" title="${h(st.name)}${targetedMastery?.has(st.id)?' · recorded mastery; revision eligible':''}" aria-label="Remove ${h(st.name)}${targetedMastery?.has(st.id)?', revision eligible':''}">${icon('student')}<span class="hw-chip-name">${h(st.name)}</span>${targetedMastery?.has(st.id)?'<span class="hw-chip-revision" aria-hidden="true">✓</span>':''}<span class="hw-chip-remove" aria-hidden="true">×</span></button>`).join(''):'<span class="hw-target-muted">No recipients selected. Use Edit selection.</span>';
       if(focused) (Array.from(chips.querySelectorAll('button')).find(b=>b.dataset.hwRemoveRecipient===focused)||chips.querySelector('button')||chooseButton).focus();
       syncTargetGrid();
     };
@@ -463,14 +477,16 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const groupLabel={foundation:'Foundation · further practice',consolidation:'Consolidation · reinforcement',extension:'Extension · advanced practice'}[targeted.recommendationGroup]??'Evidence-backed follow-up';
       const header=content.querySelector('.hw-hero--create');
       header.classList.add('hw-targeted-header');
-      header.querySelector('.hw-hero-copy').innerHTML=`<h1 tabindex="-1">Targeted homework</h1><p><strong>${h(classes.find(c=>c.id===targeted.classId)?.name??'Class')}</strong> · Unit ${targeted.unitNumber} · ${h(form.elements.pathway.selectedOptions[0]?.textContent??targeted.pathwayId)}</p><span class="hw-target-reason" data-group="${h(targeted.recommendationGroup??'')}">${h(groupLabel)} · first responses without presented support</span>`;
+      header.querySelector('.hw-hero-copy').innerHTML=`<h1 tabindex="-1">${icon('clipboard')} <span data-hw-stage-title>Prepare targeted homework</span></h1><p><strong>${h(classes.find(c=>c.id===targeted.classId)?.name??'Class')}</strong> · Unit ${targeted.unitNumber} · ${h(form.elements.pathway.selectedOptions[0]?.textContent??targeted.pathwayId)}</p><span class="hw-target-reason" data-group="${h(targeted.recommendationGroup??'')}">${h(groupLabel)} · first responses without presented support</span>`;
       header.querySelector('[data-hw-list]').textContent='← Learning priorities';
       header.querySelector('h1').focus();
       const audience=form.querySelector('[aria-labelledby="hw-audience"]');
       const recipient=audience.querySelector('.hw-recipients');
       audience.querySelector('.hw-class-picker').hidden=true;
       recipient.querySelector('.hw-recipient-options').hidden=true;
-      audience.querySelector('[id="hw-audience"]').textContent='Recipients';
+      audience.querySelector('[id="hw-audience"]').innerHTML=`${icon('people')} <span>Recipients (<span data-hw-recipient-heading-count>0</span>)</span>`;
+      form.insertAdjacentHTML('afterbegin',targetedSummary({recommended:targeted.studentIds.length,rounds:targeted.missionTarget,hasTargets:targeted.targets.length>0}));
+      form.elements.target.addEventListener('input',syncTargetGrid);
       recipient.querySelector('legend').textContent='Selected students';
       recipientSummary.querySelector('[data-hw-student-summary]').hidden=true;
       recipientSummary.insertAdjacentHTML('beforeend','<div class="hw-recipient-metrics" data-hw-recipient-metrics></div><div class="hw-recipient-chips" data-hw-recipient-chips aria-label="Selected recipients"></div>');
@@ -482,9 +498,12 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         saveSelections();updateStudentSummary();void updateMasteredWarning();
       });
       const targets=document.createElement('fieldset');targets.className='hw-form-panel hw-target-grid-panel';
-      targets.innerHTML='<legend>Vocabulary targets</legend><div class="hw-target-toolbar"><strong data-hw-target-count role="status"></strong><div><button type="button" class="button" data-hw-target-all>Select all</button> <button type="button" class="button" data-hw-target-clear>Clear selection</button></div></div><div class="hw-target-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked><span>'+h(t.term)+'</span></label>').join('')+'</div><p class="hw-target-muted" data-hw-target-notice role="status"></p>';
+      targets.innerHTML='<legend>'+icon('book')+' Vocabulary targets</legend><div class="hw-target-toolbar"><strong data-hw-target-count role="status"></strong><div><button type="button" class="button" data-hw-target-all>Select all</button> <button type="button" class="button" data-hw-target-clear>Clear selection</button></div></div><div class="hw-target-grid">'+targeted.targets.map(t=>'<label class="hw-check"><input type="checkbox" name="vocabularyTarget" value="'+h(t.occurrenceId)+'" checked><span>'+h(t.term)+'</span></label>').join('')+'</div><p class="hw-target-muted" data-hw-target-notice role="status"></p>';
       if(!targeted.targets.length){targets.querySelector('.hw-target-toolbar div').hidden=true;targets.querySelector('[data-hw-target-notice]').textContent='No individual target met the evidence rule; practise the pathway.';}
+      form.querySelector('.hw-t-summary').after(audience);
       audience.after(targets);
+      targets.after(form.querySelector('.hw-practice'));
+      form.querySelector('.hw-practice').after(form.querySelector('[aria-labelledby="hw-assignment-details"]'));
       targets.addEventListener('change',syncTargetGrid);
       targets.querySelector('[data-hw-target-all]').onclick=()=>{for(const input of targets.querySelectorAll('input:not(:disabled)'))input.checked=true;syncTargetGrid();};
       targets.querySelector('[data-hw-target-clear]').onclick=()=>{for(const input of targets.querySelectorAll('input'))input.checked=false;syncTargetGrid();};
@@ -496,6 +515,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       form.elements.instructions.rows=3;
       form.elements.due.value='';
       const footer=form.querySelector('.hw-form-footer');
+      footer.querySelector('button').innerHTML=icon('preview')+' Preview assignment';
       footer.querySelector('button').insertAdjacentHTML('beforebegin','<button type="button" class="button" data-hw-target-cancel>Cancel</button>');
       footer.querySelector('[data-hw-target-cancel]').onclick=event=>confirmDiscard(event.currentTarget);
       content.querySelector('[data-hw-list]').onclick=event=>confirmDiscard(event.currentTarget);
@@ -537,7 +557,22 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const total=batches.reduce((n,b)=>n+b.names.length,0);
       form.hidden = true;
       preview.hidden = false;
-      preview.innerHTML = `<section class="hw-card hw-preview" aria-label="Homework preview">
+      preview.innerHTML = targeted ? `<section class="hw-targeted-preview" aria-label="Homework preview">
+        <div class="hw-t-review">${icon('clipboard')} <strong>Review your assignment</strong><span>Not published yet. Check the details, then publish when ready.</span></div>
+        ${targetedSummary({recipients:total,words:selectedTargets.length,rounds:args.p_target,hasTargets:selectedTargets.length>0})}
+        <div class="hw-t-preview-grid">
+          <section class="hw-t-preview-recipients hw-t-surface"><h2>${icon('people')} Recipients (${total})</h2><ul class="hw-recipient-chips hw-t-readonly-list" aria-label="Assignment recipients">${batches.flatMap(b=>b.names).map(name=>`<li class="hw-recipient-chip hw-t-readonly-chip">${icon('student')}<span class="hw-chip-name">${h(name)}</span></li>`).join('')}</ul></section>
+          <section class="hw-t-preview-words hw-t-surface"><h2>${icon('book')} Vocabulary targets (${selectedTargets.length})</h2>
+            ${selectedTargets.length?`<p class="hw-target-muted">Each round practises only these targets.</p><ul class="hw-target-grid hw-t-readonly-list" aria-label="Exact vocabulary targets">${selectedTargets.map(t=>`<li class="hw-t-readonly-word"><span class="hw-t-checkmark">${icon('check')}</span>${h(t.term)}</li>`).join('')}</ul>`:'<p>No individual target met the evidence rule. This assignment is unit/pathway practice.</p>'}</section>
+          <section class="hw-t-preview-details hw-t-surface"><h2>${icon('list')} Assignment details</h2><dl>
+            <dt>Title</dt><dd><h3>${h(args.p_title)}</h3></dd>
+            <dt>Assigned practice</dt><dd>${h(requirements({unit_number:args.p_unit,pathway_id:args.p_pathway,mission_target:args.p_target,target_count:selectedTargets.length}))}</dd>
+            <dt>Deadline (China time)</dt><dd><span class="hw-t-deadline">${icon('calendar')} ${h(dateLabel(args.p_due))}</span></dd>
+            <dt>Instructions</dt><dd class="hw-instructions">${h(args.p_instructions || 'No additional instructions.')}</dd></dl>
+            <p class="hw-target-muted">Publishing does not establish independent improvement.</p></section>
+        </div>
+        <p data-hw-publish-status role="status" hidden></p>
+        <div class="hw-actions hw-preview-footer hw-t-preview-actions"><span>${total} students · ${selectedTargets.length?selectedTargets.length+' vocabulary targets':'pathway practice'}</span><button type="button" class="button hw-discard" data-hw-discard>Discard</button><button type="button" class="button" data-hw-edit>Edit</button><form><button type="submit" class="button button--primary">${icon('send')} Publish targeted homework</button></form></div></section>` : `<section class="hw-card hw-preview" aria-label="Homework preview">
         <header class="hw-preview-header"><div><p class="hw-kicker">${icon('preview')} ${targeted?'Targeted intervention':'Ready to publish'}</p><h3 tabindex="-1">${h(args.p_title)}</h3><p>${targeted?'Confirm the recipients, vocabulary and practice. Publishing does not establish independent improvement.':'Review the assignment before sending it to students.'}</p></div>${artwork('details')}</header>
         <div class="hw-preview-facts">
           <div><span>${icon('book')} Assigned practice</span><strong>${h(requirements(writing?{module:'writing',writing_app:args.p_app}:{ unit_number: args.p_unit, pathway_id: args.p_pathway, mission_target: args.p_target,target_count:selectedTargets.length }))}</strong></div>
@@ -551,16 +586,23 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         <p data-hw-publish-status role="status" hidden></p>
         <div class="hw-actions hw-preview-footer"><button type="button" class="button hw-discard" data-hw-discard>Discard</button><button type="button" class="button" data-hw-edit>Edit</button>
         <form><button type="submit" class="button button--primary">${targeted?'Publish targeted homework':batches.length===1?'Publish homework':'Publish to '+batches.length+' classes'}</button></form></div></section>`;
-      preview.querySelector('h3').focus();
+      const stageTitle=content.querySelector('[data-hw-stage-title]');
+      if(targeted){
+        stageTitle.textContent='Final homework preview';
+        content.querySelector('[data-hw-list]').textContent='← Edit homework';
+        content.querySelector('.hw-targeted-header h1').focus();
+      }else preview.querySelector('h3').focus();
       preview.querySelector('[data-hw-edit]').onclick = () => {
-        form.hidden = false; preview.hidden = true; content.querySelector('[data-hw-list]').onclick = discardDraft; form.elements.title.focus();
+        form.hidden = false; preview.hidden = true; content.querySelector('[data-hw-list]').onclick = discardDraft;
+        if(targeted){stageTitle.textContent='Prepare targeted homework';back.textContent='← Learning priorities';content.querySelector('.hw-targeted-header h1').focus();}
+        else form.elements.title.focus();
       };
       const discard = preview.querySelector('[data-hw-discard]');
       const edit = preview.querySelector('[data-hw-edit]');
       const back = content.querySelector('[data-hw-list]');
       const discardDraft = event => confirmDiscard(event.currentTarget);
       discard.onclick = discardDraft;
-      back.onclick = discardDraft;
+      back.onclick = targeted?()=>edit.click():discardDraft;
       const published=new Map(),status=preview.querySelector('[data-hw-publish-status]');
       submit(preview.querySelector('form'),async()=>{
         discard.disabled=edit.disabled=back.disabled=true;

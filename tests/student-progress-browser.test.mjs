@@ -893,11 +893,12 @@ browserTest('class priority handoff requires explicit confirmation and links onl
    assert.equal(await form.locator('[name="scope"][value="selected"]').isChecked(),true);
    await form.locator('[name="vocabularyTarget"][value="o2"]').uncheck();
    await form.locator('[name="due"]').fill('2099-12-30T12:00');
-   await form.getByRole('button',{name:'Preview'}).click();
+   await form.getByRole('button',{name:'Preview assignment',exact:true}).click();
    await page.getByRole('heading',{name:'Unit 1 · Paraphrasing follow-up'}).waitFor();
    assert.equal(await page.evaluate(()=>window.progressFixture.targetedHomeworkArgs??null),null);
-   const roster=page.locator('.hw-preview-roster');
-   await roster.locator('summary').click();
+   const roster=page.getByRole('list',{name:'Assignment recipients'});
+   await roster.waitFor();
+   assert.equal(await roster.locator('button,input').count(),0);
    await roster.getByText('Alex Fixture').waitFor();
    assert.equal(await roster.getByText('Bela Fixture').count(),0);
    await page.getByRole('button',{name:'Publish targeted homework'}).click();
