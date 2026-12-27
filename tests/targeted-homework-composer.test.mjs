@@ -1,5 +1,5 @@
 import test from 'node:test';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {findChromium,loadPlaywright,serve} from './helpers/pathway-geometry-harness.mjs';
@@ -31,6 +31,17 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
  default:throw Error('Unexpected RPC '+name);
  }}}});
  },large);
+ if(process.env.TARGETED_BASELINE_CSS){
+   const baseline=await readFile(process.env.TARGETED_BASELINE_CSS,'utf8');
+   const cssUrl=origin+'/homework.css';
+   await page.route(cssUrl,r=>r.fulfill({contentType:'text/css',body:baseline}));
+   await page.reload();await openFixture(false);
+   await page.waitForFunction(()=>document.querySelectorAll('[data-hw-remove-recipient]').length===12&&document.querySelector('.hw-tmetric-green strong')?.textContent==='2');
+   await page.screenshot({path:path.join(out,'targeted-composer-before-desktop.png')});
+   await page.setViewportSize({width:390,height:844});
+   await page.screenshot({path:path.join(out,'targeted-composer-before-mobile.png')});
+   await page.unroute(cssUrl);await page.setViewportSize({width:1440,height:900});await page.reload();
+ }
  await openFixture(false);
  const chips=page.locator('[data-hw-remove-recipient]'), preview=page.getByRole('button',{name:'Preview',exact:true});
  await page.waitForFunction(()=>document.querySelectorAll('[data-hw-remove-recipient]').length===12&&document.querySelector('.hw-tmetric-green strong')?.textContent==='2');
