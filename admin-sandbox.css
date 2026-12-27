@@ -43,3 +43,74 @@
 .retention-report :is(button,summary,.retention-table-wrap):focus-visible{outline:2px solid #087f83;outline-offset:3px}
 @media(max-width:640px){.retention-report .retention-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.retention-report .retention-metric:last-child{grid-column:1/-1}.retention-report .retention-surface{padding:12px}.retention-report table{min-width:530px}}
 @media(prefers-reduced-motion:reduce){.retention-report *{animation:none!important;transition:none!important}}
+
+/* Phase 3D teacher-facing fictional class dashboard — warm Student Progress palette. */
+.retention-dashboard{max-width:1120px;background:#fff8f4;border-radius:18px;color:#103440;display:grid;gap:12px;align-content:start}
+.retention-dashboard>.sandbox-tool{justify-self:start;margin:0}
+.retention-dashboard .retention-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:3px 0}
+.retention-header h1{font-size:clamp(1.45rem,3vw,2.15rem);font-weight:800;letter-spacing:-.035em;line-height:1.15;margin:0;color:#103440}
+.retention-header p,.retention-dashboard .retention-surface p{margin:5px 0;color:#45616e;font-size:.85rem;line-height:1.45}
+.retention-dashboard .retention-nav{display:flex;gap:5px;flex-wrap:wrap;background:#f1eae5;padding:4px;border-radius:13px;width:fit-content;max-width:100%}
+.retention-nav button{padding:9px 14px;border:0;border-radius:10px;min-height:40px;color:#45616e;background:transparent;font:inherit;font-size:.85rem;font-weight:750;cursor:pointer}
+.retention-nav button[aria-pressed=true]{background:#fff;color:#0e5f61;box-shadow:0 2px 8px #153b4812}
+.retention-dashboard .retention-metrics{grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:8px}
+.retention-dashboard .retention-metric{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:102px;padding:12px;border-radius:14px;border:0}
+.retention-dashboard .retention-metric span{font-size:.78rem;font-weight:750;line-height:1.3}
+.retention-dashboard .retention-metric strong{font-size:clamp(1.6rem,3vw,2.25rem);font-weight:800;letter-spacing:-.035em}
+.retention-dashboard .retention-metric small{font-size:.76rem;line-height:1.35}
+.retention-dashboard .retention-metric[data-tone=neutral]{background:#edf0f1;color:#45616e}
+.retention-dashboard .retention-missing{margin:0;padding:9px 12px;background:#f4f6f7;color:#45616e;font-size:.82rem}
+.retention-dashboard .retention-surface{margin:0;padding:14px;border-radius:16px;box-shadow:0 2px 8px #153b4808}
+.retention-dashboard .retention-surface h2{font-size:1.15rem;color:#103440;line-height:1.3;font-weight:750}
+.retention-dashboard .retention-section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.retention-section-head label{display:flex;flex-direction:column;gap:4px;font-size:.77rem;font-weight:700;color:#45616e}
+.retention-section-head select{max-width:100%;min-height:40px;border:1px solid #cad9dc;border-radius:9px;background:white;padding:7px 9px;color:#103440;font:inherit;font-size:.87rem}
+.retention-bars{display:grid;gap:9px;padding:4px 0}
+.retention-bar-row{display:grid;grid-template-columns:92px minmax(48px,1fr) 48px 90px;align-items:center;gap:8px;font-size:.83rem}
+.retention-bar-row>span{font-weight:650}
+.retention-bar-row strong{text-align:right;font-variant-numeric:tabular-nums}
+.retention-bar-row small{color:#45616e;text-align:right;font-variant-numeric:tabular-nums;font-size:.75rem}
+.retention-track{background:#edf3f3;border-radius:5px;height:12px;overflow:hidden}
+.retention-track i{display:block;height:100%;background:#17865f;border-radius:5px}
+.retention-track i[data-low=true]{background:#a4b6bc}
+.retention-dashboard .retention-caption{font-size:.78rem!important;color:#45616e;margin-top:10px!important}
+.retention-chip{display:inline-block;border-radius:8px;padding:5px 8px;font-size:.73rem;font-weight:700;line-height:1.35;white-space:normal;background:#f4f6f7;color:#45616e}
+.retention-chip[data-tone=green]{background:#def3e8;color:#17603f}
+.retention-chip[data-tone=amber]{background:#fff0d2;color:#83550b}
+.retention-dashboard .retention-table-wrap{border-radius:9px}
+.retention-dashboard table{font-size:.8rem}
+.retention-dashboard th,.retention-dashboard td{padding:8px 9px;vertical-align:middle;line-height:1.35}
+.retention-dashboard thead{background:#f1f6f6;color:#45616e}
+.retention-dashboard table small{display:block;font-size:.73rem;font-weight:500;color:#45616e;margin-top:3px}
+.retention-dashboard tbody tr:hover{background:#f7fbfa}
+.retention-link{padding:4px 0;margin:0;border:0;background:none;color:#0e5f61;font:inherit;font-weight:750;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.retention-insights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.retention-insights button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;padding:12px;border:1px solid #e3ebec;border-radius:12px;background:#fff8e8;color:#83550b;font:inherit;font-size:.8rem;line-height:1.35;cursor:pointer}
+.retention-insights button:nth-child(2){background:#def3e8;color:#17603f}
+.retention-insights button:nth-child(3){background:#f4f6f7;color:#45616e}
+.retention-insights strong{font-size:1.65rem;font-variant-numeric:tabular-nums;line-height:1}
+.retention-dashboard .retention-detail-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}
+.retention-dashboard details summary{font-weight:700;font-size:.82rem;padding:4px 0}
+.retention-dashboard select:focus-visible{outline:2px solid #087f83;outline-offset:2px}
+@media(max-width:640px){
+ .retention-dashboard{gap:9px;padding:11px}
+ .retention-dashboard .retention-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .retention-dashboard .retention-metric:last-child{grid-column:auto}
+ .retention-dashboard .retention-metric{padding:9px;min-height:94px}
+ .retention-dashboard .retention-metric span{font-size:.73rem}
+ .retention-dashboard .retention-header{align-items:flex-start}
+ .retention-dashboard .retention-header p{font-size:.76rem}
+ .retention-dashboard .retention-nav{width:100%;box-sizing:border-box;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .retention-nav button{padding:7px 4px;font-size:.72rem;line-height:1.25}
+ .retention-dashboard .retention-surface{padding:10px}
+ .retention-bar-row{grid-template-columns:76px minmax(40px,1fr) 38px 56px;gap:5px;font-size:.73rem}
+ .retention-bar-row small{font-size:.65rem}
+ .retention-dashboard table{min-width:520px}
+ .retention-insights{grid-template-columns:1fr}
+ .retention-insights button{flex-direction:row;align-items:center;gap:12px}
+ .retention-dashboard .retention-detail-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .retention-dashboard .retention-detail-metrics .retention-metric{padding:8px;min-height:92px}
+ .retention-dashboard .retention-detail-metrics .retention-metric strong{font-size:1.35rem}
+}
+.retention-vocabulary-list .retention-table-wrap{max-height:340px;overflow:auto}
+.retention-vocabulary-list thead{position:sticky;top:0;z-index:1}

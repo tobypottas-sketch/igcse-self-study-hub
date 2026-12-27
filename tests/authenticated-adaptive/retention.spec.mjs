@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createClient} from '../../src/vendor/supabase-2.117.3.js';
+import {validSandboxRetentionDashboard} from '../../src/reporting/vocabulary-retention-report.js';
 import {buildRetentionRecall} from '../../supabase/functions/_shared/vocabulary-retention-marking.js';
 const api=process.env.SUPABASE_URL;
 assert.equal(api,'http://127.0.0.1:54321');
@@ -59,6 +60,10 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
  assert.equal(sandboxReport.attempts,1);assert.equal(sandboxReport.correct,1);assert.equal(sandboxReport.open,9);
  assert.equal(sandboxReport.knownIntervals,0);assert.equal(sandboxReport.unknownIntervals,1);
  for(const deniedActor of [learner,teacher,other])assert.ok((await deniedActor.client.rpc('retention_sandbox_report')).error);
+ const dashboard=await checked(administrator.client.rpc('retention_sandbox_dashboard'));
+ assert.ok(validSandboxRetentionDashboard(dashboard));assert.equal(dashboard.students.length,20);assert.ok(dashboard.allocated>=1000);
+ assert.equal(dashboard.preview.attempts,1);assert.equal(dashboard.preview.open,9);
+ for(const deniedActor of [learner,teacher,other])assert.ok((await deniedActor.client.rpc('retention_sandbox_dashboard')).error);
  const report=await checked(teacher.client.rpc('vocabulary_retention_class_report',{p_class:klass.id,p_start:new Date(Date.now()-86400000).toISOString(),p_end:new Date(Date.now()+86400000).toISOString(),p_assigned_only:true}));
  assert.equal(report.attempts,1);assert.equal(report.correct,1);assert.equal(report.eligible,1);
  const studentReport=await learner.client.rpc('vocabulary_retention_class_report',{p_class:klass.id,p_start:new Date(Date.now()-86400000).toISOString(),p_end:new Date(Date.now()+86400000).toISOString()});assert.ok(studentReport.error);

@@ -18,6 +18,7 @@ create table public.vocabulary_adaptive_attempts(attempt_id uuid primary key,stu
 \ir ../../supabase/migrations/20261213123556_vocabulary_retention_admin_sandbox.sql
 \ir ../../supabase/migrations/20261213124200_vocabulary_retention_teacher_analytics.sql
 \ir ../../docs/vocabulary/retention-phase3d-sandbox-report.sql
+\ir ../../docs/vocabulary/retention-phase3d-dashboard-correction.sql
 \ir ../../docs/vocabulary/retention-phase3d-class-report.sql
 do $$
 declare
@@ -291,4 +292,42 @@ begin
  update public.vocabulary_items set senses='[{"senseId":"s","meaning":"Revised definition."}]' where vocabulary_id='phase3d-v';
  r:=public.vocabulary_retention_class_report(klass,at_time-interval '2 days',at_time+interval '1 day',true);
  if r->>'failures'<>'3' or jsonb_array_length(r->'followUp')<>0 then raise exception 'revision follow-up not invalidated'; end if;
+end $$;
+
+-- Independent reconciliation against persisted synthetic opportunities; use a
+-- correlated prior completed row, not the dashboard's window calculation.
+do $$
+declare r jsonb; admin uuid:='00000000-0000-4000-8000-000000000071'; expected record; i integer; n integer; c integer;
+begin
+ perform set_config('app.test_actor',admin::text,true);
+ r:=public.retention_sandbox_dashboard();
+ select count(*) allocated,count(correct) attempts,count(*) filter(where correct) successes,
+ count(*) filter(where correct is null and offset_seconds=0) open,
+ count(*) filter(where correct is null and offset_seconds<0) missed,
+ count(distinct learner) learners into expected from private.retention_dashboard_fixture;
+ if expected.allocated<1000 or expected.learners<>20 or expected.open=0 or expected.missed=0 or
+ (r->>'allocated')::int<>expected.allocated or (r->>'attempts')::int<>expected.attempts or
+ (r->>'correct')::int<>expected.successes or (r->>'open')::int<>expected.open or
+ (r->>'missed')::int<>expected.missed or jsonb_array_length(r->'students')<>20
+ then raise exception 'fictional report counts mismatch'; end if;
+ for i in 0..6 loop
+ with independently_observed as (
+ select f.correct,f.offset_seconds-(select max(p.offset_seconds) from private.retention_dashboard_fixture p
+ where p.learner=f.learner and p.target=f.target and p.correct is not null and p.offset_seconds<f.offset_seconds) gap
+ from private.retention_dashboard_fixture f where f.correct is not null)
+ select count(*),count(*) filter(where correct) into n,c from independently_observed
+ where private.retention_observed_bucket(gap::numeric)=i;
+ if n<5 or (r->'intervals'->i->>'attempts')::int<>n or (r->'intervals'->i->>'correct')::int<>c then raise exception 'fixture interval % mismatch',i; end if;
+ end loop;
+ if (r->>'unknownIntervals')::int<=0 or not exists(select 1 from jsonb_array_elements(r->'students') s where (s->>'known')::int<3)
+ or not exists(select 1 from jsonb_array_elements(r->'pairs') p where (p->>'recurring')::boolean)
+ or not exists(select 1 from jsonb_array_elements(r->'pairs') p where (p->>'recovered')::boolean)
+ or exists(select 1 from jsonb_array_elements(r->'pairs') p where (p->>'known_failures')::int<2 and ((p->>'recurring')::boolean or (p->>'recovered')::boolean))
+ then raise exception 'missing evidence scenarios'; end if;
+ if (r->'preview'->>'allocated')::int<>32 then raise exception 'administrator interactive preview lost'; end if;
+ perform set_config('app.test_actor','00000000-0000-4000-8000-000000000072',true);
+ if (public.retention_sandbox_dashboard()->'preview'->>'allocated')::int<>1 then raise exception 'cross-admin private preview'; end if;
+ perform set_config('app.test_actor','00000000-0000-4000-8000-000000000086',true);
+ begin perform public.retention_sandbox_dashboard(); raise exception 'nonadmin fixture access'; exception when sqlstate '42501' then null; end;
+ if has_table_privilege('authenticated','private.retention_dashboard_fixture','SELECT') or has_function_privilege('anon','public.retention_sandbox_dashboard()','EXECUTE') then raise exception 'fixture access leak'; end if;
 end $$;
