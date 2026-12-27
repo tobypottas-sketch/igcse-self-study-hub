@@ -165,6 +165,7 @@ jobs:
         env:
           ADMIN_EVIDENCE_DIR: test-results/targeted-composer
         run: |
+          set -euo pipefail
           export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
           export TARGETED_BASELINE_CSS="$RUNNER_TEMP/homework-baseline/homework.css"
           node --test tests/targeted-homework-composer.test.mjs | tee /tmp/targeted-composer.log
