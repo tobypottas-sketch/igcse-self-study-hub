@@ -155,11 +155,11 @@ try{
   const reportStart=Date.now();
   await page.getByRole('heading',{name:'Recall across observed intervals'}).waitFor();
   assert.equal(await page.locator('.retention-bar-row').count(),7);
-  assert.match(await page.locator('.retention-metrics').innerText(),/Independent recall accuracy/);
+  assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),/Independent recall accuracy/);
   assert.match(await page.locator('.retention-header').innerText(),/20 students/);
   const report=JSON.parse(sql("select set_config('app.test_actor','"+admin+"',false); set role authenticated; select public.retention_sandbox_dashboard()").split('\n').at(-1));
   assert.ok(report.allocated>=1000);
-  assert.match(await page.locator('.retention-metrics').innerText(),new RegExp(report.allocated+' completed'));
+  assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),new RegExp(report.allocated+' completed'));
   await page.getByText('My interactive Daily Review preview (separate evidence)').click();
   assert.match(await page.locator('.retention-preview').innerText(),/10 review opportunities.*9 failed.*10 unknown intervals/s);
   await page.locator('.retention-preview').getByRole('heading',{name:'Observed recall intervals'}).waitFor();
