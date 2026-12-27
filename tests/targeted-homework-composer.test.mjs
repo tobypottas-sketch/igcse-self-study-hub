@@ -89,7 +89,7 @@ browserTest('targeted composer: recipient chips, evidence, responsive layout and
  await chips.first().click();assert.equal(await chips.count(),11);assert.equal(await page.locator('form [data-hw-summary-students]').textContent(),'11');assert.equal(await page.locator('[name=vocabularyTarget][value=o0]').isDisabled(),true);assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
  await page.getByRole('button',{name:'Clear selection',exact:true}).last().click();assert.equal(await preview.isDisabled(),true);
  await page.getByRole('button',{name:'Select all',exact:true}).last().click();assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),9);
- await page.getByRole('button',{name:'Edit selection'}).click();await page.getByText('Synthetic Learner 1',{exact:true}).last().click();await page.getByRole('button',{name:'Done'}).click();assert.equal(await chips.count(),12);
+ await page.getByRole('button',{name:'Edit selection'}).click();await page.getByRole('dialog',{name:'Choose students'}).getByRole('checkbox',{name:'Synthetic Learner 1',exact:true}).check();await page.getByRole('button',{name:'Done'}).click();assert.equal(await chips.count(),12);
  await page.getByRole('button',{name:'Select all',exact:true}).last().click();
  assert.equal(await page.locator('[name=vocabularyTarget]:checked').count(),10);
  await page.locator('[name=title]').fill('Synthetic revision follow-up');
