@@ -116,6 +116,7 @@ psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/authenticated-adaptive/mission-event-
 node --test tests/authenticated-adaptive/durable-progress.spec.mjs
 # Phase 3D report candidates are explicitly isolated; no hosted genuine pilot schema.
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/retention-phase3d-sandbox-report.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/retention-phase3d-dashboard-correction.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/retention-phase3d-class-report.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 sleep 2

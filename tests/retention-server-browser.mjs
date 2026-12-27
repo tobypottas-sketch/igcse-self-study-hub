@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   if(url.pathname==='/sandbox-report'){
    if(req.headers.authorization!=='Bearer sandbox-test-token'){res.writeHead(403).end();return;}
-   const result=sql("select set_config('app.test_actor','"+admin+"',false); set role authenticated; select public.retention_sandbox_report()");
+   const result=sql("select set_config('app.test_actor','"+admin+"',false); set role authenticated; select public.retention_sandbox_dashboard()");
    res.writeHead(200,{'content-type':'application/json'}).end(result.split('\n').at(-1));return;
   }
   if(url.pathname==='/api'||url.pathname==='/sandbox-api'){
@@ -116,7 +116,7 @@ try{
   const page=await browser.newPage({viewport});
   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`
    const profile={id:'${admin}',role:'admin',active:true,must_change_password:false,display_name:'Synthetic administrator'};
-   export const getSupabaseClient=async()=>({auth:{getUser:async()=>({data:{user:profile}})},from(){const q=new Proxy({}, {get(_,k){if(k==='single'||k==='maybeSingle')return async()=>({data:profile});return ()=>q;}});return q;},rpc:async name=>{if(name!=='retention_sandbox_report')return {error:true};const r=await fetch('/sandbox-report',{headers:{Authorization:'Bearer sandbox-test-token'}});return r.ok?{data:await r.json()}:{error:true};},functions:{invoke:async(name,{body})=>{if(name!=='vocabulary-retention-sandbox')return {error:true};const r=await fetch('/sandbox-api',{method:'POST',headers:{Authorization:'Bearer sandbox-test-token','Content-Type':'application/json'},body:JSON.stringify(body)});return r.ok?{data:await r.json()}:{error:true};}}});
+   export const getSupabaseClient=async()=>({auth:{getUser:async()=>({data:{user:profile}})},from(){const q=new Proxy({}, {get(_,k){if(k==='single'||k==='maybeSingle')return async()=>({data:profile});return ()=>q;}});return q;},rpc:async name=>{if(name!=='retention_sandbox_dashboard')return {error:true};const r=await fetch('/sandbox-report',{headers:{Authorization:'Bearer sandbox-test-token'}});return r.ok?{data:await r.json()}:{error:true};},functions:{invoke:async(name,{body})=>{if(name!=='vocabulary-retention-sandbox')return {error:true};const r=await fetch('/sandbox-api',{method:'POST',headers:{Authorization:'Bearer sandbox-test-token','Content-Type':'application/json'},body:JSON.stringify(body)});return r.ok?{data:await r.json()}:{error:true};}}});
   `}));
   await page.goto(origin+'/admin-sandbox.html');
   await page.getByRole('button',{name:/Daily Review/}).click();
@@ -152,12 +152,31 @@ try{
   await page.getByRole('button',{name:'Back'}).click();
   await page.getByRole('button',{name:'Vocabulary retention report'}).click();
   await page.getByRole('heading',{name:'Vocabulary retention',exact:true}).waitFor();
-  await page.getByRole('heading',{name:'Observed recall intervals'}).waitFor();
-  assert.match(await page.locator('.retention-metrics').innerText(),/10\s*Review opportunities/);
-  assert.match(await page.locator('.retention-metrics').innerText(),/9\s*Failed recalls/);
-  assert.match(await page.locator('.retention-surface').first().innerText(),/10 unknown intervals/);
+  const reportStart=Date.now();
+  await page.getByRole('heading',{name:'Recall across observed intervals'}).waitFor();
+  assert.equal(await page.locator('.retention-bar-row').count(),7);
+  assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),/Independent recall accuracy/);
+  assert.match(await page.locator('.retention-header').innerText(),/20 students/);
+  const report=JSON.parse(sql("select set_config('app.test_actor','"+admin+"',false); set role authenticated; select public.retention_sandbox_dashboard()").split('\n').at(-1));
+  assert.ok(report.allocated>=1000);
+  assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),new RegExp(report.allocated+' completed'));
+  await page.getByText('My interactive Daily Review preview (separate evidence)').click();
+  assert.match(await page.locator('.retention-preview').innerText(),/10 review opportunities.*9 failed.*10 unknown intervals/s);
+  await page.locator('.retention-preview').getByRole('heading',{name:'Observed recall intervals'}).waitFor();
+  await page.locator('.retention-preview').getByRole('heading',{name:'Vocabulary requiring reinforcement'}).waitFor();
+  await page.getByText('My interactive Daily Review preview (separate evidence)').click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:'test-results/daily-review/admin-retention-report-'+viewport.width+'.png'});
+  console.log('Isolated dashboard render viewport '+viewport.width+' ms: '+(Date.now()-reportStart));
+  await page.screenshot({path:'test-results/daily-review/admin-retention-report-'+viewport.width+'.png',fullPage:true});
+  await page.getByRole('button',{name:'Student evidence',exact:true}).click();
+  await page.getByRole('combobox',{name:'Student'}).selectOption('20');
+  assert.match(await page.locator('.retention-surface').first().innerText(),/Insufficient comparable evidence/);
+  await page.screenshot({path:'test-results/daily-review/admin-retention-student-'+viewport.width+'.png',fullPage:true});
+  await page.getByRole('button',{name:'Vocabulary evidence',exact:true}).click();
+  await page.getByRole('combobox',{name:'Vocabulary'}).selectOption('1');
+  await page.getByRole('heading',{name:'congestion · Unit 4'}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:'test-results/daily-review/admin-retention-vocabulary-'+viewport.width+'.png',fullPage:true});
   await page.getByRole('button',{name:'Back to Student Sandbox'}).click();
   await page.getByRole('button',{name:/Daily Review/}).click();
   await page.getByRole('button',{name:'Start Daily Review'}).click();
