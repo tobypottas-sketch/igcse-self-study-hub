@@ -1,3 +1,4 @@
+import {reconcileChronology,renderRetentionIntelligence} from './retention-intelligence.js';
 // Stage 5 reporting view. Mount only after pilot approval; never mix with usage/XP.
 const escape=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const count=n=>Number.isSafeInteger(Number(n))&&Number(n)>=0?Number(n):0;
@@ -51,7 +52,11 @@ export function validSandboxRetentionReport(data){
 const duration=s=>s===null?'—':s<60?Math.floor(s)+' sec':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min':Math.floor(s/86400)+' d '+Math.floor(s%86400/3600)+' h';
 const metric=(value,label,tone)=>'<div class="retention-metric" data-tone="'+tone+'"><strong>'+escape(value)+'</strong><span>'+escape(label)+'</span></div>';
 export function renderSandboxRetentionReport(root,data,{onBack,embedded=false}={}){
- if(data?.schema==='retention-dashboard-v2'&&validSandboxRetentionDashboard(data))return renderSandboxRetentionDashboard(root,data,{onBack});
+ if(data?.schema==='retention-dashboard-v2'&&validSandboxRetentionDashboard(data)){
+  const rows=reconcileChronology(data);
+  if(rows)return renderRetentionIntelligence(root,data,rows,{onBack,renderPreview:(node,preview)=>renderSandboxRetentionReport(node,preview,{embedded:true}),renderIntervals:intervalChart});
+  return renderSandboxRetentionDashboard(root,data,{onBack});
+ }
  const header=embedded?'':'<button type="button" class="sandbox-tool" data-retention-back>← Back to Student Sandbox</button><header class="sandbox-hero"><div><h1>Vocabulary retention</h1><p>Administrator test mode · synthetic records only</p></div><span class="sandbox-mode">Test mode</span></header>';
  if(!validSandboxRetentionReport(data)){
   root.innerHTML='<section class="sandbox-hub retention-report">'+header+'<p role="alert">Sandbox retention report unavailable. No conclusions can be drawn.</p></section>';
