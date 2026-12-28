@@ -5,8 +5,8 @@ const headings = {assigned:'New homework assigned',due:'Homework due within 24 h
 const glyphs={assigned:'<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',due:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',overdue:'<path d="M12 3 2 20h20L12 3zm0 6v4m0 3v1"/>',completed:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',merit:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>'};
 const notificationArt={assigned:'assigned',due:'due',overdue:'overdue',completed:'completed',merit:'merit'};
 const glyph=kind=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+(glyphs[kind]??glyphs.assigned)+'</svg>';
-// Keep actions as sibling buttons: the view action stretches over the card,
-// while acknowledging a notification never opens homework.
+// Keep sibling actions; card clicks delegate to the existing homework action.
+// Acknowledging a notification never opens homework.
 function notificationCard({main:n,events,unread},index){
   const titleId='sn-item-title-'+index;
   const title=n.title||headings[n.kind]||'Update';
@@ -91,7 +91,7 @@ export function startStudentNotifications({root,client,isCurrent,autoOpen=true})
     finally{writing=false;}
   };
   dialog.addEventListener('click',async e=>{
-    const target=e.target.closest('button');
+    const target=e.target.closest('button')??e.target.closest('.sn-item[data-assignment="true"]')?.querySelector('[data-sn-view]');
     if(!target||writing)return;
     if(target.hasAttribute('data-sn-close')){dialog.close();return;}
     if(target.dataset.snFilter){filter=target.dataset.snFilter;paint();dialog.querySelector('[data-sn-filter="'+filter+'"]')?.focus();return;}

@@ -428,8 +428,9 @@ test('compact notification panel centers close glyph and uses full-size completi
 for(const width of [320,390,1440]){
  test('notification rows use the full width and keep actions independent at '+width+'px',async({page},info)=>{
   await page.setViewportSize({width,height:900});
-  await page.route(hub+'notification-layout-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css"><main id="mount"><button data-student-notifications>Bell <span data-sn-count hidden></span></button><button data-action="homework-centre">My Homework</button></main>'}));
-  await page.goto(hub+'notification-layout-test');
+  const render=async(url)=>{
+  await page.route(url+'notification-layout-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css"><main id="mount"><button data-student-notifications>Bell <span data-sn-count hidden></span></button><button data-action="homework-centre">My Homework</button></main>'}));
+  await page.goto(url+'notification-layout-test');
   await page.evaluate(async()=>{
    const {startStudentNotifications}=await import('./src/homework/student-notifications.js');
    const root=document.querySelector('#mount');
@@ -451,11 +452,15 @@ for(const width of [320,390,1440]){
   await page.locator('[data-student-notifications]').click();
   await expect(page.locator('.sn-item')).toHaveCount(4);
   await expect.poll(()=>page.locator('.sn-illustration').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
+  };
+  await render(baseline);
+  await page.locator('.sn-dialog').screenshot({path:info.outputPath('notification-before-'+width+'.png')});
+  await render(hub);
   const geometry=await page.locator('.sn-item').evaluateAll(rows=>rows.map(row=>{
     const r=row.getBoundingClientRect(),copy=row.querySelector('.sn-copy').getBoundingClientRect(),actions=row.querySelector('.sn-actions').getBoundingClientRect();
-    return {overflow:row.scrollWidth-row.clientWidth,copyRight:copy.right,actionLeft:actions.left,rightGap:r.right-actions.right,height:r.height};
+    return {overflow:row.scrollWidth-row.clientWidth,copyRight:copy.right,actionLeft:actions.left,copyBottom:copy.bottom,actionTop:actions.top,rightGap:r.right-actions.right,height:r.height};
   }));
-  for(const g of geometry){expect(g.overflow).toBeLessThanOrEqual(1);expect(g.copyRight).toBeLessThanOrEqual(g.actionLeft+1);expect(g.rightGap).toBeLessThanOrEqual(16);}
+  for(const g of geometry){expect(g.overflow).toBeLessThanOrEqual(1);if(width<=360)expect(g.copyBottom).toBeLessThanOrEqual(g.actionTop+1);else expect(g.copyRight).toBeLessThanOrEqual(g.actionLeft+1);expect(g.rightGap).toBeLessThanOrEqual(16);}
   if(width===1440)expect(Math.max(...geometry.map(g=>g.height))).toBeLessThan(125);
   await page.locator('.sn-dialog').screenshot({path:info.outputPath('notification-layout-'+width+'.png')});
   const overdue=page.locator('.sn-item[data-kind="overdue"]');
