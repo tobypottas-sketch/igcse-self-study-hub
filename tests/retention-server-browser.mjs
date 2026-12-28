@@ -6,6 +6,7 @@ import {readFile, mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {reconcileChronology,retentionIntelligence,statuses} from '../src/reporting/retention-intelligence.js';
 import {createRetentionHttpHandler} from '../supabase/functions/_shared/vocabulary-retention-http.js';
 const student='00000000-0000-4000-8000-000000000099';
 const admin='00000000-0000-4000-8000-000000000098';
@@ -164,8 +165,28 @@ try{
    return root.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1 &&
     [...el.querySelectorAll('.ri-top,.ri-bottom,.retention-metrics,.retention-surface,.ri-nav')].every(x=>{const r=x.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=-1;});
   }), 'Dashboard content exceeds viewport');
+  const model=retentionIntelligence(report,reconcileChronology(report),90);
+  const values=await page.locator('.retention-dashboard > .retention-metrics .retention-metric > strong').allTextContents();
+  assert.deepEqual(values,[Math.round(100*model.accuracy.correct/model.accuracy.n)+'%',(model.comparison.change>0?'+':'')+model.comparison.change.toFixed(1)+' pp',String(model.secure.length),String(new Set([...model.recurring,...model.declining].map(s=>s.id)).size)]);
+  assert.deepEqual(await page.locator('.ri-status strong').allTextContents(),statuses.map(status=>String(model.targets.filter(t=>t.status===status).length)));
+  assert.ok(await page.locator('.ri-word-bar').count()<=5);
+  assert.equal(await page.locator('table:visible').count(),0);
   await fits();
   await page.screenshot({path:'test-results/daily-review/admin-retention-report-'+viewport.width+'.png',fullPage:true});
+  if(viewport.width===1440){
+   await page.screenshot({path:'test-results/daily-review/admin-retention-class-viewport.png'});
+   await page.locator('[data-status="Persistent difficulty"][data-kind="words"]').click();
+   assert.equal(await page.locator('[data-filter]').inputValue(),'Persistent difficulty');
+   assert.equal(await page.locator('.ri-record').count(),model.targets.filter(t=>t.status==='Persistent difficulty').length);
+   await page.screenshot({path:'test-results/daily-review/admin-retention-filtered-vocabulary.png'});
+   await page.getByRole('searchbox',{name:'Search evidence'}).fill('zzzzmissing');
+   assert.equal(await page.locator('.ri-record').count(),0);
+   await page.getByRole('button',{name:'Back to summary',exact:false}).click();
+   await page.locator('.ri-group[data-group="declining"]').click();
+   assert.equal(await page.locator('.ri-record').count(),model.declining.length);
+   await page.screenshot({path:'test-results/daily-review/admin-retention-filtered-students.png'});
+   await page.getByRole('button',{name:'Back to summary',exact:false}).click();
+  }
   if(viewport.width===1440){
    await page.setViewportSize({width:768,height:1024});
    await fits();
@@ -188,12 +209,17 @@ try{
 
   await page.getByRole('combobox',{name:'Student',exact:true}).selectOption('1');
   await fits();
+  assert.ok(await page.locator('.ri-preview-list .ri-record').count()<=5);
+  assert.equal(await page.locator('table:visible').count(),0);
   await page.screenshot({path:'test-results/daily-review/admin-retention-student-'+viewport.width+'.png',fullPage:true});
   await page.getByRole('button',{name:'Vocabulary evidence',exact:true}).click();
   await page.getByRole('combobox',{name:'Vocabulary',exact:true}).selectOption('1');
   await page.getByRole('heading',{name:'congestion · Unit 4'}).waitFor();
   await fits();
   await page.screenshot({path:'test-results/daily-review/admin-retention-vocabulary-'+viewport.width+'.png',fullPage:true});
+  assert.ok(await page.locator('.ri-preview-list .ri-record').count()<=5);
+  await page.locator('[data-browse="wordStudents"]').click();
+  assert.equal(await page.locator('.ri-record').count(),model.targets.find(t=>t.target===1).pairs.length);
   await page.locator('[data-student]').first().click();
   await page.getByRole('combobox',{name:'Student',exact:true}).waitFor();
   await page.getByRole('button',{name:'Daily Review preview',exact:true}).click();
