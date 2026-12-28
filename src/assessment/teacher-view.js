@@ -1,7 +1,7 @@
 import {mountSandboxWritingTeacher} from './writing-sandbox.js';
 import {UNIT_REGISTRY} from '../../content/vocabulary/unit-registry.js';
 import {loadAssessmentStyles} from './transport.js?v=assessment-centre-v1';
-import {IMPACT_ADVANCED_ANALYSIS_ENABLED,IMPACT_METRICS,headlineComparison,impactPeriod,comparisonStatus,initialImpactLimitations} from './impact-evidence.js';
+import {IMPACT_ADVANCED_ANALYSIS_ENABLED,IMPACT_METRICS,headlineComparison,impactPeriod,comparisonStatus,initialImpactLimitations,canReportGrowth,matchedCoverage,EXCLUSION_LABELS,comparisonExportRows} from './impact-evidence.js';
 // Candidate teacher workspace. Caller supplies authenticated transport and
 // the assigned class list. Only server RPCs can change lifecycle state.
 export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initialClassId=null,onClassChange=()=>{},sandbox=false}){
@@ -67,6 +67,37 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   if(!rows.length)body.append(el('p','No saved assessments in this class yet.'));
   for(const row of rows){const card=el('article',null,{class:'assessment-history-card'});card.append(el('strong',row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),el('span',row.title.startsWith(templatePrefix)?'Saved template':row.state),btn('Reuse '+(row.title.startsWith(templatePrefix)?row.title.slice(templatePrefix.length):row.title),()=>reuse(row.id,row.title)));if(row.title.startsWith(templatePrefix))card.append(btn('Edit template',()=>report(row.id)));body.append(card);}
  }
+ // Same aggregate presentation for impact and the authorised moderated cycle.
+ function impactComparison(label,c,{illustrative=false,csv=null}={}){
+  const options={illustrative},allowed=canReportGrowth(c,options);
+  const card=el('article',null,{class:'assessment-impact-card assessment-question impact-matched-card'});
+  card.append(el('h3',label),el('p',comparisonStatus(c,options)));
+  if(csv)csv.push(...comparisonExportRows(label,c,options));
+  if(!allowed){card.append(el('p','Growth unavailable — comparable independent evidence is required.',{class:'assessment-evidence-note'}));if(!illustrative&&c?.moderatedComparable!==true)return card;}
+  const fmt=n=>n==null?'Unavailable':Number(n).toFixed(1),delta=c.changePercentagePoints;
+  const metrics=el('div',null,{class:'impact-pair-metrics'});
+  for(const [name,value] of [['Matched baseline',fmt(c.baselineAverage)+'%'],['Matched follow-up',fmt(c.followupAverage)+'%'],['Change',(delta>0?'+':'')+fmt(delta)+' pp']]){
+   const item=el('div');item.append(el('small',name),el('strong',value));metrics.append(item);
+  }
+  if(allowed)card.append(metrics);card.append(el('p',c.paired+' matched · '+c.missing+' excluded from baseline cohort'));
+  const detail=matchedCoverage(c);
+  if(!detail){card.append(el('p','Detailed cohort coverage and change distribution unavailable from this report source.'));return card;}
+  const {coverage:v,distribution:d,marks}=detail;
+  card.append(el('p','Baseline: '+v.baselineCompleted+'/'+v.baselineEligible+' submitted · Follow-up: '+v.followupCompleted+'/'+v.followupEligible+' submitted'));
+  if(marks)card.append(el('p','Matched mean marks: '+fmt(marks.baseline)+' → '+fmt(marks.followup)+' / '+marks.maximum));
+  const bar=el('div',null,{class:'impact-change-bar',role:'img','aria-label':'Improved '+d.improved+', unchanged '+d.unchanged+', declined '+d.declined});
+  const legend=el('div',null,{class:'impact-change-legend'});
+  for(const [key,name] of [['improved','Improved'],['unchanged','Unchanged'],['declined','Declined']]){
+   if(d[key]){const segment=el('span',null,{'data-change':key});segment.style.flexGrow=String(d[key]);bar.append(segment);}
+   legend.append(el('span',name+' '+d[key],{'data-change':key}));
+  }
+  if(c.paired)card.append(bar,legend);
+  const exclusions=el('details',null,{class:'assessment-impact-breakdown'});exclusions.append(el('summary','Eligibility and missing evidence'));
+  for(const [key,name] of Object.entries(EXCLUSION_LABELS))exclusions.append(el('p',name+': '+v.excluded[key]));
+  exclusions.append(el('p','Follow-up-only eligible (outside baseline cohort): '+v.followupOnlyEligible),el('p','Exclusions are mutually exclusive; changed eligibility takes precedence, then missing baseline, then missing follow-up.'));
+  card.append(exclusions);
+  return card;
+ }
  async function moderatedCycles(){
   if(!sandbox)return;
   clearInterval(timer);active=null;const epoch=++viewEpoch,selectedClass=classId;
@@ -92,8 +123,11 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    const fmt=v=>v==null?'Unavailable':Number(v).toFixed(1);
    const csv=[['Synthetic evidence only','Cycle',c.title],['Checkpoint','Eligible','Completed','Incomplete','Not started','Mean percentage']];
    for(const f of data.forms??[]){report.append(el('p',f.phase+' · '+f.completed+'/'+f.eligible+' completed · '+fmt(f.average)+'% · '+f.notStarted+' not started, '+f.incomplete+' incomplete'));csv.push([f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average]);}
-   csv.push(['Comparison','Matched','Missing','Baseline %','Follow-up %','Change pp']);
-   for(const [label,x] of [['Baseline to follow-up',data.comparison],['Follow-up to delayed',data.delayedComparison]])if(x){report.append(el('h4',label),el('p','Matched '+x.paired+' · Missing '+x.missing+' · '+fmt(x.baselineAverage)+'% → '+fmt(x.followupAverage)+'% · '+fmt(x.changePercentagePoints)+' percentage points'));csv.push([label,x.paired,x.missing,x.baselineAverage,x.followupAverage,x.changePercentagePoints]);}
+   if(data.synthetic!==true)return;
+   for(const [label,x] of [['Baseline to follow-up',data.comparison],['Follow-up to delayed',data.delayedComparison]])if(x){
+    // The cycle endpoint already enforces prospective moderation conditions.
+    report.append(impactComparison(label,{...x,moderatedComparable:true},{csv}));
+   }
    if(data.synthetic===true&&data.interventionFollowUp){
     const follow=data.interventionFollowUp;
     const panel=el('section',null,{class:'assessment-impact-panel'});
@@ -104,7 +138,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
      panel.append(el('p','Proposed outcomes · at least '+follow.rules.minimumItems+' matched items; baseline below '+follow.rules.weakBelowPercent+'%. Improved requires ≥'+follow.rules.improvedMinimumGain+' percentage points and ≥'+follow.rules.improvedMinimumFollowUp+'% follow-up.'));
      const counts=Object.fromEntries(Object.keys(names).map(k=>[k,follow.rows.filter(r=>r.proposal===k).length]));
      for(const [key,label] of Object.entries(names)){panel.append(el('p',label+': '+counts[key]));csv.push(['Synthetic proposed outcome',label,counts[key]]);}
-     const list=el('details');list.append(el('summary','Inspect fictional learner comparisons'));
+     const list=el('details',null,{class:'assessment-private-report'});list.append(el('summary','Inspect fictional learner comparisons'));
      for(const [i,r] of follow.rows.entries())list.append(el('p','Fictional learner '+(i+1)+' · '+names[r.proposal]+' · '+fmt(r.baseline)+' → '+fmt(r.followup)+'%'));
      panel.append(list);
      const status=el('p',data.interventionReview?'Reviewed synthetic comparison':'Not reviewed · proposals only',{role:'status'}),review=btn('Confirm synthetic comparison review',async()=>{
@@ -120,7 +154,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
     report.append(panel);
    }
    for(const note of data.limitations??[]){report.append(el('p',note));csv.push(['Limitation',note]);}
-   if(data.formRelationship)report.append(el('p','Form relationship: '+data.formRelationship+' · Delayed gap: '+fmt(data.delayedGapDays)+' days'));
+   if(data.formRelationship){const relationship='Form relationship: '+data.formRelationship+' · Delayed gap: '+fmt(data.delayedGapDays)+' days';report.append(el('p',relationship));csv.push(['Conditions',relationship]);}report.append(el('p','Independent supervised forms; same scoring scale, coverage and duration. Teacher moderation is not psychometric equating.',{class:'assessment-evidence-note'}));
    report.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a',null,{href:url,download:'synthetic-moderated-cycle.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Print report',()=>doc.defaultView.print()));
    results.querySelector('[data-cycle-report]')?.remove();report.dataset.cycleReport='true';results.append(report);
   }
@@ -131,23 +165,27 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const data=example&&sandbox?exampleImpact():actual;
   const dashboard=el('section',null,{class:'assessment-impact-dashboard'}),heading=el('div',null,{class:'assessment-impact-heading'}),headingCopy=el('div');headingCopy.append(el('h2','Educational Impact'),el('p','Released supervised evidence · attainment, matched improvement and delayed recall'));headingCopy.append(el('p',(classes.find(c=>c.id===classId)?.className??classes.find(c=>c.id===classId)?.name??'Selected class')+' · '+impactPeriod(start,end)));heading.append(presetIcon(4),headingCopy,btn('All assessments',list));dashboard.append(heading);body.replaceChildren(dashboard);if(sandbox){dashboard.append(el('p',example?'ILLUSTRATIVE SYNTHETIC SAMPLE · Fictional scores, not actual assessment results or school impact.':'SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}),btn(example?'Show sandbox assessment results':'Explore populated example dashboard',()=>impact(null,null,!example)));}
   if(sandbox)dashboard.append(btn('Moderated assessment cycles',()=>moderatedCycles()));
-  const metrics=el('div',null,{class:'assessment-summary assessment-impact-metrics'}),headline=headlineComparison(data.comparisons,{illustrative:example&&sandbox}),matched=headline.comparison,delayed=data.forms.filter(f=>f.phase==='delayed'),retention=delayed.length===1?delayed[0].average:null;const pct=n=>n==null?'Unavailable':Number(n).toFixed(1)+'%';for(const [idx,[name,value,description]] of [['Baseline attainment',pct(matched?.baselineAverage),'Matched learners'],['Follow-up attainment',pct(matched?.followupAverage),'Matched learners'],['Matched improvement',matched?.changePercentagePoints==null?'Unavailable':matched.changePercentagePoints.toFixed(1)+' pp','Paired n='+ (matched?.paired??'—')],['Matched learners',matched?.paired??'—','Missing '+(matched?.missing??'—')],['Delayed attainment',pct(retention),'Single delayed form only']].entries()){const card=el('article',null,{class:'assessment-stat'});card.append(presetIcon([1,4,4,3,0][idx]),el('small',name),el('strong',String(value)),el('small',description));metrics.append(card);}
+  const evidence=el('section',null,{class:'impact-evidence-domains','aria-label':'Evidence categories'});
+  for(const [name,desc] of [['Usage','Participation and activity · Student Progress'],['Practice learning','Pathway and Unit Check signals · Student Progress'],['Retention','Delayed assessments · not a forgetting curve'],['Independent attainment','Released supervised assessments below']]){const item=el('div');item.append(el('strong',name),el('p',desc));evidence.append(item);}
+  dashboard.append(evidence);
+  const metrics=el('div',null,{class:'assessment-summary assessment-impact-metrics'}),headline=headlineComparison(data.comparisons,{illustrative:example&&sandbox}),matched=headline.comparison,delayed=data.forms.filter(f=>f.phase==='delayed'),retention=delayed.length===1?delayed[0].average:null;const pct=n=>n==null?'Unavailable':Number(n).toFixed(1)+'%';for(const [idx,[name,value,description]] of [['Baseline attainment',pct(matched?.baselineAverage),'Matched learners'],['Follow-up attainment',pct(matched?.followupAverage),'Matched learners'],['Matched change',matched?.changePercentagePoints==null?'Unavailable':matched.changePercentagePoints.toFixed(1)+' pp','Paired n='+ (matched?.paired??'—')],['Matched learners',matched?.paired??'—','Missing '+(matched?.missing??'—')],['Delayed attainment',pct(retention),'Single delayed form only']].entries()){const card=el('article',null,{class:'assessment-stat'});card.append(presetIcon([1,4,4,3,0][idx]),el('small',name),el('strong',String(value)),el('small',description));metrics.append(card);}
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';
   const chart=(label,value)=>{const row=el('div',null,{class:'assessment-chart-row'});row.append(el('span',label),el('strong',fmt(value)));if(value!=null){const meter=el('meter',null,{min:'0',max:'100',value:String(value),'aria-label':label});row.append(meter);}return row;};
   const label=id=>data.labels.find(x=>x.id===id)?.title??id;
   const filter=el('form',null,{class:'assessment-toolbar assessment-impact-filter'});const [fl,from]=input('Assessment period start','date',start?.slice(0,10)??'');const [ul,until]=input('Assessment period end (exclusive)','date',end?.slice(0,10)??'');filter.append(fl,ul,el('button','Apply dates',{type:'submit'}));filter.onsubmit=e=>{e.preventDefault();void impact(from.value?new Date(from.value+'T00:00:00+08:00').toISOString():null,until.value?new Date(until.value+'T00:00:00+08:00').toISOString():null);};if(!example)dashboard.append(filter);dashboard.append(metrics);if(headline.reason)dashboard.append(el('p',headline.reason,{class:'assessment-evidence-note'}));
   const csv=[...(sandbox?[[example?'ILLUSTRATIVE SYNTHETIC SAMPLE — fictional results':'SYNTHETIC EVIDENCE — not school data']]:[]),['Class',classes.find(c=>c.id===classId)?.className??classes.find(c=>c.id===classId)?.name??'Selected class'],['Period',impactPeriod(start,end)],['Form','Phase','Eligible','Completed','Incomplete','Not started','Mean %','Spelling %','Meaning %','Context %']];
   if(!data.forms.length){const empty=el('div',null,{class:'assessment-empty'});empty.append(el('h3','No released assessment evidence yet'),el('p','Release a moderated baseline and a comparable follow-up to measure matched student improvement. Missing evidence is not zero attainment.'));dashboard.append(empty);}
-  const panels=el('div',null,{class:'assessment-impact-panels'}),panel=(title,subtitle)=>{const p=el('section',null,{class:'assessment-impact-panel'});p.append(el('h3',title),el('p',subtitle,{class:'assessment-impact-subtitle'}));panels.append(p);return p;};dashboard.append(panels);const formPanel=panel('Released attainment','Mean scores and completion by assessment'),comparisonPanel=panel('Baseline vs follow-up','Matched descriptions; only moderated equivalent forms support independent growth'),retentionPanel=panel('Delayed vocabulary retention','Accuracy by vocabulary unit');const formGrid=el('div',null,{class:'assessment-impact-grid'});formPanel.append(formGrid);
+  const panels=el('div',null,{class:'assessment-impact-panels'}),panel=(title,subtitle)=>{const p=el('section',null,{class:'assessment-impact-panel'});p.append(el('h3',title),el('p',subtitle,{class:'assessment-impact-subtitle'}));panels.append(p);return p;};dashboard.append(panels);const formPanel=panel('Released attainment','Mean scores and completion by assessment'),comparisonPanel=panel('Baseline vs follow-up','Growth requires comparable, independently supervised forms'),retentionPanel=panel('Delayed vocabulary recall','Accuracy by unit; not a measured retention gain');const formGrid=el('div',null,{class:'assessment-impact-grid'});formPanel.append(formGrid);
   for(const f of data.forms){
    const card=el('article',null,{class:'assessment-question assessment-impact-card'});card.append(el('h3',label(f.id)),el('p',f.phase+' · '+f.completed+'/'+f.eligible+' complete · '+fmt(f.average)+' mean'));
    card.append(chart('Mean attainment',f.average));const breakdown=el('details',null,{class:'assessment-impact-breakdown'});breakdown.append(el('summary','Question-type breakdown'));for(const [type,b] of Object.entries(f.breakdown))breakdown.append(chart(type+' ('+b.correct+'/'+b.total+')',b.accuracy));card.append(breakdown);
    formGrid.append(card);csv.push([label(f.id),f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average,f.breakdown.spelling.accuracy,f.breakdown.meaning.accuracy,f.breakdown.context.accuracy]);
   }
   const comparisonGrid=el('div',null,{class:'assessment-impact-grid'});comparisonPanel.append(comparisonGrid);
-  for(const c of data.comparisons){const card=el('article',null,{class:'assessment-impact-card assessment-question'});card.append(el('h3',label(c.baselineId)+' → '+label(c.followupId)),el('strong',c.changePercentagePoints==null?'Not available':c.changePercentagePoints.toFixed(1)+' percentage points'),el('p',comparisonStatus(c,{illustrative:example&&sandbox})),el('p','Paired n='+c.paired+' · Missing '+c.missing),chart('Matched baseline',c.baselineAverage),chart('Matched follow-up',c.followupAverage));if(c.missingSensitivity)card.append(el('p','Missing-outcome sensitivity: '+c.missingSensitivity.lower.toFixed(1)+' to '+c.missingSensitivity.upper.toFixed(1)+' percentage points'));comparisonGrid.append(card);}
+  for(const c of data.comparisons)comparisonGrid.append(impactComparison(label(c.baselineId)+' → '+label(c.followupId),c,{illustrative:example&&sandbox,csv}));
+
   const detail=el('details',null,{class:'assessment-methods assessment-impact-detail'});detail.append(el('summary','Detailed comparisons and learner breakdowns'));dashboard.append(detail);for(const c of data.comparisons){
-   if(c.confidence95)detail.append(el('p','Descriptive 95% interval: '+c.confidence95.lower.toFixed(1)+' to '+c.confidence95.upper.toFixed(1)+' percentage points.'));
+   if(canReportGrowth(c,{illustrative:example&&sandbox})&&c.confidence95)detail.append(el('p','Descriptive 95% interval: '+c.confidence95.lower.toFixed(1)+' to '+c.confidence95.upper.toFixed(1)+' percentage points.'));
    if(IMPACT_ADVANCED_ANALYSIS_ENABLED)for(const b of c.attainmentBands??[])detail.append(el('p','Baseline '+b.name+' group: n='+b.n+'; '+fmt(b.baseline)+' → '+fmt(b.final)));
    if(IMPACT_ADVANCED_ANALYSIS_ENABLED&&c.attainmentGap)detail.append(el('p','Higher–lower attainment gap change: '+c.attainmentGap.change.toFixed(1)+' percentage points'));
    if(IMPACT_ADVANCED_ANALYSIS_ENABLED&&c.baselineAdjustedUsage)detail.append(el('p','Baseline-adjusted descriptive association: '+c.baselineAdjustedUsage.percentagePointsPerObservedDay.toFixed(2)+' percentage points per observed day (n='+c.baselineAdjustedUsage.n+'). Not causal.'));
@@ -159,16 +197,14 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const individuals=el('div',null,{class:'assessment-private-report'});function renderIndividuals(){individuals.replaceChildren();for(const row of (data.studentSeries??[]).filter(r=>!names.value||r.id===names.value)){const item=el('article',null,{class:'assessment-question'});item.append(el('strong',row.name??'Student'));for(const result of row.results)item.append(el('p',label(result.formId)+': '+(result.score==null?result.status.replaceAll('_',' '):result.score+' / '+result.total)));individuals.append(item);}}names.onchange=renderIndividuals;renderIndividuals();detail.append(names,individuals);
   const unitFilter=el('select',null,{'aria-label':'Retention vocabulary unit'}),retentionCharts=el('div',null,{class:'assessment-impact-grid'});unitFilter.append(el('option','All units',{value:''}));for(const g of data.retentionByUnit??[])unitFilter.append(el('option','Unit '+g.key,{value:g.key}));function renderRetention(){retentionCharts.replaceChildren();for(const g of (data.retentionByUnit??[]).filter(g=>!unitFilter.value||String(g.key)===unitFilter.value))retentionCharts.append(chart('Unit '+g.key+' ('+g.correct+'/'+g.total+')',g.accuracy));if(!retentionCharts.children.length)retentionCharts.append(el('p','No delayed vocabulary evidence available.'));}unitFilter.onchange=renderRetention;renderRetention();retentionPanel.append(unitFilter,retentionCharts);
   if(!data.comparisons.length)comparisonPanel.append(el('p','No comparable released baseline and follow-up yet.'));
-  const methods=el('details',null,{class:'assessment-methods assessment-impact-methodology',open:''});methods.append(el('summary','Methodology & limitations'));for(const l of initialImpactLimitations(data.limitations))methods.append(el('p',l));const dictionary=el('details',null,{class:'assessment-methods'});dictionary.append(el('summary','Evidence sources and metric definitions'));for(const m of IMPACT_METRICS){const item=el('article',null,{class:'assessment-question'});item.append(el('h3',m.name+' · '+m.category),el('p',m.definition),el('p','Source: '+m.source),el('p',m.limitation));dictionary.append(item);}dashboard.insertBefore(methods,detail);dashboard.insertBefore(dictionary,methods);dashboard.append(el('p','Descriptive evidence only; observed differences do not establish causation.',{class:'assessment-evidence-note'}));
+  const limitations=[...initialImpactLimitations(data.limitations),'Participation bias, attrition, task difficulty and external exposure can affect observed outcomes. No verified reading, listening or paraphrasing independent matched series; usage is not attainment.'];const methods=el('details',null,{class:'assessment-methods assessment-impact-methodology'});methods.append(el('summary','Methodology & limitations'));for(const l of limitations)methods.append(el('p',l));const dictionary=el('details',null,{class:'assessment-methods'});dictionary.append(el('summary','Evidence sources and metric definitions'));for(const m of IMPACT_METRICS){const item=el('article',null,{class:'assessment-question'});item.append(el('h3',m.name+' · '+m.category),el('p',m.definition),el('p','Source: '+m.source),el('p',m.limitation));dictionary.append(item);}dashboard.insertBefore(methods,detail);dashboard.insertBefore(dictionary,methods);dashboard.append(el('p','Descriptive evidence only; observed differences do not establish causation.',{class:'assessment-evidence-note'}));
   const actions=el('div',null,{class:'assessment-impact-actions'});heading.append(actions);actions.append(btn('Print report',()=>doc.defaultView.print()),btn('Export aggregate CSV',()=>{
    const encode=v=>{let s=String(v??'');if(/^[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
    const lines=csv.map(r=>r.map(encode).join(','));
-   lines.push('', ['Baseline','Follow-up','Phase','Comparability','Paired','Missing','Change percentage points','Sensitivity lower','Sensitivity upper'].map(encode).join(','));
-   for(const c of data.comparisons)lines.push([label(c.baselineId),label(c.followupId),c.phase,comparisonStatus(c,{illustrative:example&&sandbox}),c.paired,c.missing,c.changePercentagePoints,c.missingSensitivity?.lower,c.missingSensitivity?.upper].map(encode).join(','));
    lines.push('', ['Retention unit','Correct','Total','Accuracy %'].map(encode).join(','));
    for(const g of data.retentionByUnit??[])lines.push([g.key,g.correct,g.total,g.accuracy].map(encode).join(','));
    if(IMPACT_ADVANCED_ANALYSIS_ENABLED){lines.push('', ['Observed exposure gap','Correct','Total','Accuracy %'].map(encode).join(','));for(const g of data.retentionByObservedGap??[])lines.push([g.key,g.correct,g.total,g.accuracy].map(encode).join(','));}
-   lines.push('',...initialImpactLimitations(data.limitations).map(l=>encode(l)),'',['Metric','Category','Definition','Source','Limitation'].map(encode).join(','),...IMPACT_METRICS.map(m=>[m.name,m.category,m.definition,m.source,m.limitation].map(encode).join(',')));
+   lines.push('',...limitations.map(l=>encode(l)),'',['Metric','Category','Definition','Source','Limitation'].map(encode).join(','),...IMPACT_METRICS.map(m=>[m.name,m.category,m.definition,m.source,m.limitation].map(encode).join(',')));
    const url=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
    const a=el('a',null,{href:url,download:'supervised-assessment-impact.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   },true));
@@ -355,10 +391,11 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
  // Illustrative-only sandbox dashboard; never writes or substitutes for actual sandbox evidence.
  function exampleImpact(){
   const cohort=['Example learner A','Example learner B','Example learner C','Example learner D'];
-  const scores=[[3,5,7,5],[6,7,9,6],[5,7,8,6]],phases=['baseline','followup','delayed'],names=['Example baseline','Example follow-up','Example delayed retention'];
+  const scores=[[3,5,7,5],[6,5,9,4],[5,5,8,4]],phases=['baseline','followup','delayed'],names=['Example baseline','Example follow-up','Example delayed retention'];
   const labels=names.map((title,i)=>({id:'example-'+i,title}));const types=['spelling','meaning','context'];
   const forms=scores.map((row,i)=>{const breakdown=Object.fromEntries(types.map((type,j)=>{const slots=j===0?4:3,offset=j===0?0:j===1?4:7,correct=row.reduce((sum,v)=>sum+Math.max(0,Math.min(slots,v-offset)),0);return [type,{correct,total:slots*row.length,accuracy:100*correct/(slots*row.length)}];}));return {id:labels[i].id,phase:phases[i],eligible:4,completed:4,incomplete:0,notStarted:0,average:row.reduce((a,b)=>a+b,0)*2.5,breakdown};});
-  const comparisons=forms.slice(1).map((f,i)=>({baselineId:forms[0].id,followupId:f.id,phase:f.phase,paired:4,missing:0,baselineAverage:forms[0].average,followupAverage:f.average,changePercentagePoints:f.average-forms[0].average}));
+  const comparisons=forms.slice(1).map((f,i)=>{const changes=scores[i+1].map((v,j)=>v-scores[0][j]);return {baselineId:forms[0].id,followupId:f.id,phase:f.phase,paired:4,missing:0,baselineAverage:forms[0].average,followupAverage:f.average,changePercentagePoints:f.average-forms[0].average,coverage:{baselineEligible:4,followupEligible:4,baselineCompleted:4,followupCompleted:4,followupOnlyEligible:0,excluded:{notEligibleAtFollowup:0,baselineIncomplete:0,baselineNotStarted:0,followupIncomplete:0,followupNotStarted:0}},distribution:{improved:changes.filter(v=>v>0).length,unchanged:changes.filter(v=>v===0).length,declined:changes.filter(v=>v<0).length},matchedMarks:{maximum:10,baseline:forms[0].average/10,followup:f.average/10}};});
   const studentSeries=cohort.map((name,i)=>({id:'example-learner-'+i,name,results:forms.map((f,j)=>({formId:f.id,status:'submitted',score:scores[j][i],total:10}))}));
-  return {labels,forms,comparisons,studentSeries,retentionByUnit:[{key:'4',correct:26,total:40,accuracy:65}],retentionByObservedGap:[],limitations:['Fictional illustrative data for administrator visual acceptance only. No genuine assessment evidence or student records.']};
+  return {labels,forms,comparisons,studentSeries,retentionByUnit:[{key:'4',correct:scores[2].reduce((n,v)=>n+v,0),total:40,accuracy:forms[2].average}],retentionByObservedGap:[],limitations:['Fictional illustrative data for administrator visual acceptance only. No genuine assessment evidence or student records.']};
  }
+

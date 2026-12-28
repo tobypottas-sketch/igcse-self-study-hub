@@ -11,7 +11,7 @@ mountAssessmentTeacher(document.querySelector('#app'),{invoke,classes:[{id:'synt
 for(const width of [390,768,1440])test('initial impact scope, dictionary and anonymous export '+width,{skip:!pw||!executablePath},async()=>{
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
  try{const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});await page.route('**/impact-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/impact-fixture');await page.getByRole('button',{name:'Results',exact:true}).click();await page.getByRole('button',{name:'Educational impact',exact:true}).click();
- await page.getByText('No verified moderated follow-up pair.').waitFor();assert.equal(await page.getByText('Same benchmark · equivalence not verified').count(),1);
+ await page.getByText('No verified moderated follow-up pair.').waitFor();assert.equal(await page.getByText('Same benchmark · equivalence not verified').count(),1);await page.getByText('Growth unavailable — comparable independent evidence is required.').waitFor();assert.equal(await page.getByText('50.0 percentage points',{exact:true}).count(),0);
  await page.getByText('Detailed comparisons and learner breakdowns').click();assert.equal(await page.getByText('UNAPPROVED GROUP',{exact:false}).count(),0);assert.equal(await page.getByText('UNAPPROVED EXPOSURE',{exact:false}).count(),0);
  await page.getByText('Evidence sources and metric definitions').click();await page.getByText('Writing attainment · Attainment · not yet available').waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
@@ -20,3 +20,4 @@ for(const width of [390,768,1440])test('initial impact scope, dictionary and ano
  await page.emulateMedia({media:'print'});assert.equal(await page.locator('.assessment-private-report').first().isVisible(),false);assert.equal(await page.evaluate(()=>calls.filter(c=>c.action==='impact').length),1);
  }finally{await browser.close();server.close();}
 });
+
