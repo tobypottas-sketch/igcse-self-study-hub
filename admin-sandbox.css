@@ -114,3 +114,90 @@
 }
 .retention-vocabulary-list .retention-table-wrap{max-height:340px;overflow:auto}
 .retention-vocabulary-list thead{position:sticky;top:0;z-index:1}
+
+/* Phase 3D: retention learning priorities. All rules stay within the sandbox.
+   An explicit zero-minimum track prevents wide evidence tables widening the
+   entire dashboard (the old body overflow check missed this at 390px). */
+.retention-dashboard{grid-template-columns:minmax(0,1fr)}
+.retention-dashboard>*{min-width:0}
+.retention-dashboard .retention-surface,.retention-dashboard .retention-table-wrap{min-width:0}
+.retention-dashboard .retention-section-head label{min-width:0;max-width:100%}
+.retention-dashboard .retention-section-head select{box-sizing:border-box}
+.retention-intelligence{gap:12px}
+.retention-intelligence .ri-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.retention-intelligence .ri-nav label,.retention-intelligence .ri-group-select label{display:flex;align-items:center;gap:7px;font-size:.8rem;font-weight:700;color:#45616e}
+.retention-intelligence select{min-height:44px;max-width:100%;border:1px solid #cad9dc;border-radius:10px;background:#fff;color:#103440;padding:7px 10px;font:inherit;font-size:.82rem}
+.retention-intelligence .retention-nav button{min-height:44px}
+.retention-intelligence .retention-metric{min-height:88px;padding:12px}
+.retention-intelligence .retention-metric strong{font-size:clamp(1.7rem,3vw,2.15rem);line-height:1.08}
+.retention-intelligence .retention-metric small{color:inherit;overflow-wrap:anywhere}
+.retention-intelligence .ri-top,.retention-intelligence .ri-bottom{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;align-items:start;min-width:0}
+.retention-intelligence .ri-top>*,.retention-intelligence .ri-bottom>*{min-width:0}
+.retention-intelligence .retention-surface{border-radius:18px;padding:14px}
+.retention-intelligence .retention-surface h2{margin-bottom:5px}
+.retention-intelligence .ri-chart{display:block;width:100%;height:auto;max-height:178px;margin:6px 0 0;overflow:visible}
+.retention-intelligence .ri-chart circle:focus{outline:3px solid #2e73d6}
+.retention-intelligence .ri-chart-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:0 10px 0 36px;text-align:center;color:#103440;font-variant-numeric:tabular-nums}
+.ri-chart-labels>div{display:flex;flex-direction:column;gap:1px}
+.ri-chart-labels strong{font-size:1.15rem;font-weight:800}
+.ri-chart-labels small{font-size:.72rem;color:#45616e}
+.retention-intelligence .ri-caption{font-size:.76rem!important;line-height:1.35!important;margin:7px 0!important;color:#45616e}
+.ri-compare{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;margin-top:10px;padding:10px 12px;background:#f4f6f7;border-radius:12px;color:#103440}
+.ri-compare>div{display:flex;flex-direction:column;gap:2px}
+.ri-compare>div:last-child{text-align:right}
+.ri-compare strong{font-size:1.5rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.ri-compare small{font-size:.73rem;color:#45616e}
+.ri-compare .ri-change{font-weight:800;font-size:1.2rem;padding:7px 10px;border-radius:9px;background:#e2f2ff;color:#174861}
+.ri-compare .ri-change[data-direction=up]{background:#def3e8;color:#17603f}
+.ri-compare .ri-change[data-direction=down]{background:#fff0d2;color:#83550b}
+.ri-compare.ri-limited{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.ri-compare.ri-limited strong{font-size:.95rem}
+.ri-actions{padding:0;margin:8px 0;list-style:none;display:grid;gap:8px}
+.ri-actions li{display:grid;gap:4px;padding:10px 12px;border-left:3px solid #087f83;background:#f4f6f7;border-radius:9px;color:#103440}
+.ri-actions li:first-child{background:#fff0d2;border-color:#83550b}
+.ri-actions li:nth-child(2){background:#e2f2ff;border-color:#177eb0}
+.ri-actions li strong{font-size:.85rem;font-weight:750}
+.ri-actions li span{font-size:.79rem;line-height:1.45;color:#45616e}
+.ri-statuses{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:8px 0 10px}
+.ri-status{display:flex;flex-direction:column;gap:3px;align-items:flex-start;padding:8px 7px;background:#f4f6f7;color:#45616e;border:1px solid #dce6e8;border-radius:10px;cursor:pointer;text-align:left;font:inherit}
+.ri-status strong{font-size:1.4rem;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.ri-status span{font-size:.68rem;line-height:1.25;font-weight:750;overflow-wrap:anywhere}
+.ri-status[data-tone=green],.ri-group[data-tone=green]{background:#def3e8;color:#17603f}
+.ri-status[data-tone=amber],.ri-group[data-tone=amber]{background:#fff0d2;color:#83550b}
+.ri-groups{display:grid;gap:6px;margin-top:8px}
+.ri-group{padding:8px 10px;background:#f4f6f7;color:#45616e;border-radius:10px}
+.ri-group>div{display:flex;justify-content:space-between;align-items:center;gap:5px}
+.ri-group>div strong{font-size:1.35rem;font-weight:800;line-height:1}
+.ri-group>div .retention-link{color:inherit;text-decoration:none;font-size:.82rem}
+.ri-group small{font-size:.75rem;line-height:1.5}
+.ri-group .retention-link{font-size:inherit;padding:2px 0}
+.retention-intelligence table th,.retention-intelligence table td{padding:6px 8px;font-size:.78rem}
+.retention-intelligence table td strong{font-size:.85rem}
+.retention-intelligence table small{display:block;font-size:.72rem}
+.retention-intelligence .retention-chip{font-size:.7rem}
+.ri-vocabulary-list .retention-table-wrap{max-height:300px;overflow:auto}
+.ri-vocabulary-list thead{position:sticky;top:0;z-index:1}
+.ri-group-select{display:grid;gap:6px;background:#f4f6f7;padding:8px 10px;border-radius:10px;font-size:.8rem}
+.ri-participation{font-size:.79rem;color:#45616e;margin:0;padding:8px 10px;background:#f4f6f7;border-radius:9px}
+.ri-empty,.ri-muted{color:#45616e}
+.retention-intelligence :is(button,select,summary):focus-visible{outline:3px solid #2e73d6;outline-offset:2px}
+.retention-intelligence button{transition:background 130ms,transform 130ms}
+.retention-intelligence button:not(:disabled):active{transform:scale(.975)}
+.retention-intelligence button:not(:disabled):hover{filter:brightness(.97)}
+@media(max-width:900px){
+ .retention-intelligence .ri-top,.retention-intelligence .ri-bottom{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+ .retention-dashboard .retention-header{flex-wrap:wrap;gap:5px}
+ .retention-dashboard .retention-header>div{min-width:0}
+ .retention-dashboard .retention-metric small{overflow-wrap:anywhere}
+ .retention-intelligence .retention-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .retention-intelligence .ri-statuses{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .retention-intelligence .ri-compare{gap:5px;padding:9px 7px}
+ .retention-intelligence .ri-compare strong{font-size:1.25rem}
+ .retention-intelligence .ri-compare .ri-change{font-size:.9rem;padding:6px}
+ .retention-intelligence .retention-surface{padding:10px}
+ .retention-intelligence .retention-metric{min-height:86px;padding:9px}
+ .retention-intelligence .retention-metric strong{font-size:1.65rem}
+}
+@media(prefers-reduced-motion:reduce){.retention-intelligence button{transition:none!important;transform:none!important}}

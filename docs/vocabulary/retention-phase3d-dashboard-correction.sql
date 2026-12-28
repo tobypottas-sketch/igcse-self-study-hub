@@ -30,6 +30,25 @@ with pairs as (
 insert into private.retention_dashboard_fixture(learner,target,offset_seconds,correct)
 select s,t,at_seconds,correct from records on conflict do nothing;
 
+-- Additional fictional weekly opportunities: distinct earlier/recent outcomes
+-- across learners and targets, including decline and persistent difficulty.
+-- Preserve every original fixture row. Not a genuine schedule or intervention.
+insert into private.retention_dashboard_fixture(learner,target,offset_seconds,correct)
+select s,t,(-70+7*w)*86400+36000,
+ case
+  when t=11 then case when w<4 then (s+t+w)%5=0 when w=8 then s%3<>0 when w=9 then true else (s+t+w)%5<>0 end
+  when t>=15 then (s*7+t*3+w*11)%10 < case when w<4 then 7 else 10 end
+  when t<=4 and (s%2=0 or s%3=0) then (s+t+w)%5=0
+  else (s*7+t*3+w*11)%10 < case
+   when s<=6 then case when w<4 then 4 else 9 end
+   when s<=12 then 7
+   when s<=15 then case when w<4 then 9 else 3 end
+   else 4 end
+ end
+from generate_series(1,17) s cross join generate_series(1,20) t cross join generate_series(0,9) w
+where t<>20 and not (t<=4 and (s+t)%7 in (5,6)) -- preserve long-interval examples
+on conflict do nothing;
+
 create or replace function public.retention_sandbox_dashboard()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare
@@ -88,7 +107,7 @@ begin
  'students',(select jsonb_agg(to_jsonb(l) order by learner) from learners l),
  'targets',(select jsonb_agg(to_jsonb(t) order by recurring desc,failures desc,target) from targets t),
  'pairs',(select jsonb_agg(to_jsonb(p) order by learner,target) from pairs p),
- 'preview',preview)
+ 'chronology',(select jsonb_agg(jsonb_build_array(o.learner,o.target,o.offset_seconds,o.correct,o.gap_seconds) order by o.learner,o.target,o.offset_seconds) from observed o),'preview',preview)
  into result from observed;
  return result;
 end $$;

@@ -71,7 +71,7 @@ try{
  await mkdir('test-results/daily-review',{recursive:true});
  const unauth=await fetch(origin+'/api',{method:'POST',body:'{"action":"queue"}',headers:{Authorization:'Bearer wrong'}});
  assert.equal(unauth.status,401);
- for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   reset();
   const page=await browser.newPage({viewport});
   await page.goto(origin+'/tests/fixtures/retention-server.html');
@@ -111,7 +111,7 @@ try{
  const denied=await fetch(origin+'/sandbox-api',{method:'POST',body:'{"action":"queue"}',headers:{Authorization:'Bearer isolated-test-token'}});
  assert.equal(denied.status,403);
  const before=sql('select count(*) from private.vocabulary_retention_evidence');
- for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
+ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   sql(`delete from private.vocabulary_retention_sandbox_reviews where admin_id='${admin}'; delete from private.vocabulary_retention_sandbox_rate where admin_id='${admin}';`);
   const page=await browser.newPage({viewport});
   await page.route('**/src/supabase.js',route=>route.fulfill({contentType:'text/javascript',body:`
@@ -153,30 +153,49 @@ try{
   await page.getByRole('button',{name:'Vocabulary retention report'}).click();
   await page.getByRole('heading',{name:'Vocabulary retention',exact:true}).waitFor();
   const reportStart=Date.now();
-  await page.getByRole('heading',{name:'Recall across observed intervals'}).waitFor();
-  assert.equal(await page.locator('.retention-bar-row').count(),7);
+  await page.getByRole('heading',{name:'Retention over time'}).waitFor();
+  await page.getByRole('heading',{name:'What to teach next'}).waitFor();
   assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),/Independent recall accuracy/);
   assert.match(await page.locator('.retention-header').innerText(),/20 students/);
   const report=JSON.parse(sql("select set_config('app.test_actor','"+admin+"',false); set role authenticated; select public.retention_sandbox_dashboard()").split('\n').at(-1));
-  assert.ok(report.allocated>=1000);
-  assert.match(await page.locator('.retention-dashboard > .retention-metrics').innerText(),new RegExp(report.allocated+' completed'));
-  await page.getByText('My interactive Daily Review preview (separate evidence)').click();
+  assert.ok(report.chronology.length>=1000);
+  const fits=async()=>assert.ok(await page.locator('.retention-dashboard').evaluate(el=>{
+   const root=el.getBoundingClientRect();
+   return root.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1 &&
+    [...el.querySelectorAll('.ri-top,.ri-bottom,.retention-metrics,.retention-surface,.ri-nav')].every(x=>{const r=x.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=-1;});
+  }), 'Dashboard content exceeds viewport');
+  await fits();
+  await page.screenshot({path:'test-results/daily-review/admin-retention-report-'+viewport.width+'.png',fullPage:true});
+  if(viewport.width===1440){
+   await page.setViewportSize({width:768,height:1024});
+   await fits();
+   await page.screenshot({path:'test-results/daily-review/admin-retention-report-768.png',fullPage:true});
+   await page.setViewportSize(viewport);
+  }
+  await page.getByRole('combobox',{name:'Report period'}).selectOption('30');
+  await page.getByRole('combobox',{name:'Report period'}).selectOption('60');
+  await page.getByRole('combobox',{name:'Report period'}).selectOption('90');
+  await page.getByText('Recall by elapsed interval · secondary evidence').click();
+  assert.equal(await page.locator('.retention-bar-row').count(),7);
+  await page.getByText('Recall by elapsed interval · secondary evidence').click();
+  await page.getByRole('button',{name:'Student evidence',exact:true}).click();
+  await page.getByRole('combobox',{name:'Student',exact:true}).selectOption('20');
+  assert.match(await page.locator('.retention-intelligence').innerText(),/Insufficient|Not enough comparable evidence/);
+  await page.getByRole('combobox',{name:'Student',exact:true}).selectOption('1');
+  await fits();
+  await page.screenshot({path:'test-results/daily-review/admin-retention-student-'+viewport.width+'.png',fullPage:true});
+  await page.getByRole('button',{name:'Vocabulary evidence',exact:true}).click();
+  await page.getByRole('combobox',{name:'Vocabulary',exact:true}).selectOption('1');
+  await page.getByRole('heading',{name:'congestion · Unit 4'}).waitFor();
+  await fits();
+  await page.screenshot({path:'test-results/daily-review/admin-retention-vocabulary-'+viewport.width+'.png',fullPage:true});
+  await page.locator('[data-student]').first().click();
+  await page.getByRole('combobox',{name:'Student',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Daily Review preview',exact:true}).click();
   assert.match(await page.locator('.retention-preview').innerText(),/10 review opportunities.*9 failed.*10 unknown intervals/s);
   await page.locator('.retention-preview').getByRole('heading',{name:'Observed recall intervals'}).waitFor();
   await page.locator('.retention-preview').getByRole('heading',{name:'Vocabulary requiring reinforcement'}).waitFor();
-  await page.getByText('My interactive Daily Review preview (separate evidence)').click();
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   console.log('Isolated dashboard render viewport '+viewport.width+' ms: '+(Date.now()-reportStart));
-  await page.screenshot({path:'test-results/daily-review/admin-retention-report-'+viewport.width+'.png',fullPage:true});
-  await page.getByRole('button',{name:'Student evidence',exact:true}).click();
-  await page.getByRole('combobox',{name:'Student'}).selectOption('20');
-  assert.match(await page.locator('.retention-surface').first().innerText(),/Insufficient comparable evidence/);
-  await page.screenshot({path:'test-results/daily-review/admin-retention-student-'+viewport.width+'.png',fullPage:true});
-  await page.getByRole('button',{name:'Vocabulary evidence',exact:true}).click();
-  await page.getByRole('combobox',{name:'Vocabulary'}).selectOption('1');
-  await page.getByRole('heading',{name:'congestion · Unit 4'}).waitFor();
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.screenshot({path:'test-results/daily-review/admin-retention-vocabulary-'+viewport.width+'.png',fullPage:true});
   await page.getByRole('button',{name:'Back to Student Sandbox'}).click();
   await page.getByRole('button',{name:/Daily Review/}).click();
   await page.getByRole('button',{name:'Start Daily Review'}).click();
