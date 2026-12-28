@@ -67,10 +67,23 @@ export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retent
     if(baseline.benchmark!==followup.benchmark) return null;
     const paired=[];const exposure=usageMap(usage);
     const baselineCohort=baseline.eligibleIds??cohort;
+    const followupCohort=followup.eligibleIds??cohort;
+    const baselineIds=new Set(baselineCohort),followupIds=new Set(followupCohort);
+    const excluded={notEligibleAtFollowup:0,baselineIncomplete:0,baselineNotStarted:0,followupIncomplete:0,followupNotStarted:0};
+    const distribution={improved:0,unchanged:0,declined:0};
+    const baselineMarks=[],followupMarks=[];
     const n=baselineCohort.length;
     for(const id of baselineCohort){
       const a=byForm.get(baseline.id).get(id),b=byForm.get(followup.id).get(id);
-      if(a?.status==='submitted'&&b?.status==='submitted') paired.push([percent(a.score,a.total),percent(b.score,b.total),id]);
+      // Mutually exclusive exclusions within the original eligible cohort. A
+      // transfer/eligibility change takes precedence; missing scores are not zeros.
+      if(!followupIds.has(id)){excluded.notEligibleAtFollowup++;continue;}
+      if(a?.status!=='submitted'){excluded[a?.status==='incomplete'?'baselineIncomplete':'baselineNotStarted']++;continue;}
+      if(b?.status!=='submitted'){excluded[b?.status==='incomplete'?'followupIncomplete':'followupNotStarted']++;continue;}
+      paired.push([percent(a.score,a.total),percent(b.score,b.total),id]);
+      baselineMarks.push(a.score);followupMarks.push(b.score);
+      const sign=Math.sign(b.score*a.total-a.score*b.total);
+      distribution[sign>0?'improved':sign<0?'declined':'unchanged']++;
     }
     const differences=paired.map(([a,b])=>b-a);
     const bands=[['lower',0,40],['middle',40,70],['higher',70,101]].map(([name,lo,hi])=>{
@@ -84,7 +97,13 @@ export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retent
     const low=bands[0],high=bands[2];
     const gap=low.n&&high.n?{baseline:high.baseline-low.baseline,final:high.final-low.final,change:(high.final-low.final)-(high.baseline-low.baseline)}:null;
     return {baselineId:baseline.id,followupId:followup.id,phase:followup.phase,
-      paired:paired.length,missing:n-paired.length,baselineAverage:mean(paired.map(p=>p[0])),
+      paired:paired.length,missing:n-paired.length,
+      coverage:{baselineEligible:n,followupEligible:followupCohort.length,
+        baselineCompleted:baselineCohort.filter(id=>byForm.get(baseline.id).get(id)?.status==='submitted').length,
+        followupCompleted:followupCohort.filter(id=>byForm.get(followup.id).get(id)?.status==='submitted').length,
+        followupOnlyEligible:followupCohort.filter(id=>!baselineIds.has(id)).length,excluded},
+      distribution,matchedMarks:baseline.total===followup.total?{maximum:baseline.total,baseline:mean(baselineMarks),followup:mean(followupMarks)}:null,
+      baselineAverage:mean(paired.map(p=>p[0])),
       followupAverage:mean(paired.map(p=>p[1])),changePercentagePoints:mean(differences),confidence95:interval(differences),attainmentBands:bands,attainmentGap:gap,usageGroups,baselineAdjustedUsage:adjustedUsage(paired,exposure),
       // Worst/best-case bounds on full-cohort mean change, not a confidence interval.
       missingSensitivity:n?{
@@ -106,3 +125,4 @@ export function summarizeSupervisedImpact({cohort,forms,attempts,usage=[],retent
       'Missing outcomes are not zero. Sensitivity bounds are worst/best cases, not confidence intervals.',
       'Benchmark equivalence requires teacher moderation; external exposure is unknown.', 'Usage groups are descriptive observed Hub exposure over the class reporting window, not randomised comparisons.', 'Attainment bands use fixed baseline thresholds (under 40%, 40–69%, 70%+).']};
 }
+

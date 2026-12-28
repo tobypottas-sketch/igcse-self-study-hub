@@ -11,7 +11,7 @@ export const IMPACT_METRICS=Object.freeze([
  Object.freeze({name:'Reading and listening',category:'Not yet available',definition:'No verified matched independent result series for this report.',source:'Existing module activity and teacher evidence',limitation:'Do not infer comprehension gains from usage.'})
 ]);
 export function headlineComparison(comparisons,{illustrative=false}={}){
- const valid=(Array.isArray(comparisons)?comparisons:[]).filter(c=>c?.phase==='followup'&&c.paired>0&&(illustrative||c.moderatedComparable===true));
+ const valid=(Array.isArray(comparisons)?comparisons:[]).filter(c=>c?.phase==='followup'&&canReportGrowth(c,{illustrative}));
  if(valid.length!==1)return {comparison:null,reason:valid.length>1?'Multiple comparable pairs — inspect individual comparisons.':'No verified moderated follow-up pair.'};
  return {comparison:valid[0],reason:null};
 }
@@ -39,4 +39,39 @@ export function summarizeSandboxWritingImpact(data){
  return {synthetic:true,eligible:data.cohort.length,matched:pairs.length,missing:data.cohort.length-pairs.length,
   criteria:['content','language','total'].map((key,i)=>{const baseline=mean(key,'first'),followup=mean(key,'last');return {key,max:[6,9,15][i],baseline,followup,change:baseline===null?null:followup-baseline};}),
   limitation:'Synthetic, teacher-confirmed matched marks on two prospectively moderated supervised forms only. Missing and unverified attempts excluded; descriptive change, not causal impact.'};
+}
+
+
+// Report only explicit moderated comparisons (or unmistakably fictional examples).
+// The backend supplies aggregate matched coverage from its authorised immutable
+// eligibility snapshot; older releases may not have these additive fields.
+export const canReportGrowth=(comparison,{illustrative=false}={})=>
+ Boolean(comparison && (illustrative||comparison.moderatedComparable===true)&&comparison.paired>0&&
+ [comparison.baselineAverage,comparison.followupAverage,comparison.changePercentagePoints].every(Number.isFinite));
+export const EXCLUSION_LABELS=Object.freeze({
+ notEligibleAtFollowup:'No longer eligible at follow-up',baselineIncomplete:'Baseline incomplete',
+ baselineNotStarted:'No baseline submission',followupIncomplete:'Follow-up incomplete',followupNotStarted:'No follow-up submission'
+});
+export function matchedCoverage(c){
+ const v=c?.coverage,d=c?.distribution,marks=c?.matchedMarks;
+ const count=n=>Number.isInteger(n)&&n>=0;
+ if(!v||!d||![c.paired,c.missing,v.baselineEligible,v.followupEligible,v.baselineCompleted,v.followupCompleted,v.followupOnlyEligible,
+ ...Object.keys(EXCLUSION_LABELS).map(k=>v.excluded?.[k]),d.improved,d.unchanged,d.declined].every(count))return null;
+ if(v.baselineEligible!==c.paired+c.missing||Object.keys(EXCLUSION_LABELS).reduce((n,k)=>n+v.excluded[k],0)!==c.missing||
+ d.improved+d.unchanged+d.declined!==c.paired||v.baselineCompleted>v.baselineEligible||v.followupCompleted>v.followupEligible||
+ c.paired>Math.min(v.baselineCompleted,v.followupCompleted)||v.followupOnlyEligible>v.followupEligible)return null;
+ return {coverage:v,distribution:d,marks:marks&&Number.isInteger(marks.maximum)&&marks.maximum>0&&[marks.baseline,marks.followup].every(x=>Number.isFinite(x)&&x>=0&&x<=marks.maximum)?marks:null};
+}
+export function comparisonExportRows(label,c,options={}){
+ const allowed=canReportGrowth(c,options),verified=options.illustrative||c?.moderatedComparable===true,details=verified?matchedCoverage(c):null;
+ const rows=[['Comparison',label],['Comparability',comparisonStatus(c,options)],['Matched learners',verified?c.paired:null],
+ ['Excluded from baseline cohort',verified?c.missing:null],['Matched baseline %',allowed?c.baselineAverage:null],
+ ['Matched follow-up %',allowed?c.followupAverage:null],['Matched change (percentage points)',allowed?c.changePercentagePoints:null]];
+ if(details){const {coverage:v,distribution:d,marks}=details;
+ rows.push(['Baseline eligible',v.baselineEligible],['Baseline completed',v.baselineCompleted],['Follow-up eligible',v.followupEligible],
+ ['Follow-up completed',v.followupCompleted],['Follow-up-only eligible (not in baseline cohort)',v.followupOnlyEligible],
+ ...Object.entries(EXCLUSION_LABELS).map(([k,caption])=>[caption,v.excluded[k]]),['Improved',d.improved],['Unchanged',d.unchanged],['Declined',d.declined]);
+ if(marks)rows.push(['Maximum marks',marks.maximum],['Matched baseline mean marks',marks.baseline],['Matched follow-up mean marks',marks.followup]);
+ }else rows.push(['Coverage detail',verified?'Unavailable from report source':'Growth suppressed — comparability or matched evidence insufficient']);
+ return rows;
 }

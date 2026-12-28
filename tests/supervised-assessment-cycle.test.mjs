@@ -22,3 +22,12 @@ test('missing results are null, not zero and unrelated forms are ignored',()=>{
  const r=summarize({...input,attempts:[]});assert.equal(r.status,'insufficient_evidence');assert.equal(r.comparison.changePercentagePoints,null);assert.equal(r.delayedComparison.changePercentagePoints,null);
  assert.deepEqual(summarize({...input,forms:[...forms,{id:'other'}]}),summarize(input));
 });
+
+test('moderated cycle returns only aggregate reconciled coverage and direction',()=>{
+ const r=summarize(input);assert.equal(r.comparison.moderatedComparable,true);
+ assert.deepEqual(r.comparison.distribution,{improved:1,unchanged:0,declined:1});
+ assert.equal(r.comparison.coverage.excluded.notEligibleAtFollowup,1);
+ assert.equal(r.comparison.coverage.followupOnlyEligible,1);
+ assert.deepEqual(r.comparison.matchedMarks,{maximum:2,baseline:1,followup:1.5});
+ assert.equal(JSON.stringify(r.comparison).includes('s1'),false);
+});

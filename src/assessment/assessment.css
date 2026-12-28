@@ -854,3 +854,26 @@
 .assessment-centre.assessment-teacher .assessment-weight-inputs input:disabled{background:#e8edef;color:#687b85;border-color:#d9e2e5;cursor:not-allowed;opacity:1}
 .assessment-teacher .assessment-weight-inputs label[data-unavailable=true] .assessment-weight-hint{color:#52636e}
 }
+
+
+/* Phase 3E: concise evidence domains and matched cohort summary. */
+.assessment-impact-dashboard .impact-evidence-domains{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.impact-evidence-domains>div{border:1px solid #dce6e8;border-radius:12px;background:#fff;padding:12px;min-width:0}
+.impact-evidence-domains strong{font-size:.9rem;color:#103440}
+.impact-evidence-domains p{font-size:.78rem;color:#45616e;margin:4px 0 0}
+.impact-matched-card{display:grid;gap:10px}
+.impact-pair-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.impact-pair-metrics>div{background:white;border:1px solid #dce6e8;border-radius:10px;padding:8px;min-width:0}
+.impact-pair-metrics small{display:block;color:#45616e;font-size:.72rem}
+.impact-pair-metrics strong{display:block;color:#103440;font-size:1.2rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.impact-change-bar{display:flex;overflow:hidden;height:12px;border-radius:6px;background:#f4f6f7}
+.impact-change-bar span{flex-basis:0}
+.impact-change-bar [data-change=improved]{background:#17865f}
+.impact-change-bar [data-change=unchanged]{background:#80949b}
+.impact-change-bar [data-change=declined]{background:#b76154}
+.impact-change-legend{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:.76rem;font-weight:650}
+.impact-change-legend [data-change=improved]{color:#17603f}
+.impact-change-legend [data-change=unchanged]{color:#45616e}
+.impact-change-legend [data-change=declined]{color:#8b3d35}
+@media(max-width:760px){.assessment-impact-dashboard .impact-evidence-domains{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{.impact-change-bar{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

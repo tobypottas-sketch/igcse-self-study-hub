@@ -34,7 +34,7 @@ export function summarizeModeratedCycle({cycle,cohort,forms,attempts}) {
    const out=summarizeSupervisedImpact({cohort,forms:[{...a,phase:'baseline',benchmark:cycle.id},{...b,benchmark:cycle.id}],attempts:records});
    const c=out.comparisons[0];
    const {usageGroups,baselineAdjustedUsage,attainmentBands,attainmentGap,...matched}=c; // 5C requires separate approval.
-   return {matched,forms:out.forms};
+   return {matched:{...matched,moderatedComparable:true},forms:out.forms};
  }
  const primary=pair(baseline,followup),retention=pair(followup,delayed);
  return {status:primary.matched.paired&&retention.matched.paired?'available':'insufficient_evidence',reason:primary.matched.paired&&retention.matched.paired?null:'no_matched_outcomes',
@@ -42,3 +42,4 @@ export function summarizeModeratedCycle({cycle,cohort,forms,attempts}) {
    delayedGapDays:gapDays,formRelationship:new Set(selected.map(f=>f.benchmark)).size===1?'repeated-form':'teacher-moderated forms',
    limitations:['Matched descriptive changes only; no causal attribution.','Teacher moderation is not psychometric equating. Repeated forms may reflect familiarity.','Missing, incomplete or transferred learners are reported separately, not assigned zero.','External learning exposure is unknown.']};
 }
+
