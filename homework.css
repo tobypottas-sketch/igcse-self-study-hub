@@ -1104,3 +1104,41 @@
   .hw-targeted-composer :is(input,textarea,button),.hw-targeted-preview :is(button,li){scroll-margin-bottom:110px}
 }
 @media(prefers-reduced-motion:reduce){.hw-targeted-composer *, .hw-targeted-header *, .hw-targeted-preview *{transition:none!important}.hw-centre :is(.hw-targeted-header,.hw-targeted-composer,.hw-targeted-preview) button:active,.hw-target-grid .hw-check:active{transform:none}}
+
+/* Student inbox: compact full-width rows, with a distinct action rail. */
+.sn-dialog{width:min(94vw,580px)}
+.sn-dialog .sn-item{position:relative;isolation:isolate;display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px;background:var(--c-surface,#fff);border-radius:12px}
+.sn-dialog .sn-item[data-unread="true"]{background:#f1f8f8;border-inline-start:3px solid var(--c-teal,#137e80)}
+.sn-dialog .sn-item .sn-glyph{width:58px;height:58px;align-self:center}
+.sn-dialog .sn-copy{min-width:0;overflow-wrap:anywhere}
+.sn-dialog .sn-copy strong{font-size:.96rem;line-height:1.3;font-weight:750;margin:0}
+.sn-dialog .sn-copy .sn-kind{font-size:.79rem;line-height:1.3;font-weight:650;color:var(--c-teal-dark,#0e5f61);margin:3px 0}
+.sn-dialog .sn-item[data-kind="due"] .sn-kind{color:var(--c-warning-ink,#7a5a21)}
+.sn-dialog .sn-item[data-kind="overdue"] .sn-kind{color:var(--c-danger-ink,#8b3d35)}
+.sn-dialog .sn-item[data-kind="completed"] .sn-kind{color:var(--c-success-ink,#17603f)}
+.sn-dialog .sn-meta{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:.72rem;line-height:1.35;margin:0;color:var(--c-muted,#4f6676)}
+.sn-dialog .sn-meta span{min-width:0}
+.sn-dialog .sn-meta span+span{color:var(--c-muted,#4f6676)}
+.sn-dialog .sn-actions{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:0;margin:0;min-width:0}
+.sn-dialog .sn-actions button{font:inherit;border:0;background:transparent;box-shadow:none;color:var(--c-teal-dark,#0e5f61);cursor:pointer;padding:4px 2px;display:inline-flex;align-items:center;justify-content:flex-end;gap:3px;min-height:36px;font-size:.76rem;font-weight:700;line-height:1.2;text-align:right}
+.sn-dialog .sn-actions .sn-view::after{content:"";position:absolute;inset:0;z-index:1;border-radius:12px}
+.sn-dialog .sn-actions .sn-view span{color:inherit;font-size:inherit}
+.sn-dialog .sn-actions .sn-view svg{flex:none}
+.sn-dialog .sn-actions .sn-read{position:relative;z-index:2;color:var(--c-muted,#4f6676);font-size:.72rem;font-weight:600}
+.sn-dialog .sn-actions .sn-read-state{padding:4px 2px;font-size:.72rem;color:var(--c-muted,#4f6676)}
+.sn-dialog .sn-item:has(.sn-view:hover){background:#e9f4f4;border-color:var(--c-teal-line,#9fcbd0)}
+.sn-dialog .sn-actions .sn-read:hover{text-decoration:underline}
+.sn-dialog .sn-actions button:disabled{cursor:default;opacity:.55}
+.sn-dialog .sn-actions .sn-view:focus-visible::after{outline:3px solid var(--c-blue,#2e73d6);outline-offset:2px}
+.sn-dialog .sn-actions .sn-view:focus-visible{outline:none}
+.sn-dialog .sn-actions .sn-view:active span,.sn-dialog .sn-actions .sn-read:active{transform:scale(.975)}
+@media(max-width:38rem){
+  .sn-dialog .sn-item{grid-template-columns:46px minmax(0,1fr) minmax(72px,auto);gap:8px;padding:8px}
+  .sn-dialog .sn-item .sn-glyph{width:46px;height:46px}
+  .sn-dialog .sn-copy strong{font-size:.88rem}
+  .sn-dialog .sn-copy .sn-kind{font-size:.74rem}
+  .sn-dialog .sn-meta{font-size:.69rem}
+  .sn-dialog .sn-actions button{min-height:44px;font-size:.72rem;max-width:86px}
+  .sn-dialog .sn-actions .sn-read{font-size:.69rem}
+}
+@media(prefers-reduced-motion:reduce){.sn-dialog .sn-actions button:active,.sn-dialog .sn-actions .sn-view:active span{transform:none}}
