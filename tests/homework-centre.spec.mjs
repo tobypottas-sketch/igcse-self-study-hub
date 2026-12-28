@@ -425,6 +425,60 @@ test('compact notification panel centers close glyph and uses full-size completi
  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
+for(const width of [320,390,1440]){
+ test('notification rows use the full width and keep actions independent at '+width+'px',async({page},info)=>{
+  await page.setViewportSize({width,height:900});
+  const render=async(url)=>{
+  await page.route(url+'notification-layout-test',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="homework.css"><main id="mount"><button data-student-notifications>Bell <span data-sn-count hidden></span></button><button data-action="homework-centre">My Homework</button></main>'}));
+  await page.goto(url+'notification-layout-test');
+  await page.evaluate(async()=>{
+   const {startStudentNotifications}=await import('./src/homework/student-notifications.js');
+   const root=document.querySelector('#mount');
+   const created='2026-12-25T04:00:00Z';
+   const events=[
+    {key:'overdue:a1',kind:'overdue',title:'Unit 3 — Food review and vocabulary consolidation',assignment_id:'a1',created_at:created,due_at:'2026-12-27T05:48:00Z',read_at:null},
+    {key:'assigned:a1',kind:'assigned',title:'Unit 3 — Food review and vocabulary consolidation',assignment_id:'a1',created_at:created,due_at:'2026-12-27T05:48:00Z',read_at:null},
+    {key:'due:a2',kind:'due',title:'Unit 4 — Transport practice',assignment_id:'a2',created_at:created,due_at:'2026-12-29T00:00:00Z',read_at:null},
+    {key:'completed:a3',kind:'completed',title:'Unit 2 — Digital life',assignment_id:'a3',created_at:created,due_at:null,read_at:created},
+    {key:'merit:m1',kind:'merit',title:'Great vocabulary practice',assignment_id:null,created_at:created,due_at:null,read_at:null}
+   ];
+   window.acks=[];root.querySelector('[data-action="homework-centre"]').onclick=()=>{root.dataset.opened='yes';};
+   startStudentNotifications({root,isCurrent:()=>true,autoOpen:false,client:{rpc:async(name,args)=>{
+    if(name==='student_notifications_ack'){window.acks.push(args.p_keys);for(const e of events)if(args.p_keys.includes(e.key))e.read_at=new Date().toISOString();return {data:null};}
+    return {data:events};
+   }}});
+  });
+  await expect(page.locator('[data-sn-count]')).toHaveText('4');
+  await page.locator('[data-student-notifications]').click();
+  await expect(page.locator('.sn-item')).toHaveCount(4);
+  await expect.poll(()=>page.locator('.sn-illustration').evaluateAll(imgs=>imgs.every(i=>i.complete&&i.naturalWidth>0))).toBe(true);
+  };
+  await render(baseline);
+  await page.locator('.sn-dialog').screenshot({path:info.outputPath('notification-before-'+width+'.png')});
+  await render(hub);
+  const geometry=await page.locator('.sn-item').evaluateAll(rows=>rows.map(row=>{
+    const r=row.getBoundingClientRect(),copy=row.querySelector('.sn-copy').getBoundingClientRect(),actions=row.querySelector('.sn-actions').getBoundingClientRect();
+    return {overflow:row.scrollWidth-row.clientWidth,copyRight:copy.right,actionLeft:actions.left,copyBottom:copy.bottom,actionTop:actions.top,rightGap:r.right-actions.right,height:r.height};
+  }));
+  for(const g of geometry){expect(g.overflow).toBeLessThanOrEqual(1);if(width<=360)expect(g.copyBottom).toBeLessThanOrEqual(g.actionTop+1);else expect(g.copyRight).toBeLessThanOrEqual(g.actionLeft+1);expect(g.rightGap).toBeLessThanOrEqual(16);}
+  if(width===1440)expect(Math.max(...geometry.map(g=>g.height))).toBeLessThan(125);
+  await page.locator('.sn-dialog').screenshot({path:info.outputPath('notification-layout-'+width+'.png')});
+  const overdue=page.locator('.sn-item[data-kind="overdue"]');
+  await overdue.getByRole('button',{name:'Mark as read'}).click();
+  await expect(overdue).toHaveAttribute('data-unread','false');
+  await expect(page.locator('#mount')).not.toHaveAttribute('data-opened','yes');
+  expect(await page.evaluate(()=>window.acks)).toEqual([['overdue:a1','assigned:a1']]);
+  await page.getByRole('button',{name:'Unread · 2'}).click();
+  await expect(page.locator('.sn-item')).toHaveCount(2);
+  const due=page.locator('.sn-item[data-kind="due"]');
+  const title=await due.locator('.sn-copy strong').boundingBox();
+  await page.mouse.click(title.x+title.width/2,title.y+title.height/2);
+  await expect(page.locator('#mount')).toHaveAttribute('data-opened','yes');
+  await expect(page.getByRole('dialog')).toBeHidden();
+  expect(await page.evaluate(()=>window.acks)).toEqual([['overdue:a1','assigned:a1'],['due:a2']]);
+ });
+}
+
 test('publish to multiple classes independently',async({page})=>{await open(page);await page.getByRole('button',{name:'Create homework'}).click();await page.getByLabel('Title').fill('Shared homework');await page.getByRole('button',{name:'Select all',exact:true}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(2);await page.getByRole('button',{name:'Clear selection'}).click();await expect(page.locator('input[name="class"]:checked')).toHaveCount(0);await page.getByRole('button',{name:'Select all',exact:true}).click();await page.getByRole('radio',{name:'Selected students'}).check();await page.getByRole('button',{name:'Choose students'}).click();await page.locator('[data-hw-class-roster="c1"] input[value="s1"]').check();await page.locator('[data-hw-class-roster="c2"] summary').click();await page.locator('[data-hw-class-roster="c2"] input[value="s2"]').check();await page.getByRole('button',{name:'Done',exact:true}).click();await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+86400000*7).toISOString().slice(0,10)+'T18:00');await page.getByRole('button',{name:'Preview',exact:true}).click();await page.getByRole('button',{name:'Publish to 2 classes'}).click();await expect(page.getByText('Homework published to 2 classes.')).toBeVisible();const calls=await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_publish').map(c=>c.args));expect(calls.map(c=>c.p_class)).toEqual(['c1','c2']);expect(calls.map(c=>c.p_students)).toEqual([['s1'],['s2']]);expect(new Set(calls.map(c=>c.p_request)).size).toBe(2);});
 
 test('student picker stays compact, searches and preserves selections',async({page},info)=>{
