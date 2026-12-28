@@ -44,3 +44,11 @@ test('rendered primary view provides evidence, no fabricated delta, and no assig
  const d=minimal(),root={innerHTML:'',querySelector:()=>({}),querySelectorAll:()=>[]};renderRetentionIntelligence(root,d,reconcileChronology(d),{renderPreview:()=>{},renderIntervals:()=>''});
  assert.match(root.innerHTML,/Retention over time/);assert.match(root.innerHTML,/Not enough comparable evidence/);assert.match(root.innerHTML,/What to teach next/);assert.match(root.innerHTML,/Sandbox only/);assert.doesNotMatch(root.innerHTML,/Prepare homework|Assign homework/);
 });
+test('empty selected student period shows concise insufficient evidence, not an all-zero table',()=>{
+ const d=minimal(); const select={value:'30',focus(){}}, nav={dataset:{view:'student'}};
+ const root={innerHTML:'',querySelector:s=>s==='[data-range]'?select:{focus(){}},querySelectorAll:s=>s==='[data-view]'?[nav]:[]};
+ renderRetentionIntelligence(root,d,[row(1,1,-60,true)],{renderPreview:()=>{},renderIntervals:()=>''});
+ nav.onclick();select.onchange();
+ assert.match(root.innerHTML,/Insufficient evidence: no completed independent recall in this period/);
+ assert.doesNotMatch(root.innerHTML,/Student vocabulary evidence|Student detailed recall/);
+});

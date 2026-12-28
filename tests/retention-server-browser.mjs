@@ -181,6 +181,11 @@ try{
   await page.getByRole('button',{name:'Student evidence',exact:true}).click();
   await page.getByRole('combobox',{name:'Student',exact:true}).selectOption('20');
   assert.match(await page.locator('.retention-intelligence').innerText(),/Insufficient|Not enough comparable evidence/);
+  await page.getByRole('combobox',{name:'Report period'}).selectOption('30');
+  await page.getByText('Insufficient evidence: no completed independent recall in this period.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Student vocabulary evidence'}).count(),0);
+  await page.getByRole('combobox',{name:'Report period'}).selectOption('90');
+
   await page.getByRole('combobox',{name:'Student',exact:true}).selectOption('1');
   await fits();
   await page.screenshot({path:'test-results/daily-review/admin-retention-student-'+viewport.width+'.png',fullPage:true});
