@@ -102,15 +102,14 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   return card;
  }
  async function moderatedCycles(){
-  if(!sandbox)return;
   clearInterval(timer);active=null;const epoch=++viewEpoch,selectedClass=classId;
   body.replaceChildren();
   const panel=el('section',null,{class:'cycle-ux'});body.append(panel);
-  const top=el('div',null,{class:'impact-toolbar'});top.append(el('h2','Moderated assessment cycles'),btn('Back to Educational Impact',()=>impact()));panel.append(top,el('p','SYNTHETIC SANDBOX · No genuine assessment activation or school impact claim.',{class:'assessment-synthetic-warning'}));
+  const top=el('div',null,{class:'impact-toolbar'});top.append(el('h2','Moderated assessment cycles'),btn('Back to Educational Impact',()=>impact()));panel.append(top);if(sandbox)panel.append(el('p','SYNTHETIC SANDBOX · No genuine assessment activation or school impact claim.',{class:'assessment-synthetic-warning'}));
   const tabs=el('nav',null,{class:'assessment-library-tabs','aria-label':'Assessment cycle type'}),vocabulary=el('section'),writing=el('section');writing.hidden=true;
   const choose=key=>{vocabulary.hidden=key!=='vocabulary';writing.hidden=key!=='writing';for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.tab===key));};
-  for(const [key,name] of [['vocabulary','Vocabulary'],['writing','Writing']]){const b=btn(name,()=>choose(key));b.dataset.tab=key;tabs.append(b);}panel.append(tabs,vocabulary,writing);choose('vocabulary');
-  mountSandboxWritingTeacher(writing,{invoke,classId:selectedClass,isCurrent:()=>!disposed&&epoch===viewEpoch});
+  for(const [key,name] of (sandbox?[['vocabulary','Vocabulary'],['writing','Writing']]:[['vocabulary','Vocabulary']])){const b=btn(name,()=>choose(key));b.dataset.tab=key;tabs.append(b);}panel.append(tabs,vocabulary,writing);choose('vocabulary');
+  if(sandbox)mountSandboxWritingTeacher(writing,{invoke,classId:selectedClass,isCurrent:()=>!disposed&&epoch===viewEpoch});
   const drafts=await call({action:'list',classId:selectedClass});if(!drafts||disposed||epoch!==viewEpoch)return;
   const cycles=await call({action:'cycles',classId:selectedClass});if(!cycles||disposed||epoch!==viewEpoch)return;
   const form=el('form',null,{class:'cycle-create cycle-vocabulary-create assessment-impact-panel',hidden:''});const intro=el('div',null,{class:'cycle-wide'});intro.append(el('h3','Register a prospective cycle'),el('p','Choose three equivalent drafts with the same coverage and duration. Registration does not open or schedule assessments.'));form.append(intro);
@@ -125,11 +124,11 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   for(const c of cycles){const row=el('article',null,{class:'cycle-row'});const top=el('div',null,{class:'impact-toolbar'});top.append(el('strong',c.title),el('span','Vocabulary · registered',{class:'cycle-chip'}));const open=btn('View cycle',()=>cycleReport(c));open.setAttribute('aria-label',c.title);top.append(open);const steps=el('div',null,{class:'cycle-steps'});for(const [name,id] of [['Baseline',c.baselineId],['Targeted practice',null],['Follow-up',c.followupId],['Delayed assessment',c.delayedId]]){const assessment=id?drafts.find(d=>d.id===id):null;const state=assessment?.state;const stage=el('span',name+' · '+(name==='Targeted practice'?'Plan recorded; completion unverified':state==='released'?'Released':state==='closed'?'Closed':state==='live'?'Live':state==='ready'?'Ready':state==='draft'?'Draft':'Not verified'),{'data-state':state??'unknown'});steps.append(stage);}row.append(top,steps);results.append(row);}
   async function cycleReport(c){
    const data=await call({action:'cycle-report',classId:selectedClass,cycleId:c.id});if(!data||disposed||epoch!==viewEpoch)return;
-   const report=el('section',null,{class:'assessment-impact-panel'});report.append(el('h3',c.title),el('p','SYNTHETIC EVIDENCE · '+c.practicePlan),el('p',data.status==='available'?'Matched descriptive comparison':'Insufficient comparable evidence ('+String(data.reason).replaceAll('_',' ')+'). Release all three independently supervised checkpoints within the moderated window.'));
+   const report=el('section',null,{class:'assessment-impact-panel'});report.append(el('h3',c.title),el('p',(sandbox?'SYNTHETIC EVIDENCE · ':'Practice plan · ')+c.practicePlan),el('p',data.status==='available'?'Matched descriptive comparison':'Insufficient comparable evidence ('+String(data.reason).replaceAll('_',' ')+'). Release all three independently supervised checkpoints within the moderated window.'));
    const fmt=v=>v==null?'Unavailable':Number(v).toFixed(1);
-   const csv=[['Synthetic evidence only','Cycle',c.title],['Checkpoint','Eligible','Completed','Incomplete','Not started','Mean percentage']];
+   const csv=[[sandbox?'Synthetic evidence only':'Moderated classroom evidence','Cycle',c.title],['Checkpoint','Eligible','Completed','Incomplete','Not started','Mean percentage']];
    for(const f of data.forms??[]){report.append(el('p',f.phase+' · '+f.completed+'/'+f.eligible+' completed · '+fmt(f.average)+'% · '+f.notStarted+' not started, '+f.incomplete+' incomplete'));csv.push([f.phase,f.eligible,f.completed,f.incomplete,f.notStarted,f.average]);}
-   if(data.synthetic!==true)return;
+   if(data.synthetic!==sandbox)return;
    for(const [label,x] of [['Baseline to follow-up',data.comparison],['Follow-up to delayed',data.delayedComparison]])if(x){
     // The cycle endpoint already enforces prospective moderation conditions.
     report.append(impactComparison(label,{...x,moderatedComparable:true},{csv}));
@@ -161,7 +160,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
    }
    for(const note of data.limitations??[]){report.append(el('p',note));csv.push(['Limitation',note]);}
    if(data.formRelationship){const relationship='Form relationship: '+data.formRelationship+' · Delayed gap: '+fmt(data.delayedGapDays)+' days';report.append(el('p',relationship));csv.push(['Conditions',relationship]);}report.append(el('p','Independent supervised forms; same scoring scale, coverage and duration. Teacher moderation is not psychometric equating.',{class:'assessment-evidence-note'}));
-   report.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a',null,{href:url,download:'synthetic-moderated-cycle.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Print report',()=>doc.defaultView.print()));
+   report.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([csv.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a',null,{href:url,download:sandbox?'synthetic-moderated-cycle.csv':'moderated-classroom-cycle.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),btn('Print report',()=>doc.defaultView.print()));
    results.querySelector('[data-cycle-report]')?.remove();report.dataset.cycleReport='true';results.append(report);
   }
  }
@@ -170,7 +169,7 @@ export function mountAssessmentTeacher(root,{invoke,classes,onBack=()=>{},initia
   const actual=await call({action:'impact',classId,start,end});if(!actual||disposed||epoch!==viewEpoch)return;
   const data=example&&sandbox?exampleImpact():actual;
   const dashboard=el('section',null,{class:'assessment-impact-dashboard impact-ux impact-acceptance'}),heading=el('div',null,{class:'assessment-impact-heading'}),headingCopy=el('div');headingCopy.append(el('h2','Educational Impact'),el('p',(classes.find(c=>c.id===classId)?.className??classes.find(c=>c.id===classId)?.name??'Selected class')+' · '+impactPeriod(start,end)));heading.append(headingCopy,btn('All assessments',()=>list('results')));dashboard.append(heading);body.replaceChildren(dashboard);
-  if(sandbox){const tools=el('div',null,{class:'impact-toolbar impact-sandbox-switch'});tools.append(el('span',example?'ILLUSTRATIVE SYNTHETIC SAMPLE · Fictional results, not school impact.':'SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}),btn(example?'Show sandbox assessment results':'Explore populated example dashboard',()=>impact(null,null,!example)),btn('Moderated assessment cycles',()=>moderatedCycles()));dashboard.append(tools);}
+  if(sandbox){const tools=el('div',null,{class:'impact-toolbar impact-sandbox-switch'});tools.append(el('span',example?'ILLUSTRATIVE SYNTHETIC SAMPLE · Fictional results, not school impact.':'SYNTHETIC EVIDENCE · Not a school impact claim.',{class:'assessment-synthetic-warning'}),btn(example?'Show sandbox assessment results':'Explore populated example dashboard',()=>impact(null,null,!example)),btn('Moderated assessment cycles',()=>moderatedCycles()));dashboard.append(tools);}else dashboard.append(btn('Moderated assessment cycles',()=>moderatedCycles()));
   const evidence=el('div',null,{class:'impact-domain-strip','aria-label':'Evidence categories'});for(const [name,desc] of [['Usage','Participation, not attainment'],['Supported practice','Pathway and Unit Check signals'],['Retention','Observed delayed recall, not a forgetting curve'],['Independent attainment','Released supervised assessments']]){const item=el('span',name,{title:desc});evidence.append(item);}dashboard.append(evidence);
   const headline=headlineComparison(data.comparisons,{illustrative:example&&sandbox}),matched=headline.comparison,delayed=data.forms.filter(f=>f.phase==='delayed'),retention=delayed.length===1?delayed[0].average:null;
   const fmt=n=>n==null?'Not available':Number(n).toFixed(1)+'%';

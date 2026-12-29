@@ -51,3 +51,12 @@ test('lifecycle extension rejects forged actor and non-sandbox sessions',async()
   assert.equal((await allowed.request({...body,actorId:session})).status,400);
  }
 });
+test('live transport delegates genuine moderated class authorization to service RPC, sandbox mode denies it',async()=>{
+ const klass='22222222-2222-2222-2222-222222222222';
+ const payload={action:'cycles',classId:klass};
+ const blocked=fixture({sandboxOnly:true});assert.equal((await blocked.request(payload)).status,403);
+ assert.deepEqual(blocked.calls.map(x=>x.name),['assessment_candidate_sandbox_class_scope']);
+ const live=fixture();assert.equal((await live.request(payload)).status,200);
+ assert.deepEqual(live.calls,[{name:'assessment_candidate_cycles',args:{p_actor:id,p_class:klass}}]);
+ const denied=fixture({error:{message:'ACCESS_DENIED'}});assert.equal((await denied.request(payload)).status,403);
+});

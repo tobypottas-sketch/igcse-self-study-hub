@@ -126,6 +126,10 @@ node --test tests/authenticated-adaptive/retention.spec.mjs
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-persistence-candidate.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-sandbox-parity.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-lifecycle-extension.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-assessment-intervention-review-candidate.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/genuine-moderated-cycle-candidate.sql
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/genuine-impact-candidate.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -f docs/vocabulary/supervised-writing-sandbox.sql
 psql "$DB_URL" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
 sleep 2
