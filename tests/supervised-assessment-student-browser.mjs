@@ -42,7 +42,10 @@ try{
   const picker=teacher.locator('.assessment-unit-picker');
   assert.equal(await picker.getAttribute('open'),null);
   assert.equal(await teacher.getByRole('button',{name:'Unit 4 · Transport'}).isVisible(),false);
-  assert.ok(await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height)<(width>=768?490:720),'compact default composer');
+  const composerHeight=await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height);
+  // Approved tablet layout stacks the question settings while retaining the default composer above the fold.
+  assert.ok(composerHeight<(width>=960?490:width>=768?560:720),`compact default composer at ${width}px: ${composerHeight}px`);
+  assert.ok(await teacher.getByRole('button',{name:'Review test',exact:true}).evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight),'composer action above fold');
   assert.equal(await teacher.locator('.assessment-type-options button[aria-pressed=true]').textContent(),'Spelling');
   await capture('02-builder');
   await picker.locator('summary').click();
