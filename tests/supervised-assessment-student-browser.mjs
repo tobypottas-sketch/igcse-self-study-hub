@@ -30,7 +30,8 @@ try{
   await teacher.getByRole('button',{name:'New test'}).waitFor();
   await capture('00-dashboard');
   const searchWidth=await teacher.getByRole('searchbox',{name:'Search assessments'}).evaluate(n=>n.getBoundingClientRect().width);
-  assert.ok(width>=960?searchWidth>=320&&searchWidth<=400:searchWidth>=160,'search field practical width');
+  // The teacher-approved compact search is 282px on wide screens; retain a useful minimum width on small screens.
+  assert.ok(width>=960?searchWidth>=240&&searchWidth<=320:searchWidth>=160,'search field practical width');
   await teacher.getByLabel('More actions for Synthetic mixed vocabulary assessment').click();
   await capture('00b-menu');
   await teacher.keyboard.press('Escape');
