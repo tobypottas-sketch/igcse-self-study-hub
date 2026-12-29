@@ -156,7 +156,7 @@ try{
   await teacher.getByRole('button',{name:'Results',exact:true}).click();
   await teacher.getByRole('button',{name:'Educational impact'}).click();
   await teacher.getByRole('button',{name:'Explore populated example dashboard'}).click();
-  await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();assert.equal(await teacher.locator('.assessment-impact-panel').count(),3);await capture('06-impact');
+  await teacher.getByText('ILLUSTRATIVE SYNTHETIC SAMPLE', {exact:false}).waitFor();assert.deepEqual(await teacher.locator('.assessment-impact-metrics .assessment-stat strong').allTextContents(),['50.0%','60.0%','10.0 pp','4','55.0%']);assert.equal(await teacher.getByRole('heading',{name:'Learning progress',exact:true}).count(),1);assert.equal(await teacher.getByRole('heading',{name:'Delayed vocabulary recall',exact:true}).count(),1);assert.equal(await teacher.getByText('Released assessment evidence',{exact:true}).count(),1);await capture('06-impact');
   await teacher.close();
  }
 }finally{await browser.close();}

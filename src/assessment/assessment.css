@@ -965,3 +965,8 @@
 .assessment-teacher .cycle-ux .cycle-steps [data-state=released]{background:#def3e8;color:#17603f}
 .assessment-teacher .cycle-ux .cycle-duration input,.assessment-teacher .cycle-ux input[type=number]{max-width:140px}
 @media(min-width:801px){.assessment-teacher .cycle-ux .cycle-vocabulary-create{grid-template-columns:repeat(6,minmax(0,1fr))}.assessment-teacher .cycle-ux .cycle-vocabulary-create .cycle-draft{grid-column:span 2}.assessment-teacher .cycle-ux .cycle-vocabulary-create .cycle-half{grid-column:span 3}}
+/* The private table can scroll inside its own region, never widen the page. */
+.assessment-teacher .impact-ux{grid-template-columns:minmax(0,1fr)}
+.assessment-teacher .impact-ux .assessment-methods,.assessment-teacher .impact-learner-table{min-width:0;max-width:100%;box-sizing:border-box}
+.assessment-teacher .impact-learner-table{width:100%}
+@media(max-width:800px){.assessment-teacher .impact-ux .assessment-impact-panels{grid-template-columns:minmax(0,1fr)}}

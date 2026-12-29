@@ -32,10 +32,10 @@ for(const width of [390,768,1440])test('moderated cycle browser '+width,{skip:!p
  await page.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await page.getByLabel('Assessment cycle name').isVisible(),false);
  await page.getByRole('button',{name:'Writing attainment',exact:true}).click();await page.getByText('One matched learner · descriptive evidence only').waitFor();
  assert.deepEqual(await page.locator('.writing-criterion>strong:last-child').allTextContents(),['+1.00 marks','+2.00 marks','+3.00 marks']);
- if(evidence)await page.screenshot({path:path.join(evidence,width+'-writing-attainment.png')});
+ if(evidence){await page.locator('.writing-attainment').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(evidence,width+'-writing-attainment.png')});}
  await page.getByRole('button',{name:'Vocabulary',exact:true}).click();await page.getByRole('button',{name:'New vocabulary cycle',exact:true}).click();
  await page.getByLabel('Baseline draft',{exact:true}).selectOption('a');await page.getByLabel('Follow-up draft',{exact:true}).selectOption('b');await page.getByLabel('Delayed draft',{exact:true}).selectOption('c');
- await page.getByLabel('Targeted practice plan').fill('Practise target vocabulary');await page.getByLabel('Moderation note').fill('Same sense coverage, duration and difficulty');
+ await page.getByLabel('Targeted practice plan').fill('Practise target vocabulary');await page.getByLabel('Moderation note (coverage, difficulty and supervision checked)',{exact:true}).fill('Same sense coverage, duration and difficulty');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);if(evidence)await page.screenshot({path:path.join(evidence,width+'-registration.png')});
  await page.getByRole('button',{name:'Register cycle'}).click();await page.getByRole('button',{name:'Baseline draft',exact:true}).click();await page.getByText('Matched descriptive comparison').waitFor();
  assert.equal(await page.getByText('-50.0 pp',{exact:true}).count(),1);assert.equal(await page.getByText('Improved 1',{exact:true}).count(),1);await page.getByText('Eligibility and missing evidence',{exact:true}).click();await page.getByText('No baseline submission: 1',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>calls.filter(x=>x.action==='create-cycle').length),1);
