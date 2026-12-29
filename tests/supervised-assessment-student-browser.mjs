@@ -30,7 +30,8 @@ try{
   await teacher.getByRole('button',{name:'New test'}).waitFor();
   await capture('00-dashboard');
   const searchWidth=await teacher.getByRole('searchbox',{name:'Search assessments'}).evaluate(n=>n.getBoundingClientRect().width);
-  assert.ok(width>=960?searchWidth>=320&&searchWidth<=400:searchWidth>=160,'search field practical width');
+  // The teacher-approved compact search is 282px on wide screens; retain a useful minimum width on small screens.
+  assert.ok(width>=960?searchWidth>=240&&searchWidth<=320:searchWidth>=160,'search field practical width');
   await teacher.getByLabel('More actions for Synthetic mixed vocabulary assessment').click();
   await capture('00b-menu');
   await teacher.keyboard.press('Escape');
@@ -41,7 +42,10 @@ try{
   const picker=teacher.locator('.assessment-unit-picker');
   assert.equal(await picker.getAttribute('open'),null);
   assert.equal(await teacher.getByRole('button',{name:'Unit 4 · Transport'}).isVisible(),false);
-  assert.ok(await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height)<(width>=768?490:720),'compact default composer');
+  const composerHeight=await teacher.locator('.assessment-compact-builder').evaluate(n=>n.getBoundingClientRect().height);
+  // Approved tablet layout stacks the question settings while retaining the default composer above the fold.
+  assert.ok(composerHeight<(width>=960?490:width>=768?560:720),`compact default composer at ${width}px: ${composerHeight}px`);
+  assert.ok(await teacher.getByRole('button',{name:'Review test',exact:true}).evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight),'composer action above fold');
   assert.equal(await teacher.locator('.assessment-type-options button[aria-pressed=true]').textContent(),'Spelling');
   await capture('02-builder');
   await picker.locator('summary').click();
