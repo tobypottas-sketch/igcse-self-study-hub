@@ -272,12 +272,18 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Results',exact:true}).click();
   await page.getByRole('button',{name:'Educational impact'}).click();
   await page.getByRole('heading',{name:'Educational Impact',exact:true}).waitFor();
-  await page.getByText('Released supervised evidence · attainment, matched improvement and delayed recall',{exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Learning progress',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Delayed vocabulary recall',exact:true}).waitFor();
+  await page.getByText('SYNTHETIC EVIDENCE · Not a school impact claim.',{exact:true}).waitFor();
   await page.screenshot({path:dir+'/impact-mobile.png',fullPage:true});
   await page.setViewportSize({width:1360,height:900});
   await page.screenshot({path:dir+'/impact-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Explore populated example dashboard'}).click();
-  await page.getByText('Example delayed retention',{exact:true}).first().waitFor();
+  await page.getByRole('heading',{name:'Example baseline → Example delayed retention',exact:true}).waitFor();
+  assert.deepEqual(await page.locator('.impact-plot-row strong').allTextContents(),['50.0%','60.0%','50.0%','55.0%']);
+  assert.deepEqual(await page.locator('.impact-plot-change strong').allTextContents(),['+10.0 pp','+5.0 pp']);
+  assert.deepEqual(await page.locator('.impact-cohort > strong').allTextContents(),['4 / 4','4 / 4']);
+  assert.equal(await page.locator('.impact-delayed-metric strong').textContent(),'55.0%');
   await page.screenshot({path:dir+'/impact-example-desktop.png',fullPage:true});
   await page.getByRole('button',{name:'Show sandbox assessment results'}).click();
   await page.getByRole('button',{name:'Explore populated example dashboard'}).waitFor();
@@ -408,10 +414,16 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
     await page.getByRole('button',{name:'Assessment Centre',exact:true}).click();
     await page.getByRole('heading',{name:'Live student assessments are disabled'}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Open assessment sandbox'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Open classroom assessments'}).count(),0);
     await page.screenshot({path:dir+'/teacher-activation-disabled.png',fullPage:true});
    }else{
     await page.locator('[data-action="homework-centre"]').waitFor();
-    assert.equal(await page.locator('[data-action="staff-assessment-centre"],[data-action="assessment-centre"]').count(),0);
+    assert.equal(await page.locator('[data-action="staff-assessment-centre"]').count(),0);
+    await page.locator('[data-action="assessment-centre"]').click();
+    await page.getByRole('heading',{name:'My assessments',exact:true}).waitFor();
+    await page.getByText('Assessments unavailable. You can return to the Hub and continue learning.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.assessment-centre button').count(),1);
+    assert.equal(await page.getByRole('button',{name:'Back to Hub',exact:true}).count(),1);
    }
    await page.goto('http://localhost:4180/admin-sandbox.html');
    await page.getByText('Administrator sandbox unavailable.',{exact:false}).waitFor();
@@ -474,8 +486,13 @@ test('synthetic supervised writing: real database scope, immutable first respons
   await page.goto('http://localhost:4180/');
   await page.evaluate(async ({classId,learnerId})=>{const m=await import('/src/assessment/writing-sandbox.js');m.mountSandboxWritingTeacher(document.querySelector('#teacher'),{invoke:window.writingRPC,classId});m.mountSandboxWritingStudent(document.querySelector('#student'),{invoke:window.writingRPC,classId,learnerId});},{classId:klass.id,learnerId:learner.id});
   await page.getByRole('button',{name:'Writing attainment',exact:true}).click();
-  await page.getByText('1 matched / 3 eligible · 2 missing or unverified',{exact:true}).waitFor();
-  await page.getByText('Content /6: 0.00 → 4.00 · change 4.00',{exact:true}).waitFor();
+  const writingDetail=page.locator('#teacher [data-writing-detail]');
+  await writingDetail.getByRole('heading',{name:'Writing attainment · matched evidence',exact:true}).waitFor();
+  assert.deepEqual(await writingDetail.locator('.writing-coverage strong').allTextContents(),['3','1','2']);
+  assert.deepEqual(await writingDetail.locator('.writing-coverage small').allTextContents(),['Eligible','Matched','Missing or unverified']);
+  const contentCriterion=writingDetail.locator('.writing-criterion').filter({hasText:'Content /6'});
+  assert.deepEqual(await contentCriterion.locator('.impact-pair-row strong').allTextContents(),['0.00','4.00']);
+  assert.equal(await contentCriterion.locator('[data-change="improved"]').textContent(),'+4.00 marks');
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Export aggregate CSV',exact:true}).click();const csv=await readFile(await (await download).path(),'utf8');assert.match(csv,/SYNTHETIC EVIDENCE ONLY/);assert.doesNotMatch(csv,/Fictional|Learner A|Learner B|Learner C/);
   await page.locator('#student').getByText('Content 4/6 · Language 6/9',{exact:true}).waitFor();
  }finally{await browser.close();}
