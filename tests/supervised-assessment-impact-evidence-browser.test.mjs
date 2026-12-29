@@ -6,7 +6,7 @@ import {mountAssessmentTeacher} from '/src/assessment/teacher-view.js';
 const breakdown={spelling:{correct:0,total:1,accuracy:0},meaning:{correct:1,total:1,accuracy:100},context:{correct:0,total:0,accuracy:null}};
 const data={forms:[{id:'a',phase:'baseline',eligible:3,completed:1,incomplete:1,notStarted:1,average:0,breakdown},{id:'b',phase:'followup',eligible:3,completed:1,incomplete:1,notStarted:1,average:50,breakdown}],labels:[{id:'a',title:'Synthetic baseline'},{id:'b',title:'Synthetic follow-up'}],comparisons:[{baselineId:'a',followupId:'b',phase:'followup',paired:1,missing:2,baselineAverage:0,followupAverage:50,changePercentagePoints:50,usageGroups:[{name:'UNAPPROVED GROUP',n:1,baseline:0,final:50}],baselineAdjustedUsage:{n:1,percentagePointsPerObservedDay:50}}],retentionByObservedGap:[{key:'UNAPPROVED EXPOSURE',accuracy:100,correct:1,total:1}],retentionByUnit:[],studentSeries:[{id:'learner',name:'Synthetic Private Learner',results:[]}],limitations:['Missing outcomes are not zero.','Usage groups are descriptive.']};
 window.calls=[];const invoke=async p=>{calls.push(p);if(p.action==='list')return [];if(p.action==='impact')return data;throw Error('Unexpected action '+p.action);};
-mountAssessmentTeacher(document.querySelector('#app'),{invoke,classes:[{id:'synthetic',className:'G9 Synthetic'}],sandbox:false});
+mountAssessmentTeacher(document.querySelector('#app'),{invoke,classes:[{id:'synthetic',className:'G9 Synthetic'}],sandbox:location.search.includes('sandbox')});
 </script>`;
 for(const width of [390,768,1440])test('initial impact scope, dictionary and anonymous export '+width,{skip:!pw||!executablePath},async()=>{
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
@@ -21,3 +21,22 @@ for(const width of [390,768,1440])test('initial impact scope, dictionary and ano
  }finally{await browser.close();server.close();}
 });
 
+
+for(const width of [390,768,1440])test('illustrative matched progress and private learner evidence '+width,{skip:!pw||!executablePath},async()=>{
+ const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
+ try{const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});await page.route('**/impact-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/impact-fixture?sandbox');await page.getByRole('button',{name:'Results',exact:true}).click();await page.getByRole('button',{name:'Educational impact',exact:true}).click();await page.getByRole('button',{name:'Explore populated example dashboard'}).click();
+ await page.getByText('Example baseline → Example follow-up',{exact:true}).first().waitFor();
+ assert.deepEqual(await page.locator('.assessment-impact-metrics .assessment-stat strong').allTextContents(),['50.0%','60.0%','10.0 pp','4','55.0%']);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+ if(evidence)await page.screenshot({path:path.join(evidence,width+'-impact-overview.png')});
+ await page.getByRole('button',{name:'Improved 2',exact:true}).first().click();assert.equal(await page.getByLabel('Learner outcome').inputValue(),'improved');
+ assert.deepEqual(await page.locator('.impact-learner-table tbody th').allTextContents(),['Example learner A','Example learner C']);
+ await page.getByRole('button',{name:'Example learner A',exact:true}).click();await page.getByText('Example baseline: 3 / 10 · submitted',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+ if(evidence)await page.screenshot({path:path.join(evidence,width+'-learner-evidence.png')});
+ await page.getByLabel('Search learners').fill('C');assert.deepEqual(await page.locator('.impact-learner-table tbody th').allTextContents(),['Example learner C']);
+ await page.getByLabel('Retention vocabulary unit').selectOption('4');
+ const dl=page.waitForEvent('download');await page.getByRole('button',{name:'Export aggregate CSV'}).click();const csv=await readFile(await (await dl).path(),'utf8');assert.match(csv,/"Matched change \(percentage points\)","10"/);assert.doesNotMatch(csv,/Example learner/);
+ await page.emulateMedia({media:'print'});assert.equal(await page.locator('.impact-learner-table').isVisible(),false);assert.equal(await page.evaluate(()=>calls.filter(c=>!['list','impact'].includes(c.action)).length),0);
+ }finally{await browser.close();server.close();}
+});
