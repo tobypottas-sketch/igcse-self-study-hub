@@ -26,7 +26,10 @@ for(const width of [390,768,1440])test('illustrative matched progress and privat
  const {server,origin}=await serve(root),browser=await pw.chromium.launch({executablePath});
  try{const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});await page.route('**/impact-fixture*',r=>r.fulfill({contentType:'text/html',body:fixture}));await page.goto(origin+'/impact-fixture?sandbox');await page.getByRole('button',{name:'Results',exact:true}).click();await page.getByRole('button',{name:'Educational impact',exact:true}).click();await page.getByRole('button',{name:'Explore populated example dashboard'}).click();
  await page.getByText('Example baseline → Example follow-up',{exact:true}).first().waitFor();
- assert.deepEqual(await page.locator('.assessment-impact-metrics .assessment-stat strong').allTextContents(),['50.0%','60.0%','10.0 pp','4','55.0%']);
+ assert.deepEqual(await page.locator('.impact-plot-row strong').allTextContents(),['50.0%','60.0%','50.0%','55.0%']);
+ assert.deepEqual(await page.locator('.impact-plot-change strong').allTextContents(),['+10.0 pp','+5.0 pp']);
+ assert.deepEqual(await page.locator('.impact-cohort > strong').allTextContents(),['4 / 4','4 / 4']);
+ assert.equal(await page.locator('.impact-delayed-metric strong').textContent(),'55.0%');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
  if(evidence)await page.screenshot({path:path.join(evidence,width+'-impact-overview.png')});
  await page.getByRole('button',{name:'Improved 2',exact:true}).first().click();assert.equal(await page.getByLabel('Learner outcome').inputValue(),'improved');
