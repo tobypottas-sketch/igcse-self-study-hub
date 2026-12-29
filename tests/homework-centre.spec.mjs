@@ -588,7 +588,7 @@ for(const width of [390,768,1440]){
    root.addEventListener('click',e=>{if(e.target.closest('[data-action="homework-centre"]'))root.dataset.homeworkOpened='yes';});
    window.renderTeacher=()=>renderHome(root,{...profile,role:'teacher'},[],null,{autoOpenMerits:false});
   });
-  const card=page.locator('.home-homework-card');
+  const card=page.locator('.home-homework-card[data-action="homework-centre"]');
   await expect(card).toBeVisible();
   await expect(card.locator('[data-homework-count]')).toBeHidden();
   await page.evaluate(()=>window.setHomeworkCount(1));
