@@ -480,3 +480,73 @@ test('synthetic supervised writing: real database scope, immutable first respons
   await page.locator('#student').getByText('Content 4/6 · Language 6/9',{exact:true}).waitFor();
  }finally{await browser.close();}
 });
+
+test('genuine moderated vocabulary: real Auth and PostgREST, class scope, teacher browser registration, independent delayed evidence',{timeout:120000},async()=>{
+ const {chromium}=await import('playwright');
+ const {readFile}=await import('node:fs/promises');
+ const teacher=await profile('moderated-teacher','teacher'),learner=await profile('moderated-learner','student'),absent=await profile('moderated-absent','student'),outsider=await profile('moderated-outsider','teacher');
+ const klass=await checked(admin.from('classes').insert({class_name:'Synthetic Moderated Vocabulary class'}).select('id').single());
+ await checked(admin.from('teacher_classes').insert({teacher_id:teacher.id,class_id:klass.id}));
+ await checked(admin.from('student_class_memberships').insert([{student_id:learner.id,class_id:klass.id},{student_id:absent.id,class_id:klass.id}]));
+ assert.deepEqual((await post(teacher,{action:'approved-classes'})).body,[]);
+ const ids=[];
+ for(const title of ['Baseline','Follow-up','Delayed']){
+  ids.push(await checked(admin.rpc('assessment_candidate_create',{p_actor:teacher.id,p_class:klass.id,p_title:title,p_duration:300,p_items:[{type:'meaning',accepted:['answer'],prompt:title+' fictional cue',occurrenceKey:'fictional-1',catalogueVersion:'fixture'}]})));
+ }
+ const [baselineId,followupId,delayedId]=ids;
+ const payload={action:'create-cycle',classId:klass.id,baselineId,followupId,delayedId,practicePlan:'Practice plan',moderationNote:'Comparable independent forms',minDays:7,maxDays:14};
+ assert.equal((await post(teacher,payload)).status,403);
+ sql(`insert into assessment_candidate.approved_classes(class_id,approved_at,approved_by) values('${klass.id}',clock_timestamp(),'${teacher.id}')`);
+ assert.equal((await post(teacher,{action:'approved-classes'})).body[0].id,klass.id);
+ assert.deepEqual((await post(outsider,{action:'approved-classes'})).body,[]);
+ assert.equal((await post(outsider,payload)).status,403);
+ assert.equal((await post(learner,payload)).status,403);
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ try{
+  const staff=await browser.newPage({viewport:{width:1280,height:900}});
+  await staff.exposeFunction('authenticatedAssessment',async body=>{const r=await post(teacher,body);if(r.status!==200)throw Error('Assessment unavailable '+r.status);return r.body;});
+  await staff.route('http://localhost:4179/**',async route=>{
+   const p=new URL(route.request().url()).pathname;
+   if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
+   if(!/^\\/src\\/assessment\\/[a-z-]+\\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js'&&p!=='/src/writing/first-draft-evidence.js')return route.abort();
+   return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
+  });
+  await staff.goto('http://localhost:4179/');
+  await staff.evaluate(async()=>{const {mountAssessmentTeacher}=await import('/src/assessment/teacher-view.js');const classes=await window.authenticatedAssessment({action:'approved-classes'});mountAssessmentTeacher(document.querySelector('#app'),{invoke:window.authenticatedAssessment,classes,sandbox:false});});
+  await staff.getByRole('button',{name:'Results',exact:true}).click();
+  await staff.getByRole('button',{name:'Educational impact',exact:true}).click();
+  await staff.getByRole('button',{name:'Moderated assessment cycles'}).click();
+  assert.equal(await staff.getByRole('button',{name:'Writing',exact:true}).count(),0);
+  await staff.getByRole('button',{name:'New vocabulary cycle'}).click();
+  await staff.getByLabel('Baseline draft',{exact:true}).selectOption(baselineId);
+  await staff.getByLabel('Follow-up draft',{exact:true}).selectOption(followupId);
+  await staff.getByLabel('Delayed draft',{exact:true}).selectOption(delayedId);
+  await staff.getByLabel('Targeted practice plan').fill('Practice plan');
+  await staff.getByLabel('Moderation note (coverage, difficulty and supervision checked)',{exact:true}).fill('Comparable independent forms');
+  await staff.getByRole('button',{name:'Register cycle'}).click();
+  await staff.getByRole('button',{name:'Baseline',exact:true}).waitFor();
+  const cycles=(await post(teacher,{action:'cycles',classId:klass.id})).body;
+  assert.equal(cycles.length,1);
+  const cycleId=cycles[0].id;
+  assert.equal((await post(outsider,{action:'cycle-report',classId:klass.id,cycleId})).status,403);
+  assert.equal((await post(learner,{action:'cycle-report',classId:klass.id,cycleId})).status,403);
+  for(const sessionId of ids){
+   for(const transition of ['ready','live'])assert.equal((await post(teacher,{action:'manage',sessionId,transition})).status,200);
+   const started=await post(learner,{action:'start',sessionId});assert.equal(started.status,200);assert.equal(JSON.stringify(started.body).includes('"answer"'),false);
+   assert.equal((await post(learner,{action:'save',sessionId,itemId:started.body.questions[0].id,answer:sessionId===baselineId?'incorrect':'answer',revision:1})).status,200);
+   const submit={action:'submit',sessionId,requestId:crypto.randomUUID()};
+   const first=await post(learner,submit),retry=await post(learner,submit);assert.equal(first.status,200);assert.deepEqual(first.body,retry.body);
+   for(const transition of ['closed','released'])assert.equal((await post(teacher,{action:'manage',sessionId,transition})).status,200);
+  }
+  // Only disposable runner-local fixtures use artificial timestamps for the delay.
+  sql(`update assessment_candidate.evidence_cycles set moderated_at=now()-interval '20 days' where id='${cycleId}'`);
+  sql(`update assessment_candidate.sessions set opened_at=now()-interval '19 days',closed_at=now()-interval '19 days'+interval '5 minutes' where id='${baselineId}'`);
+  sql(`update assessment_candidate.sessions set opened_at=now()-interval '10 days',closed_at=now()-interval '10 days'+interval '5 minutes' where id='${followupId}'`);
+  const impact=await post(teacher,{action:'impact',classId:klass.id});assert.equal(impact.status,200);
+  assert.ok(impact.body.comparisons.some(x=>x.baselineId===baselineId&&x.followupId===followupId&&x.moderatedComparable===true&&x.distribution.improved===1));
+  assert.ok(impact.body.comparisons.some(x=>x.baselineId===followupId&&x.followupId===delayedId&&x.moderatedComparable===true));
+  await staff.getByRole('button',{name:'Baseline',exact:true}).click();
+  await staff.getByText('Matched descriptive comparison').waitFor();
+  assert.equal(await staff.getByText('SYNTHETIC EVIDENCE',{exact:false}).count(),0);
+ }finally{await browser.close();}
+});
