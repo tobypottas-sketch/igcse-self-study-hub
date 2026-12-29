@@ -508,7 +508,7 @@ test('genuine moderated vocabulary: real Auth and PostgREST, class scope, teache
   await staff.route('http://localhost:4179/**',async route=>{
    const p=new URL(route.request().url()).pathname;
    if(p==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width"></head><body><main id="app"></main></body></html>'});
-   if(!/^\\/src\\/assessment\\/[a-z-]+\\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js'&&p!=='/src/writing/first-draft-evidence.js')return route.abort();
+    if(!/^\/src\/assessment\/[a-z-]+\.(js|css)$/.test(p)&&p!=='/content/vocabulary/unit-registry.js'&&p!=='/src/writing/first-draft-evidence.js')return route.abort();
    return route.fulfill({contentType:p.endsWith('.css')?'text/css':'text/javascript',body:await readFile('.'+p,'utf8')});
   });
   await staff.goto('http://localhost:4179/');
