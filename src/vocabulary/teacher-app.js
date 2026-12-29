@@ -378,9 +378,11 @@ function handleClick(event) {
   const action = target?.dataset?.action;
   if (!action) return;
   if (action === 'teacher-open-assessment' && ASSESSMENT_CENTRE_ENABLED) {
-    void import('../assessment/teacher-view.js?v=assessment-centre-v1-phase3c-v1').then(({mountAssessmentTeacher})=>{
+    const state=teacherState,invoke=assessmentTransport(state.client);
+    void Promise.all([import('../assessment/teacher-view.js?v=assessment-centre-v1-phase3c-v1'),invoke({action:'approved-classes'})]).then(([{mountAssessmentTeacher},classes])=>{
+      if(teacherState!==state)return;
       let cleanup;
-      cleanup=mountAssessmentTeacher(teacherState.root,{invoke:assessmentTransport(teacherState.client),classes:teacherState.data.classes,onBack:()=>{cleanup?.();renderClassChooser();}});
+      cleanup=mountAssessmentTeacher(state.root,{invoke,classes,onBack:()=>{cleanup?.();renderClassChooser();}});
     }).catch(showError);
   }
   else if (action === 'teacher-open-diagnostic') void openNGSLReport(target.dataset.initialClass??teacherState.currentClass?.id??'all').catch(showError);
