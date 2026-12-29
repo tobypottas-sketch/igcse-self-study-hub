@@ -10,8 +10,8 @@ function helpers(root){
 }
 export function mountSandboxWritingTeacher(root,{invoke,classId,isCurrent=()=>true}){
  const {el,btn,field}=helpers(root);
- const shell=el('section','',{class:'assessment-impact-panel'}),status=el('p','',{role:'status'}),body=el('div');
- shell.append(el('h3','Moderated writing assessments'),el('p','SYNTHETIC DATA ONLY · Register two distinct equivalent prompts before either opens. The /6 Content and /9 Language marks are entered by the supervising teacher, never AI.'),status,body);root.append(shell);
+ const shell=el('section','',{class:'writing-cycle-ux'}),status=el('p','',{role:'status'}),body=el('div');
+ shell.append(status,body);root.append(shell);
  let disposed=false,epoch=0;
  const active=()=>!disposed&&isCurrent()&&shell.isConnected;
  const rpc=(operation,other={})=>invoke({action:'writing-sandbox',operation,classId,...other});
@@ -19,29 +19,29 @@ export function mountSandboxWritingTeacher(root,{invoke,classId,isCurrent=()=>tr
  async function draw(){
   const token=++epoch,rows=await rpc('list');if(!active()||token!==epoch)return;
   body.replaceChildren();
-  const form=el('form','',{class:'assessment-impact-panel'});
+  const form=el('form','',{class:'assessment-impact-panel cycle-create',hidden:''});const intro=el('div','',{class:'cycle-wide'});intro.append(el('h3','New writing cycle'),el('p','Register two distinct equivalent fictional prompts before either opens. Teacher-confirmed marks only.'));form.append(intro);
   const [titleLabel,title]=field('Assessment cycle name','input',{required:'',maxlength:'200'}),[appLabel,app]=field('Writing type','select');
   for(const [key,label]of Object.entries(genres))app.append(el('option',label,{value:key}));
   const [bl,baseline]=field('Baseline task (fictional)','textarea',{required:'',minlength:'10',maxlength:'12000',rows:'3'}),[fl,followup]=field('Follow-up task (different, equivalent)','textarea',{required:'',minlength:'10',maxlength:'12000',rows:'3'}),[dl,duration]=field('Time limit (minutes)','input',{type:'number',required:'',min:'1',max:'60',step:'1'});duration.value='20';
   const [nl,note]=field('Prospective moderation note (difficulty, conditions, rubric)','textarea',{required:'',minlength:'10',maxlength:'1000',rows:'2'});
   const [ml,moderated]=field('I confirm these fictional forms have comparable difficulty, the same time limit and supervision conditions.','input',{type:'checkbox',required:''});
-  const create=el('button','Register writing cycle',{type:'submit',class:'assessment-primary'});form.append(titleLabel,appLabel,bl,fl,dl,nl,ml,create);
+  const create=el('button','Register writing cycle',{type:'submit',class:'assessment-primary'});const open=btn('New writing cycle',()=>{form.hidden=false;title.focus();}),cancel=btn('Cancel',()=>{form.hidden=true;open.focus();});cancel.className='assessment-secondary';dl.classList.add('cycle-duration');ml.classList.add('cycle-wide','cycle-confirm');const actions=el('div','',{class:'cycle-wide cycle-actions'});actions.append(cancel,create);form.append(titleLabel,appLabel,bl,fl,dl,nl,ml,actions);
   form.onsubmit=e=>{e.preventDefault();if(!moderated.checked)return;create.disabled=true;void action(async()=>{try{await rpc('create',{payload:{title:title.value,app:app.value,baseline:baseline.value,followup:followup.value,duration:Number(duration.value)*60,note:note.value,moderated:true}});await draw();}finally{create.disabled=false;}});};
-  body.append(form);
-  const results=el('section','',{class:'assessment-impact-panel'});body.append(results);
-  if(!rows.length)results.append(el('p','No writing cycles registered.'));
+  const tools=el('div','',{class:'impact-toolbar'});tools.append(el('h3','Writing cycles'),open);
+  const results=el('section','',{class:'cycle-results'});body.append(tools,form,results);
+  if(!rows.length)results.append(el('div','No writing cycles registered.',{class:'assessment-empty'}));
   for(const c of rows){
-   const card=el('article','',{class:'assessment-question'});card.append(el('h4',c.title),el('p',genres[c.app_key]+' · '+c.duration_seconds/60+' minutes · Synthetic only'));
+   const card=el('article','',{class:'cycle-row'});const top=el('div','',{class:'impact-toolbar'});top.append(el('h4',c.title),el('span',genres[c.app_key]+' · '+c.duration_seconds/60+' min',{class:'cycle-chip'}));card.append(top);
    for(const phase of phases){
-    const group=el('div','',{class:'assessment-toolbar'}),opened=c[phase+'_opened'],closed=c[phase+'_closed'],released=c[phase+'_released'];
-    group.append(el('strong',phase==='baseline'?'Baseline':'Follow-up'),el('span',released?'Released':closed?'Closed':opened?'Open':'Ready'));
+    const group=el('div','',{class:'writing-stage-row'}),opened=c[phase+'_opened'],closed=c[phase+'_closed'],released=c[phase+'_released'];
+    group.append(el('strong',phase==='baseline'?'Baseline':'Follow-up'),el('span',released?'Released':closed?'Closed':opened?'Open':'Ready',{class:'cycle-chip','data-state':released?'released':closed?'closed':opened?'open':'ready'}));if(typeof opened==='string'&&Number.isFinite(Date.parse(opened)))group.append(el('small',new Date(opened).toLocaleDateString('en-GB',{timeZone:'Asia/Shanghai'})));
     if(!opened&&(phase==='baseline'||c.baseline_released))group.append(btn('Open '+phase,()=>void action(async()=>{await rpc('open',{cycleId:c.id,phase});await draw();})));
     if(opened&&!closed)group.append(btn('Close '+phase,()=>void action(async()=>{await rpc('close',{cycleId:c.id,phase});await draw();})));
     if(closed)group.append(btn('Review '+phase,()=>void action(()=>review(card,c,phase,released))));
     if(closed&&!released)group.append(btn('Release '+phase,()=>void action(async()=>{await rpc('release',{cycleId:c.id,phase});await draw();})));
     card.append(group);
    }
-   card.append(btn('Writing attainment',()=>void action(()=>report(card,c))));results.append(card);
+   const reportButton=btn('Writing attainment',()=>void action(()=>report(card,c)));reportButton.className='assessment-secondary';card.append(reportButton);results.append(card);
   }
  }
  async function review(card,c,phase,released){
@@ -58,9 +58,9 @@ export function mountSandboxWritingTeacher(root,{invoke,classId,isCurrent=()=>tr
  }
  async function report(card,c){
   const data=summarizeSandboxWritingImpact(await rpc('impact',{cycleId:c.id}));if(!active()||!card.isConnected)return;
-  card.querySelector('[data-writing-detail]')?.remove();const detail=el('section','',{class:'assessment-impact-panel','data-writing-detail':''});detail.append(el('h4','Writing attainment · matched evidence'),el('p',data.matched+' matched / '+data.eligible+' eligible · '+data.missing+' missing or unverified'),el('p',data.limitation));
+  card.querySelector('[data-writing-detail]')?.remove();const detail=el('section','',{class:'writing-attainment assessment-impact-panel','data-writing-detail':''});detail.append(el('h4','Writing attainment · matched evidence'));const coverage=el('div','',{class:'writing-coverage'});for(const [name,value] of [['Eligible',data.eligible],['Matched',data.matched],['Missing or unverified',data.missing]]){const item=el('div');item.append(el('strong',String(value)),el('small',name));coverage.append(item);}detail.append(coverage,el('p',data.matched===1?'One matched learner · descriptive evidence only':data.matched===0?'No matched independent evidence':'Matched learners only',{class:'assessment-evidence-note'}));
   const fmt=x=>x===null?'Unavailable':x.toFixed(2);
-  for(const r of data.criteria)detail.append(el('p',r.key[0].toUpperCase()+r.key.slice(1)+' /'+r.max+': '+fmt(r.baseline)+' → '+fmt(r.followup)+' · change '+fmt(r.change)));
+  const visual=el('div','',{class:'writing-criteria'});for(const r of data.criteria){const item=el('div','',{class:'writing-criterion'});item.append(el('strong',r.key[0].toUpperCase()+r.key.slice(1)+' /'+r.max));for(const [label,value] of [['Baseline',r.baseline],['Follow-up',r.followup]]){const row=el('div','',{class:'impact-pair-row'});row.append(el('span',label),el('strong',fmt(value)));if(value!==null)row.append(el('meter','',{min:'0',max:String(r.max),value:String(value),'aria-label':label+' '+r.key}));item.append(row);}item.append(el('strong',r.change===null?'Unavailable':(r.change>0?'+':'')+fmt(r.change)+' marks',{'data-change':r.change===null?'unknown':r.change>0?'improved':r.change<0?'declined':'unchanged'}));visual.append(item);}detail.append(visual,el('p',data.limitation,{class:'assessment-evidence-note'}));
   const rows=[['SYNTHETIC EVIDENCE ONLY','Cycle',c.title],['Eligible','Matched','Missing or unverified'],[data.eligible,data.matched,data.missing],['Criterion','Maximum','Matched baseline','Matched follow-up','Change'],...data.criteria.map(r=>[r.key,r.max,r.baseline,r.followup,r.change]),['Limitation',data.limitation]];
   detail.append(btn('Export aggregate CSV',()=>{const encode=v=>{let x=String(v??'');if(/^[=+@-]/.test(x))x="'"+x;return '"'+x.replaceAll('"','""')+'"';};const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(encode).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'})),a=el('a','',{href:url,download:'synthetic-writing-attainment.csv'});a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));
   card.append(detail);
