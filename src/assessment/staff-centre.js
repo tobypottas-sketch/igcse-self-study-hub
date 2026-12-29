@@ -1,6 +1,5 @@
 import {loadAssessmentStyles,assessmentTransport,ASSESSMENT_CENTRE_ENABLED} from './transport.js?v=assessment-centre-v1';
-// Stage 1: live activation remains disabled. The administrator's existing
-// sandbox is the only writable assessment environment.
+// Classroom access is fail-closed against the server approval list. Sandbox remains separate.
 export function mountStaffAssessmentCentre(root,{client,profile,isCurrent=()=>true,onBack}){
  const allowed=()=>isCurrent()&&['teacher','admin'].includes(profile?.role)&&profile.active===true&&profile.must_change_password===false;
  if(!allowed())return ()=>{};
@@ -14,17 +13,23 @@ export function mountStaffAssessmentCentre(root,{client,profile,isCurrent=()=>tr
  const back=el('button','Back to Teacher Hub');back.type='button';back.onclick=()=>onBack();
  nav.append(title,back);
  const body=el('section',null,'assessment-centre assessment-teacher');
+ const liveStatus=el('div');body.append(liveStatus);
+ const disabled=()=>liveStatus.replaceChildren(el('h2','Live student assessments are disabled'),el('p','Assessment creation, scheduling, monitoring, results, templates and Educational Impact will be available for genuine classes only after administrator approval.'));
+ disabled();
  if(ASSESSMENT_CENTRE_ENABLED){
-  const live=el('button','Open classroom assessments','assessment-primary');live.type='button';body.append(live);
-  live.onclick=async()=>{if(disposed||!allowed())return;live.disabled=true;
-   try{const invoke=assessmentTransport(client);const classes=await invoke({action:'approved-classes'});
-    if(disposed||!allowed())return;
-    if(!classes.length){body.append(el('p','No approved classes assigned to this account.'));live.disabled=false;return;}
-    const {mountAssessmentTeacher}=await import('./teacher-view.js');if(disposed||!allowed())return;
-    const area=el('div');root.replaceChildren(area);cleanup=mountAssessmentTeacher(area,{invoke,classes,onBack,sandbox:false});
-   }catch{if(!disposed&&allowed()){live.disabled=false;body.append(el('p','Classroom assessments unavailable. Please try again.'));}}
-  };
- }else body.append(el('h2','Live student assessments are disabled'),el('p','Assessment creation, scheduling, monitoring, results, templates and Educational Impact will be available for genuine classes only after administrator approval.'));
+  const invoke=assessmentTransport(client);
+  // The server's approved class list is the authority; a client flag never grants access.
+  void invoke({action:'approved-classes'}).then(classes=>{
+   if(disposed||!allowed())return;
+   if(!Array.isArray(classes)||!classes.length){liveStatus.replaceChildren(el('h2','No approved classroom classes'),el('p','No approved classes are assigned to this account.'));return;}
+   const live=el('button','Open classroom assessments','assessment-primary');live.type='button';liveStatus.replaceChildren(live);
+   live.onclick=async()=>{if(disposed||!allowed())return;live.disabled=true;
+    try{const {mountAssessmentTeacher}=await import('./teacher-view.js');if(disposed||!allowed())return;
+     const area=el('div');root.replaceChildren(area);cleanup=mountAssessmentTeacher(area,{invoke,classes,onBack,sandbox:false});
+    }catch{if(!disposed&&allowed()){live.disabled=false;liveStatus.append(el('p','Classroom assessments unavailable. Please try again.'));}}
+   };
+  }).catch(()=>{});
+ }
  if(profile.role==='admin'){
   body.append(el('h2','Sandbox testing mode'),el('p','Use isolated synthetic classes and learners. Nothing in this workspace activates assessments for genuine students.'));
   const launch=el('button','Open assessment sandbox','assessment-primary');launch.type='button';
