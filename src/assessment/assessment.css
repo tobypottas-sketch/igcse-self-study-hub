@@ -1055,3 +1055,130 @@
 .assessment-teacher .impact-acceptance .impact-empty-state p{font-size:13px}
 .assessment-teacher .impact-acceptance .assessment-primary{background:#087f83;border-color:#087f83}
 .assessment-teacher .impact-acceptance .assessment-primary:hover{background:#0e5f61}
+
+/* PR #980 visual acceptance: scoped teacher surfaces, no evidence or other page changes. */
+@media screen {
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux){--ac-control:40px;background:#fff8f4;max-width:1260px;border-radius:18px;padding:18px 22px;color:#103440}
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux)>header{border-bottom:1px solid #dce6e8;padding:0 0 10px;margin-bottom:12px}
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux)>header h1{font-size:28px;font-weight:800;color:#103440}
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux)>[role=status]:empty{display:none}
+.assessment-centre.assessment-teacher :is(.assessment-dashboard-toolbar,.assessment-history-panel,.assessment-compact-builder,.assessment-report-page,.cycle-ux) button.assessment-primary{background:#087f83;border-color:#087f83;color:#fff;box-shadow:none}
+.assessment-centre.assessment-teacher :is(.assessment-dashboard-toolbar,.assessment-history-panel,.assessment-compact-builder,.assessment-report-page,.cycle-ux) button.assessment-primary:hover:not(:disabled){background:#0e5f61}
+.assessment-centre.assessment-teacher :is(.assessment-dashboard-toolbar,.assessment-history-panel,.assessment-compact-builder,.assessment-report-page,.cycle-ux) button.assessment-secondary{background:white;border-color:#dce6e8;color:#103440;box-shadow:none}
+.assessment-centre.assessment-teacher :is(.assessment-dashboard-toolbar,.assessment-history-panel,.assessment-compact-builder,.assessment-report-page,.cycle-ux) button.assessment-secondary:hover:not(:disabled){background:#edf5f6}
+.assessment-teacher .assessment-dashboard-toolbar{display:flex;align-items:end;justify-content:space-between;gap:10px;margin:0 0 10px;padding:0}
+.assessment-teacher .assessment-dashboard-toolbar .assessment-class-control{width:min(100%,290px);max-width:290px;flex:0 1 290px;margin:0;gap:4px}
+.assessment-teacher .assessment-dashboard-toolbar .assessment-class-control select{width:100%;margin:0}
+.assessment-teacher .assessment-dashboard-toolbar .assessment-dashboard-actions{margin:0}
+.assessment-teacher:has(.assessment-dashboard-toolbar) .assessment-library-tabs{background:transparent;border:0;border-bottom:1px solid #dce6e8;border-radius:0;padding:0;margin:0 0 12px;gap:5px;width:100%}
+.assessment-centre.assessment-teacher:has(.assessment-dashboard-toolbar) .assessment-library-tabs button{background:transparent;border:0;border-bottom:3px solid transparent;color:#45616e;border-radius:0;box-shadow:none;padding:8px 18px}
+.assessment-centre.assessment-teacher:has(.assessment-dashboard-toolbar) .assessment-library-tabs button[aria-pressed=true]{color:#087f83;border-bottom-color:#087f83;font-weight:800}
+.assessment-teacher .assessment-history-panel{padding:14px;background:#fff;border-color:#dce6e8;border-radius:18px;box-shadow:0 2px 8px #153b4808}
+.assessment-teacher .assessment-history-filters{display:flex;gap:8px;justify-content:flex-start;margin:0 0 10px;align-items:center}
+.assessment-centre.assessment-teacher .assessment-history-filters input[type=search]{flex:0 1 282px;width:min(282px,100%);max-width:282px;margin:0}
+.assessment-teacher .assessment-history-filters button:last-child{margin-left:auto}
+.assessment-teacher .assessment-history-list{gap:0}
+.assessment-teacher .assessment-history-list .assessment-list-row,.assessment-teacher .assessment-history-list .assessment-list-row:last-child{border:0;border-top:1px solid #dce6e8;border-radius:0;padding:10px 6px;gap:12px;min-height:62px;background:white;box-shadow:none}
+.assessment-teacher .assessment-row-detail strong{font-size:15px;font-weight:750;color:#103440}
+.assessment-teacher .assessment-row-detail small{font-size:12px;color:#45616e}
+.assessment-teacher .assessment-history-panel .assessment-empty,.assessment-teacher .cycle-ux .cycle-empty{display:grid;justify-items:center;gap:6px;text-align:center;padding:26px 12px;background:#f4f6f7;border:0;border-radius:12px;min-height:0}
+.assessment-teacher .assessment-empty h3,.assessment-teacher .assessment-empty p{margin:0}
+.assessment-teacher .assessment-empty button{margin:5px 0 0}
+.assessment-teacher .assessment-compact-builder.assessment-simple-builder{max-width:none;margin:0;padding:18px 20px;background:#fff;border:1px solid #dce6e8;border-radius:18px;box-shadow:0 2px 8px #153b4808;gap:14px}
+.assessment-teacher .assessment-compact-builder .assessment-stage-questions{grid-template-columns:minmax(0,2fr) minmax(100px,.65fr) minmax(100px,.65fr)}
+.assessment-teacher .assessment-compact-builder .assessment-unit-picker>summary,.assessment-teacher .assessment-compact-builder .assessment-advanced{background:#f4f6f7;border-color:#dce6e8;color:#103440}
+.assessment-teacher .assessment-compact-builder .assessment-wizard-footer{background:#fff;gap:12px}
+.assessment-teacher .assessment-report-page{max-width:none;gap:10px;--review-cols:124px minmax(0,1.8fr) minmax(110px,1fr) 66px}
+.assessment-teacher .assessment-report-top{padding-bottom:8px}
+.assessment-teacher .assessment-report-page .assessment-report-settings{border-color:#dce6e8;border-radius:12px;padding:4px 14px}
+.assessment-teacher .assessment-report-page .assessment-draft-settings{padding:8px 0;gap:8px}
+.assessment-teacher .assessment-report-page .assessment-evidence-controls{padding:10px 0;border-top:1px solid #dce6e8;margin:0;gap:10px}
+.assessment-teacher .assessment-report-page .assessment-moderation-panel{border-color:#dce6e8;border-radius:18px;box-shadow:0 2px 8px #153b4808}
+.assessment-teacher .assessment-report-page .assessment-moderation-heading{padding:14px 16px}
+.assessment-teacher .assessment-report-page .assessment-moderation-heading h3{font-size:19px;color:#103440}
+.assessment-teacher .assessment-review-columns{background:#f4f6f7;color:#45616e}
+.assessment-teacher .assessment-report-page .assessment-moderation-item,.assessment-teacher .assessment-report-page .assessment-moderation-item:not(:has(.assessment-item-edit[open])){padding:7px 14px;gap:12px;min-height:44px;border-color:#dce6e8}
+.assessment-teacher .assessment-report-page .assessment-moderation-item:nth-child(even){background:#fafbfa}
+.assessment-teacher .assessment-report-page .assessment-review-prompt strong{color:#103440;font-size:14px;font-weight:700}
+.assessment-teacher .assessment-report-page .assessment-moderation-kicker{font-size:11px;padding:4px 7px;background:var(--tone-soft);color:var(--tone-ink)}
+.assessment-teacher .assessment-report-page .assessment-item-edit>summary{display:flex;align-items:center;justify-content:flex-end;gap:4px;color:#087f83;padding:7px 4px}
+.assessment-teacher .assessment-report-page .assessment-item-edit>summary::before{content:none}
+.assessment-teacher .assessment-report-page .assessment-item-edit>summary::after{content:'›';font-size:18px;line-height:1}
+.assessment-teacher .assessment-report-page .assessment-item-edit[open]>summary::after{transform:rotate(90deg)}
+.assessment-teacher .cycle-ux{display:grid;gap:12px;max-width:none}
+.assessment-teacher .cycle-ux>.impact-toolbar{margin:0;padding:0}
+.assessment-teacher .cycle-ux>.impact-toolbar h2{font-size:26px;font-weight:800;line-height:1.15}
+.assessment-teacher .cycle-ux .cycle-vocabulary-create{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:18px;margin:12px 0;background:#fff;border:1px solid #dce6e8;border-radius:18px;box-shadow:0 2px 8px #153b4808}
+.assessment-teacher .cycle-ux .cycle-vocabulary-create[hidden]{display:none!important}
+.assessment-teacher .cycle-registration-head h3{font-size:20px;margin:0 0 3px}
+.assessment-teacher .cycle-registration-head p,.assessment-teacher .cycle-stage p,.assessment-teacher .cycle-window p{color:#45616e;font-size:13px;margin:0}
+.assessment-teacher .cycle-stage-track{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;position:relative}
+.assessment-teacher .cycle-stage{--stage:#177eb0;--stage-soft:#e2f2ff;--stage-ink:#174861;display:grid;gap:9px;min-width:0;border-top:3px solid var(--stage);border-radius:10px;padding:13px;background:#f4f6f7;position:relative}
+.assessment-teacher .cycle-stage[data-stage=followup]{--stage:#087f83;--stage-soft:#def3e8;--stage-ink:#17603f}
+.assessment-teacher .cycle-stage[data-stage=delayed]{--stage:#6556c9;--stage-soft:#f2efff;--stage-ink:#5141a3}
+.assessment-teacher .cycle-stage[data-selected=true]{background:var(--stage-soft)}
+.assessment-teacher .cycle-stage:not(:last-child)::after{content:'›';position:absolute;right:-13px;top:34px;font-size:22px;color:#45616e;font-weight:800;line-height:1;z-index:1}
+.assessment-teacher .cycle-stage-head{display:flex;gap:9px;align-items:center}
+.assessment-teacher .cycle-stage-mark{width:12px;height:12px;border:2px solid var(--stage);background:white;border-radius:50%;flex:none}
+.assessment-teacher .cycle-stage[data-selected=true] .cycle-stage-mark{background:var(--stage);box-shadow:inset 0 0 0 2px white}
+.assessment-teacher .cycle-stage h4{font-size:16px;font-weight:750;color:var(--stage-ink);margin:0}
+.assessment-teacher .cycle-stage .cycle-draft{display:block;grid-column:auto!important;width:100%;max-width:none}
+.assessment-teacher .cycle-stage select{width:100%;min-width:0;max-width:none}
+.assessment-teacher .cycle-stage .cycle-draft-meta{font-weight:650;font-size:12px;color:var(--stage-ink)}
+.assessment-teacher .cycle-setup{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(230px,1fr);gap:18px;border-top:1px solid #dce6e8;padding-top:14px}
+.assessment-teacher .cycle-notes{display:grid;gap:9px;min-width:0}
+.assessment-teacher .cycle-notes h4{font-size:16px;margin:0;color:#103440}
+.assessment-teacher .cycle-ux .cycle-notes label{width:100%;max-width:none;gap:4px}
+.assessment-teacher .cycle-window{min-width:0;border:0;margin:0;background:#f4f6f7;padding:12px;border-radius:10px;align-self:start}
+.assessment-teacher .cycle-window legend{float:left;width:100%;font-size:16px;font-weight:750;color:#103440;margin:0 0 4px;padding:0}
+.assessment-teacher .cycle-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:end;margin-top:12px}
+.assessment-teacher .cycle-range label{display:grid;width:100%;max-width:none;font-size:12px}
+.assessment-teacher .cycle-range input[type=number]{width:100%;max-width:none}
+.assessment-teacher .cycle-range>span{padding-bottom:11px;color:#45616e}
+.assessment-teacher .cycle-ux .cycle-vocabulary-create .cycle-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid #dce6e8;padding-top:12px;justify-content:flex-end}
+.assessment-teacher .cycle-readiness{flex:1 1 240px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#83550b}
+.assessment-teacher .cycle-readiness p{margin:0;font-size:13px;font-weight:650}
+.assessment-teacher .cycle-readiness[data-complete=true]{color:#17603f}
+.assessment-teacher .cycle-results .cycle-empty{background:white}
+@media(max-width:800px){
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux){padding:14px}
+.assessment-teacher .assessment-compact-builder .assessment-stage-questions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.assessment-teacher .cycle-setup{grid-template-columns:1fr}
+.assessment-teacher .assessment-report-page{--review-cols:102px minmax(0,1.3fr) minmax(80px,1fr) 47px}
+}
+@media(max-width:520px){
+.assessment-teacher:has(.assessment-dashboard-toolbar,.assessment-compact-builder,.assessment-report-page,.cycle-ux){padding:9px}
+.assessment-teacher .assessment-dashboard-toolbar .assessment-class-control{flex:1;min-width:0}
+.assessment-teacher:has(.assessment-dashboard-toolbar) .assessment-library-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.assessment-centre.assessment-teacher:has(.assessment-dashboard-toolbar) .assessment-library-tabs button{padding:8px 4px}
+.assessment-teacher .assessment-history-panel{padding:9px}
+.assessment-centre.assessment-teacher .assessment-history-filters input[type=search]{flex:1 1 130px;min-width:0}
+.assessment-teacher .assessment-history-list .assessment-list-row{gap:6px;padding:9px 2px}
+.assessment-teacher .assessment-compact-builder.assessment-simple-builder{padding:12px}
+.assessment-teacher .assessment-report-page .assessment-moderation-item,.assessment-teacher .assessment-report-page .assessment-moderation-item:not(:has(.assessment-item-edit[open])){padding:8px;gap:6px}
+.assessment-teacher .cycle-ux .cycle-vocabulary-create{padding:12px;gap:12px}
+.assessment-teacher .cycle-stage-track{grid-template-columns:1fr;gap:10px}
+.assessment-teacher .cycle-stage:not(:last-child)::after{content:none}
+.assessment-teacher .cycle-stage{padding:10px;gap:5px}
+.assessment-teacher .cycle-actions .cycle-readiness{flex-basis:100%}
+.assessment-teacher .cycle-actions>button{flex:1}
+}
+}
+
+.assessment-teacher .cycle-ux section:has(>.cycle-vocabulary-create:not([hidden]))>.cycle-results>.cycle-empty{display:none}
+
+@media screen {
+.assessment-teacher .assessment-compact-builder.assessment-simple-builder{max-width:1040px;margin-inline:auto}
+.assessment-centre.assessment-teacher .assessment-compact-builder .assessment-type-options button[data-tone=spelling]:not([aria-pressed=true]){background:#eef8f2;color:#17603f;border-color:#c8e2d3}
+.assessment-centre.assessment-teacher .assessment-compact-builder .assessment-type-options button[data-tone=meaning]:not([aria-pressed=true]){background:#ecf8f8;color:#087f83;border-color:#c4e3e4}
+.assessment-centre.assessment-teacher .assessment-compact-builder .assessment-type-options button[data-tone=context]:not([aria-pressed=true]){background:#eff5ff;color:#2763a0;border-color:#ccd9ee}
+.assessment-centre.assessment-teacher .assessment-compact-builder .assessment-type-options button[data-tone=mixed]:not([aria-pressed=true]){background:#f2efff;color:#6556c9;border-color:#ded7f9}
+.assessment-teacher .cycle-ux section:has(>.cycle-vocabulary-create:not([hidden]))>.impact-toolbar{display:none}
+}
+@media screen and (min-width:521px) and (max-width:800px){
+.assessment-teacher .cycle-stage-track{grid-template-columns:minmax(0,1fr);gap:8px}
+.assessment-teacher .cycle-stage{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:4px 12px;padding:10px 12px}
+.assessment-teacher .cycle-stage-head{grid-row:1/3}
+.assessment-teacher .cycle-stage .cycle-draft-meta{grid-column:2}
+.assessment-teacher .cycle-stage:not(:last-child)::after{content:none}
+}
