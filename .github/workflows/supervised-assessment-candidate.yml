@@ -11,6 +11,8 @@ on:
       - 'docs/vocabulary/supervised-assessment-persistence-candidate.sql'
       - 'docs/vocabulary/supervised-assessment-lifecycle-extension.sql'
       - 'docs/vocabulary/supervised-assessment-moderated-cycle-candidate.sql'
+      - 'docs/vocabulary/genuine-*-candidate.sql'
+      - 'scripts/test-genuine-moderated-vocabulary-db.mjs'
       - '.github/workflows/supervised-assessment-candidate.yml'
 permissions:
   contents: read
@@ -43,6 +45,8 @@ jobs:
           node-version: '22'
       - run: node --test tests/supervised-assessment-*.test.js
       - run: psql -X -v ON_ERROR_STOP=1 -f tests/db/supervised-assessment-candidate.scenario.sql
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite@0.5.13
+      - run: node scripts/test-genuine-moderated-vocabulary-db.mjs
 
   assessment-client-browser:
     runs-on: ubuntu-24.04

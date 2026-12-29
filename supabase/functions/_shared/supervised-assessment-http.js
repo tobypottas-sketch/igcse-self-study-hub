@@ -74,6 +74,10 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
        (body.payload!=null&&(typeof body.payload!=='object'||Array.isArray(body.payload))))break;
      if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      rpc='writing_sandbox';Object.assign(args,{p_class:body.classId,p_operation:body.operation,p_cycle:body.cycleId??null,p_learner:body.learnerId??null,p_phase:body.phase??null,p_payload:body.payload??{}});break;
+    case 'approved-classes':
+     if(sandboxOnly)return reply(403,{error:'ACCESS_DENIED'});
+     if(!keys(body,['action']))break;
+     rpc='approved_classes';break;
     case 'sandbox-classes':
      if(!keys(body,['action']))break;
      rpc='sandbox_classes';break;
@@ -99,11 +103,11 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
        new Set([body.baselineId,body.followupId,body.delayedId]).size!==3||
        [body.practicePlan,body.moderationNote].some(v=>typeof v!=='string'||!v.trim()||v.length>1000)||
        !Number.isInteger(body.minDays)||!Number.isInteger(body.maxDays)||body.minDays<1||body.maxDays<body.minDays||body.maxDays>365)break;
-     if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
+     if(sandboxOnly&&!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      rpc='create_cycle';Object.assign(args,{p_class:body.classId,p_baseline:body.baselineId,p_followup:body.followupId,p_delayed:body.delayedId,p_plan:body.practicePlan,p_moderation:body.moderationNote,p_min:body.minDays,p_max:body.maxDays});break;
     case 'cycles': case 'cycle-report': case 'review-intervention-followup':
      if(!keys(body,body.action==='cycles'?['action','classId']:['action','classId','cycleId'])||!uuid(body.classId)||(body.action!=='cycles'&&!uuid(body.cycleId)))break;
-     if(!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
+     if(sandboxOnly&&!await sandboxClass(body.classId))return reply(403,{error:'ACCESS_DENIED'});
      rpc=body.action==='cycles'?'cycles':'cycle_report';args.p_class=body.classId;if(rpc==='cycle_report')args.p_cycle=body.cycleId;break;
     case 'impact':
      if(!keys(body,['action','classId','start','end'])||!uuid(body.classId)||[body.start,body.end].some(v=>v!=null&&(typeof v!=='string'||!Number.isFinite(Date.parse(v))))||(body.start&&body.end&&Date.parse(body.start)>=Date.parse(body.end)))break;
@@ -170,10 +174,21 @@ export function createAssessmentHandler({enabled=false,sandboxOnly=false,authCli
     if(reviewRequested&&proposal.status!=='teacher_review_required')return reply(409,{error:'INSUFFICIENT_COMPARABLE_EVIDENCE'});
     const review=await adminClient.rpc('assessment_candidate_intervention_review',{...args,p_proposal:reviewRequested?proposal:null});
     if(review.error)return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});
-    return reply(200,{synthetic:true,...summarizeModeratedCycle(result.data),interventionFollowUp:review.data?.proposal??proposal,interventionReview:review.data??null});
+    return reply(200,{synthetic:result.data.synthetic!==false,...summarizeModeratedCycle(result.data),interventionFollowUp:review.data?.proposal??proposal,interventionReview:review.data??null});
    }
    if(rpc==='sandbox_impact')return reply(200,{synthetic:true,...summarizeSupervisedImpact(result.data)});
-   if(rpc==='impact')return reply(200,{...summarizeSupervisedImpact(result.data),labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});
+   if(rpc==='impact'){
+    const report=summarizeSupervisedImpact(result.data);
+    for(const cycle of result.data.moderation??[]){
+     const ids=new Set([cycle.baselineId,cycle.followupId,cycle.delayedId]);
+     const forms=result.data.forms.filter(f=>ids.has(f.id)).map(f=>({...f,cycleId:cycle.id,condition:cycle.condition,scoringVersion:cycle.scoringVersion}));
+     const verified=summarizeModeratedCycle({cycle,cohort:result.data.cohort,forms,attempts:result.data.attempts.filter(a=>ids.has(a.formId))});
+     for(const comparison of [verified.comparison,verified.delayedComparison].filter(Boolean)){
+      report.comparisons=report.comparisons.filter(x=>x.baselineId!==comparison.baselineId||x.followupId!==comparison.followupId);
+      report.comparisons.push(comparison);
+     }
+    }
+    return reply(200,{...report,labels:result.data.forms.map(({id,title,phase,openedAt})=>({id,title,phase,openedAt})),studentSeries:result.data.studentLabels.map(s=>({name:s.name,id:s.id,results:result.data.attempts.filter(a=>a.studentId===s.id).map(a=>({formId:a.formId,status:a.status,score:a.score,total:a.total}))}))});}
    return reply(200,result.data);
   }catch{return reply(503,{error:'ASSESSMENT_UNAVAILABLE'});}
  };
