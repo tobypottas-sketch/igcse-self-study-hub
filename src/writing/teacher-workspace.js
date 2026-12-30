@@ -7,7 +7,7 @@ import { WRITING_APPS } from './submissions.js';
 export function renderExamTask(task, appKey) {
   const original=String(task??'');
   const text=original.trim();
-  const match=text.match(/^([\s\S]+?[.!?])\s+(Write (?:an? )?(?:email|review|essay)\b[\s\S]*?[.!?])\s+(In your (?:email|review|essay) you (?:must|should):)\s*([\s\S]+?)\s+(Write (?:about |between )?\d+\s+(?:to|and|–|-)\s*\d+\s+words\.)([\s\S]*)$/i);
+  const match=text.match(/^([\s\S]+?[.!?])\s+(Write (?:an? )?(?:email|review|essay)\b[\s\S]*?[.!?])\s+(In your (?:email|review|essay),? you (?:must|should):)\s*([\s\S]+?)\s+(Write (?:about |between )?\d+\s+(?:to|and|–|-)\s*\d+\s+words\.)([\s\S]*)$/i);
   if(!match)return '<div class="wa-original-task">'+e(original)+'</div>';
   const [,context,instruction,intro,body,limit,tail]=match;
   const points=body.split(/\s*;\s*|\n\s*[•-]\s*/).map(p=>p.replace(/^[•-]\s*/,'').trim()).filter(Boolean);
