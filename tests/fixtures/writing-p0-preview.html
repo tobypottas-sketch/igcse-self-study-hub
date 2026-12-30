@@ -2,6 +2,7 @@
 import { createWritingSandbox,mountWritingWorkflowSandbox } from '../../src/admin/writing-workflow-sandbox.js';
 import { openWritingActivity } from '../../src/writing/teacher-report.js';
 import { mountStudentFeedback } from '../../src/assessor/student-feedback.js';
+import { mountWritingSubmission } from '../../src/writing/submissions.js';
 import { FeedbackError } from '../../src/assessor/student-client.js?v=review-score-notes-v1';
 const root=document.querySelector('#app'),fixture=createWritingSandbox();
 const mode=new URLSearchParams(location.search).get('mode');
@@ -9,5 +10,25 @@ if(mode==='before'){const {openWritingActivity:before}=await import('../../src/w
 else if(mode==='direct')await openWritingActivity(root,fixture.client,{context:fixture.context,syntheticAssessment:fixture.assessment,onBack:()=>{root.textContent='Back to Student Progress';}});
 else if(mode==='ai-test'){
  let calls=0;const state=mountStudentFeedback(root,{app:'email',getTask:()=>fixture.submissions[0].task,getResponse:()=>fixture.submissions[0].response,getClient:()=>null,request:async()=>{calls++;document.body.dataset.calls=calls;if(calls===1)throw new FeedbackError('Wait','rate_too_soon',2);return {partial:false,strengths:[],improvements:[],nextStep:'Add detail.'};}});window.clearFeedback=()=>state.clear();
+ }else if(mode==='formative'){
+ // Synthetic PostgREST-shaped transport: real adapter, session-scoped fake storage.
+ const key='p0-formative-fixture';let learner=null;
+ const client={from(table){
+  if(table!=='writing_formative_feedback')return fixture.client.from(table);
+  let filter={},operation='get',payload;
+  const storage=()=>JSON.parse(sessionStorage.getItem(key)||'{}');
+  const result=()=>{const db=storage(),id=filter.submission_id??payload?.submission_id,old=db[id];
+   if(operation==='get')return {data:old??null,error:null};
+   if(learner||(!old&&operation==='update')||(old&&operation==='insert')||(old&&(old.released||old.revision!==filter.revision)))return {data:null,error:{message:'Conflict'}};
+   const row={...old,...payload,submission_id:id,revision:(old?.revision??0)+1,released:payload.released??false};row.total=row.content+row.language;db[id]=row;sessionStorage.setItem(key,JSON.stringify(db));return {data:row,error:null};
+  };
+  const q={select(){return q},eq(k,v){filter[k]=v;return q},order(){return q},insert(v){operation='insert';payload=v;return q},update(v){operation='update';payload=v;return q},maybeSingle:async()=>result(),single:async()=>result(),range:async()=>({data:Object.values(storage()).filter(a=>a.released&&fixture.submissions.some(s=>s.id===a.submission_id&&s.student_id===learner&&s.app_key===filter['student_writing_submissions.app_key'])).map(a=>({...a,student_writing_submissions:fixture.submissions.find(s=>s.id===a.submission_id)})),error:null})};return q;
+ }};
+ const menu=()=>{root.innerHTML='<section class="shell wa-page wa-classroom"><div class="wa-panel"><h1>Formative feedback integration fixture</h1><button data-teacher>Teacher</button><button data-own>Student</button><button data-other>Other student</button><button data-reset>Reset synthetic feedback</button></div><div data-host></div></section>';
+ root.querySelector('[data-reset]').onclick=()=>sessionStorage.removeItem(key);
+ root.querySelector('[data-teacher]').onclick=()=>{learner=null;void openWritingActivity(root,client,{context:fixture.context,onBack:menu});};
+ const student=id=>{learner=id;root.querySelector('[data-host]').replaceChildren();mountWritingSubmission(root.querySelector('[data-host]'),{client,appKey:'email_writing',getTask:()=>fixture.submissions[0].task,getResponse:()=>fixture.submissions[0].response});};
+ root.querySelector('[data-own]').onclick=()=>student(fixture.students[0].id);root.querySelector('[data-other]').onclick=()=>student(fixture.students[1].id);
+ };menu();
 }else mountWritingWorkflowSandbox(root,{onBack:()=>{root.textContent='Back to sandbox';}});
 </script></html>

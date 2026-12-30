@@ -111,7 +111,7 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 const assessmentAndReviewOffStartup = [
   'src/assessor/email-feedback.js', 'src/assessor/essay-feedback.js', 'src/assessor/review-feedback.js',
   'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js',
-  'src/writing/teacher-workspace.js', 'src/admin/writing-workflow-sandbox.js', 'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
+  'src/writing/teacher-workspace.js', 'src/writing/formative-feedback.js', 'src/admin/writing-workflow-sandbox.js', 'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   // These are reached only from the lazy assessment/homework workspace or standalone studio entry.

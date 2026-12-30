@@ -49,9 +49,10 @@ export async function openWritingActivity(root,client,{onBack,initialId=null,can
     async function read(row,id){
       const submission=row.submissions.find(s=>s.id===id);if(!submission)return;
       const token=generation;const {openTeacherWorkspace}=await import('./teacher-workspace.js');
+      const assessment=syntheticAssessment?null:(await import('./formative-feedback.js')).createFormativeAssessment(client);
       if(token!==generation||!page.isConnected)return;
       results.hidden=true;filterPanel.hidden=true;page.querySelector('.wa-hero').hidden=true;workspace.hidden=false;
-      openTeacherWorkspace(workspace,{row,submission,className:classes.find(c=>c.id===row.classId)?.class_name??'',syntheticAssessment,onBack:()=>{workspace.hidden=true;workspace.replaceChildren();results.hidden=false;filterPanel.hidden=false;page.querySelector('.wa-hero').hidden=false;results.querySelector('[data-submission-id="'+CSS.escape(id)+'"]')?.focus();},onSelect:next=>read(row,next)});
+      void openTeacherWorkspace(workspace,{row,submission,assessment,className:classes.find(c=>c.id===row.classId)?.class_name??'',syntheticAssessment,onBack:()=>{workspace.hidden=true;workspace.replaceChildren();results.hidden=false;filterPanel.hidden=false;page.querySelector('.wa-hero').hidden=false;results.querySelector('[data-submission-id="'+CSS.escape(id)+'"]')?.focus();},onSelect:next=>read(row,next)});
     }
     function render(){
       const f=filters(),rows=buildWritingRows(roster,entries,f).filter(row=>!selectedStudent||row.studentId===selectedStudent);
