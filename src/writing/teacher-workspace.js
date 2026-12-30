@@ -88,12 +88,12 @@ export async function openTeacherWorkspace(host,{row,submission,className,onBack
   }catch{if(stillCurrent())status.textContent='Could not load assessment. Reopen this submission to retry. No changes saved.';return;}
   const save=async(release)=>{
     if(busy||saved?.released)return;
-    busy=true;clearTimeout(timer);lock(true);renderer.setEditable(false);
+    const valueAtClick=read();busy=true;clearTimeout(timer);lock(true);renderer.setEditable(false);
     try{
       if(inflight)await inflight;
       if(release&&(!saved||dirty||annotationDirty))throw new Error('Save the draft before releasing feedback.');
-      if(!release&&annotationDirty){await flushAnnotations();if(annotationDirty)throw new Error('Annotations not saved. Try again.');if(!dirty&&!markValid(read().content,6))return;}
-      const value=validateFormativeAssessment(read());
+      if(!release&&annotationDirty){await flushAnnotations();if(annotationDirty)throw new Error('Annotations not saved. Try again.');if(!dirty&&!markValid(valueAtClick.content,6))return;}
+      const value=validateFormativeAssessment(valueAtClick);
       if(release&&!syntheticAssessment&&!win.confirm('Release this saved feedback to the student? Released feedback cannot be edited.'))return;
       const result=await adapter.save(submission.id,{...value,annotations:renderer.get(),released:release},saved);
       if(!stillCurrent())return;

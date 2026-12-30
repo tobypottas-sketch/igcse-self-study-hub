@@ -25,14 +25,14 @@ const CSS=`
 .wa-annotation-controls button:first-child{min-width:120px;white-space:nowrap}
 .wa-annotation-controls button:disabled,.wa-annotation-pop button:disabled{opacity:.45;cursor:default}
 .wa-annotation-controls button:focus-visible,.wa-annotation-pop button:focus-visible,.wa-code-label:focus-visible{outline:3px solid #2e73d6;outline-offset:2px}
-.wa-annotation-paper{position:relative;isolation:isolate;padding:25px 0 0;min-width:0}
-.wa-annotation-text{position:relative;z-index:1;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/3.45 system-ui;color:#103440;user-select:text;cursor:text}
+.wa-annotation-paper{position:relative;isolation:isolate;padding:10px 0 0;min-width:0}
+.wa-annotation-text{position:relative;z-index:1;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/2.65 system-ui;color:#103440;user-select:text;cursor:text}
 .wa-annotation-layer{position:absolute;inset:0;pointer-events:none;z-index:0}
 .wa-annotation-labels{position:absolute;inset:0;pointer-events:none;z-index:2}
 .wa-annotation-highlight{position:absolute;border-radius:3px;background:#ffec9b;pointer-events:none}
 .wa-annotation-highlight.red{background:#ffd6d2}
 .wa-annotation-highlight.insertion{border-radius:1px;min-width:2px}
-.wa-code-label{position:absolute;pointer-events:auto;color:#8b3d35;font:800 11px/12px system-ui;background:#fff9f5;border:0;padding:0 2px;border-radius:2px;white-space:nowrap;cursor:pointer;box-shadow:none;min-width:0}
+.wa-code-label{position:absolute;pointer-events:auto;color:#8b3d35;font:800 11px/11px system-ui;background:#fff9f5;border:0;padding:0 2px;border-radius:2px;white-space:nowrap;cursor:pointer;box-shadow:none;min-width:0}
 .wa-code-label.yellow{color:#83550b;background:#fff8df}
 .wa-code-leader{position:absolute;width:1px;background:#8b3d35;opacity:.48;transform-origin:top left;pointer-events:none}
 .wa-annotation-pop{position:fixed;z-index:20000;width:max-content;max-width:min(360px,calc(100vw - 16px));box-sizing:border-box;background:white;color:#103440;border:1px solid #dce6e8;border-radius:12px;box-shadow:0 8px 28px #153b4826;padding:9px;font:500 13px/1.45 system-ui}
@@ -90,11 +90,11 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
    let line=lines.find(l=>Math.abs(l.y-y)<2);if(!line){line={y,items:[]};lines.push(line);}
    line.items.push({label,x,w:Math.max(6,label.getBoundingClientRect().width),a});
   }
-  // Pack into three fixed above-text lanes. Reserve intervals, not text width.
+  // Pack into two fixed above-text lanes. Reserve intervals, not text width.
   // If a lane is full place a label in the nearest available horizontal gap;
   // a short leader retains its association. No label ever enters text flow.
   for(const line of lines){
-   const lanes=[[],[],[]];
+   const lanes=[[],[]];
    for(const item of line.items.sort((a,b)=>a.x-b.x||a.a.start-b.a.start)){
     let best=null;
     for(let lane=0;lane<lanes.length;lane++){
@@ -109,9 +109,9 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
      for(let lane=0;lane<lanes.length&&!best;lane++){let x=0;for(const [s,e] of [...lanes[lane].sort((a,b)=>a[0]-b[0]),[width,width]]){if(s-x>=item.w){best={px:x,lane};break;}x=e+2;}}
     }
     if(!best){item.label.dataset.unplaced='true';item.label.hidden=true;continue;}
-    lanes[best.lane].push([best.px,best.px+item.w]);const top=line.y-13-best.lane*12;
+    lanes[best.lane].push([best.px,best.px+item.w]);const top=line.y-12-best.lane*11;
     Object.assign(item.label.style,{left:best.px+'px',top:top+'px'});
-    if(best.lane||Math.abs(best.px-item.x)>3){const leader=doc.createElement('span');leader.className='wa-code-leader';const dx=item.x-best.px,dy=line.y-(top+12);Object.assign(leader.style,{left:best.px+'px',top:(top+12)+'px',height:Math.hypot(dx,dy)+'px',transform:'rotate('+(-Math.atan2(dx,dy))+'rad)'});labels.prepend(leader);}
+    if(best.lane||Math.abs(best.px-item.x)>3){const leader=doc.createElement('span');leader.className='wa-code-leader';const dx=item.x-best.px,dy=line.y-(top+11);Object.assign(leader.style,{left:best.px+'px',top:(top+11)+'px',height:Math.hypot(dx,dy)+'px',transform:'rotate('+(-Math.atan2(dx,dy))+'rad)'});labels.prepend(leader);}
    }
   }
  }
@@ -124,7 +124,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
   const a=current.find(x=>x.id===active),anchor=a??selection;if(!anchor)return;pop.replaceChildren();pop.hidden=false;
   if(editing){const row=doc.createElement('div');row.className='wa-annotation-pop-row';
    for(const color of ['yellow','red'])row.append(button(doc,color==='yellow'?'Yellow':'Red',()=>apply({color}),{class:'wa-highlight-'+color,'aria-pressed':String(a?.color===color)}));
-   row.append(button(doc,'Comment',()=>{commentOpen=!commentOpen;toolbar();},{'aria-label':'Annotation comment'}));
+   row.append(button(doc,'💬',()=>{commentOpen=!commentOpen;toolbar();},{'aria-label':'Annotation comment'}));
    if(a)row.append(button(doc,'Remove',()=>{change(current.filter(x=>x.id!==a.id));close();},{class:'wa-remove'}));
    row.append(button(doc,'×',close,{'aria-label':'Dismiss annotation toolbar'}));pop.append(row);
    const codes=doc.createElement('div');codes.className='wa-annotation-pop-row';
@@ -137,7 +137,19 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  function openSelection(){if(!editing||hidden)return;const s=win.getSelection();if(!s?.rangeCount)return;const r=s.getRangeAt(0);if(r.startContainer!==node||r.endContainer!==node)return;const start=codePointOffset(text,r.startOffset),end=codePointOffset(text,r.endOffset);selection={start,end};active=null;commentOpen=false;toolbar();}
  function pointerup(event){if(hidden)return;const s=win.getSelection();if(s&&!s.isCollapsed){openSelection();return;}const hit=hits.find(({r})=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top&&event.clientY<=r.bottom);if(hit){active=hit.a.id;selection=null;commentOpen=false;toolbar();}else if(editing)openSelection();}
  const abort=new AbortController(),signal=abort.signal;
- original.addEventListener('pointerup',pointerup,{signal});original.addEventListener('keyup',event=>{if(event.key==='Shift'||event.shiftKey)openSelection();},{signal});
+ original.addEventListener('pointerup',pointerup,{signal});original.setAttribute('aria-label','Original writing. Use arrow keys to move a caret, Shift plus arrow keys to select, and Enter to annotate.');
+ original.addEventListener('keydown',event=>{
+  if(!editing||hidden)return;
+  const s=win.getSelection();
+  if(event.key==='Enter'){event.preventDefault();openSelection();return;}
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const base=s?.anchorNode===node?codePointOffset(text,s.anchorOffset):0;
+  const focus=s?.focusNode===node?codePointOffset(text,s.focusOffset):base;
+  const next=event.key==='Home'?0:event.key==='End'?chars(text).length:Math.max(0,Math.min(chars(text).length,focus+(event.key==='ArrowLeft'?-1:1)));
+  s.setBaseAndExtent(node,utf16Offset(text,event.shiftKey?base:next),node,utf16Offset(text,next));
+  if(event.shiftKey)openSelection();else close();
+ },{signal});
  pop.addEventListener('pointerdown',event=>{if(event.target.closest('button'))event.preventDefault();},{signal});
  controls.addEventListener('pointerdown',event=>{if(event.target===selectButton)event.preventDefault();},{signal});
  doc.addEventListener('pointerdown',event=>{if(!pop.contains(event.target)&&!paper.contains(event.target)&&!controls.contains(event.target))close();},{signal});

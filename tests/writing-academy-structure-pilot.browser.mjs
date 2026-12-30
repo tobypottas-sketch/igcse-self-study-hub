@@ -171,7 +171,7 @@ try {
   assert.equal(original.length,1);
   const marker=await device(teacher,teacherPath);
   await marker.page.locator('[data-submission-id]').first().click();
-  await marker.page.locator('.wa-annotation-text').waitFor();
+  await marker.page.getByRole('button',{name:'Annotate selection or insertion point'}).waitFor();
   await marker.page.evaluate(()=>{const node=document.querySelector('.wa-annotation-text').firstChild,r=new Range();r.setStart(node,0);r.setEnd(node,2);getSelection().removeAllRanges();getSelection().addRange(r);document.querySelector('.wa-annotation-text').dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));});
   await marker.page.getByRole('button',{name:'Red',exact:true}).click();
   await marker.page.getByRole('button',{name:'Cap — Capitalisation'}).click();

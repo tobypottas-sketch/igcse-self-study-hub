@@ -25,6 +25,28 @@ try{
  await page.getByRole('button',{name:'WM — Word Missing'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('textbox',{name:'Short teacher comment'}).fill('What word is missing?');await shot('04-comment-editor');await page.getByRole('button',{name:'Save comment'}).click();
  await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();await page.getByText('Annotations saved. Private draft.').waitFor();assert.equal((await page.evaluate(()=>fixture.draft())).annotations[0].comment,'What word is missing?');await page.evaluate(()=>scrollTo(0,0));assert.deepEqual(await positions(),before);
  await page.reload();await page.locator('.wa-code-label').waitFor();await page.locator('.wa-code-label').click();await page.getByRole('button',{name:'Gr — Grammar'}).click();await page.getByRole('button',{name:'No code'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('button',{name:'Remove comment'}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Undo',exact:true}).click();await page.getByText('Annotations saved. Private draft.').waitFor();
+ // Exercise all ten codes, exact character and punctuation anchors, and a failed save.
+ const codes=['WW','Sp','T','Gr','WM','WO','P','Cap','//','/'];
+ const meanings=['Wrong Word','Spelling','Tense','Grammar','Word Missing','Word Order','Punctuation','Capitalisation','New Paragraph','New Sentence'];
+ for(let i=0;i<codes.length;i++){
+   const pos=await page.evaluate(i=>fixture.text.indexOf('On saturday')+i,i);
+   await select(pos,pos+1);await page.getByRole('button',{name:'Yellow',exact:true}).click();
+   await page.getByRole('button',{name:codes[i]+' — '+meanings[i],exact:true}).click();
+   await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
+ }
+ await page.getByText('Annotations saved. Private draft.').waitFor();
+ assert.equal((await page.evaluate(()=>fixture.draft())).annotations.filter(a=>a.code).length,10);
+ // Selection over a paragraph break and an insertion anchor.
+ const [a,b]=await page.evaluate(()=>[fixture.text.indexOf('picture of'),fixture.text.indexOf('My favourite')]);
+ await select(a,b);await page.getByRole('button',{name:'Red',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
+ await page.getByText('Annotations saved. Private draft.').waitFor();
+ await page.evaluate(()=>window.failSave=true);
+ const pos=await page.evaluate(()=>fixture.text.indexOf('Last week'));
+ await select(pos,pos);await page.getByRole('button',{name:'Red',exact:true}).click();await page.getByRole('button',{name:'WM — Word Missing',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
+ await page.getByText('Annotations not saved. Use Save draft to retry.').waitFor();
+ await page.evaluate(()=>window.failSave=false);await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Annotations saved. Private draft.').waitFor();
+ assert.ok((await page.evaluate(()=>fixture.draft())).annotations.some(a=>a.start===a.end&&a.code==='WM'));
+ 
  await load('light');await shot('05-light');await verify();
  await load('dense');await page.locator('.wa-code-label').nth(28).waitFor();assert.equal((await verify()).count,29);await shot('06-dense');
  await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('07-multiline-adjacent');

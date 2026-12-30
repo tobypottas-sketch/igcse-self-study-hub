@@ -45,6 +45,7 @@ jobs:
           node --test tests/p0-writing.test.mjs
           node tests/p0-browser.mjs
       - name: Digital marking annotation browser acceptance
+        if: always()
         run: node tests/writing-annotations.browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
