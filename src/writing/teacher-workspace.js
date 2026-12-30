@@ -82,6 +82,7 @@ export async function openTeacherWorkspace(host,{row,submission,className,onBack
   try{
     const initial=await adapter.get(submission.id);
     if(!stillCurrent())return;
+    lock(false);
     if(initial){for(const [k,v] of Object.entries(initial)){const input=form.elements.namedItem(k);if(input&&v!==null&&v!==undefined)input.value=v;}saved=initial;renderer.set(initial.annotations??[]);statusMark(initial.released?'Released':'Draft');update();}
     lock(Boolean(saved?.released));renderer.setEditable(!saved?.released);
     if(saved?.released)status.textContent='Feedback released. This assessment is read-only.';

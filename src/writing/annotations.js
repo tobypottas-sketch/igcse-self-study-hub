@@ -119,7 +119,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  function close(){pop.hidden=true;active=null;selection=null;commentOpen=false;}
  function change(next){try{next=validateAnnotations(next,text);}catch(err){const p=doc.createElement('p');p.setAttribute('role','alert');p.textContent=err.message;pop.append(p);return false;}undo.push(get());if(undo.length>50)undo.shift();current=next;onChange(get());draw();return true;}
  function apply(patch){if(!editing)return;let a=current.find(x=>x.id===active);if(!a){if(!selection)return;a=annotationFor(text,selection.start,selection.end,patch.color??'yellow');}
-  const next={...a,...patch};if(change([...current.filter(x=>x.id!==a.id),next])){active=next.id;selection=null;toolbar();}}
+  const next={...a,...patch};if(change([...current.filter(x=>x.id!==a.id),next])){active=next.id;selection=null;win.getSelection()?.removeAllRanges();toolbar();}}
  function toolbar(){
   const a=current.find(x=>x.id===active),anchor=a??selection;if(!anchor)return;pop.replaceChildren();pop.hidden=false;
   if(editing){const row=doc.createElement('div');row.className='wa-annotation-pop-row';
@@ -135,7 +135,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
   const r=rects(anchor)[0];position(r); 
  }
  function openSelection(){if(!editing||hidden)return;const s=win.getSelection();if(!s?.rangeCount)return;const r=s.getRangeAt(0);if(r.startContainer!==node||r.endContainer!==node)return;const start=codePointOffset(text,r.startOffset),end=codePointOffset(text,r.endOffset);selection={start,end};active=null;commentOpen=false;toolbar();}
- function pointerup(event){if(hidden)return;const s=win.getSelection();if(s&&!s.isCollapsed){openSelection();return;}const hit=hits.find(({r})=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top&&event.clientY<=r.bottom);if(hit){active=hit.a.id;selection=null;commentOpen=false;toolbar();}else if(editing)openSelection();}
+ function pointerup(event){if(hidden)return;const s=win.getSelection();if(s&&!s.isCollapsed){openSelection();return;}const hit=current.flatMap(a=>rects(a).map(r=>({a,r}))).find(({r})=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top&&event.clientY<=r.bottom);if(hit){active=hit.a.id;selection=null;commentOpen=false;toolbar();}else if(editing)openSelection();}
  const abort=new AbortController(),signal=abort.signal;
  original.addEventListener('pointerup',pointerup,{signal});original.setAttribute('aria-label','Original writing. Use arrow keys to move a caret, Shift plus arrow keys to select, and Enter to annotate.');
  original.addEventListener('keydown',event=>{
@@ -153,7 +153,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  pop.addEventListener('pointerdown',event=>{if(event.target.closest('button'))event.preventDefault();},{signal});
  controls.addEventListener('pointerdown',event=>{if(event.target===selectButton)event.preventDefault();},{signal});
  doc.addEventListener('pointerdown',event=>{if(!pop.contains(event.target)&&!paper.contains(event.target)&&!controls.contains(event.target))close();},{signal});
- doc.addEventListener('keydown',event=>{if(event.key==='Escape')close();},{signal});
+ doc.addEventListener('keydown',event=>{if(event.key==='Escape'&&!pop.hidden){const focused=pop.contains(doc.activeElement);close();if(focused)original.focus({preventScroll:true});}},{signal});
  const refresh=()=>{draw();if(!pop.hidden&&(active||selection))position(rects(current.find(a=>a.id===active)??selection)[0]);};
  win.addEventListener('resize',refresh,{signal});win.addEventListener('scroll',()=>{if(!pop.hidden){if(active||selection)position(rects(current.find(a=>a.id===active)??selection)[0]);else close();}},{capture:true,signal});
  const ro=new ResizeObserver(refresh);ro.observe(original);doc.fonts?.ready.then(refresh);

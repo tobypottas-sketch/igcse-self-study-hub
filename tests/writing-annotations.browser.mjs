@@ -20,18 +20,21 @@ try{
  const verify=async()=>{const stats=await page.evaluate(()=>{const el=document.querySelector('.wa-annotation-text'),n=el.firstChild,r=new Range();r.selectNodeContents(n);const writing=[...r.getClientRects()];if(document.querySelector('[data-unplaced]'))throw Error('Unplaced label');const labels=[...document.querySelectorAll('.wa-code-label')].map(e=>e.getBoundingClientRect());const intersects=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;return {count:labels.length,codeCollisions:labels.flatMap((a,i)=>labels.slice(i+1).filter(b=>intersects(a,b))).length,textCollisions:labels.filter(a=>writing.some(b=>intersects(a,b))).length,text:n.data};});assert.equal(stats.codeCollisions,0);assert.equal(stats.textCollisions,0);assert.equal(stats.text,await page.evaluate(()=>fixture.text));return stats;};
  await load('empty');await shot('01-before');const before=await positions();
  const start=await page.evaluate(()=>fixture.text.indexOf('want tell'));
- await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await select(start,start+9);await page.locator('.wa-annotation-pop').waitFor({state:'visible'});await shot('02-selection');
+ await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));
+ const drag=await page.evaluate(({start,end})=>{const n=document.querySelector('.wa-annotation-text').firstChild,r=new Range();r.setStart(n,start);r.setEnd(n,end);const b=r.getBoundingClientRect();return {x:b.left+.2,y:b.top+b.height/2,end:b.right-.2};},{start,end:start+9});
+ await page.mouse.move(drag.x,drag.y);await page.mouse.down();await page.mouse.move(drag.end,drag.y,{steps:12});await page.mouse.up();
+ assert.equal(await page.evaluate(()=>getSelection().toString()),'want tell');await page.locator('.wa-annotation-pop').waitFor({state:'visible'});await shot('02-selection');
  await page.getByRole('button',{name:'Red',exact:true}).click();await shot('03-codes');
- await page.getByRole('button',{name:'WM — Word Missing'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('textbox',{name:'Short teacher comment'}).fill('What word is missing?');await shot('04-comment-editor');await page.getByRole('button',{name:'Save comment'}).click();
+ await page.locator('.wa-annotation-pop').getByRole('button',{name:'WM — Word Missing'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('textbox',{name:'Short teacher comment'}).fill('What word is missing?');await shot('04-comment-editor');await page.getByRole('button',{name:'Save comment'}).click();
  await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();await page.getByText('Annotations saved. Private draft.').waitFor();assert.equal((await page.evaluate(()=>fixture.draft())).annotations[0].comment,'What word is missing?');await page.evaluate(()=>scrollTo(0,0));assert.deepEqual(await positions(),before);
- await page.reload();await page.locator('.wa-code-label').waitFor();await page.locator('.wa-code-label').click();await page.getByRole('button',{name:'Gr — Grammar'}).click();await page.getByRole('button',{name:'No code'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('button',{name:'Remove comment'}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Undo',exact:true}).click();await page.getByText('Annotations saved. Private draft.').waitFor();
+ await page.reload();await page.locator('.wa-code-label').waitFor();await page.locator('.wa-code-label').click();await page.locator('.wa-annotation-pop').getByRole('button',{name:'Gr — Grammar'}).click();await page.getByRole('button',{name:'No code'}).click();await page.getByRole('button',{name:'Annotation comment'}).click();await page.getByRole('button',{name:'Remove comment'}).click();await page.getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Undo',exact:true}).click();await page.getByText('Annotations saved. Private draft.').waitFor();
  // Exercise all ten codes, exact character and punctuation anchors, and a failed save.
  const codes=['WW','Sp','T','Gr','WM','WO','P','Cap','//','/'];
  const meanings=['Wrong Word','Spelling','Tense','Grammar','Word Missing','Word Order','Punctuation','Capitalisation','New Paragraph','New Sentence'];
  for(let i=0;i<codes.length;i++){
    const pos=await page.evaluate(i=>fixture.text.indexOf('On saturday')+i,i);
    await select(pos,pos+1);await page.getByRole('button',{name:'Yellow',exact:true}).click();
-   await page.getByRole('button',{name:codes[i]+' — '+meanings[i],exact:true}).click();
+   await page.locator('.wa-annotation-pop').getByRole('button',{name:codes[i]+' — '+meanings[i],exact:true}).click();
    await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
  }
  await page.getByText('Annotations saved. Private draft.').waitFor();
@@ -42,17 +45,17 @@ try{
  await page.getByText('Annotations saved. Private draft.').waitFor();
  await page.evaluate(()=>window.failSave=true);
  const pos=await page.evaluate(()=>fixture.text.indexOf('Last week'));
- await select(pos,pos);await page.getByRole('button',{name:'Red',exact:true}).click();await page.getByRole('button',{name:'WM — Word Missing',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
+ await select(pos,pos);await page.getByRole('button',{name:'Red',exact:true}).click();await page.locator('.wa-annotation-pop').getByRole('button',{name:'WM — Word Missing',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
  await page.getByText('Annotations not saved. Use Save draft to retry.').waitFor();
  await page.evaluate(()=>window.failSave=false);await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Annotations saved. Private draft.').waitFor();
  assert.ok((await page.evaluate(()=>fixture.draft())).annotations.some(a=>a.start===a.end&&a.code==='WM'));
  
- await load('light');await shot('05-light');await verify();
- await load('dense');await page.locator('.wa-code-label').nth(28).waitFor();assert.equal((await verify()).count,29);await shot('06-dense');
+ await load('light');await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('05-light');await verify();
+ await load('dense');await page.locator('.wa-code-label').nth(28).waitFor();assert.equal((await verify()).count,29);await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('06-dense');
  await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('07-multiline-adjacent');
  await page.locator('.wa-annotation-highlight.insertion').first().evaluate(el=>el.scrollIntoView({block:'center'}));await shot('08-insertion');
- const shown=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),shown);await shot('12-hidden');await page.getByRole('button',{name:'Show annotations'}).click();await verify();
+ const shown=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),shown);await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('12-hidden');await page.getByRole('button',{name:'Show annotations'}).click();await verify();
  for(const width of [1100,850,720]){await page.setViewportSize({width,height:900});await page.waitForTimeout(100);await verify();const p=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),p);await page.getByRole('button',{name:'Show annotations'}).click();await shot('responsive-'+width);}
- await page.setViewportSize({width:1440,height:900});await load('student');await verify();await shot('09-student');await page.locator('.wa-code-label').filter({hasText:'WW'}).last().click();await shot('10-student-bubble');await page.getByRole('button',{name:'Marking codes',exact:true}).click();await shot('11-reference');
+ await page.setViewportSize({width:1440,height:900});await load('student');await verify();await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('09-student');await page.locator('.wa-code-label').filter({hasText:'WW'}).last().click();await shot('10-student-bubble');await page.getByRole('button',{name:'Marking codes',exact:true}).click();await shot('11-reference');
  console.log('PASS: Chrome actual shared workspace/feedback renderer, selection, save/reopen, code/comment edit/removal, undo, dense geometry, text integrity, responsive geometry and student read-only display.');
 }finally{await browser?.close();server.close();}
