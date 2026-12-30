@@ -116,3 +116,9 @@
 
 /* Released marking is read-only; keep selected scores readable, mute disabled actions. */
 .wa-form-actions button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.wa-mark-options input:disabled+span{cursor:default}
+
+/* Exam-paper hierarchy, scoped to the original task in teacher review. */
+.wa-exam-task{white-space:normal;display:grid;gap:12px;padding:18px;color:var(--wa-ink)}
+.wa-exam-task p,.wa-exam-task li{margin:0;font-size:.95rem;line-height:1.55;color:var(--wa-ink)}
+.wa-exam-task ul{margin:0;padding-inline-start:24px;display:grid;gap:8px;list-style:disc}
+.wa-exam-task strong{font-weight:750}
