@@ -1,6 +1,4 @@
 import { WRITING_APPS } from './submissions.js';
-import { openTeacherWorkspace } from './teacher-workspace.js';
-import { createFormativeAssessment } from './formative-feedback.js';
 const PAGE_SIZE=250;
 export async function fetchPendingWriting(client,submissionId=null){
  const rows=new Map();
@@ -20,6 +18,7 @@ export async function openPendingWriting(root,client,submissionId,{onBack}){
   if(!meta||meta.submission_id!==submissionId)throw Error('Unavailable');
   const {data:submission,error}=await client.from('student_writing_submissions').select('id,student_id,app_key,task,response,submitted_at').eq('id',submissionId).maybeSingle();
   if(error||!submission||submission.id!==submissionId||submission.student_id!==meta.student_id||submission.app_key!==meta.app_key)throw Error('Unavailable');
+  const [{openTeacherWorkspace},{createFormativeAssessment}]=await Promise.all([import('./teacher-workspace.js'),import('./formative-feedback.js')]);
   if(!page.isConnected)return;
   const row={studentId:meta.student_id,classId:meta.class_id,displayName:meta.display_name,submissions:[submission]};
   await openTeacherWorkspace(page,{row,submission,className:meta.class_name,assessment:createFormativeAssessment(client),onBack,onSelect:()=>{}});

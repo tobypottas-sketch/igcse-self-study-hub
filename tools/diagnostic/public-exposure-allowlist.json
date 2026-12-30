@@ -1,4 +1,0 @@
-{
-  "note": "Only allow synthetic fixtures when explicitly required. Single NGSL diagnostic has no exemptions.",
-  "entries": []
-}
