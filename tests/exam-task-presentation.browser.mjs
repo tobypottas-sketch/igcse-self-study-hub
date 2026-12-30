@@ -14,6 +14,6 @@ async function capture(name,locator){await locator.waitFor({state:'visible',time
 try{
  await page.goto(base+'/email-writing-app.html');await page.locator('#examTaskSelect').selectOption({index:1});await page.locator('#examTaskLoadButton').click();await capture('01-email',page.locator('#taskDisplay .wa-exam-task'));
  await page.goto(base+'/review-writing.html');await capture('02-review',page.locator('#promptDisplay .wa-exam-task'));
- await page.goto(base+'/essay-writing.html');const frame=page.frameLocator('#practiceFrame');await frame.locator('#practiceSelect').selectOption({index:1});await frame.locator('#practiceLoadButton').click();await capture('03-essay',frame.locator('#taskQuestionDisplay .wa-exam-task'));
+ await page.goto(base+'/essay-writing.html');const frame=page.frameLocator('#practiceFrame');await frame.locator('#practiceSelect').selectOption({index:1});await frame.locator('#practiceLoadButton').click();await page.locator('#wrapperStatus').waitFor({state:'hidden'});await page.waitForTimeout(3500);await capture('03-essay',frame.locator('#taskQuestionDisplay .wa-exam-task'));
  await page.goto(base+'/tests/fixtures/writing-annotation-preview.html?mode=light');await capture('04-teacher',page.locator('.wa-exam-task').first());
 }finally{await browser.close();}
