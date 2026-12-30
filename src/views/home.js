@@ -1,5 +1,5 @@
 import { ASSESSMENT_CENTRE_ENABLED } from '../assessment/transport.js?v=assessment-centre-v1';
-import { paintPendingWriting } from './pending-writing.js';
+import { paintPendingWriting } from './pending-writing.js?v=adaptive-v3-2c-v1';
 import { escapeHtml, safeHttpsUrl } from './html.js';
 import { DEFAULT_REGISTRY, catalogueEntry, skillOf, orderApps, skillStyle, skillSummaries } from './app-registry.js';
 

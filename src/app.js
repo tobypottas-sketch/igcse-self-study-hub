@@ -5,8 +5,8 @@ import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/tra
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
-import { fetchPendingWriting, openPendingWriting } from './writing/pending-writing.js';
-import { setPendingWriting, getPendingWriting } from './views/pending-writing.js';
+import { fetchPendingWriting, openPendingWriting } from './writing/pending-writing.js?v=adaptive-v3-2c-v1';
+import { setPendingWriting, getPendingWriting } from './views/pending-writing.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
 import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
@@ -741,20 +741,22 @@ export async function bootApp(clientOverride = null) {
       }).catch(() => {});
   };
 
-  let markingQueueRequest=0,markingQueueLoadedAt=0;
+  let markingQueueRequest=0,markingQueueLoadedAt=0,markingQueueMount=null;
   const refreshPendingWriting=async({quiet=false}={})=>{
     if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
-    const actor=currentState.profile.id,mount=root.querySelector('[data-pending-writing]'),token=++markingQueueRequest;
-    if(!mount)return;
+    const actor=currentState.profile.id,mount=root.querySelector('[data-pending-writing]');
+    if(!mount||markingQueueMount===mount)return;
+    markingQueueMount=mount;const token=++markingQueueRequest;
     const current=getPendingWriting(root);
     if(!quiet)setPendingWriting(root,{status:'loading',rows:[],expanded:current?.expanded??false});
     const valid=()=>mount.isConnected&&token===markingQueueRequest&&currentState.view==='home'&&currentState.profile?.id===actor;
     try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();setPendingWriting(root,{status:'ready',rows,expanded:current?.expanded??false});}}
     catch{if(valid())setPendingWriting(root,{status:'error',rows:[],expanded:false});}
+    finally{if(markingQueueMount===mount)markingQueueMount=null;}
   };
   const refreshPendingIfStale=()=>{if(currentState?.view==='home'&&staffProgress()&&Date.now()-markingQueueLoadedAt>30000)void refreshPendingWriting({quiet:true});};
-  window.addEventListener('focus',refreshPendingIfStale);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
+  globalThis.window?.addEventListener('focus',refreshPendingIfStale);
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
   const renderCurrentState = async () => {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
