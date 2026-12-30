@@ -5,18 +5,8 @@ import { mountWritingAnnotations } from './annotations.js';
 
 
 /** Format recognised exam prompts without changing their stored wording. */
-export function renderExamTask(task, appKey) {
-  const original=String(task??'');
-  const text=original.trim();
-  const match=text.match(/^([\s\S]+?[.!?])\s+(Write (?:an? )?(?:email|review|essay)\b[\s\S]*?[.!?])\s+(In your (?:email|review|essay),? you (?:must|should):)\s*([\s\S]+?)\s+(Write (?:about |between )?\d+\s+(?:to|and|–|-)\s*\d+\s+words\.)([\s\S]*)$/i);
-  if(!match)return '<div class="wa-original-task">'+e(original)+'</div>';
-  const [,context,instruction,intro,body,limit,tail]=match;
-  const points=body.split(/\s*;\s*|\n\s*[•-]\s*/).map(p=>p.replace(/^[•-]\s*/,'').trim()).filter(Boolean);
-  if(points.length<2)return '<div class="wa-original-task">'+e(original)+'</div>';
-  const genre={email_writing:'email',review_writing:'review',essay_writing:'essay'}[appKey];
-  const marks=tail.trim()||(genre?'You will receive up to 6 marks for the content of your '+genre+', and up to 9 marks for the language used.':'');
-  return '<div class="wa-original-task wa-exam-task"><p>'+e(context)+'</p><p><strong>'+e(instruction)+'</strong></p><p>'+e(intro)+'</p><ul>'+points.map(p=>'<li>'+e(p)+'</li>').join('')+'</ul><p><strong>'+e(limit)+'</strong></p>'+(marks?'<p>'+e(marks)+'</p>':'')+'</div>';
-}
+import {renderExamTask} from './exam-task.js';
+export {renderExamTask} from './exam-task.js';
 
 export const markValid=(value,max)=>Number.isInteger(value)&&value>=0&&value<=max;
 export function validateFormativeAssessment(value) {

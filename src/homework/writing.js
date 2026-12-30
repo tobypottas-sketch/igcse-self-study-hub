@@ -1,3 +1,4 @@
+import {renderExamTask,installExamTaskStyles} from '../writing/exam-task.js';
 import { WRITING_RETENTION_UI_ENABLED, createWritingVersionController } from '../writing/retention.js';
 import { WRITING_FIRST_DRAFT_UI_ENABLED, createAssignedDraftCapture } from '../writing/first-draft-evidence.js';
 import { escapeHtml as h } from '../views/html.js';
@@ -31,7 +32,8 @@ export async function mountAssignedWriting(host,{client,id,onBack,enabled=WRITIN
   const context=assignmentContext(data,id,expectedApp),a=data[0];
   const retention=createWritingVersionController(client,{enabled});
   const capture=firstDraftEnabled?createAssignedDraftCapture(client,context,{enabled:enabled&&firstDraftEnabled}):null;
-  host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3><p class="hw-instructions">${h(context.task)}</p>${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p>Submit your own writing to your authorised teacher. No AI feedback is requested on this screen.</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;
+  installExamTaskStyles(host.ownerDocument);
+  host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3>${renderExamTask(context.task,context.app_key??expectedApp)}${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p>Submit your own writing to your authorised teacher. No AI feedback is requested on this screen.</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;
   const back=host.querySelector('[data-hw-writing-back]'),form=host.querySelector('form'),status=form.querySelector('[role=status]'),submit=form.querySelector('button'),response=form.elements.response,consent=form.elements.consent;
   host.querySelector('h2').focus();
   let busy=false,complete=false;

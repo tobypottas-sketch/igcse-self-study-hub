@@ -1,3 +1,5 @@
+import {installEmailTaskPresentation} from '../writing/task-presentation.js';
+installEmailTaskPresentation();
 import { mountWritingSubmission } from '../writing/submissions.js';
 // Informal Email Writing → shared student feedback. Loaded by email-writing-app.html after its own authentication check.
 import { getSupabaseClient } from '../supabase.js';

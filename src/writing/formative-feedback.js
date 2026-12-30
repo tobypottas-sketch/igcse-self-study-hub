@@ -1,6 +1,6 @@
 import { escapeHtml as e } from '../views/html.js';
 import { mountWritingAnnotations } from './annotations.js';
-import { renderExamTask } from './teacher-workspace.js';
+import {renderExamTask} from './exam-task.js';
 
 const fields='submission_id,content,language,total,strengths,priorities,next_steps,released,revision,updated_at,released_at,annotations';
 const table='writing_formative_feedback';
