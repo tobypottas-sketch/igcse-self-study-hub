@@ -300,6 +300,17 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.getByRole('button',{name:'Apply dates'}).click();
         await page.locator('.sp-tabs').getByRole('button',{name:'Learning areas',exact:true}).waitFor();
         assert.equal(await page.getByLabel('From',{exact:true}).inputValue(),'2026-11-24');
+        if(width===1440){
+          await page.locator('.sp-areas [data-writing-app="email_writing"]').click();
+          await page.locator('[data-w-results]').waitFor();
+          assert.equal(await page.locator('[data-w-class]').inputValue(),'assigned');
+          assert.equal(await page.locator('[data-w-app]').inputValue(),'email_writing');
+          assert.equal(await page.locator('[data-w-from]').inputValue(),'2026-11-24');
+          assert.equal(await page.locator('[data-w-to]').inputValue(),'2026-11-26');
+          await page.locator('[data-writing-back]').click();
+          await page.locator('.sp-areas [data-writing-app="email_writing"]').waitFor();
+          assert.equal(await page.getByLabel('From',{exact:true}).inputValue(),'2026-11-24');
+        }
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
 
         if(width===1440) {
@@ -919,3 +930,4 @@ browserTest('class priority handoff requires explicit confirmation and links onl
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
+

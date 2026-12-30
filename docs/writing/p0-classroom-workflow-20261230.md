@@ -1,0 +1,19 @@
+# P0 writing workflow — 30 December 2026
+
+Status: development candidate, NOT accepted or deployable. Base main/production 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe; immutable release 17c0699634edb05b032de590; rollback reference 003b53912de995778ddf9e74 (previous), retain current release for any future rollback.
+
+## Confirmed defects and boundaries
+
+- Student Progress category links had no application identifier; navigation cleared the selected reporting context and defaulted to the first alphabetically sorted class, Review Writing, and seven days. Candidate carries stable class/category/period/student context and restores the original view on Back.
+- Original responses appeared inside narrow table disclosure cells; candidate separates the submitted roster from the dedicated full-width reading workspace.
+- Original submission schema and live RLS contain student inserts and scoped reads, no teacher mark/feedback persistence. Existing longitudinal retention is disabled and receipt secret is unset. No justification to activate it. Actual teacher feedback is therefore BLOCKED pending explicit school authorisation and an approved narrow formative-only persistence contract. The candidate administrator sandbox uses synthetic data and an in-memory submission-specific draft/release store only; no production database or AI access in the sandbox. Real review is read-only.
+- The confirmed AI client defect is that every rate-limited response immediately re-enabled retry, including after repeated clicks. Production quota policy is on, gap 60 s, in-flight reservation 100 s, 3 daily/student, 10 shared/day. Read-only aggregate counters for the classroom day indicate two charged reservations, no refunds, shared quota below its ceiling at inspection. Database reservation locks are keyed by student and rejected requests do not update last_request_at. The exact historic Worker/upstream failure or status sequence is NOT independently established: no Cloudflare request trace access. Do not claim a quota exhaustion, resetting database timer or provider malfunction was proved. Candidate handles body/header-based expiry, generic 429 with conservative local backoff, disabled retries, no automatic inference, and separate denial/unavailable states; original submission independent.
+- No production records, schema, privileges, rate-limit settings, calibration, retention or activation modified; zero real inference calls.
+
+## Implementation and verification
+
+Changed app navigation, Student Progress writing action, report, scoped writing activity CSS, new teacher workspace, existing student feedback client/panel, admin sandbox entry and synthetic fixture, and focused tests/CI. Existing rubric summaries and word-count helper are reused. Local focused tests: 26/26 passed with a mixed dependency checkout (modified sources fetched exactly from the verified commit; several unchanged test dependencies obtained from the existing local checkout). Local browser launch and localhost binding were denied by environment; browser file access blocked. Chrome CI must run, and real 1440×900 screenshots must be inspected before teacher approval. No visual acceptance claimed.
+
+Proposed persistence after school authorisation: separate formative-only relation keyed uniquely by the immutable original submission ID, with teacher actor, two checked integer marks, strengths/priorities/next steps, draft/released state, revision/concurrency token, release timestamp, server-calculated total, RLS/RPC restricting assigned teachers/admin and released-only own student access. A migration, isolated RLS tests, and explicit production migration approval are required; no migration applied or proposed as executable SQL in this candidate.
+
+Gate A incomplete until browser suite and actual AI trace review. Gate B not reached, no merge or publication.

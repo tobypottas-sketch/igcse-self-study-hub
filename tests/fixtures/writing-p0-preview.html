@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Writing workflow synthetic test</title><link rel="stylesheet" href="../../theme.css"><link rel="stylesheet" href="../../styles.css"><link rel="stylesheet" href="../../writing-activity.css"><link rel="stylesheet" href="../../assessor.css"><link rel="stylesheet" href="../../student-progress.css"><link rel="stylesheet" href="../../student-feedback.css"><link rel="stylesheet" href="../../assessment-progress.css"><main id="app"></main><script type="module">
+import { createWritingSandbox,mountWritingWorkflowSandbox } from '../../src/admin/writing-workflow-sandbox.js';
+import { openWritingActivity } from '../../src/writing/teacher-report.js';
+import { mountStudentFeedback } from '../../src/assessor/student-feedback.js';
+import { FeedbackError } from '../../src/assessor/student-client.js';
+const root=document.querySelector('#app'),fixture=createWritingSandbox();
+const mode=new URLSearchParams(location.search).get('mode');
+if(mode==='before'){const {openWritingActivity:before}=await import('../../src/writing/teacher-report-before-fixture.js');const css=document.createElement('link');css.rel='stylesheet';css.href='writing-activity-before.css';document.head.append(css);await before(root,fixture.client,{onBack:()=>{}});}
+else if(mode==='direct')await openWritingActivity(root,fixture.client,{context:fixture.context,syntheticAssessment:fixture.assessment,onBack:()=>{root.textContent='Back to Student Progress';}});
+else if(mode==='ai-test'){
+ let calls=0;const state=mountStudentFeedback(root,{app:'email',getTask:()=>fixture.submissions[0].task,getResponse:()=>fixture.submissions[0].response,getClient:()=>null,request:async()=>{calls++;document.body.dataset.calls=calls;if(calls===1)throw new FeedbackError('Wait','rate_too_soon',2);return {partial:false,strengths:[],improvements:[],nextStep:'Add detail.'};}});window.clearFeedback=()=>state.clear();
+}else mountWritingWorkflowSandbox(root,{onBack:()=>{root.textContent='Back to sandbox';}});
+</script></html>

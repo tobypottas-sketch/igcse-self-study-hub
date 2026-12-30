@@ -2,12 +2,14 @@ import { WRITING_RETENTION_UI_ENABLED } from './retention.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
 import { WRITING_APPS, chinaDate, buildWritingRows } from './submissions.js';
 import { escapeHtml as e } from '../views/html.js';
+import { openTeacherWorkspace } from './teacher-workspace.js';
+import { countAssessorWords } from '../assessor/view.js';
 async function allPages(query) {
   const rows=[];for(let offset=0;;offset+=500){const {data,error}=await query().range(offset,offset+499);if(error)throw error;rows.push(...(data??[]));if((data??[]).length<500)return rows;}
 }
 const options=(items)=>items.map(([value,label])=>'<option value="'+e(value)+'">'+e(label)+'</option>').join('');
-export async function openWritingActivity(root,client,{onBack,initialId=null,canDelete=false}) {
-  root.innerHTML='<section class="shell wa-page"><header class="wa-hero"><div class="wa-hero-icon" aria-hidden="true">✎</div><div><p class="wa-kicker">TEACHER DASHBOARD · WRITING</p><h1>Writing Activity</h1><p>Review writing submitted through the Hub.</p></div><button class="wa-back" data-writing-back>← Back to Hub</button></header><p class="wa-message" role="status">Loading your classes…</p></section>';
+export async function openWritingActivity(root,client,{onBack,initialId=null,canDelete=false,context=null,syntheticAssessment=null}) {
+  root.innerHTML='<section class="shell wa-page wa-classroom"><header class="wa-hero"><div class="wa-hero-icon" aria-hidden="true">✎</div><div><p class="wa-kicker">TEACHER DASHBOARD · WRITING</p><h1>Writing Activity</h1><p>Review writing submitted through the Hub.</p></div><button class="wa-back" data-writing-back>← Back</button></header><p class="wa-message" role="status">Loading your classes…</p></section>';
   const page=root.firstElementChild;page.querySelector('[data-writing-back]').onclick=onBack;
   try{
     const [classes,members,profiles]=await Promise.all([
@@ -23,43 +25,50 @@ export async function openWritingActivity(root,client,{onBack,initialId=null,can
     if(WRITING_RETENTION_UI_ENABLED){
       const {data:enabled}=await client.rpc('writing_retention_status');
       if(enabled===true&&page.isConnected){
-        const open=async()=>{const {openRetainedWriting}=await import('./retained-review.js');if(page.isConnected)await openRetainedWriting(root,client,{classes,roster,initialId,canDelete,onBack:()=>openWritingActivity(root,client,{onBack,canDelete})});};
+        const open=async()=>{const {openRetainedWriting}=await import('./retained-review.js');if(page.isConnected)await openRetainedWriting(root,client,{classes,roster,initialId,canDelete,onBack:()=>openWritingActivity(root,client,{onBack,canDelete,context})});};
         if(initialId){await open();return;}
         const btn=page.ownerDocument.createElement('button');btn.className='button button--primary';btn.textContent='Review submitted versions';btn.onclick=open;page.querySelector('.wa-hero').append(btn);
       }
     }
     const today=chinaDate(new Date()),start=chinaDate(new Date(Date.now()-6*86400000));
-    page.insertAdjacentHTML('beforeend','<section class="wa-panel wa-filters"><div class="wa-panel-heading"><div><h2>Find submissions</h2><p>Select a class and submission period.</p></div><span class="wa-time">China time · UTC+8</span></div><div class="wa-filter-grid"><label>Class<select data-w-class>'+options(classes.map(c=>[c.id,c.class_name]))+'</select></label><label>Writing type<select data-w-app>'+options(Object.entries(WRITING_APPS))+'</select></label><label>From<input type="date" data-w-from value="'+start+'"></label><label>To<input type="date" data-w-to value="'+today+'"></label></div><div class="wa-question-grid"><label>Exact writing question<select data-w-task><option value="">All questions</option></select></label><button type="button" class="wa-refresh" data-w-refresh>↻ Refresh</button></div></section><div class="wa-results" data-w-results aria-live="polite"></div>');
+    // An unavailable inherited class must not silently fall back to a different class.
+    if(context?.classId&&!classIds.has(context.classId)){
+      page.querySelector('p[role=status]').textContent='The originating class is not available to this account.';return;
+    }
+    let exactPeriod=context?.period&&Number.isFinite(context.period.start)&&Number.isFinite(context.period.end)&&context.period.start<context.period.end?context.period:null;
+    let selectedStudent=context?.studentId??null;
+    const appKeys=['email_writing','review_writing','essay_writing'];
+    page.insertAdjacentHTML('beforeend',`<section class="wa-panel wa-filters"><div class="wa-compact-controls"><label>Class<select data-w-class>${options(classes.map(c=>[c.id,c.class_name]))}</select></label><label>From (China)<input type="date" data-w-from value="${exactPeriod?chinaDate(exactPeriod.start):start}"></label><label>To (China)<input type="date" data-w-to value="${exactPeriod?chinaDate(exactPeriod.end-1):today}"></label></div><div class="wa-category-tabs" role="group" aria-label="Writing category">${appKeys.map(key=>`<button type="button" data-w-category="${key}" aria-pressed="false">${e(WRITING_APPS[key])}</button>`).join('')}</div><select hidden data-w-app aria-label="Writing category">${options(appKeys.map(key=>[key,WRITING_APPS[key]]))}</select><details class="wa-more"><summary>More filters</summary><label>Exact writing question<select data-w-task><option value="">All questions</option></select></label></details></section><div class="wa-results" data-w-results aria-live="polite"></div><div data-w-workspace hidden></div>`);
     page.querySelector('p[role=status]').remove();
     const $=s=>page.querySelector('[data-w-'+s+']');
-    const results=$('results');let entries=[],generation=0,missingOnly=false,loaded=false;
+    if(context?.classId)$('class').value=context.classId;
+    $('app').value=appKeys.includes(context?.appKey)?context.appKey:'email_writing';
+    const results=$('results'), workspace=$('workspace'), filterPanel=page.querySelector('.wa-filters');
+    let entries=[],generation=0,loaded=false;
     const filters=()=>({classId:$('class').value,appKey:$('app').value,from:$('from').value,to:$('to').value,task:$('task').value});
+    function syncTabs(){for(const tab of page.querySelectorAll('[data-w-category]'))tab.setAttribute('aria-pressed',String(tab.dataset.wCategory===$('app').value));}
+    function read(row,id){
+      const submission=row.submissions.find(s=>s.id===id);if(!submission)return;
+      results.hidden=true;filterPanel.hidden=true;page.querySelector('.wa-hero').hidden=true;workspace.hidden=false;
+      openTeacherWorkspace(workspace,{row,submission,className:classes.find(c=>c.id===row.classId)?.class_name??'',syntheticAssessment,onBack:()=>{workspace.hidden=true;workspace.replaceChildren();results.hidden=false;filterPanel.hidden=false;page.querySelector('.wa-hero').hidden=false;results.querySelector('[data-submission-id="'+CSS.escape(id)+'"]')?.focus();},onSelect:next=>read(row,next)});
+    }
     function render(){
-      const f=filters(),rows=buildWritingRows(roster,entries,f);
-      const completed=rows.filter(row=>row.submissions.length).length;
-      const missing=rows.length-completed, percent=rows.length?Math.round(100*completed/rows.length):0;
-      const visible=rows.map((row,index)=>({row,index})).filter(({row})=>!missingOnly||!row.submissions.length);
-      results.innerHTML=`<div class="wa-stats">
-        <article class="wa-stat wa-stat--class"><span class="wa-stat-icon" aria-hidden="true">◎</span><div><p>Class size</p><strong>${rows.length}</strong></div></article>
-        <article class="wa-stat wa-stat--done"><span class="wa-stat-icon" aria-hidden="true">✓</span><div><p>Submitted</p><strong>${completed}</strong></div></article>
-        <article class="wa-stat wa-stat--missing"><span class="wa-stat-icon" aria-hidden="true">!</span><div><p>No recorded submission</p><strong>${missing}</strong></div></article>
-      </div>
-      <section class="wa-panel wa-completion"><div class="wa-progress-head"><div><h2>Recorded submissions</h2><p>${completed} of ${rows.length} students submitted</p></div><strong>${percent}%</strong></div><progress max="100" value="${percent}" aria-label="Recorded submissions"></progress>${f.task?'':'<p class="wa-note">All questions selected. Counts include any recorded submission in this period.</p>'}</section>
-      <section class="wa-panel wa-roster"><div class="wa-panel-heading"><div><h2>Student submissions</h2><p>${visible.length} of ${rows.length} students shown</p></div><label class="wa-toggle"><input type="checkbox" data-w-missing ${missingOnly?'checked':''}> Show only students without a recorded submission</label></div><div class="wa-table-wrap"><table class="wa-table"><thead><tr><th scope="col">#</th><th scope="col">Student</th><th scope="col">Status</th><th scope="col">Words</th><th scope="col">Submitted (China)</th><th scope="col">Writing</th></tr></thead><tbody>${visible.map(({row,index})=>{
-        const latest=row.submissions[0];
-        return `<tr><td class="wa-number">${index+1}</td><td class="wa-student">${e(row.displayName)}</td><td><span class="wa-status ${latest?'wa-status--done':'wa-status--missing'}">${latest?'✓ Submitted':'○ No recorded submission'}</span></td><td>${latest?e(latest.response.trim().split(/\s+/).length):'—'}</td><td>${latest?e(new Date(latest.submitted_at).toLocaleString('en-GB',{timeZone:'Asia/Shanghai'})):'—'}</td><td>${latest?row.submissions.map((s,i)=>`<details class="wa-response"><summary>View writing${row.submissions.length>1?' '+(i+1):''}</summary><p class="wa-response-date">${e(new Date(s.submitted_at).toLocaleString('en-GB',{timeZone:'Asia/Shanghai'}))}</p><p><strong>${e(s.task)}</strong></p><p class="wa-response-text">${e(s.response)}</p></details>`).join(''):'—'}</td></tr>`;
-      }).join('')||'<tr><td colspan="6" class="wa-empty">'+(missingOnly?'Everyone shown has a recorded submission.':'No students in this class.')+'</td></tr>'}</tbody></table></div></section>`;
-      results.querySelector('[data-w-missing]').addEventListener('change',event=>{missingOnly=event.target.checked;render();results.querySelector('[data-w-missing]')?.focus();});
+      const f=filters(),rows=buildWritingRows(roster,entries,f).filter(row=>!selectedStudent||row.studentId===selectedStudent);
+      const submitted=rows.filter(row=>row.submissions.length),missing=rows.filter(row=>!row.submissions.length);
+      const total=submitted.reduce((n,row)=>n+row.submissions.length,0);
+      results.innerHTML=`<section class="wa-panel wa-roster"><div class="wa-panel-heading"><div><h2>Student submissions</h2><p>${submitted.length} of ${rows.length} students submitted · ${total} submission${total===1?'':'s'}</p></div>${selectedStudent?'<button type="button" class="wa-secondary" data-all-students>Show all students</button>':''}</div><div class="wa-list">${submitted.map(row=>`<article class="wa-student-row"><div><strong>${e(row.displayName)}</strong><p>${row.submissions.length} submission${row.submissions.length===1?'':'s'}</p></div><div class="wa-submission-items">${row.submissions.map(s=>`<div class="wa-submission-item"><span>${e(new Date(s.submitted_at).toLocaleString('en-GB',{timeZone:'Asia/Shanghai'}))} · ${countAssessorWords(s.response)} words</span><button class="wa-primary" type="button" data-submission-id="${e(s.id)}">View writing</button></div>`).join('')}</div></article>`).join('')||'<p class="wa-empty">No recorded submissions for this selection.</p>'}</div>${missing.length?`<details class="wa-missing"><summary>${missing.length} student${missing.length===1?'':'s'} without a recorded submission</summary><ul>${missing.map(row=>`<li>${e(row.displayName)}</li>`).join('')}</ul></details>`:''}</section>`;
+      for(const button of results.querySelectorAll('[data-submission-id]'))button.onclick=()=>{const row=submitted.find(r=>r.submissions.some(s=>s.id===button.dataset.submissionId));if(row)read(row,button.dataset.submissionId);};
+      const all=results.querySelector('[data-all-students]');if(all)all.onclick=()=>{selectedStudent=null;render();};
     }
     async function refresh(){
-      const f=filters(),token=++generation;results.innerHTML='<p class="wa-message" role="status">Loading submissions…</p>';entries=[];loaded=false;
+      syncTabs();const f=filters(),token=++generation;results.innerHTML='<p class="wa-message" role="status">Loading submissions…</p>';entries=[];loaded=false;
       if(!f.classId){results.textContent='No assigned classes.';return;}
       if(!f.from||!f.to||f.from>f.to){results.textContent='Choose a valid date range.';return;}
       try{
         const ids=roster.filter(s=>s.classId===f.classId).map(s=>s.studentId);
-        const period=reportingPeriod('custom',f);
+        const period=exactPeriod??reportingPeriod('custom',f);
         const start=new Date(period.start).toISOString();
-        const end=new Date(Math.min(period.end,period.asOf+1)).toISOString();
+        const end=new Date(Math.min(period.end,(Number.isFinite(period.asOf)?period.asOf:Date.now())+1)).toISOString();
         const collected=[];
         for(let i=0;i<ids.length;i+=50)collected.push(...await allPages(()=>client.from('student_writing_submissions').select('id,student_id,app_key,task,response,submitted_at').in('student_id',ids.slice(i,i+50)).eq('app_key',f.appKey).gte('submitted_at',start).lt('submitted_at',end).order('id')));
         if(token!==generation||!page.isConnected)return;
@@ -69,10 +78,13 @@ export async function openWritingActivity(root,client,{onBack,initialId=null,can
         $('task').innerHTML='<option value="">All questions</option>'+options(tasks.map(t=>[t,t]));
         if(tasks.includes(f.task))$('task').value=f.task;
         render();
-      }catch{if(token===generation&&page.isConnected)results.innerHTML='<p class="wa-message wa-message--error" role="alert">Could not load writing activity. Use Refresh to try again.</p>';}
+      }catch{if(token===generation&&page.isConnected){results.innerHTML='<p class="wa-message wa-message--error" role="alert">Could not load writing activity.</p><button type="button" class="wa-secondary" data-retry>Try again</button>';results.querySelector('[data-retry]')?.addEventListener('click',refresh);}}
     }
-    for(const key of ['class','app','from','to'])$(''+key).addEventListener('change',refresh);
+    $('class').addEventListener('change',()=>{selectedStudent=null;$('task').value='';void refresh();});
+    for(const key of ['from','to'])$(key).addEventListener('change',()=>{exactPeriod=null;$('task').value='';void refresh();});
+    for(const tab of page.querySelectorAll('[data-w-category]'))tab.onclick=()=>{if($('app').value===tab.dataset.wCategory)return;$('app').value=tab.dataset.wCategory;$('task').value='';void refresh();};
     $('task').addEventListener('change',()=>{if(loaded)render();});
-    $('refresh').onclick=refresh;await refresh();
+    await refresh();
   }catch{if(page.isConnected){const status=page.querySelector('p[role=status]')??page.querySelector('[data-w-results]');if(status)status.textContent='Could not load classes. Return to the Hub and try again.';}}
 }
+

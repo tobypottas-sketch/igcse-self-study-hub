@@ -75,6 +75,8 @@ export function mountStudentFeedback(host, options) {
   const doc = host.ownerDocument; const win = doc.defaultView;
   const { app, getTask, getResponse, getClient, onRevise, onBusyChange, onVerifiedFeedback, request = requestFeedback, progressOptions = {}, compact = false, label = 'Get My Feedback' } = options;
   let busy = false, disposed = false, generation = 0, pending = null, count = 0;
+  let cooldownUntil=0, cooldownTimer=null, blocked=false, cooldownReason='';
+  const now=()=>Date.now();
   const section = el(doc, 'section', 'student-feedback');
   const title = el(doc, 'h2', 'sf-title', 'Get feedback on your writing');
   const lead = el(doc, 'p', 'sf-lead', compact ? 'See your score, fix one thing, then revise.' : 'Get an AI-estimated score, a strength, up to two corrections and one next step. Then revise and ask again.');
@@ -90,9 +92,29 @@ export function mountStudentFeedback(host, options) {
   // Optional: lets a page lock its own task controls while a request is in flight (apps that do not pass it are unaffected).
   const setBusy = value => { if (busy === value) return; busy = value; try { onBusyChange?.(value); } catch { /* a page callback must never break feedback */ } };
   const say = (message, tone = '') => { status.textContent = message; status.className = 'sf-status' + (tone ? ' sf-status--' + tone : ''); };
-  function clear() { generation++; pending?.abort(); pending = null; setBusy(false); progress.reset(); result.replaceChildren(); say(''); button.disabled = false; button.textContent = count ? 'Get feedback on my revised writing' : label; }
+  function stopCooldown(){if(cooldownTimer!==null){win.clearInterval(cooldownTimer);cooldownTimer=null;}}
+  function syncAvailability(){
+    const remaining=Math.max(0,Math.ceil((cooldownUntil-now())/1000));
+    button.disabled=busy||blocked||remaining>0;
+    if(remaining>0){
+      const display=remaining>=3600?Math.ceil(remaining/60)+' min':remaining+'s';
+      button.textContent='Try again in '+display;
+      status.className='sf-status sf-status--warn';
+      status.textContent=cooldownReason+' Your writing is still here. Retry will be available when the countdown ends.';
+    }else{
+      button.textContent=blocked?'AI feedback not authorised':count?'Get feedback on my revised writing':label;
+      if(cooldownUntil){cooldownUntil=0;stopCooldown();say('Ready to request feedback again.','ok');progress.reset();}
+    }
+  }
+  function startCooldown(seconds,reason='Temporarily rate-limited.'){
+    if(!Number.isFinite(seconds)||seconds<=0)return;
+    cooldownUntil=Math.max(cooldownUntil,now()+seconds*1000);cooldownReason=reason;
+    progress.reset();syncAvailability();
+    if(cooldownTimer===null)cooldownTimer=win.setInterval(syncAvailability,250);
+  }
+  function clear() { const cancelled=busy&&pending;generation++; pending?.abort(); pending = null; setBusy(false);if(cancelled&&!disposed)startCooldown(100,'A previous request may still be running.'); progress.reset(); result.replaceChildren(); say(''); syncAvailability(); }
   async function run() {
-    if (busy || disposed) return;
+    if (busy || disposed || blocked || cooldownUntil>now()) return;
     const response = String(getResponse() ?? ''), task = String(getTask() ?? '');
     if (task.trim().length < 10) { say('Choose your writing task first, so the feedback matches the question.', 'warn'); return; }
     if (response.trim().length < 4) { say('Write something first, then ask for feedback.', 'warn'); return; }
@@ -110,11 +132,21 @@ export function mountStudentFeedback(host, options) {
     } catch (error) {
       if (disposed || current !== generation || error?.name === 'AbortError') return;
       const message = error instanceof FeedbackError ? error.message : 'We could not get your feedback this time. Your writing is still here and nothing was saved. Please try again in a minute.';
-      progress.fail(message, { timedOut: error?.code === 'timeout' }); say(message, 'error');
-      status.classList.add('sf-sr');   // the card already shows the words; keep the status line for screen readers only
-    } finally { if (!disposed && current === generation) { setBusy(false); pending = null; button.disabled = false; button.textContent = count ? 'Get feedback on my revised writing' : label; } }
+      if(error?.code==='not_available'||error?.code==='access_denied'){
+        blocked=true;progress.reset();say(message,'warn');
+      }else if(error?.code?.startsWith('rate_')){
+        // An unknown upstream 429 has no reliable server expiry. Back off locally
+        // for one minute, then allow an explicit retry; never automatic inference.
+        const reason=error.code==='rate_busy'?'A previous request is still running.':error.code==='rate_daily'?'Your daily feedback allowance is used.':error.code==='rate_global'?'The shared daily feedback allowance is used.':error.retryAfterSeconds>0?'Temporarily rate-limited.':'The service did not provide a retry time. Waiting briefly before an optional retry.';
+        startCooldown(error.retryAfterSeconds>0?error.retryAfterSeconds:60,reason);
+      }else{
+        progress.fail(message, { timedOut: error?.code === 'timeout' }); say(message, 'error');
+        status.classList.add('sf-sr');
+      }
+    } finally { if (!disposed && current === generation) { setBusy(false); pending = null; syncAvailability(); } }
   }
   button.addEventListener('click', run);
   const leave = () => clear(); win?.addEventListener('pagehide', leave);
-  return { clear, dispose() { if (disposed) return; clear(); disposed = true; button.removeEventListener('click', run); win?.removeEventListener('pagehide', leave); host.replaceChildren(); } };
+  return { clear, dispose() { if (disposed) return; clear(); disposed = true; stopCooldown(); button.removeEventListener('click', run); win?.removeEventListener('pagehide', leave); host.replaceChildren(); } };
 }
+
