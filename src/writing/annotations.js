@@ -163,7 +163,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
   const r=rects(anchor)[0];position(r); 
  }
  function openSelection(){if(!editing||hidden)return;const s=win.getSelection();if(!s?.rangeCount)return;const r=s.getRangeAt(0);if(r.startContainer!==node||r.endContainer!==node)return;const start=codePointOffset(text,r.startOffset),end=codePointOffset(text,r.endOffset);selection={start,end};active=null;commentOpen=false;toolbar();}
- function pointerup(event){if(hidden)return;const s=win.getSelection();if(s&&!s.isCollapsed){openSelection();return;}const hit=current.flatMap(a=>rects(a).map(r=>({a,r}))).find(({r})=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top&&event.clientY<=r.bottom);if(hit){active=hit.a.id;selection=null;commentOpen=false;toolbar();}else if(editing)openSelection();}
+ function pointerup(event){if(hidden)return;const s=win.getSelection();if(s&&!s.isCollapsed){openSelection();return;}const hit=current.flatMap(a=>rects(a).map(r=>({a,r}))).find(({r})=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top&&event.clientY<=r.bottom);if(hit){active=hit.a.id;selection=null;commentOpen=false;toolbar();}else close();}
  const abort=new AbortController(),signal=abort.signal;
  original.addEventListener('pointerup',pointerup,{signal});original.setAttribute('aria-label','Original writing. Use arrow keys to move a caret, Shift plus arrow keys to select, and Enter to annotate.');
  original.addEventListener('keydown',event=>{
@@ -180,7 +180,10 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  },{signal});
  pop.addEventListener('pointerdown',event=>{if(event.target.closest('button'))event.preventDefault();},{signal});
  controls.addEventListener('pointerdown',event=>{if(event.target===selectButton)event.preventDefault();},{signal});
- doc.addEventListener('pointerdown',event=>{if(!pop.contains(event.target)&&!paper.contains(event.target)&&!controls.contains(event.target))close();},{signal});
+ // A plain click on writing/whitespace dismisses the old popup. Pointerup
+ // opens only a fresh non-collapsed selection or an existing annotation.
+ // For an insertion point, position the caret and use Annotate selection or Enter.
+ doc.addEventListener('pointerdown',event=>{if(!pop.contains(event.target)&&event.target!==selectButton)close();},{signal});
  doc.addEventListener('keydown',event=>{if(event.key==='Escape'&&!pop.hidden){const focused=pop.contains(doc.activeElement);close();if(focused)original.focus({preventScroll:true});}},{signal});
  const refresh=()=>{draw();if(!pop.hidden&&(active||selection))position(rects(current.find(a=>a.id===active)??selection)[0]);};
  win.addEventListener('resize',refresh,{signal});win.addEventListener('scroll',()=>{if(!pop.hidden){if(active||selection)position(rects(current.find(a=>a.id===active)??selection)[0]);else close();}},{capture:true,signal});
