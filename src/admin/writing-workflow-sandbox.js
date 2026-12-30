@@ -1,7 +1,7 @@
 import { openWritingActivity } from '../writing/teacher-report.js';
 import { mountStudentFeedback } from '../assessor/student-feedback.js';
 import { FeedbackError } from '../assessor/student-client.js?v=review-score-notes-v1';
-import { escapeHtml as e } from '../views/html.js';
+import { renderReleasedFeedback } from '../writing/formative-feedback.js';
 export const fixtureTask='Write an email to a friend about a new school club. Explain why you joined, describe an activity you enjoyed, and invite your friend to try it. Write 120–160 words.';
 export const fixtureResponse='Hi Jamie,\n\nHow are you? I wanted to tell you about the photography club I joined last week. I decided to join because I love taking pictures and wanted to meet people who enjoy the same hobby.\n\nOn Thursday we visited the school garden and learnt how to take photographs in natural light. My favourite part was trying different angles to make ordinary flowers look really interesting. Our teacher explained how to use shadows, which made a huge difference to my pictures.\n\nI think you would enjoy the club too, especially because you always take great photos on our trips. Why don’t you come along next Thursday? We meet in the art room after school and you can borrow a camera if you need one.\n\nLet me know what you think!\nAlex';
 export function createWritingSandbox(now=Date.now()){
@@ -25,7 +25,7 @@ export function mountWritingWorkflowSandbox(root,{onBack}){
  root.querySelector('[data-close]').onclick=onBack;
  root.querySelector('[data-teacher]').onclick=()=>openWritingActivity(root,fixture.client,{context:fixture.context,syntheticAssessment:fixture.assessment,onBack:menu});
  const host=root.querySelector('[data-demo]');
- root.querySelector('[data-student]').onclick=()=>{ai?.dispose();ai=null;const feedback=fixture.feedbackFor(fixture.students[0].id);host.innerHTML='<h2>My teacher feedback</h2>'+ (feedback.length?feedback.map(({submission,assessment:a})=>`<article class="wa-panel"><h3>${e(submission.task)}</h3><p>Content ${a.content}/6 · Language ${a.language}/9 · Total ${a.total}/15</p><p><strong>Strengths</strong> ${e(a.strengths)}</p><p><strong>Priorities</strong> ${e(a.priorities)}</p><p><strong>Next steps</strong> ${e(a.nextSteps)}</p></article>`).join(''):'<p>No released teacher feedback.</p>');};
+ root.querySelector('[data-student]').onclick=()=>{ai?.dispose();ai=null;const feedback=fixture.feedbackFor(fixture.students[0].id);host.innerHTML='<h2>My teacher feedback</h2><div data-feedback></div>';renderReleasedFeedback(host.querySelector('[data-feedback]'),feedback.map(({submission,assessment:a})=>({student_writing_submissions:submission,content:a.content,language:a.language,total:a.total,strengths:a.strengths,priorities:a.priorities,next_steps:a.nextSteps,annotations:a.annotations??[]})));};
  const showAI=code=>{ai?.dispose();host.replaceChildren();ai=mountStudentFeedback(host,{app:'email',getTask:()=>fixtureTask,getResponse:()=>fixtureResponse,getClient:()=>null,request:async()=>{throw new FeedbackError(code==='rate_too_soon'?'Please wait before asking again.':'AI service unavailable. Your writing is still here.',code,code==='rate_too_soon'?45:0);}});};
  root.querySelector('[data-cooldown]').onclick=()=>showAI('rate_too_soon');root.querySelector('[data-unavailable]').onclick=()=>showAI('unavailable');
  };menu();return fixture;

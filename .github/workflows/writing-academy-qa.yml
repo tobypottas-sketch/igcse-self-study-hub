@@ -35,6 +35,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.56.1 @electric-sql/pglite@0.6.0
       - run: node scripts/test-writing-persistence-db.mjs
       - run: node scripts/test-formative-feedback-db.mjs
+      - run: node --test tests/writing-annotations.test.mjs && node scripts/test-formative-annotations-db.mjs
       - run: npx playwright install chromium
       - name: P0 writing workflow synthetic regression and Chrome screenshots
         run: |
@@ -43,6 +44,13 @@ jobs:
           git show 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe:writing-activity.css > tests/fixtures/writing-activity-before.css
           node --test tests/p0-writing.test.mjs
           node tests/p0-browser.mjs
+      - name: Digital marking annotation browser acceptance
+        run: node tests/writing-annotations.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writing-annotation-evidence
+          path: annotation-evidence/*.png
       - name: Require writing tactile browser checks (no skips)
         env:
           REQUIRE_WRITING_TACTILE_BROWSER: '1'
