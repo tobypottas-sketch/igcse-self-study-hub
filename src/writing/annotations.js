@@ -88,7 +88,7 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  let hits=[];
  function draw(){
   if(disposed||!paper.isConnected)return;highlights.replaceChildren();labels.replaceChildren();hits=[];updateControls();
-  const bounds=paper.getBoundingClientRect(),width=bounds.width,lines=[];
+  const bounds=paper.getBoundingClientRect(),width=bounds.width,lines=[];if(hidden||width<=0)return;
   for(const a of current){
    const rs=rects(a);if(!rs.length)continue;
    for(const r of rs){const mark=doc.createElement('span');mark.className='wa-annotation-highlight '+a.color+(a.start===a.end?' insertion':'');Object.assign(mark.style,{left:(r.left-bounds.left)+'px',top:(r.top-bounds.top)+'px',width:Math.max(2,r.width)+'px',height:r.height+'px'});highlights.append(mark);hits.push({a,r});}
@@ -99,12 +99,15 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
    let line=lines.find(l=>Math.abs(l.y-y)<2);if(!line){line={y,items:[]};lines.push(line);}
    line.items.push({label,x,w:Math.max(6,label.getBoundingClientRect().width),a});
   }
-  // Pack into two fixed above-text lanes. Reserve intervals, not text width.
-  // If a lane is full place a label in the nearest available horizontal gap;
-  // a short leader retains its association. No label ever enters text flow.
+  // Ordinary markings use nearest free intervals in two fixed lanes. If
+  // fragmentation or extreme density prevents placement, repack the entire
+  // line in balanced lanes. Only the overlay labels may condense horizontally;
+  // the exact code remains visible and the original writing never reflows.
   for(const line of lines){
+   const items=line.items.sort((a,b)=>a.x-b.x||a.a.start-b.a.start);
    const lanes=[[],[]];
-   for(const item of line.items.sort((a,b)=>a.x-b.x||a.a.start-b.a.start)){
+   let placements=[];
+   for(const item of items){
     let best=null;
     for(let lane=0;lane<lanes.length;lane++){
      const occupied=lanes[lane].sort((a,b)=>a[0]-b[0]);let left=0;
@@ -113,14 +116,30 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
       left=Math.max(left,e+2);
      }
     }
-    if(!best){ // Extreme density: compact marker remains accessible, no overlapping code.
-     item.label.textContent='·';item.label.title=(item.a.code??'Highlight')+' — select to inspect';item.w=6;
-     for(let lane=0;lane<lanes.length&&!best;lane++){let x=0;for(const [s,e] of [...lanes[lane].sort((a,b)=>a[0]-b[0]),[width,width]]){if(s-x>=item.w){best={px:x,lane};break;}x=e+2;}}
+    if(!best){placements=[];break;}
+    lanes[best.lane].push([best.px,best.px+item.w]);
+    placements.push({item,px:best.px,lane:best.lane,scale:1});
+   }
+   if(placements.length!==items.length){
+    const balanced=[[],[]],totals=[0,0];
+    for(const item of items){const lane=totals[0]<=totals[1]?0:1;balanced[lane].push(item);totals[lane]+=item.w;}
+    for(let lane=0;lane<2;lane++){
+     const group=balanced[lane];if(!group.length)continue;
+     const gap=Math.min(2,width/(Math.max(1,group.length)*5));
+     const scale=Math.min(1,Math.max(0,(width-gap*(group.length-1))/totals[lane]));
+     let right=0,remaining=totals[lane]*scale+gap*(group.length-1);
+     for(const item of group){
+      const w=item.w*scale;
+      const px=Math.max(right,Math.min(item.x,width-remaining));
+      placements.push({item,px,lane,scale});
+      right=px+w+gap;remaining-=w+gap;
+     }
     }
-    if(!best){item.label.dataset.unplaced='true';item.label.hidden=true;continue;}
-    lanes[best.lane].push([best.px,best.px+item.w]);const top=line.y-12-best.lane*11;
-    Object.assign(item.label.style,{left:best.px+'px',top:top+'px'});
-    if(best.lane||Math.abs(best.px-item.x)>3){const leader=doc.createElement('span');leader.className='wa-code-leader';const dx=item.x-best.px,dy=line.y-(top+11);Object.assign(leader.style,{left:best.px+'px',top:(top+11)+'px',height:Math.hypot(dx,dy)+'px',transform:'rotate('+(-Math.atan2(dx,dy))+'rad)'});labels.prepend(leader);}
+   }
+   for(const {item,px,lane,scale} of placements){
+    const top=line.y-12-lane*11;
+    Object.assign(item.label.style,{left:px+'px',top:top+'px',transformOrigin:'top left',transform:scale<1?'scaleX('+scale+')':''});
+    if(lane||Math.abs(px-item.x)>3){const leader=doc.createElement('span');leader.className='wa-code-leader';const dx=item.x-px,dy=line.y-(top+11);Object.assign(leader.style,{left:px+'px',top:(top+11)+'px',height:Math.hypot(dx,dy)+'px',transform:'rotate('+(-Math.atan2(dx,dy))+'rad)'});labels.prepend(leader);}
    }
   }
  }

@@ -40,9 +40,10 @@ try{
  await page.getByText('Annotations saved. Private draft.').waitFor();
  assert.equal((await page.evaluate(()=>fixture.draft())).annotations.filter(a=>a.code).length,10);
  // Selection over a paragraph break and an insertion anchor.
- const [a,b]=await page.evaluate(()=>[fixture.text.indexOf('picture of'),fixture.text.indexOf('My favourite')]);
+ const [a,b]=await page.evaluate(()=>[fixture.text.indexOf('likes it too.'),fixture.text.indexOf('On saturday')]);
  await select(a,b);await page.getByRole('button',{name:'Red',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
  await page.getByText('Annotations saved. Private draft.').waitFor();
+ assert.ok((await page.evaluate(()=>fixture.draft())).annotations.some(a=>a.quote.includes('\n\n')));
  await page.evaluate(()=>window.failSave=true);
  const pos=await page.evaluate(()=>fixture.text.indexOf('Last week'));
  await select(pos,pos);await page.getByRole('button',{name:'Red',exact:true}).click();await page.locator('.wa-annotation-pop').getByRole('button',{name:'WM — Word Missing',exact:true}).click();await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
@@ -60,6 +61,17 @@ try{
  await page.setViewportSize({width:1440,height:900});
  await page.locator('.wa-annotation-text').evaluate(el=>el.style.fontFamily='Georgia, serif');await page.waitForTimeout(100);await verify();
  await page.locator('.wa-annotation-text').evaluate(el=>el.style.fontFamily='system-ui');await page.waitForTimeout(100);await verify();
+ // Over 180 single-character and insertion-point annotations: no substituted
+ // markers, omitted controls, overlapping code boxes or reflow, even at narrow widths.
+ await load('crowded');await page.locator('.wa-code-label').nth(179).waitFor();
+ for(const width of [1440,1100,720]){
+   await page.setViewportSize({width,height:900});await page.waitForTimeout(120);
+   assert.equal((await verify()).count,180);
+   assert.ok((await page.locator('.wa-code-label').allTextContents()).every(v=>v==='Cap ◦'));
+   const p=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),p);
+   await page.getByRole('button',{name:'Show annotations'}).click();assert.equal((await verify()).count,180);
+ }
+ await page.setViewportSize({width:1440,height:900});
  await load('student');await verify();await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('09-student');await page.locator('.wa-code-label').filter({hasText:'WW'}).last().click();await shot('10-student-bubble');await page.getByRole('button',{name:'Marking codes',exact:true}).click();await shot('11-reference');
  console.log('PASS: Chrome actual shared workspace/feedback renderer, selection, save/reopen, code/comment edit/removal, undo, dense geometry, text integrity, responsive geometry and student read-only display.');
 }finally{await browser?.close();server.close();}
