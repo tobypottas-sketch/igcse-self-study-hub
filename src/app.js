@@ -5,6 +5,8 @@ import { ASSESSMENT_CENTRE_ENABLED, assessmentTransport } from './assessment/tra
 import { createReportingCache } from './reporting/snapshot-cache.js?v=reporting-architecture-v1';
 import {startBattleInvitations} from './vocabulary/battle-invitations.js?v=invitation-style-v1';
 import { loadChecker } from './reporting/activity-checker.js?v=adaptive-v3-2c-v1';
+import { fetchPendingWriting, openPendingWriting } from './writing/pending-writing.js?v=adaptive-v3-2c-v1';
+import { setPendingWriting, getPendingWriting } from './views/pending-writing.js?v=adaptive-v3-2c-v1';
 import { openWritingActivity } from './writing/teacher-report.js?v=2';
 import { openWritingAssessor } from './assessor/controller.js';
 import { takeReturnPath, clearReturnTarget, getSessionStorage } from './return-target.js';
@@ -739,6 +741,22 @@ export async function bootApp(clientOverride = null) {
       }).catch(() => {});
   };
 
+  let markingQueueRequest=0,markingQueueLoadedAt=0,markingQueueMount=null;
+  const refreshPendingWriting=async({quiet=false}={})=>{
+    if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
+    const actor=currentState.profile.id,mount=root.querySelector('[data-pending-writing]');
+    if(!mount||markingQueueMount===mount)return;
+    markingQueueMount=mount;const token=++markingQueueRequest;
+    const current=getPendingWriting(root);
+    if(!quiet)setPendingWriting(root,{status:'loading',rows:[],expanded:current?.expanded??false});
+    const valid=()=>mount.isConnected&&token===markingQueueRequest&&currentState.view==='home'&&currentState.profile?.id===actor;
+    try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();setPendingWriting(root,{status:'ready',rows,expanded:current?.expanded??false});}}
+    catch{if(valid())setPendingWriting(root,{status:'error',rows:[],expanded:false});}
+    finally{if(markingQueueMount===mount)markingQueueMount=null;}
+  };
+  const refreshPendingIfStale=()=>{if(currentState?.view==='home'&&staffProgress()&&Date.now()-markingQueueLoadedAt>30000)void refreshPendingWriting({quiet:true});};
+  globalThis.window?.addEventListener('focus',refreshPendingIfStale);
+  globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
   const renderCurrentState = async () => {
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
@@ -757,6 +775,7 @@ export async function bootApp(clientOverride = null) {
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
       refreshHomeworkCount();
+      void refreshPendingWriting();
       if(ASSESSMENT_CENTRE_ENABLED&&currentState.profile?.role==='student'){
         const notice=root.querySelector('[data-assessment-notice]'),actor=currentState.profile.id;
         if(notice)void assessmentTransport(client)({action:'list'}).then(rows=>{
@@ -910,12 +929,26 @@ export async function bootApp(clientOverride = null) {
 
   root.addEventListener('click', async (event) => {
     if(handleClassIntelligenceControl(event))return;
+    if(event.target?.closest?.('[data-merit-bell]'))refreshPendingIfStale();
     if(WRITING_RETENTION_UI_ENABLED&&event.target?.closest?.('[data-merit-bell]')&&['teacher','admin'].includes(currentState.profile?.role)){
       const dialog=root.querySelector('[data-merit-dialog]');
       void import('./writing/staff-notifications.js').then(({loadWritingNotifications})=>loadWritingNotifications(dialog,client)).catch(()=>{});
     }
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if(action==='pending-writing-retry'){void refreshPendingWriting();return;}
+    if(action==='pending-writing-more'){
+      const state=getPendingWriting(root);if(state?.status==='ready')setPendingWriting(root,{...state,expanded:!state.expanded});return;
+    }
+    if(action==='mark-writing'){
+      if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
+      const id=target.dataset.submissionId;
+      if(!getPendingWriting(root)?.rows?.some(row=>row.submission_id===id))return;
+      root.querySelector('[data-merit-dialog]')?.close();
+      const actor=currentState.profile.id;currentState={...currentState,view:'writing-activity'};markingQueueRequest++;
+      await openPendingWriting(root,client,id,{onBack:()=>{if(currentState.profile?.id===actor&&currentState.view==='writing-activity')return renderCurrentState();}});
+      return;
+    }
     if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,root); return; }
     if (action === 'toggle-login-password') {
       const field = root.querySelector('#hub-login-password');
@@ -1185,6 +1218,7 @@ export async function bootApp(clientOverride = null) {
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
         showMeritReadNotice();
         refreshHomeworkCount();
+        void refreshPendingWriting();
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
     }
