@@ -43,9 +43,10 @@ test('highest level hides nonexistent next level and shows progress complete',()
  assert.match(html,/aria-valuenow="100"/);
  assert.doesNotMatch(html,/Level 11 next/);
 });
-test('banner uses original avatar and title graphics with responsive 40-percent title increase',()=>{
+test('banner uses original avatar and title graphics with responsive uncropped title enlargement',()=>{
  const css=read('vocabulary-profile-progression.css'),html=read('vocabulary.html');
- assert.match(css,/max-width:190px; \/\* 136 -> 190: \+39\.7% \*\//);
+ assert.match(css,/max-width:250px;/);
+ assert.match(css,/aspect-ratio:auto;object-fit:contain/);
  assert.match(css,/@media\(max-width:1070px\)/);
  assert.match(css,/@media\(max-width:750px\)/);
  assert.match(css,/@media\(max-width:500px\)/);

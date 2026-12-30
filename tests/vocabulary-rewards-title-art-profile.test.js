@@ -35,5 +35,6 @@ test('header mini identity uses compact PNG title rather than plain text',()=>{
  assert.match(source,/vocab-student-identity-mini__title-art/);
  assert.match(source,/src="\$\{id\.titleArt\}"/);
  assert.match(css,/\.vocab-student-identity-mini__title-art img/);
- assert.match(css,/object-fit:cover/);
+ assert.match(css,/\.vocab-student-identity-mini__title-art img\{[^}]*object-fit:contain/);
+ assert.match(css,/\.vocab-sandbox-identity-preview \.vocab-student-identity__title-art img\{[^}]*aspect-ratio:auto;object-fit:contain/);
 });
