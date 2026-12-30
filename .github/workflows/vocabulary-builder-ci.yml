@@ -1,0 +1,244 @@
+name: Vocabulary Builder CI
+on:
+  push:
+    branches: [main, 'ci/fixture/**', design/vocabulary-paraphrase-builder, design/0511-vocabulary-activity-redesign-20261017]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      route: ${{ steps.plan.outputs.route }}
+      category: ${{ steps.plan.outputs.category }}
+      base: ${{ steps.plan.outputs.base }}
+      target: ${{ steps.plan.outputs.target }}
+      homework: ${{ steps.plan.outputs.homework }}
+      demo: ${{ steps.plan.outputs.demo }}
+      policy_changed: ${{ steps.plan.outputs.policy_changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/ci-release-policy.test.mjs
+      - id: plan
+        run: node scripts/ci-release-policy.mjs
+  test:
+    needs: plan
+    if: needs.plan.outputs.route == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-pglite0315-playwright1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium
+      - name: Install test-only dependencies
+        run: npm install --no-save --package-lock=false @electric-sql/pglite@0.3.15 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Verify private XP credit ledger
+        run: node scripts/verify-vocabulary-xp-credit-ledger.mjs
+      - name: Verify XP settlement concurrency against PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          node scripts/verify-vocabulary-xp-credit-ledger.mjs --sql > /tmp/vocabulary-xp-scenario.sql
+          createdb -h 127.0.0.1 -U postgres vocabulary_xp_fixture
+          psql -h 127.0.0.1 -U postgres -d vocabulary_xp_fixture -v ON_ERROR_STOP=1 -f /tmp/vocabulary-xp-scenario.sql
+          node scripts/verify-vocabulary-xp-concurrency.mjs
+      - name: Verify adaptive layout and capture screenshots
+        env:
+          ADAPTIVE_VISUAL_SCREENSHOTS: ${{ runner.temp }}/adaptive-visual
+          UNIT11_SHOTS_DIR: ${{ runner.temp }}/adaptive-visual/unit-11
+          UNIT12_SHOTS_DIR: ${{ runner.temp }}/adaptive-visual/unit-12
+          ADAPTIVE_VISUAL_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$ADAPTIVE_VISUAL_BASE" ]; then git fetch --depth=1 origin "$ADAPTIVE_VISUAL_BASE"; fi
+          node --test tests/vocabulary-adaptive-visual.browser.test.js tests/vocabulary-unit-11-browser.test.js tests/vocabulary-unit-12-browser.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-visual-screenshots
+          path: ${{ runner.temp }}/adaptive-visual
+          if-no-files-found: ignore
+      - name: Verify Student Progress browser navigation (Chromium required)
+        run: |
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/student-progress-browser.test.mjs | tee /tmp/student-progress-browser.log
+          grep -Fx '# skipped 0' /tmp/student-progress-browser.log
+        shell: bash
+      - run: npm test
+      - name: Verify Vocabulary metadata against PostgreSQL constraints
+        if: ${{ !cancelled() }}
+        env:
+          PGPASSWORD: postgres
+        run: |
+          node scripts/verify-vocabulary-metadata-contract.mjs > /tmp/vocabulary-metadata-contract.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f /tmp/vocabulary-metadata-contract.sql
+      - run: node scripts/validate-vocabulary-content.mjs
+        if: ${{ !cancelled() }}
+      - name: Verify Unit 1 publish export scope
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          node scripts/export-vocabulary-sql.mjs content/vocabulary/releases/unit-01.js > /tmp/unit-01.sql
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const sql = fs.readFileSync('/tmp/unit-01.sql','utf8').toLowerCase();
+          const inserts = [...sql.matchAll(/insert into public\.([a-z0-9_]+)/g)].map(match => match[1]);
+          const allowed = new Set(['vocabulary_items','vocabulary_unit_occurrences','vocabulary_contexts','vocabulary_unit_activities']);
+          const unexpected = [...new Set(inserts.filter(name => !allowed.has(name)))];
+          if (!inserts.length || unexpected.length) throw new Error(`Unexpected publish tables: ${unexpected.join(', ') || 'no inserts found'}`);
+          // Match destructive SQL statements, not ordinary words inside learner-facing text (e.g. "drop any player").
+          if (/\b(delete\s+from|truncate\s+(table\s+)?[a-z_."]+|drop\s+(table|schema|column|index|view|function|policy|trigger|type|constraint)|alter\s+(table|schema|function|policy|type))\b/.test(sql)) throw new Error('Export contains destructive DDL/DML.');
+          if (!inserts.includes('vocabulary_unit_activities')) throw new Error('Unit 1 activity bank is missing from export.');
+          console.log('Unit 1 export touches only curated vocabulary content tables:', [...new Set(inserts)].join(', '));
+          NODE
+
+  scoped-homework:
+    needs: plan
+    if: needs.plan.outputs.homework == 'true' || (github.event_name == 'pull_request' && needs.plan.outputs.policy_changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-chromium-webkit
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node --test tests/homework-revision.test.mjs tests/homework-progress.test.mjs
+      - name: Serve exact candidate and baseline
+        env:
+          BASE_SHA: ${{ needs.plan.outputs.base }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git worktree add --detach "$RUNNER_TEMP/homework-baseline" "$BASE_SHA"
+          python3 -m http.server 4173 --directory .. >"$RUNNER_TEMP/homework-branch.log" 2>&1 &
+          python3 -m http.server 4174 --directory "$RUNNER_TEMP/homework-baseline" >"$RUNNER_TEMP/homework-baseline.log" 2>&1 &
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/igcse-self-study-hub/homework.css >/dev/null && curl -fsS http://127.0.0.1:4174/homework.css >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Targeted composer visual and interaction regression
+        env:
+          ADMIN_EVIDENCE_DIR: test-results/targeted-composer
+        run: |
+          set -euo pipefail
+          export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          export TARGETED_BASELINE_CSS="$RUNNER_TEMP/homework-baseline/homework.css"
+          node --test tests/targeted-homework-composer.test.mjs | tee /tmp/targeted-composer.log
+          grep -Fx '# skipped 0' /tmp/targeted-composer.log
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=chromium --output=test-results/chromium
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=webkit --output=test-results/webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routed-homework-browser-evidence
+          path: test-results/
+  scoped-demo:
+    needs: plan
+    if: needs.plan.outputs.demo == 'true' || (github.event_name == 'pull_request' && needs.plan.outputs.policy_changed == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-downloads-${{ runner.os }}-${{ runner.arch }}-node22-playwright-test1561
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-browser-${{ runner.os }}-${{ runner.arch }}-1.56.1-webkit
+      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npx playwright install --with-deps webkit
+      - name: Serve exact candidate
+        run: |
+          python3 -m http.server 4173 >"$RUNNER_TEMP/demo-server.log" 2>&1 &
+          for i in {1..20}; do
+            if curl -fsS http://127.0.0.1:4173/demo.html >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      # Chromium public-demo coverage remains mandatory in Runtime Smoke.
+      - run: npx playwright test tests/public-demo.spec.mjs tests/public-demo-battles.spec.mjs --browser=webkit --workers=1 --reporter=line
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: routed-demo-webkit-evidence
+          path: test-results/
+  release-gate:
+    needs: [plan, test, scoped-homework, scoped-demo]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      PLAN: ${{ needs.plan.result }}
+      PLANNED_SHA: ${{ needs.plan.outputs.target }}
+      EXPECTED_SHA: ${{ github.sha }}
+      ROUTE: ${{ needs.plan.outputs.route }}
+      HOMEWORK: ${{ needs.plan.outputs.homework }}
+      DEMO: ${{ needs.plan.outputs.demo }}
+      POLICY: ${{ needs.plan.outputs.policy_changed }}
+      EVENT: ${{ github.event_name }}
+      FULL_RESULT: ${{ needs.test.result }}
+      HOMEWORK_RESULT: ${{ needs.scoped-homework.result }}
+      DEMO_RESULT: ${{ needs.scoped-demo.result }}
+    steps:
+      - name: Require all applicable jobs to succeed
+        run: |
+          set -euo pipefail
+          [[ "$PLAN" == success && "$PLANNED_SHA" == "$EXPECTED_SHA" ]]
+          [[ "$ROUTE" == full || "$ROUTE" == homework || "$ROUTE" == demo ]]
+          [[ "$HOMEWORK" == true || "$HOMEWORK" == false ]]
+          [[ "$DEMO" == true || "$DEMO" == false ]]
+          [[ "$POLICY" == true || "$POLICY" == false ]]
+          if [[ "$ROUTE" == full ]]; then [[ "$FULL_RESULT" == success ]]; fi
+          if [[ "$ROUTE" == homework || "$HOMEWORK" == true || ( "$EVENT" == pull_request && "$POLICY" == true ) ]]; then [[ "$HOMEWORK_RESULT" == success ]]; fi
+          if [[ "$ROUTE" == demo || "$DEMO" == true || ( "$EVENT" == pull_request && "$POLICY" == true ) ]]; then [[ "$DEMO_RESULT" == success ]]; fi
+          echo "Verified route: $ROUTE" >> "$GITHUB_STEP_SUMMARY"

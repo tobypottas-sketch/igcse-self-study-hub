@@ -1,0 +1,137 @@
+/* PNG illustration layer (see src/vocabulary/graphics-registry.js).
+   The slot (.vocab-unit-card__art, .vocab-unit-hero__art, .vocab-pathway-card__art) already owns its width and height. A PNG
+   fills that slot exactly like the inline SVG does, so adding or removing a PNG can never move, resize or reflow anything.
+   When a PNG is shipped the slot is rendered as .has-png and the placeholder SVG is never painted (no old-art flash before the PNG
+   fades in). A PNG that fails to load is removed by graphics-runtime.js, which drops .has-png, so the SVG fallback then shows and
+   there is never a broken-image icon. */
+.study-art__png{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 220ms ease;pointer-events:none;user-select:none;-webkit-user-drag:none;max-width:none}
+[data-art-slot].is-png-ready .study-art__png{opacity:1}
+[data-art-slot].has-png.is-png-ready .study-art__svg{visibility:hidden}
+
+/* Unit card (home): the banner fills the card's art tile and crops evenly, keeping the subject on the right. No stretching. */
+.vocab-unit-card__art .study-art__png{object-fit:cover;object-position:46% 50%}
+/* Square tile, centred in the card: the banner is panoramic, so a tall tile shows only one person. Square shows the tennis player and
+   the runner (the sport) instead of just the cyclist and the reader. Margin (not transform) centres it, so the hover effect still works. */
+.vocab-unit-card__art.has-png{top:50%;bottom:auto;height:132px;margin-top:-66px}
+
+/* Unit banner (wide landscape, shown ~2.2:1, anchored right). The art column is a little wider than the SVG's (decided at render time by .has-png-art), so
+   a 16:9 picture shows in full instead of being cropped to a tall slot. The picture keeps its 16:9 shape, is centred in the
+   column and is only ever cropped (cover), never stretched. The banner does not become taller; text keeps the left column. */
+.vocab-unit-hero.has-png-art{padding-right:min(43vw,470px)!important}
+.vocab-unit-hero.has-png-art .vocab-unit-hero__art{width:min(40vw,440px)}
+.vocab-unit-hero__art .study-art__png{inset:auto 0;top:50%;transform:translateY(-50%);height:auto;max-height:100%;aspect-ratio:2.9/1;object-fit:cover;object-position:100% 50%;border-radius:var(--r-lg);box-shadow:0 10px 24px rgba(21,58,91,.14)}
+/* Unit 7 artwork is 4:3, so the shared 2.9:1 frame crops it vertically: anchor near the top to keep both faces in view. */
+.vocab-unit-hero__art[data-unit-hero-art="7"] .study-art__png{object-position:100% 11%}
+/* Unit 8 uses the same 4:3 artwork format: keep both faces visible in the wide overview banner. */
+.vocab-unit-hero__art[data-unit-hero-art="8"] .study-art__png{object-position:100% 11%}
+
+/* Pathway illustrations (square): contained in the existing corner slot at a consistent size. */
+.vocab-pathway-card__art .study-art__png{object-fit:contain;object-position:center}
+/* The PNG is a real illustration, so its corner slot is larger than the small SVG glyph's. The slot is absolutely positioned
+   (no grid track), so card height, ladder, evidence and CTA do not move; it is decided at render time (.has-png). */
+.vocab-pathway-card__art.has-png{width:176px;height:156px}
+.vocab-pathway-card__art.has-png.is-png-ready{opacity:.96}
+.vocab-pathway-card:not(:disabled):hover .vocab-pathway-card__art.has-png.is-png-ready{opacity:.86}
+.vocab-pathway-card:disabled .vocab-pathway-card__art.has-png.is-png-ready{opacity:.45;filter:saturate(.55)}
+
+@media (prefers-reduced-motion:reduce){.study-art__png{transition:none}}
+
+/* Tablet: keep the SVG column exactly, so the text never reflows; the 16:9 picture simply shows at that width. */
+@media (max-width:1000px){
+  .vocab-pathway-card__art.has-png{width:150px;height:130px}
+  .vocab-unit-hero.has-png-art{padding-right:min(31vw,310px)!important}
+  .vocab-unit-hero.has-png-art .vocab-unit-hero__art{width:min(28vw,270px)}
+}
+@media (max-width:760px){
+  .vocab-unit-hero.has-png-art{padding-right:18px!important;padding-bottom:150px!important}
+  .vocab-unit-hero.has-png-art .vocab-unit-hero__art{width:min(340px,calc(100% - 36px));height:118px}
+}
+@media (max-width:620px){.vocab-pathway-card__art.has-png{width:104px;height:88px}}
+@media (max-width:760px){.vocab-unit-card__art.has-png{height:98px;margin-top:-49px}}
+
+
+/* Taller unit illustrations use their natural ratio in the hero. */
+.vocab-shell[data-unit-overview="communication"] .vocab-unit-hero.has-png-art,
+.vocab-shell[data-unit-overview="education"] .vocab-unit-hero.has-png-art,
+.vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero.has-png-art,
+.vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero.has-png-art{
+  padding-right:min(43vw,470px)!important;
+}
+.vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art,
+.vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art,
+.vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art,
+.vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art{
+  position:absolute;
+  top:50%;
+  right:28px;
+  bottom:auto;
+  width:min(40vw,440px);
+  height:auto;
+  transform:translateY(-50%);
+}
+.vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art .study-art__png,
+.vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art .study-art__png,
+.vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art .study-art__png,
+.vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art .study-art__png{
+  position:relative!important;
+  inset:auto!important;
+  top:auto!important;
+  width:100%!important;
+  height:auto!important;
+  max-height:320px!important;
+  aspect-ratio:auto!important;
+  transform:none!important;
+  object-fit:contain!important;
+  object-position:center!important;
+  border-radius:var(--r-lg);
+}
+@media(max-width:1000px) and (min-width:761px){
+  .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art{width:min(34vw,340px);right:22px}
+  .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art .study-art__png{max-height:270px!important}
+}
+@media(max-width:760px){
+  .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero.has-png-art,
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero.has-png-art,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero.has-png-art{
+    padding-right:18px!important;
+    /* Leave room for the 190px illustration and its 8px bottom inset. */
+    padding-bottom:198px!important;
+  }
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero.has-png-art{
+    padding-right:18px!important;
+    padding-bottom:214px!important;
+  }
+  .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art,
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art{
+    top:auto;
+    right:50%;
+    bottom:8px;
+    width:min(340px,calc(100% - 36px));
+    height:auto;
+    transform:translateX(50%);
+  }
+  .vocab-shell[data-unit-overview="communication"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art .study-art__png{
+    max-height:190px!important;
+  }
+}
+
+/* Desktop: the 4:3 hero artwork otherwise renders 320px tall
+   inside a 308px banner and the rounded hero clips ~6px at both ends. */
+@media(min-width:1001px){
+  .vocab-shell[data-unit-overview="education"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="human-achievements"] .vocab-unit-hero__art .study-art__png,
+  .vocab-shell[data-unit-overview="organisations-and-volunteers"] .vocab-unit-hero__art .study-art__png{
+    max-height:292px!important;
+  }
+}

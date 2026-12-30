@@ -1,0 +1,32 @@
+name: Pending writing homepage QA
+on:
+  pull_request:
+    paths:
+      - 'src/views/pending-writing.js'
+      - 'src/writing/pending-writing.js'
+      - 'supabase/migrations/*pending_writing_for_staff.sql'
+      - 'tests/pending-writing-home.browser.mjs'
+      - '.github/workflows/pending-writing-qa.yml'
+jobs:
+  pending-writing:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 @electric-sql/pglite@0.6.0
+      - run: node scripts/test-pending-writing-db.mjs
+      - run: npx playwright install chromium
+      - run: |
+          git fetch --no-tags --depth=1 origin 5578aff22176c191b43dc77403c8143c8299c7bf
+          git show 5578aff22176c191b43dc77403c8143c8299c7bf:src/views/home.js > src/views/home-before-fixture.js
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/pending-writing-http.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/tests/fixtures/pending-writing-home.html >/dev/null && break; sleep 1; done
+          node tests/pending-writing-home.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pending-writing-evidence
+          path: pending-writing-evidence/*.png

@@ -1,0 +1,89 @@
+/* Unit background themes (decorative only). See src/vocabulary/unit-themes.js for the unit -> theme mapping.
+   A theme is a seamless, repeating SVG wallpaper painted as one extra layer of the page's own background; the existing
+   light body gradient and background colour stay underneath. It adds no elements, takes no space, cannot be focused, clicked or
+   announced, and cannot change layout or scrolling. Opaque cards and controls always paint over it. Strength (~38%) is built into the SVG. */
+/* One wallpaper per theme: a themed page only has to name its tile; everything else is shared. */
+body:has(.vocab-shell[data-unit-theme="sports-free-time"]){--unit-wallpaper:url("assets/vocabulary/themes/sports-free-time-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="digital-life"]){--unit-wallpaper:url("assets/vocabulary/themes/digital-life-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="food-and-drink"]){--unit-wallpaper:url("assets/vocabulary/themes/food-and-drink-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="transport"]){--unit-wallpaper:url("assets/vocabulary/themes/transport-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="holidays"]){--unit-wallpaper:url("assets/vocabulary/themes/holidays-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="learning-study-skills"]){--unit-wallpaper:url("assets/vocabulary/themes/learning-study-skills-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="interviews"]){--unit-wallpaper:url("assets/vocabulary/themes/interviews-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="work"]){--unit-wallpaper:url("assets/vocabulary/themes/work-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="communication"]){--unit-wallpaper:url("assets/vocabulary/themes/communication-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="education"]){--unit-wallpaper:url("assets/vocabulary/themes/education-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="human-achievements"]){--unit-wallpaper:url("assets/vocabulary/themes/human-achievements-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="organisations-and-volunteers"]){--unit-wallpaper:url("assets/vocabulary/themes/organisations-and-volunteers-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="success-and-fame"]){--unit-wallpaper:url("assets/vocabulary/themes/success-and-fame-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme="medical-care"]){--unit-wallpaper:url("assets/vocabulary/themes/medical-care-wallpaper.svg")}
+body:has(.vocab-shell[data-unit-theme]){
+  background-color:var(--c-bg);
+  background-image:
+    var(--unit-wallpaper),
+    radial-gradient(circle at 8% 0%,rgba(37,174,182,.09),transparent 28%),
+    radial-gradient(circle at 94% 0%,rgba(46,115,214,.08),transparent 30%);
+  background-repeat:repeat,no-repeat,no-repeat;
+  background-position:0 0,0 0,0 0;
+  background-size:420px 420px,auto,auto;
+}
+/* Phones: a slightly smaller tile keeps the icon density in proportion. */
+@media (max-width:600px){
+  body:has(.vocab-shell[data-unit-theme]){background-size:340px 340px,auto,auto}
+}
+/* Plain text that sits directly on the page (not inside a card) gets a near-opaque plate in the page colour, so the wallpaper never runs through its letters.
+   Backgrounds and box-shadows do not affect layout; the footer line is shrink-wrapped to its text (it stays centred). */
+.vocab-shell[data-unit-theme] .vocab-topbar > span,
+.vocab-shell[data-unit-theme] .vocab-session-unit{background:#f5fafb;border-radius:8px;box-shadow:0 0 0 4px #f5fafb}
+.vocab-shell[data-unit-theme] .vocab-session-unit{width:fit-content;margin-inline:auto}
+@media print,(forced-colors:active){body:has(.vocab-shell[data-unit-theme]){background-image:none!important}}
+/* Page backgrounds for the two screens above the activities (decorative only): the student homepage (understated academic art) and a unit overview
+   (a larger, composed illustration; pilot: Unit 1 only, see UNIT_OVERVIEW_THEMES). Same mechanism as the wallpapers: one extra layer of the page's own
+   background, painted behind the opaque cards. The art is sized like `cover` from viewport units and fixed to the viewport, so it frames the window
+   instead of stretching over a tall page; on narrow screens only its calm centre shows. */
+body:has(.vocab-shell--home){--page-art:url("assets/vocabulary/themes/vocabulary-home-background.svg")}
+body:has(.vocab-shell[data-unit-overview="sports-free-time"]){--page-art:url("assets/vocabulary/themes/sports-free-time-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="digital-life"]){--page-art:url("assets/vocabulary/themes/digital-life-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="food-and-drink"]){--page-art:url("assets/vocabulary/themes/food-and-drink-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="transport"]){--page-art:url("assets/vocabulary/themes/transport-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="holidays"]){--page-art:url("assets/vocabulary/themes/holidays-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="learning-study-skills"]){--page-art:url("assets/vocabulary/themes/learning-study-skills-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="interviews"]){--page-art:url("assets/vocabulary/themes/interviews-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="work"]){--page-art:url("assets/vocabulary/themes/work-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="communication"]){--page-art:url("assets/vocabulary/themes/communication-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="education"]){--page-art:url("assets/vocabulary/themes/education-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="human-achievements"]){--page-art:url("assets/vocabulary/themes/human-achievements-overview.svg")}
+body:has(.vocab-shell[data-unit-overview="organisations-and-volunteers"]){--page-art:url("assets/vocabulary/themes/organisations-and-volunteers-overview.svg")}
+body:has(.vocab-shell--home),body:has(.vocab-shell[data-unit-overview]){
+  background-color:var(--c-bg);
+  background-image:
+    var(--page-art),
+    radial-gradient(circle at 8% 0%,rgba(37,174,182,.09),transparent 28%),
+    radial-gradient(circle at 94% 0%,rgba(46,115,214,.08),transparent 30%);
+  background-repeat:no-repeat,no-repeat,no-repeat;
+  background-position:50% 50%,0 0,0 0;
+  background-size:max(100vw,177.78vh) auto,auto,auto;
+  background-attachment:fixed,scroll,scroll;
+}
+/* Narrow screens have no free margins, so the overview keeps only the soft hills and washes (no objects). */
+@media (max-width:900px){
+  body:has(.vocab-shell[data-unit-overview="sports-free-time"]){--page-art:url("assets/vocabulary/themes/sports-free-time-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="digital-life"]){--page-art:url("assets/vocabulary/themes/digital-life-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="food-and-drink"]){--page-art:url("assets/vocabulary/themes/food-and-drink-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="transport"]){--page-art:url("assets/vocabulary/themes/transport-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="holidays"]){--page-art:url("assets/vocabulary/themes/holidays-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="learning-study-skills"]){--page-art:url("assets/vocabulary/themes/learning-study-skills-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="interviews"]){--page-art:url("assets/vocabulary/themes/interviews-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="work"]){--page-art:url("assets/vocabulary/themes/work-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="communication"]){--page-art:url("assets/vocabulary/themes/communication-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="education"]){--page-art:url("assets/vocabulary/themes/education-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="human-achievements"]){--page-art:url("assets/vocabulary/themes/human-achievements-overview-compact.svg")}
+  body:has(.vocab-shell[data-unit-overview="organisations-and-volunteers"]){--page-art:url("assets/vocabulary/themes/organisations-and-volunteers-overview-compact.svg")}
+}
+/* Loose text on the overview (the section headings sit directly on the page) gets the same solid plate as on the activity pages, so the artwork never runs through letters. */
+@media (min-width:901px){
+  .vocab-shell[data-unit-overview] .vocab-pathways__head > *,
+  .vocab-shell[data-unit-overview] .vocab-support__head > *{width:fit-content;background:#f5fafb;border-radius:8px;box-shadow:0 0 0 4px #f5fafb}
+}
+@media print,(forced-colors:active){body:has(.vocab-shell--home),body:has(.vocab-shell[data-unit-overview]){background-image:none!important}}
+

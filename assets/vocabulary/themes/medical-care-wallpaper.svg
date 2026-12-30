@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.38">
+<defs>
+<g id="med-cross"><path d="M-6-16H6v10h10V6H6v10H-6V6h-10V-6h10z"/></g>
+<g id="med-stethoscope"><path d="M-12-16v10a12 12 0 0 0 24 0v-10M-15-16h6m18 0h6M0 6v7a8 8 0 0 0 16 0v-5"/><circle cx="16" cy="5" r="3.5"/></g>
+<g id="med-pulse"><path d="M-20 0h8l4-12 6 24 5-16 3 4h14"/></g>
+<g id="med-shield"><path d="M0-18 15-11v11c0 10-7 16-15 19-8-3-15-9-15-19v-11zM-6 0h12M0-6V6"/></g>
+<g id="med-vial"><path d="M-6-16H6v5l3 3v18a4 4 0 0 1-4 4H-5a4 4 0 0 1-4-4V-8l3-3zm-4-1h20M-9 2h18M-3 8h6"/></g>
+<g id="med-capsule"><path d="M-12 12a8 8 0 0 1 0-11L1-12a8 8 0 0 1 11 11L-1 12a8 8 0 0 1-11 0zm2-17 11 11"/></g>
+<g id="med-clipboard"><path d="M-14-14h28v32h-28zm8-4h12v6H-6zm-2 14h16M-8 3h16M-8 10h10"/></g>
+<g id="med-hospital"><path d="M-18 16V-10H18V16zm-6 0h48M-6 16V6H6V16M-4-4h8M0-8v8M-13 0h3m20 0h3"/></g>
+<g id="med-microscope"><path d="M-4-16h8v14H-4zm4 14v8m-12 8h24M-6 10h12M4-8a11 11 0 0 1 0 22"/></g>
+<g id="med-droplet"><path d="M0-17C8-6 13 0 13 6a13 13 0 0 1-26 0c0-6 5-12 13-23zM-5 7a5 5 0 0 0 5 5"/></g>
+<g id="med-thermometer"><path d="M-4-15a4 4 0 0 1 8 0v17a7 7 0 1 1-8 0zm4 3v17m4-13h4m-4 5h4"/></g>
+<g id="med-bandage"><path d="M-14 4a7 7 0 0 1 0-10l18-10a7 7 0 0 1 10 10L-4 14a7 7 0 0 1-10-10zM-6-4l10 10"/></g>
+</defs>
+<use href="#med-stethoscope" transform="translate(42 42) rotate(14)" stroke="#2f9a9c"/>
+<use href="#med-cross" transform="translate(126 42) rotate(-8)" stroke="#6f8fa8"/>
+<use href="#med-shield" transform="translate(210 42) rotate(10)" stroke="#2f9a9c"/>
+<use href="#med-pulse" transform="translate(294 42) rotate(-6)" stroke="#6f8fa8"/>
+<use href="#med-vial" transform="translate(378 42) rotate(12)" stroke="#2f9a9c"/>
+<use href="#med-clipboard" transform="translate(42 126) rotate(-10)" stroke="#6f8fa8"/>
+<use href="#med-microscope" transform="translate(126 126) rotate(8)" stroke="#2f9a9c"/>
+<use href="#med-capsule" transform="translate(210 126) rotate(18)" stroke="#6f8fa8"/>
+<use href="#med-hospital" transform="translate(294 126) rotate(-6)" stroke="#2f9a9c"/>
+<use href="#med-droplet" transform="translate(378 126) rotate(8)" stroke="#6f8fa8"/>
+<use href="#med-thermometer" transform="translate(42 210) rotate(22)" stroke="#2f9a9c"/>
+<use href="#med-bandage" transform="translate(126 210) rotate(-12)" stroke="#6f8fa8"/>
+<use href="#med-cross" transform="translate(210 210) rotate(10)" stroke="#2f9a9c"/>
+<use href="#med-stethoscope" transform="translate(294 210) rotate(-16)" stroke="#6f8fa8"/>
+<use href="#med-shield" transform="translate(378 210) rotate(-10)" stroke="#2f9a9c"/>
+<use href="#med-pulse" transform="translate(42 294) rotate(6)" stroke="#6f8fa8"/>
+<use href="#med-vial" transform="translate(126 294) rotate(-14)" stroke="#2f9a9c"/>
+<use href="#med-hospital" transform="translate(210 294) rotate(6)" stroke="#6f8fa8"/>
+<use href="#med-droplet" transform="translate(294 294) rotate(-12)" stroke="#2f9a9c"/>
+<use href="#med-clipboard" transform="translate(378 294) rotate(10)" stroke="#6f8fa8"/>
+<use href="#med-capsule" transform="translate(42 378) rotate(-14)" stroke="#2f9a9c"/>
+<use href="#med-microscope" transform="translate(126 378) rotate(12)" stroke="#6f8fa8"/>
+<use href="#med-thermometer" transform="translate(210 378) rotate(-18)" stroke="#2f9a9c"/>
+<use href="#med-bandage" transform="translate(294 378) rotate(14)" stroke="#6f8fa8"/>
+<use href="#med-cross" transform="translate(378 378) rotate(-6)" stroke="#2f9a9c"/>
+<circle cx="84" cy="84" r="1" stroke="#2f9a9c" fill="#2f9a9c"/>
+<path d="M165 84H171M168 81V87" stroke="#6f8fa8"/>
+<circle cx="252" cy="84" r="2" stroke="#2f9a9c"/>
+<circle cx="336" cy="84" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M81 168H87M84 165V171" stroke="#6f8fa8"/>
+<circle cx="168" cy="168" r="2" stroke="#2f9a9c"/>
+<circle cx="252" cy="168" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M333 168H339M336 165V171" stroke="#2f9a9c"/>
+<circle cx="84" cy="252" r="2" stroke="#2f9a9c"/>
+<circle cx="168" cy="252" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M249 252H255M252 249V255" stroke="#2f9a9c"/>
+<circle cx="336" cy="252" r="2" stroke="#6f8fa8"/>
+<circle cx="84" cy="336" r="1" stroke="#6f8fa8" fill="#6f8fa8"/>
+<path d="M165 336H171M168 333V339" stroke="#2f9a9c"/>
+<circle cx="252" cy="336" r="2" stroke="#6f8fa8"/>
+<circle cx="336" cy="336" r="1" stroke="#2f9a9c" fill="#2f9a9c"/>
+</svg>

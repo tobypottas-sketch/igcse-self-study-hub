@@ -1,0 +1,286 @@
+/* Vocabulary home unit-card polish.
+   Visual-only: keeps the whole card as the existing click target and does not change unit behaviour. */
+.vocab-unit-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:16px;
+}
+
+.vocab-unit-card{
+  min-height:156px;
+  gap:7px;
+  padding:20px 152px 20px 22px!important;
+  justify-content:flex-start;
+}
+
+.vocab-unit-card>.vocab-unit-card__number{
+  margin-bottom:2px;
+  font-size:var(--fs-xs);
+  letter-spacing:.11em;
+}
+
+.vocab-unit-card>strong{
+  display:block;
+  max-width:10ch;
+  margin:0 0 4px;
+  font-size:clamp(1.3rem,2vw,1.55rem);
+  line-height:1.08;
+  letter-spacing:-.025em;
+  text-wrap:balance;
+}
+
+/* Reserve enough line height for Education in browsers using the fallback font. */
+.vocab-unit-card[data-unit="10"] > .vocab-unit-card__title{
+  line-height:1.24;
+}
+
+.vocab-unit-card>.vocab-unit-card__progress-copy{
+  display:block;
+  margin:0;
+  color:var(--c-muted);
+  font-size:var(--fs-sm);
+  font-weight:700;
+  line-height:1.25;
+  white-space:nowrap;
+}
+
+.vocab-unit-card>[data-study-unit-progress]{
+  display:block;
+  width:min(128px,100%);
+  margin:1px 0 3px;
+}
+
+.vocab-unit-card>small{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  width:max-content;
+  margin-top:auto;
+  padding:7px 10px;
+  border:1px solid var(--c-teal-line);
+  border-radius:var(--r-pill);
+  background:var(--c-teal-soft);
+  color:var(--c-teal-dark)!important;
+  font-size:var(--fs-xs);
+  font-weight:900;
+  line-height:1;
+}
+
+.vocab-unit-card__arrow{
+  width:1rem;
+  height:1rem;
+}
+
+@media(max-width:900px){
+  .vocab-unit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+@media(max-width:620px){
+  .vocab-unit-grid{grid-template-columns:1fr}
+  .vocab-unit-card{
+    min-height:142px;
+    padding:18px 116px 18px 18px!important;
+  }
+  .vocab-unit-card>strong{
+    max-width:11ch;
+    font-size:1.35rem;
+  }
+  .vocab-unit-card>[data-study-unit-progress]{width:min(112px,100%)}
+}
+
+/* Unit 9: ensure Communication stays on one line even in compact cards.
+   Restrict the adjustment to Unit 9 so all other unit labels remain unchanged. */
+.vocab-unit-card[data-unit="9"] > strong.vocab-unit-card__title--compact{
+  max-width:100%!important;
+  width:100%;
+  white-space:nowrap!important;
+  overflow-wrap:normal!important;
+  word-break:normal!important;
+  text-wrap:nowrap!important;
+  font-size:clamp(.96rem,1.15vw,1.1rem)!important;
+  letter-spacing:-.045em;
+}
+@media(max-width:620px){
+  .vocab-unit-card[data-unit="9"] > strong.vocab-unit-card__title--compact{
+    font-size:clamp(.91rem,3.15vw,1.04rem)!important;
+  }
+}
+
+/* Fit multi-word titles in Units 11 and 12 without splitting individual words. */
+.vocab-unit-card[data-unit="11"],
+.vocab-unit-card[data-unit="12"]{
+  container-type:inline-size;
+}
+
+.vocab-unit-card[data-unit="11"] > strong.vocab-unit-card__title,
+.vocab-unit-card[data-unit="12"] > strong.vocab-unit-card__title{
+  max-width:100%;
+  font-size:.875rem;
+  font-size:clamp(.78rem,12.5cqi,1.25rem);
+  overflow-wrap:normal;
+  word-break:normal;
+}
+
+/* Battles CTA must stay inside its actual home layout container.
+   Viewport-relative centering previously pushed its left edge and sword
+   artwork under the theme's clipping boundary on wide student screens. */
+#vocabularyApp .vocab-shell--home > .vocab-battles-entry{
+  grid-column:1 / -1;
+  grid-row:auto;
+  justify-self:stretch;
+  align-self:stretch;
+  display:flex;
+  align-items:center;
+  gap:clamp(20px,2.4vw,38px);
+  position:relative;
+  left:auto;
+  transform:none;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  min-height:218px;
+  margin:22px 0 26px;
+  padding:28px clamp(24px,3.6vw,64px);
+  border:2px solid #54cfc5;
+  border-radius:26px;
+  background:linear-gradient(111deg,rgba(13,37,72,.95),rgba(15,68,89,.94) 58%,rgba(10,100,92,.91));
+  box-shadow:0 16px 36px #08263c45;
+  color:#f4fdff;
+}
+#vocabularyApp .vocab-battles-entry__icon{
+  width:126px;
+  height:126px;
+  position:relative;
+  display:grid;
+  place-items:center;
+  flex:none;
+  border:1px solid #a5faf551;
+  border-radius:25px;
+  background:radial-gradient(circle at 50% 44%,#2a647594,#113552dd);
+  box-shadow:inset 0 0 20px #48bde02b;
+  isolation:isolate;
+}
+#vocabularyApp .vocab-battles-entry__sword{
+  position:absolute;
+  width:74px;
+  height:74px;
+  top:26px;
+  left:25px;
+  filter:drop-shadow(0 3px 4px #061a36ac);
+}
+#vocabularyApp .vocab-battles-entry__sword--left{
+  transform:translate(-8px,0) rotate(-40deg);
+  animation:battles-clash-left 6.8s ease-in-out infinite;
+}
+#vocabularyApp .vocab-battles-entry__sword--right{
+  transform:translate(8px,0) scaleX(-1) rotate(-40deg);
+  animation:battles-clash-right 6.8s ease-in-out infinite;
+}
+#vocabularyApp .vocab-battles-entry__spark{
+  position:absolute;
+  top:24px;
+  left:49px;
+  width:28px;
+  height:28px;
+  opacity:0;
+  border-radius:50%;
+  background:radial-gradient(circle,#fffbd8 0 12%,#9dfff2 16% 32%,#52f6d54d 42%,transparent 71%);
+  box-shadow:0 0 20px #b7fff9;
+  pointer-events:none;
+  animation:battles-clash-spark 6.8s ease-out infinite;
+}
+#vocabularyApp .vocab-battles-entry__copy{display:grid;gap:10px;flex:1;min-width:0}
+#vocabularyApp .vocab-battles-entry__eyebrow{
+  color:#85f5dc;
+  font-size:clamp(.9rem,1.2vw,1.12rem);
+  font-weight:950;
+  letter-spacing:.16em;
+  line-height:1.2;
+}
+#vocabularyApp .vocab-battles-entry__title{
+  color:#fff;
+  font-size:clamp(2rem,2.8vw,3.15rem);
+  font-weight:950;
+  letter-spacing:-.04em;
+  line-height:1.08;
+}
+#vocabularyApp .vocab-battles-entry__description{
+  color:#dceff4;
+  font-size:clamp(1.1rem,1.5vw,1.55rem);
+  font-weight:550;
+  line-height:1.45;
+}
+#vocabularyApp .vocab-battles-entry__cta{
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:70px;
+  padding:18px clamp(22px,2.2vw,36px);
+  border-radius:17px;
+  background:#94f4d5;
+  color:#103d46;
+  font-size:clamp(1.05rem,1.4vw,1.32rem);
+  font-weight:950;
+  white-space:nowrap;
+  text-decoration:none;
+  box-shadow:0 7px 22px #031b2840;
+  transition:transform .18s ease,background .18s ease,box-shadow .18s ease;
+}
+#vocabularyApp .vocab-battles-entry__cta:hover{
+  background:#d6fff0;
+  transform:translateY(-3px);
+  box-shadow:0 12px 28px #031b2859;
+}
+#vocabularyApp .vocab-battles-entry__cta:focus-visible{outline:3px solid #fff;outline-offset:4px}
+@keyframes battles-clash-left{
+  0%,13%,23%,100%{transform:translate(-8px,0) rotate(-40deg)}
+  16%{transform:translate(-19px,8px) rotate(-57deg)}
+  19%{transform:translate(1px,-2px) rotate(-28deg)}
+}
+@keyframes battles-clash-right{
+  0%,13%,23%,100%{transform:translate(8px,0) scaleX(-1) rotate(-40deg)}
+  16%{transform:translate(19px,8px) scaleX(-1) rotate(-57deg)}
+  19%{transform:translate(-1px,-2px) scaleX(-1) rotate(-28deg)}
+}
+@keyframes battles-clash-spark{
+  0%,18%,22%,100%{opacity:0;transform:scale(.35)}
+  19%{opacity:1;transform:scale(1.55)}
+  20.5%{opacity:.4;transform:scale(1.8)}
+}
+@media(max-width:900px){
+  #vocabularyApp .vocab-shell--home > .vocab-battles-entry{
+    width:100%;
+    padding:22px 24px;
+    min-height:186px;
+    gap:19px;
+  }
+  #vocabularyApp .vocab-battles-entry__icon{width:94px;height:94px;border-radius:19px}
+  #vocabularyApp .vocab-battles-entry__sword{transform-origin:center;width:64px;height:64px;top:15px;left:14px}
+  #vocabularyApp .vocab-battles-entry__spark{top:13px;left:33px}
+  #vocabularyApp .vocab-battles-entry__title{font-size:clamp(1.85rem,3.6vw,2.5rem)}
+  #vocabularyApp .vocab-battles-entry__description{font-size:clamp(.98rem,1.8vw,1.2rem)}
+  #vocabularyApp .vocab-battles-entry__cta{min-height:55px;padding:12px 20px}
+}
+@media(max-width:620px){
+  #vocabularyApp .vocab-shell--home > .vocab-battles-entry{
+    width:100%;
+    min-height:0;
+    flex-wrap:wrap;
+    padding:20px;
+    border-radius:19px;
+  }
+  #vocabularyApp .vocab-battles-entry__icon{width:76px;height:76px}
+  #vocabularyApp .vocab-battles-entry__sword{width:56px;height:56px;top:9px;left:9px}
+  #vocabularyApp .vocab-battles-entry__spark{top:7px;left:24px}
+  #vocabularyApp .vocab-battles-entry__copy{flex:1 1 calc(100% - 100px);gap:5px}
+  #vocabularyApp .vocab-battles-entry__eyebrow{font-size:.69rem;letter-spacing:.11em}
+  #vocabularyApp .vocab-battles-entry__title{font-size:1.65rem}
+  #vocabularyApp .vocab-battles-entry__description{font-size:.98rem;line-height:1.45}
+  #vocabularyApp .vocab-battles-entry__cta{width:100%;min-height:53px;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){
+  #vocabularyApp .vocab-battles-entry__sword,
+  #vocabularyApp .vocab-battles-entry__spark{animation:none!important}
+  #vocabularyApp .vocab-battles-entry__cta{transition:none!important}
+}

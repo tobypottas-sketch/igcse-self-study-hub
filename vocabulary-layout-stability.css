@@ -1,0 +1,274 @@
+/* Keep the Unit screen geometry stable while study artwork and evidence are attached. */
+.vocab-pathway-card{
+  position:relative;
+  overflow:hidden;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 132px;
+  grid-template-areas:
+    "identity art"
+    "status art"
+    "coverage art"
+    "evidence evidence"
+    "ladder ladder"
+    "cta cta"
+    "exam exam";
+  grid-template-rows:auto auto auto 80px auto auto 1fr;
+  column-gap:20px;
+  row-gap:14px;
+  padding:28px 30px 24px!important;
+  min-height:340px;
+}
+
+/* Adding the async artwork class must never change card geometry. */
+.vocab-pathway-card.has-study-art{
+  padding:28px 30px 24px!important;
+  min-height:340px;
+}
+
+/*
+ * Pathway artwork has its own grid area (top-right, beside the title block), so it never sits behind the evidence
+ * row. It is absolutely positioned: it takes no part in track sizing, and its width/height are set here, by
+ * the container, never by the SVG.
+ */
+.vocab-pathway-card__art{
+  position:absolute;
+  grid-area:art;
+  top:0;
+  right:0;
+  width:128px;
+  height:92px;
+  display:block;
+  z-index:1;
+  overflow:visible;
+  pointer-events:none;
+  opacity:.66;
+}
+.vocab-pathway-card__art-image{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+.vocab-pathway-card:disabled .vocab-pathway-card__art{
+  opacity:.36;
+}
+.vocab-pathway-card > :not(.vocab-pathway-card__art){
+  position:relative;
+  z-index:2;
+}
+.vocab-pathway-card[data-study-accent]::after{
+  display:none!important;
+}
+
+.vocab-pathway-card__identity{
+  grid-area:identity;
+  display:flex;
+  align-items:center;
+  gap:14px!important;
+  min-width:0;
+}
+
+.vocab-pathway-card__head{
+  gap:4px!important;
+}
+.vocab-pathway-card__head strong{
+  line-height:1.15;
+}
+.vocab-pathway-card__head small{
+  width:max-content;
+  max-width:100%;
+}
+
+.vocab-pathway-card__status{
+  grid-area:status;
+  justify-self:start;
+  align-self:start;
+  margin:0!important;
+  padding:7px 12px;
+  border:1px solid color-mix(in srgb,var(--study-accent) 18%,white);
+  border-radius:var(--r-pill);
+  background:color-mix(in srgb,var(--study-accent-soft) 82%,white);
+  color:var(--study-accent);
+  white-space:nowrap;
+}
+
+/* The coverage chip and the held-back chip are siblings of ONE grid area: they used to both claim `coverage` and were painted on top of each other. */
+.vocab-pathway-card__chips{
+  grid-area:coverage;
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 8px;
+  justify-self:start;
+  align-self:start;
+  min-width:0;
+  max-width:100%;
+}
+.vocab-pathway-card__coverage{
+  justify-self:start!important;
+  align-self:start;
+  margin:0!important;
+  min-width:0;
+  white-space:normal;            /* a chip wraps inside the narrow card column instead of being clipped by the art column */
+  overflow-wrap:break-word;
+}
+
+/*
+ * Evidence is attached by the study runtime after the Unit markup paints.
+ * Lock both the grid track and the evidence box to the same border-box height,
+ * so its arrival can never make the card grow or move the ladder.
+ */
+.vocab-pathway-card__evidence{
+  grid-area:evidence;
+  align-self:stretch;
+  width:100%!important;
+  max-width:none!important;
+  box-sizing:border-box;
+  height:80px;
+  min-height:80px;
+  max-height:80px;
+  margin:0!important;
+  padding:10px 14px;
+  border:1px solid rgba(43,79,110,.08);
+  border-radius:var(--r-md);
+  background:rgba(247,250,252,.92);
+  overflow:hidden;
+}
+.vocab-pathway-card__evidence-copy strong{
+  font-size:var(--fs-xs)!important;
+  letter-spacing:.055em!important;
+}
+.vocab-pathway-card__evidence-copy small{
+  font-size:var(--fs-xs)!important;
+  font-weight:700!important;
+}
+
+.vocab-pathway-ladder{
+  grid-area:ladder;
+  width:100%;
+  margin:2px 0 0!important;
+  padding:12px!important;
+  gap:10px!important;
+}
+.vocab-pathway-stage{
+  min-height:78px!important;
+  padding:10px 7px!important;
+}
+
+.vocab-pathway-card__cta{
+  grid-area:cta;
+  justify-self:end;
+  margin:2px 0 0!important;
+}
+
+.vocab-unit-hero{
+  position:relative;
+  overflow:hidden;
+  padding-right:min(31vw,310px)!important;
+  min-height:180px;
+}
+
+/* A cold Unit open may hydrate the same card grid after content arrives. Do not replay card entrance motion. */
+.vocab-pathway-card.study-enter{
+  animation:none!important;
+}
+
+@media (max-width:760px){
+  .vocab-unit-hero{
+    padding-right:18px!important;
+    padding-bottom:148px!important;
+  }
+  .vocab-pathway-card,
+  .vocab-pathway-card.has-study-art{
+    padding:24px!important;
+    row-gap:14px;
+    min-height:340px;
+  }
+  .vocab-pathway-card__art{
+    width:112px;
+    height:80px;
+  }
+}
+
+@media (max-width:620px){
+  .vocab-pathway-card,
+  .vocab-pathway-card.has-study-art{
+    grid-template-columns:minmax(0,1fr) 84px;
+    grid-template-areas:
+      "identity art"
+      "status art"
+      "coverage art"
+      "evidence evidence"
+      "ladder ladder"
+      "cta cta"
+    "exam exam";
+    grid-template-rows:auto auto auto 88px auto auto 1fr;
+    row-gap:12px;
+    padding:20px!important;
+    min-height:0;
+  }
+  .vocab-pathway-card__status,
+  .vocab-pathway-card__cta{
+    justify-self:start;
+  }
+  .vocab-pathway-card__evidence{
+    height:88px;
+    min-height:88px;
+    max-height:88px;
+    padding:11px 12px;
+  }
+  .vocab-pathway-ladder{
+    gap:7px!important;
+    padding:9px!important;
+  }
+  .vocab-pathway-stage{
+    min-height:68px!important;
+    padding:8px 5px!important;
+  }
+  .vocab-pathway-card__art{
+    width:84px;
+    height:62px;
+  }
+  .vocab-pathway-card__head small{
+    width:auto;
+    white-space:normal;
+  }
+}
+
+/* Cold unit open: Home stays mounted while the unit loads. Only the clicked card is marked busy, with an
+   absolutely positioned indicator that takes no space (no reflow, no change in page height). */
+.vocab-unit-card[data-loading="true"]{
+  cursor:progress;
+}
+.vocab-unit-card[data-loading="true"]::after{
+  content:"";
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:3;
+  width:16px;
+  height:16px;
+  box-sizing:border-box;
+  border:2px solid rgba(23,56,82,.18);
+  border-top-color:var(--c-teal);
+  border-radius:50%;
+  pointer-events:none;
+  animation:vocab-unit-loading-spin 800ms linear infinite;
+}
+@keyframes vocab-unit-loading-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+  .vocab-unit-card[data-loading="true"]::after{animation:none}
+}
+
+/* Real remaining work for the stage: one line, never wraps, so the evidence box height stays fixed. */
+.vocab-pathway-card__to-clear{
+  display:block;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:var(--c-ink-2);
+  font-size:var(--fs-xs);
+  font-weight:850;
+}
+
+.vocab-pathway-card > .vocab-exam-card-skill{grid-area:exam;align-self:end;justify-self:start;width:fit-content;max-width:100%;}

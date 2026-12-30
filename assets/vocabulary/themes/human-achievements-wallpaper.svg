@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" width="420" height="420" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.38">
+<defs>
+  <g id="achievement-medal"><circle cy="4" r="10"/><circle cy="4" r="6"/><path d="m-6-4-6-13h7l5 10m6 3 6-13H5L0-7"/></g>
+  <g id="achievement-cup"><path d="M-8-11H8v9a8 8 0 0 1-16 0Zm0 3h-5a6 6 0 0 0 6 6M8-8h5a6 6 0 0 1-6 6M0 6v6m-6 3h12l-2-3h-8z"/></g>
+  <g id="achievement-kayak"><path d="M-17 1Q0 7 17-3 10 10-3 9-14 9-17 1Zm2 13q5-3 10 0t10 0m-14-26 21 19m-24-22-3-2-2 3 3 3m26 17 4 4 2-3-3-3"/></g>
+  <g id="achievement-vault"><path d="M-14 13H14m-10-3V-12m9 22v-22M2-7h13M-15-2q4-9 12-8m-10 15q6-8 12-8"/></g>
+  <g id="achievement-record"><circle r="11" cy="3"/><path d="M0 3 4-2M-3-12h6M0-12v4m7 2 3-3"/></g>
+  <g id="achievement-fencer"><path d="M-12 12 12-12m-18 17 3 3M-11 9l-3 3 2 2 3-3M4 4l8-6m-8 6 1 5"/></g>
+  <g id="achievement-tandem"><path d="M-16 0q6-7 16-7 9 0 16 7Q9 8 0 8-9 8-16 0Z"/><ellipse cx="-5" cy="0" rx="3" ry="4"/><ellipse cx="5" cy="0" rx="3" ry="4"/></g>
+  <g id="achievement-rhythm"><path d="M-13 0h5l4-8 5 14 5-11 3 5h4M-13 11h26"/></g>
+  <g id="achievement-rescue"><circle r="13"/><circle r="6"/><path d="m-9-9 5 5M9 9 4 4M9-9 4-4M-9 9-4 4"/></g>
+  <g id="achievement-gym"><path d="M-12-1h24v4h-24Zm3 4-4 9m22-9 4 9M-7-1l-2-4m16 4 2-4m-3-4 3-5m-14 7-1-4"/></g>
+  <g id="achievement-compass"><circle r="12"/><path d="m-5 6 3-9 8-4-2 9Zm-7-6h3m18 0h3M0-12v3m0 18v3"/></g>
+  <g id="achievement-podium"><path d="M-15 12V2h10v-9H5v5h10v14Zm10 0V2m10 10V-2M0-13v-3m-7 3-2-3m16 3 2-3"/></g>
+  <g id="achievement-invention"><path d="M-5 6v-3a9 9 0 1 1 10 0v3ZM-5 10H5m-2 4h-6M0 6V-3m0 0 3-3m-3 3-3-3"/></g>
+  <g id="achievement-route"><path d="M-15 9q9-8 14 0 6 9 15-6M9 2l6-1v6M-15 1-7-12 0-2l4-5 5 9"/></g>
+</defs>
+<use href="#achievement-medal" transform="translate(42 42) rotate(0)" stroke="#2f9a9c"/>
+<use href="#achievement-record" transform="translate(126 42) rotate(-24)" stroke="#6f8fa8"/>
+<use href="#achievement-kayak" transform="translate(210 42) rotate(16)" stroke="#2f9a9c"/>
+<use href="#achievement-podium" transform="translate(294 42) rotate(0)" stroke="#6f8fa8"/>
+<use href="#achievement-tandem" transform="translate(378 42) rotate(8)" stroke="#2f9a9c"/>
+<use href="#achievement-compass" transform="translate(42 126) rotate(8)" stroke="#6f8fa8"/>
+<use href="#achievement-vault" transform="translate(126 126) rotate(16)" stroke="#2f9a9c"/>
+<use href="#achievement-route" transform="translate(210 126) rotate(-14)" stroke="#6f8fa8"/>
+<use href="#achievement-fencer" transform="translate(294 126) rotate(0)" stroke="#2f9a9c"/>
+<use href="#achievement-rescue" transform="translate(378 126) rotate(0)" stroke="#6f8fa8"/>
+<use href="#achievement-rhythm" transform="translate(42 210) rotate(-24)" stroke="#2f9a9c"/>
+<use href="#achievement-gym" transform="translate(126 210) rotate(0)" stroke="#6f8fa8"/>
+<use href="#achievement-cup" transform="translate(210 210) rotate(16)" stroke="#2f9a9c"/>
+<use href="#achievement-invention" transform="translate(294 210) rotate(0)" stroke="#6f8fa8"/>
+<use href="#achievement-vault" transform="translate(378 210) rotate(16)" stroke="#2f9a9c"/>
+<use href="#achievement-tandem" transform="translate(42 294) rotate(16)" stroke="#6f8fa8"/>
+<use href="#achievement-podium" transform="translate(126 294) rotate(-24)" stroke="#2f9a9c"/>
+<use href="#achievement-medal" transform="translate(210 294) rotate(26)" stroke="#6f8fa8"/>
+<use href="#achievement-record" transform="translate(294 294) rotate(-14)" stroke="#2f9a9c"/>
+<use href="#achievement-route" transform="translate(378 294) rotate(26)" stroke="#6f8fa8"/>
+<use href="#achievement-invention" transform="translate(42 378) rotate(-24)" stroke="#2f9a9c"/>
+<use href="#achievement-rescue" transform="translate(126 378) rotate(-14)" stroke="#6f8fa8"/>
+<use href="#achievement-compass" transform="translate(210 378) rotate(0)" stroke="#2f9a9c"/>
+<use href="#achievement-rhythm" transform="translate(294 378) rotate(-12)" stroke="#6f8fa8"/>
+<use href="#achievement-gym" transform="translate(378 378) rotate(-6)" stroke="#2f9a9c"/>
+<path d="M84 80L85 83L88 84L85 85L84 88L83 85L80 84L83 83Z" stroke="#2f9a9c"/>
+<path d="M165 84H171M168 81V87" stroke="#6f8fa8"/>
+<circle cx="252" cy="84" r="2" stroke="#2f9a9c"/>
+<path d="M336 80L337 83L340 84L337 85L336 88L335 85L332 84L335 83Z" stroke="#6f8fa8"/>
+<path d="M81 168H87M84 165V171" stroke="#6f8fa8"/>
+<circle cx="168" cy="168" r="2" stroke="#2f9a9c"/>
+<path d="M252 164L253 167L256 168L253 169L252 172L251 169L248 168L251 167Z" stroke="#6f8fa8"/>
+<path d="M333 168H339M336 165V171" stroke="#2f9a9c"/>
+<circle cx="84" cy="252" r="2" stroke="#2f9a9c"/>
+<path d="M168 248L169 251L172 252L169 253L168 256L167 253L164 252L167 251Z" stroke="#6f8fa8"/>
+<path d="M249 252H255M252 249V255" stroke="#2f9a9c"/>
+<circle cx="336" cy="252" r="2" stroke="#6f8fa8"/>
+<path d="M84 332L85 335L88 336L85 337L84 340L83 337L80 336L83 335Z" stroke="#6f8fa8"/>
+<path d="M165 336H171M168 333V339" stroke="#2f9a9c"/>
+<circle cx="252" cy="336" r="2" stroke="#6f8fa8"/>
+<path d="M336 332L337 335L340 336L337 337L336 340L335 337L332 336L335 335Z" stroke="#2f9a9c"/>
+ </svg>

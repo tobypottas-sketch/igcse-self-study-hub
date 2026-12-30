@@ -1,0 +1,106 @@
+name: Writing Academy QA
+on:
+  pull_request:
+    paths:
+      - 'src/writing/**'
+      - 'assets/writing/**'
+      - 'review-academy-preview.html'
+      - 'review-academy-recovery.html'
+      - 'review-structure-pilot.html'
+      - 'review-writing.html'
+      - 'writing-academy.css'
+      - 'tests/writing-academy*'
+      - 'tests/writing-tactile-feedback.test.mjs'
+      - 'student-feedback.css'
+      - 'scripts/test-writing-persistence-db.mjs'
+      - 'supabase/migrations/*writing_academy_persistence.sql'
+      - 'supabase/migrations/*writing_structure_progress_pilot.sql'
+      - 'supabase/tests/writing_persistence_baseline.sql'
+      - 'tests/review-academy-pedagogy.test.mjs'
+      - '.github/workflows/writing-academy-qa.yml'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  writing-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/writing-academy-foundation.test.js tests/writing-activity.test.js tests/review-academy-pedagogy.test.mjs tests/writing-academy-persistence.test.js tests/writing-academy-preview-progress.test.js tests/writing-academy-recognition.test.js tests/writing-academy-expression-r2-4.test.js
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 @electric-sql/pglite@0.6.0
+      - run: node scripts/test-writing-persistence-db.mjs
+      - run: node scripts/test-formative-feedback-db.mjs
+      - run: node --test tests/writing-annotations.test.mjs && node scripts/test-formative-annotations-db.mjs
+      - run: npx playwright install chromium
+      - name: P0 writing workflow synthetic regression and Chrome screenshots
+        run: |
+          git fetch --no-tags --depth=1 origin 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe
+          git show 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe:src/writing/teacher-report.js > src/writing/teacher-report-before-fixture.js
+          git show 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe:writing-activity.css > tests/fixtures/writing-activity-before.css
+          node --test tests/p0-writing.test.mjs
+          node tests/p0-browser.mjs
+      - name: Digital marking annotation browser acceptance
+        if: always()
+        run: node tests/writing-annotations.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writing-annotation-evidence
+          path: annotation-evidence/*.png
+      - name: Require writing tactile browser checks (no skips)
+        env:
+          REQUIRE_WRITING_TACTILE_BROWSER: '1'
+        run: |
+          set -o pipefail
+          node --test tests/writing-tactile-feedback.test.mjs | tee /tmp/writing-tactile.log
+          grep -Fx '# tests 5' /tmp/writing-tactile.log
+          grep -Fx '# skipped 0' /tmp/writing-tactile.log
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/writing-http.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/review-academy-preview.html >/dev/null && break; sleep 1; done
+          node tests/writing-academy-preview.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writing-preview-screenshots
+          path: writing-preview-*.png
+
+  writing-structure-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: writing_structure_pilot_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U postgres -d writing_structure_pilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 pg@8.23.1 esbuild@0.28.2 @supabase/supabase-js@2.117.3
+      - run: npx playwright install --with-deps chromium
+      - name: Install pinned PostgREST binary
+        run: |
+          curl --fail --silent --show-error --location --retry 2 https://github.com/PostgREST/postgrest/releases/download/v14.1/postgrest-v14.1-linux-static-x86-64.tar.xz -o /tmp/postgrest.tar.xz
+          echo 'bdab6ab3389ca0d6c1f3b8363491674dbca71875c3f30261d92d8fecdde35277  /tmp/postgrest.tar.xz' | sha256sum --check
+          tar -xJf /tmp/postgrest.tar.xz -C /tmp
+      - name: Verify cross-browser resume and account isolation
+        env:
+          WRITING_PILOT_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/writing_structure_pilot_test
+          WRITING_PILOT_POSTGREST_BIN: /tmp/postgrest
+        run: node tests/writing-academy-structure-pilot.browser.mjs
+

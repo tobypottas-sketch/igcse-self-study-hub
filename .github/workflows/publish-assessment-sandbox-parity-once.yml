@@ -1,0 +1,79 @@
+name: Publish verified Assessment Centre Sandbox parity (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-assessment-sandbox-parity-once.yml']
+permissions:
+  contents: read
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event.before == 'fa7bf03539e069c180fd77cd35681d1902910291'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TARGET: fa7bf03539e069c180fd77cd35681d1902910291
+      PRIOR: 0231ea9c221653d1f92d843c8c9cca7ffad14586
+      LIVE: https://tobypottas-sketch.github.io/igcse-self-study-hub/
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact source and live predecessor
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$TARGET" HEAD
+          git merge-base --is-ancestor "$PRIOR" HEAD
+          git diff --exit-code "$TARGET" HEAD -- . ':!.github/workflows/publish-assessment-sandbox-parity-once.yml'
+          curl --fail --silent --show-error --max-time 30 "${LIVE}release.json?guard=$(date +%s)" > "$RUNNER_TEMP/live.json"
+          node -e 'const m=require(process.argv[1]); if(m.version!=="a2ae19306d3d5684c3f99006") process.exit(1)' "$RUNNER_TEMP/live.json"
+      - name: Assemble verified target and previous release
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/target" "$RUNNER_TEMP/prior"
+          git archive "$TARGET" | tar -x -C "$RUNNER_TEMP/target"
+          git archive "$PRIOR" | tar -x -C "$RUNNER_TEMP/prior"
+          node "$RUNNER_TEMP/prior/scripts/build-immutable-release.mjs" "$RUNNER_TEMP/prior" "$RUNNER_TEMP/prior-output"
+          node "$RUNNER_TEMP/target/scripts/build-immutable-release.mjs" "$RUNNER_TEMP/target" "$RUNNER_TEMP/pages" "$RUNNER_TEMP/prior-output"
+          node -e 'const m=require(process.argv[1]); if(m.version!=="250e9d8f5c03c2c42d8843d1"||!m.retained.includes("a2ae19306d3d5684c3f99006")) process.exit(1)' "$RUNNER_TEMP/pages/release.json"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/pages
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+  verify:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify live manifest and immutable application files
+        run: |
+          set -euo pipefail
+          base=https://tobypottas-sketch.github.io/igcse-self-study-hub/
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 10 "${base}release.json?verify=$(date +%s)" > manifest.json && node -e 'const m=require("./manifest.json");if(m.version!=="250e9d8f5c03c2c42d8843d1"||!m.retained.includes("a2ae19306d3d5684c3f99006"))process.exit(1)'; then
+              curl -fsS --max-time 15 "${base}admin-sandbox.html?verify=$(date +%s)" > index.actual.html
+              if grep -q 'name="hub-release" content="250e9d8f5c03c2c42d8843d1"' index.actual.html && curl -fsS --max-time 15 "${base}releases/250e9d8f5c03c2c42d8843d1/src/admin/sandbox-shop.js" -o sandbox.actual.js && grep -q "mountAssessmentSandbox" sandbox.actual.js && curl -fsS --max-time 15 "${base}releases/250e9d8f5c03c2c42d8843d1/src/assessment/sandbox.js" -o parity.actual.js && grep -q "mountAssessmentTeacher" parity.actual.js && grep -q "mountStudentAssessmentCentre" parity.actual.js && curl -fsS --max-time 15 "${base}releases/250e9d8f5c03c2c42d8843d1/src/assessment/transport.js" -o flags.actual.js && grep -q "ASSESSMENT_CENTRE_ENABLED=false" flags.actual.js && curl -fsS --max-time 15 "${base}releases/a2ae19306d3d5684c3f99006/src/app.js" -o /dev/null; then
+                echo 'Production manifest, entry document, current and retained modules verified.'
+                exit 0
+              fi
+            fi
+            sleep 10
+          done
+          exit 1

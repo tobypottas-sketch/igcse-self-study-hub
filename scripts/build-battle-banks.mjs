@@ -1,0 +1,100 @@
+import { battleConceptSets } from './battle-concept-sets.mjs';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+
+const root = new URL('../', import.meta.url);
+const releases = new URL('content/vocabulary/releases/', root);
+const demo = new URL('src/demo/battle-bank.js', root);
+
+export const words = text => text.trim().split(/\s+/).length;
+const normalise = text => text.normalize('NFKC').toLowerCase().trim().replace(/[\s.,;:!?]+$/u, '').replace(/\s+/g, ' ');
+const ratio = values => Math.max(...values) / Math.min(...values);
+
+export function validateBattleQuestion({ options, correct, kind }) {
+  if (!Number.isInteger(correct) || correct < 0 || correct > 3 || options?.length !== 4) return false;
+  if (options.some(option => typeof option !== 'string' || !normalise(option))) return false;
+  if (new Set(options.map(normalise)).size !== 4) return false;
+  const counts = options.map(words);
+  if (kind === 'meaning' && (Math.min(...counts) < 2 || ratio(counts) > 1.6)) return false;
+  if (kind === 'gap' && new Set(counts).size !== 1) return false;
+  if (kind === 'term') return ratio(options.map(option => option.length)) <= 2.2 && ratio(counts) <= 2;
+  return ratio(options.map(option => option.length)) <= (kind === 'gap' ? 1.45 : 1.6);
+}
+
+function termQuestions(unit) {
+  const sources = new Map(unit.occurrences.filter(row => row.status === 'live').map(occurrence => {
+    const item = unit.items.find(row => row.vocabularyId === occurrence.vocabularyId);
+    const sense = item.senses.find(row => row.senseId === occurrence.senseId);
+    return [item.term, { occurrence, sense, partOfSpeech: item.partOfSpeech }];
+  }));
+  const questions = new Map();
+  for (const options of battleConceptSets[unit.unitNumber] ?? []) {
+    const entries = options.map(term => sources.get(term));
+    if (entries.some(entry => !entry)) throw new Error(`Unknown Unit ${unit.unitNumber} battle concept in ${options.join(', ')}`);
+    if (new Set(entries.map(row => row.partOfSpeech)).size !== 1) continue;
+    const definitions = [
+      entries.map(({ sense }) => sense.meaning),
+      entries.map(({ sense }) => sense.masteryContexts?.[0]?.meaning),
+      entries.map(({ sense }) => sense.masteryContexts?.[1]?.meaning)
+    ];
+    const variants = [];
+    for (const wordings of definitions) {
+      const route = ['term', 'meaning'].map(kind => entries.map(({ occurrence }, correct) => ({
+        unit: unit.unitNumber,
+        correct,
+        options: kind === 'term' ? options : wordings,
+        id: `${occurrence.occurrenceId}_concept_${variants.length}`,
+        kind,
+        prompt: kind === 'term' ? `Which term matches this meaning? “${wordings[correct]}”` : `What does “${options[correct]}” mean?`
+      })));
+      for (const rows of route) {
+        if (wordings.some(definition => !definition ||
+            options.some(option => new RegExp(`(?<![\\p{L}])${option.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu').test(definition)))) continue;
+        if (rows.every(validateBattleQuestion)) {
+          if (variants.some(previous => previous.every((question, index) => question.prompt === rows[index].prompt &&
+              JSON.stringify(question.options) === JSON.stringify(rows[index].options)))) continue;
+          variants.push(rows.map(row => ({ ...row, id: row.id.replace(/_concept_\d+$/, `_concept_${variants.length}`) })));
+        }
+      }
+    }
+    if (variants.length < 2) continue;
+    if (entries.some(({ occurrence }) => questions.has(occurrence.occurrenceId))) continue;
+    for (const rows of variants.slice(0, 2)) for (const row of rows) {
+      const occurrenceId = row.id.replace(/_concept_\d$/, '');
+      const candidates = questions.get(occurrenceId) ?? [];
+      candidates.push(row);
+      questions.set(occurrenceId, candidates);
+    }
+  }
+  return questions;
+}
+
+const render = rows => rows.map(row => JSON.stringify(row)).join(',\n');
+
+export async function buildBanks() {
+  const privateBank = [];
+  const publicBank = [];
+  const rejected = [];
+  const files = (await readdir(releases)).filter(file => /^unit-\d+\.js$/.test(file)).sort();
+  for (const file of files) {
+    const { default: unit } = await import(new URL(file, releases));
+    if (unit.status !== 'live') continue;
+    const terms = termQuestions(unit);
+    for (const occurrence of unit.occurrences.filter(row => row.status === 'live')) {
+      const [production, standalone] = terms.get(occurrence.occurrenceId) ?? [];
+      if (!production || !standalone) rejected.push(occurrence.occurrenceId);
+      if (production) privateBank.push({ ...production, id: `integrity-v1-${production.id}` });
+      if (standalone) publicBank.push({ ...standalone, id: `demo-${standalone.id}` });
+    }
+  }
+  return { privateBank, publicBank, rejected };
+}
+
+if (process.argv[1] && new URL(`file://${process.argv[1]}`).href === import.meta.url) {
+  const { publicBank } = await buildBanks();
+  const publicSource = `// Generated by scripts/build-battle-banks.mjs from public vocabulary content.\nexport const demoBattleBank = [\n${render(publicBank)}\n];\n`;
+  if (process.argv.includes('--check')) {
+    if (publicSource !== await readFile(demo, 'utf8')) throw new Error('Run node scripts/build-battle-banks.mjs and review the changes.');
+  } else {
+    await writeFile(demo, publicSource);
+  }
+}

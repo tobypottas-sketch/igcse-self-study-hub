@@ -1,0 +1,144 @@
+name: Teacher class access security
+on:
+  pull_request:
+    paths:
+      - .github/workflows/vocabulary-builder-ci.yml
+      - "src/reporting/**"
+      - "supabase/migrations/*_student_learning_intelligence.sql"
+      - "supabase/migrations/*_class_learning_intelligence.sql"
+      - "tests/class-intelligence.test.js"
+      - "scripts/test-student-intelligence-db.mjs"
+      - "tests/student-intelligence.test.js"
+      - "scripts/test-student-progress-db.mjs"
+      - "scripts/test-student-progress-summary.mjs"
+      - "supabase/migrations/20261223065303_teacher_progress_summary.sql"
+      - "scripts/test-vocabulary-reporting-summary.mjs"
+      - "supabase/migrations/*_vocabulary_usage_summary.sql"
+      - "supabase/migrations/*_teacher_progress_evidence.sql"
+      - "tests/student-progress-reporting.test.js"
+      - "src/app.js"
+      - "src/views/home.js"
+      - "src/views/student-progress.js"
+      - "student-progress.css"
+      - "tests/student-progress-*.test.mjs"
+      - "src/views/admin.js"
+      - "tests/admin-activity-ui-consolidation.test.js"
+      - "tests/student-table-numbering.test.js"
+      - "src/admin/credential-print.js"
+      - "tests/admin-class-roster-ux.test.mjs tests/student-table-numbering.test.js"
+      - "src/admin/import.js"
+      - "tests/admin-import.test.js"
+      - "tests/admin-import-view.test.js"
+      - "supabase/functions/admin-class-action/**"
+      - "supabase/functions/admin-provision-user/**"
+      - "supabase/sql/hotfix-**"
+      - "tests/teacher-class-access-hotfix.test.js"
+      - "tests/teacher-student-password-reset.test.js"
+      - "src/vocabulary/teacher-password-manager.js"
+      - "src/vocabulary/teacher-login-cards.js"
+      - "tests/teacher-class-login-cards.test.js"
+      - "tests/admin-class-assignment-roles.test.js"
+      - ".github/workflows/teacher-class-access-security.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/app.js"
+      - "src/views/home.js"
+      - "src/views/student-progress.js"
+      - "student-progress.css"
+      - "tests/student-progress-*.test.mjs"
+      - "src/views/admin.js"
+      - "tests/student-table-numbering.test.js"
+      - "src/admin/credential-print.js"
+      - "tests/admin-class-roster-ux.test.mjs"
+      - "src/admin/import.js"
+      - "tests/admin-import.test.js"
+      - "tests/admin-import-view.test.js"
+      - "supabase/functions/admin-class-action/**"
+      - "supabase/functions/admin-provision-user/**"
+      - "supabase/sql/hotfix-**"
+      - "tests/teacher-class-access-hotfix.test.js"
+      - "tests/teacher-student-password-reset.test.js"
+      - "src/vocabulary/teacher-password-manager.js"
+      - "tests/admin-class-assignment-roles.test.js"
+      - ".github/workflows/teacher-class-access-security.yml"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  authorization-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run class/admin authorization regressions
+        run: node --test tests/teacher-class-access-hotfix.test.js tests/admin-class-assignment-roles.test.js tests/admin-class-rename-backend.test.js tests/admin-view.test.js tests/teacher-student-password-reset.test.js tests/admin-import.test.js tests/admin-import-view.test.js tests/admin-class-roster-ux.test.mjs tests/teacher-class-login-cards.test.js tests/admin-provision-validation.test.js tests/app-state.test.js tests/admin-activity-data.test.js tests/home-merit-alert.test.js tests/teacher-activity-security.test.mjs tests/merit-pathways-per-class.test.js tests/student-progress-reporting.test.js tests/admin-activity-model.test.js tests/admin-activity-list-navigation.test.mjs tests/vocabulary-teacher-data.test.js tests/student-progress-overview.test.mjs tests/student-progress-cache.test.mjs tests/student-intelligence.test.js tests/class-intelligence.test.js
+  activity-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - name: Prepare exact administration baseline
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth=1 origin "$BASE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/admin-baseline" "$BASE_SHA"
+          echo "ADMIN_BASELINE_DIR=$RUNNER_TEMP/admin-baseline" >> "$GITHUB_ENV"
+      - name: Run synthetic Activity browser regressions
+        env:
+          ADMIN_EVIDENCE_DIR: ${{ runner.temp }}/admin-evidence
+        run: |
+          export CHROMIUM_PATH="$(node -p "require('playwright').chromium.executablePath()")"
+          set -euo pipefail
+          node --test tests/admin-activity-ui-consolidation.test.js tests/student-progress-browser.test.mjs tests/targeted-homework-composer.test.mjs | tee /tmp/admin-browser.log
+          if [[ -n "${ADMIN_BASELINE_DIR:-}" ]]; then grep -Fx '# skipped 0' /tmp/admin-browser.log; else grep -Fx '# skipped 1' /tmp/admin-browser.log; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: administration-browser-evidence
+          path: |
+            ${{ runner.temp }}/admin-evidence/
+            student-intelligence-writing-entry-1440.png
+          if-no-files-found: error
+
+  reporting-database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-test
+          POSTGRES_DB: student_progress_test
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --package-lock=false pg@8.23.1 @electric-sql/pglite@0.6.0
+      - name: Check reporting roles, transfer boundaries, and concurrent awards
+        env:
+          STUDENT_PROGRESS_TEST_DATABASE_URL: postgres://postgres:isolated-test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/student_progress_test
+        run: node scripts/test-student-progress-db.mjs
+      - name: Verify compact overview metric parity and scoped roles
+        run: node scripts/test-student-progress-summary.mjs
+      - name: Verify vocabulary summary authorisation, accuracy and payload bounds
+        run: node scripts/test-vocabulary-reporting-summary.mjs
+
+      - name: Verify individual analytics RPC permissions and evidence
+        run: node scripts/test-student-intelligence-db.mjs
+

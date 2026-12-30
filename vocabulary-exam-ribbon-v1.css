@@ -1,0 +1,53 @@
+/* Exam guidance is subordinate to the question. Shared across normal and adaptive sessions.
+   Keep the original emblem, syllabus references and stage objective; before/after cards
+   still carry the full technique guidance. No JavaScript changes or new network dependencies. */
+.vocab-exam-connection.vocab-exam-connection--during{
+  display:block;box-sizing:border-box;width:100%;min-width:0;
+  margin:10px 0 0;padding:8px 12px;border-radius:10px;
+  border-left-width:3px;box-shadow:none;
+  background:#fff;background-image:linear-gradient(100deg,color-mix(in srgb,var(--exam-accent,#087e80) 7%,#fff),#fff 95%);
+  color:#173648;
+}
+.vocab-exam-connection--during .vocab-exam-content{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-areas:"pills transfer" "objective objective";
+  gap:5px 16px;align-items:center;min-width:0;
+}
+.vocab-exam-connection--during .vocab-exam-pills{
+  grid-area:pills;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0;
+}
+.vocab-exam-connection--during .vocab-exam-course{
+  background:transparent;border:0;padding:0;gap:5px;font-size:.72rem;line-height:1.25;color:#173648;
+}
+.vocab-exam-connection--during .vocab-exam-emblem{
+  width:29px;height:29px;object-fit:contain;flex:none;
+}
+.vocab-exam-connection--during .vocab-exam-skill{
+  background:transparent;border:0;padding:0;font-size:.72rem;color:#40586c;font-weight:650;
+}
+.vocab-exam-connection--during .vocab-exam-headline,
+.vocab-exam-connection--during .vocab-exam-purpose{
+  display:none; /* full guidance remains in the pre-practice and post-session cards */
+}
+.vocab-exam-connection--during .vocab-exam-transfer{
+  grid-area:transfer;justify-self:end;display:flex;align-items:center;gap:5px;
+  padding:0;background:none;font-size:.73rem;line-height:1.35;font-weight:600;color:#173648;
+}
+.vocab-exam-connection--during .vocab-exam-transfer svg{
+  width:13px;height:13px;flex:none;
+}
+.vocab-exam-connection--during .vocab-exam-objective{
+  grid-area:objective;display:flex;align-items:flex-start;gap:6px;
+  border-top:1px solid #d5e1e7;padding-top:5px;margin:0;
+  font-size:.78rem;line-height:1.35;color:#173648;font-weight:650;
+}
+.vocab-exam-connection--during .vocab-exam-objective svg{
+  width:14px;height:14px;flex:none;
+}
+@media(max-width:700px){
+  .vocab-exam-connection--during .vocab-exam-content{
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"pills" "transfer" "objective";gap:4px;
+  }
+  .vocab-exam-connection--during .vocab-exam-transfer{justify-self:start;}
+  .vocab-exam-connection.vocab-exam-connection--during{padding:7px 9px;}
+}

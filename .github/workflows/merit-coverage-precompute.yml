@@ -1,0 +1,24 @@
+name: Merit coverage precompute
+on:
+  pull_request:
+    paths:
+      - 'src/reporting/merit-coverage-snapshot.js'
+      - 'scripts/precompute-merit-coverage.mjs'
+      - 'tests/merit-coverage-snapshot.test.mjs'
+      - 'content/vocabulary/**'
+      - 'src/vocabulary/pathway-*.js'
+  push:
+    branches: ['fix/merit-coverage-precompute']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/merit-coverage-snapshot.test.mjs

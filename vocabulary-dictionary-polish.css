@@ -1,0 +1,188 @@
+/* Vocabulary dictionary card polish — presentation only. */
+
+.vocab-word-row{
+  position:relative;
+  gap:12px;
+  padding:24px 26px 20px;
+  border-color:var(--c-line);
+  box-shadow:0 8px 24px rgba(24,62,82,.055);
+}
+
+/* Let the definition and example span past the heading's progress badge. */
+.vocab-word-row__head{row-gap:10px}
+.vocab-word-row__head>.vocab-dictionary-entry{display:contents}
+.vocab-dictionary-entry__definition,
+.vocab-dictionary-entry__context{grid-column:1/-1}
+
+.vocab-dictionary-entry__heading{
+  gap:9px!important;
+}
+
+.vocab-dictionary-entry__term{
+  font-size:1.52rem!important;
+  line-height:1.05;
+  text-decoration-thickness:3px;
+  text-underline-offset:6px;
+}
+
+.vocab-dictionary-entry__pos{
+  padding:4px 9px;
+  background:var(--c-violet-soft);
+  color:var(--c-violet);
+  border-color:var(--c-violet-line);
+  font-size:var(--fs-xs);
+  letter-spacing:.01em;
+  box-shadow:none;
+}
+
+.vocab-dictionary-entry__definition{
+  margin-top:1px;
+  max-width:72ch;
+  color:var(--c-muted);
+  font-size:var(--fs-md);
+  line-height:1.5;
+}
+
+/* Keep the full-width example compact; typography provides its emphasis. */
+.vocab-dictionary-entry__context{
+  position:relative;
+  grid-template-columns:max-content minmax(0,1fr);
+  align-items:center;
+  gap:14px;
+  width:auto;
+  max-width:none;
+  padding:12px 20px;
+  overflow:hidden;
+  border-color:var(--c-line);
+  border-left:3px solid var(--c-teal-line);
+  border-radius:var(--r-md);
+  background:linear-gradient(135deg,var(--c-surface-soft),var(--c-bg));
+}
+
+.vocab-dictionary-entry__context::before{
+  content:"“";
+  position:absolute;
+  right:6px;
+  top:0;
+  color:rgba(53,151,158,.035);
+  font-family:Georgia,serif;
+  font-size:6rem;
+  font-weight:700;
+  line-height:1;
+  pointer-events:none;
+}
+
+.vocab-dictionary-entry__context span{
+  position:relative;
+  z-index:1;
+  color:var(--c-muted);
+  font-size:.6rem;
+  font-weight:650;
+}
+
+.vocab-dictionary-entry__context p{
+  position:relative;
+  z-index:1;
+  color:var(--c-ink);
+  font-size:max(var(--fs-lg), calc(var(--fs-md) * 1.16));
+  font-weight:700;
+  line-height:1.5;
+  overflow-wrap:break-word;
+}
+
+/* Give the legacy overall learning-stage badge some context without changing its data. */
+.vocab-word-row__head>.vocab-state-pill{
+  grid-column:2;
+  grid-row:1;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 12px;
+  border:1px solid var(--c-line);
+  background:var(--c-surface-soft);
+  color:var(--c-teal-dark);
+  font-size:var(--fs-xs);
+  box-shadow:none;
+}
+
+.vocab-word-row__head>.vocab-state-pill::before{
+  content:"Overall progress ·";
+  color:var(--c-muted);
+  font-size:var(--fs-xs);
+  font-weight:800;
+  letter-spacing:.015em;
+  text-transform:none;
+}
+
+/* Pathway tiles: restrained colour identity, not full-colour cards. */
+.vocab-word-pathway{
+  --path-accent:#4c9da2;
+  --path-soft:#f4fbfb;
+  position:relative;
+  gap:5px;
+  padding:12px 12px 10px;
+  overflow:hidden;
+  border-color:var(--c-teal-soft);
+  border-top:3px solid var(--path-accent);
+  background:linear-gradient(180deg,var(--c-surface) 0%,var(--path-soft) 100%);
+  box-shadow:0 3px 10px rgba(35,69,87,.035);
+}
+
+.vocab-word-pathway[data-word-pathway="meaning"]{--path-accent:#33999f;--path-soft:#f1fbfb}
+.vocab-word-pathway[data-word-pathway="context"]{--path-accent:#547fc5;--path-soft:#f3f7ff}
+.vocab-word-pathway[data-word-pathway="word_families"]{--path-accent:#7668c9;--path-soft:#f6f4ff}
+.vocab-word-pathway[data-word-pathway="paraphrasing"]{--path-accent:#bd7f32;--path-soft:#fff9ef}
+.vocab-word-pathway[data-word-pathway="precision_use"]{--path-accent:#a45d88;--path-soft:#fff5fa}
+.vocab-word-pathway[data-word-pathway="spelling_recall"]{--path-accent:#42936f;--path-soft:#f2faf6}
+
+.vocab-word-pathway small{
+  color:var(--c-muted);
+  font-size:var(--fs-xs);
+  letter-spacing:.01em;
+}
+
+.vocab-word-pathway strong{
+  color:var(--c-ink);
+  font-size:var(--fs-sm);
+}
+
+/* Five-rung mini rail. Existing data-stage is the single source of truth. */
+.vocab-word-pathway::after{
+  display:block;
+  margin-top:3px;
+  color:var(--path-accent);
+  font-size:var(--fs-xs);
+  font-weight:900;
+  letter-spacing:.16em;
+  line-height:1;
+  white-space:nowrap;
+}
+.vocab-word-pathway[data-stage="recognise"]::after{content:"◉ ○ ○ ○ ○"}
+.vocab-word-pathway[data-stage="match"]::after{content:"● ◉ ○ ○ ○"}
+.vocab-word-pathway[data-stage="apply"]::after{content:"● ● ◉ ○ ○"}
+.vocab-word-pathway[data-stage="recall"]::after{content:"● ● ● ◉ ○"}
+.vocab-word-pathway[data-stage="mastery"]::after{content:"● ● ● ● ◉"}
+
+.vocab-word-pathway em{
+  margin-top:1px;
+  color:var(--c-warning-ink);
+  font-size:var(--fs-xs);
+}
+
+@media(max-width:900px){
+  .vocab-word-row{padding:21px 20px 18px}
+  .vocab-word-row__head{grid-template-columns:1fr}
+  .vocab-word-row__head>.vocab-state-pill{grid-column:1;grid-row:auto;justify-self:start}
+}
+
+@media(max-width:640px){
+  .vocab-dictionary-entry__term{font-size:var(--fs-xl)!important}
+  .vocab-dictionary-entry__context{
+    grid-template-columns:1fr;
+    align-items:start;
+    gap:6px;
+    width:auto;
+    padding:12px 18px;
+  }
+  .vocab-word-row__head>.vocab-state-pill::before{content:"Overall ·"}
+}

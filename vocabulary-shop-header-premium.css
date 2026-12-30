@@ -1,0 +1,541 @@
+/* Single theme-aware shop header component. This deliberately loads last because
+   legacy theme styles target the same hero/topbar; never changes other screens.
+   Theme is read from the server-verified equipped shop attribute. */
+#vocabularyApp .vocab-shop-redesign{
+  --shop-header-surface:#142e43;
+  --shop-header-surface-2:#203f55;
+  --shop-header-ink:#f5fbff;
+  --shop-header-muted:#d5e8ee;
+  --shop-header-accent:#76e8dc;
+  --shop-header-border:#6fa9b0;
+  --shop-header-chip:#f6fafc;
+  --shop-header-chip-ink:#143f53;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="forest"]{
+  --shop-header-surface:#102e27;--shop-header-surface-2:#224637;
+  --shop-header-ink:#f5ffe9;--shop-header-muted:#e0ead1;
+  --shop-header-accent:#d0f49a;--shop-header-border:#83caa4;
+  --shop-header-chip:#f0f9e7;--shop-header-chip-ink:#183d2d;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="ocean"]{
+  --shop-header-surface:#092645;--shop-header-surface-2:#145276;
+  --shop-header-ink:#f2fbff;--shop-header-muted:#d0e9f4;
+  --shop-header-accent:#8bf2ff;--shop-header-border:#70cde9;
+  --shop-header-chip:#e9faff;--shop-header-chip-ink:#134166;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="sakura"]{
+  --shop-header-surface:#492348;--shop-header-surface-2:#71375d;
+  --shop-header-ink:#fff7fb;--shop-header-muted:#f5dce9;
+  --shop-header-accent:#ffd0e9;--shop-header-border:#eea7d0;
+  --shop-header-chip:#fff0f7;--shop-header-chip-ink:#63294d;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="midnight"]{
+  --shop-header-surface:#121c47;--shop-header-surface-2:#293d79;
+  --shop-header-ink:#f6f8ff;--shop-header-muted:#dbe3ff;
+  --shop-header-accent:#cad5ff;--shop-header-border:#9caff7;
+  --shop-header-chip:#f0f2ff;--shop-header-chip-ink:#23366c;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="neon-district"]{
+  --shop-header-surface:#101a35;--shop-header-surface-2:#292456;
+  --shop-header-ink:#f3faff;--shop-header-muted:#d3e6fc;
+  --shop-header-accent:#79ecfa;--shop-header-border:#7bace4;
+  --shop-header-chip:#e9faff;--shop-header-chip-ink:#133752;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="celestial-realms"]{
+  --shop-header-surface:#1a204f;--shop-header-surface-2:#41326c;
+  --shop-header-ink:#fff9ff;--shop-header-muted:#e4def9;
+  --shop-header-accent:#ffe4ab;--shop-header-border:#c4a2ed;
+  --shop-header-chip:#faf1ff;--shop-header-chip-ink:#423063;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"]{
+  --shop-header-surface:#1a2422;--shop-header-surface-2:#384333;
+  --shop-header-ink:#fff4df;--shop-header-muted:#e0e3d4;
+  --shop-header-accent:#ffd28a;--shop-header-border:#9ba77d;
+  --shop-header-chip:#f8efda;--shop-header-chip-ink:#293d2d;
+}
+/* Prepared palettes do not make unreleased rewards available. */
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="blockverse"]{
+  --shop-header-surface:#21303b;--shop-header-surface-2:#345044;
+  --shop-header-ink:#f7fff8;--shop-header-muted:#dcebe4;
+  --shop-header-accent:#8af1ff;--shop-header-border:#85cbba;
+  --shop-header-chip:#e7ffff;--shop-header-chip-ink:#163e46;
+}
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="dreamwave"]{
+  --shop-header-surface:#2c224e;--shop-header-surface-2:#50346c;
+  --shop-header-ink:#fff7ff;--shop-header-muted:#efe0fb;
+  --shop-header-accent:#ffc9f7;--shop-header-border:#d3a5ec;
+  --shop-header-chip:#fff0fd;--shop-header-chip-ink:#502859;
+}
+/* The topbar and the existing shop hero are one intentional visual group. */
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:10px 18px;
+  min-height:72px;
+  padding:13px clamp(18px,3vw,32px)!important;
+  margin:12px 14px 0!important;
+  border:1.5px solid var(--shop-header-border)!important;
+  border-bottom:0!important;
+  border-radius:19px 19px 0 0!important;
+  background:linear-gradient(105deg,var(--shop-header-surface),var(--shop-header-surface-2))!important;
+  color:var(--shop-header-ink)!important;
+  box-shadow:none!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-topbar__course{
+  margin-inline:auto!important;
+  font-size:clamp(.8rem,1vw,.95rem)!important;
+  font-weight:800!important;
+  letter-spacing:.08em;
+  color:var(--shop-header-muted)!important;
+  text-align:center;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini{
+  margin-left:0!important;
+  gap:10px;
+  padding:3px 0;
+  color:var(--shop-header-ink)!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__name{
+  max-width:180px;
+  font-size:clamp(.84rem,1.05vw,1rem);
+  color:var(--shop-header-ink)!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__name small{
+  color:var(--shop-header-muted)!important;
+  font-size:.75rem;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar :is(.vocab-back,.vocab-back--chip,.vocab-link,.vocab-sound-toggle){
+  background:var(--shop-header-chip)!important;
+  color:var(--shop-header-chip-ink)!important;
+  border-color:var(--shop-header-border)!important;
+  font-size:clamp(.82rem,1vw,.94rem)!important;
+  font-weight:850!important;
+}
+/* A deliberately staged cosmetics market scene, not a second image floated
+   into the old grid. The copy stays optically centred beside one merchandising
+   vignette. Theme-provided semantic colours keep text legible. */
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero,
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"] > .vocab-shop-hero{
+  position:relative;
+  display:grid!important;
+  grid-template-columns:minmax(0,660px) minmax(350px,520px)!important;
+  grid-template-rows:auto!important;
+  grid-template-areas:"intro display"!important;
+  justify-content:center!important;
+  align-items:center!important;
+  column-gap:clamp(16px,2vw,36px)!important;
+  box-sizing:border-box;
+  min-height:0!important;
+  padding:14px clamp(18px,3vw,36px) 16px!important;
+  margin:0 14px 14px!important;
+  border:1.5px solid var(--shop-header-border)!important;
+  border-top:1px solid color-mix(in srgb,var(--shop-header-border) 45%,transparent)!important;
+  border-radius:0 0 19px 19px!important;
+  background:linear-gradient(112deg,var(--shop-header-surface),var(--shop-header-surface-2))!important;
+  box-shadow:0 15px 26px #07132221!important;
+  color:var(--shop-header-ink)!important;
+  overflow:hidden;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro{
+  grid-area:intro;
+  min-width:0;
+  justify-self:start;
+  align-self:center;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  position:relative;
+  z-index:1;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro h1{
+  margin:0 0 13px!important;
+  color:var(--shop-header-ink)!important;
+  font-size:clamp(2.3rem,4.3vw,4rem)!important;
+  line-height:1.04!important;
+  font-weight:950!important;
+  letter-spacing:-.045em;
+  overflow-wrap:break-word;
+  text-wrap:balance;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro h1 span{
+  color:var(--shop-header-accent)!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__tagline{
+  margin:0 0 10px!important;
+  color:var(--shop-header-muted)!important;
+  font-size:clamp(.95rem,1.25vw,1.13rem)!important;
+  line-height:1.4;
+  font-weight:800;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__categories{
+  margin:0!important;
+  color:var(--shop-header-muted)!important;
+  font-size:clamp(.85rem,1.05vw,1rem)!important;
+  line-height:1.5;
+  font-weight:680;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__categories span{
+  color:var(--shop-header-accent)!important;
+}
+/* One anchored merchandise column. The wallet and image occupy separate
+   grid rows: no absolute-position overlap, regardless of balance length. */
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__display{
+  grid-area:display;
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto;
+  grid-template-areas:"wallet" "stall";
+  align-content:center;
+  justify-items:stretch;
+  align-self:center;
+  justify-self:center;
+  isolation:isolate;
+  width:min(100%,520px);
+  min-width:0;
+  min-height:0;
+  aspect-ratio:auto;
+  gap:12px;
+  padding:0;
+  margin:0;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__backdrop{
+  position:absolute;
+  z-index:0;
+  inset:24% 4% 4%;
+  border-radius:50%;
+  opacity:.83;
+  background:
+    radial-gradient(ellipse at 50% 57%,rgba(255,203,108,.20),rgba(244,163,64,.06) 53%,transparent 73%),
+    radial-gradient(ellipse at 50% 100%,rgba(9,16,14,.38),transparent 61%);
+  pointer-events:none;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter{
+  grid-area:stall;
+  position:relative;
+  z-index:1;
+  display:grid;
+  place-items:center;
+  width:100%;
+  min-width:0;
+  height:auto;
+  margin:0;
+  padding:0;
+  pointer-events:none;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter img{
+  display:block;
+  width:100%;
+  height:auto;
+  max-width:520px;
+  max-height:290px;
+  object-fit:contain;
+  object-position:center;
+  filter:drop-shadow(0 7px 10px rgba(0,0,0,.35));
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__display .vocab-shop-hero__balance{
+  grid-area:wallet;
+  position:relative!important;
+  top:auto!important;
+  right:auto!important;
+  bottom:auto!important;
+  left:auto!important;
+  z-index:2;
+  justify-self:end!important;
+  align-self:center!important;
+  display:grid;
+  gap:2px;
+  justify-items:start;
+  width:max-content;
+  max-width:100%;
+  min-width:0;
+  margin:0!important;
+  padding:9px 15px!important;
+  border:1.5px solid var(--shop-header-border)!important;
+  border-radius:15px;
+  background:var(--shop-header-chip)!important;
+  color:var(--shop-header-chip-ink)!important;
+  box-shadow:0 5px 14px #07132230;
+  white-space:normal;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__balance > span{
+  display:none!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__balance small{
+  display:block!important;
+  order:-1;
+  color:var(--shop-header-chip-ink)!important;
+  font-size:.72rem;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+  font-weight:850;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__balance strong{
+  color:var(--shop-header-chip-ink)!important;
+  font-variant-numeric:tabular-nums;
+  font-size:clamp(1.1rem,1.6vw,1.45rem)!important;
+  overflow-wrap:anywhere;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__scene{
+  display:none!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero + .vocab-shop-test-note{
+  margin-top:0!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar :is(button,.vocab-link):focus-visible{
+  outline:3px solid var(--shop-header-accent)!important;
+  outline-offset:3px;
+}
+@media(max-width:1040px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero,
+  #vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"] > .vocab-shop-hero{
+    grid-template-columns:minmax(0,1.1fr) minmax(230px,.9fr)!important;
+    gap:8px!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter img{max-height:240px}
+}
+@media(max-width:640px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero,
+  #vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"] > .vocab-shop-hero{
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:"intro" "display"!important;
+    gap:10px!important;
+    margin:0 8px 11px!important;
+    padding:17px 15px 10px!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro{
+    justify-self:stretch;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro h1{
+    font-size:clamp(2rem,9vw,2.75rem)!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__display{
+    width:min(100%,340px);
+    gap:12px;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter img{
+    max-height:205px;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__balance{
+    max-width:75%;
+  }
+}
+@media(max-width:520px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar{
+    margin:7px 8px 0!important;
+    padding:12px 14px!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero__display,
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero__display *{
+    animation:none!important;
+  }
+}
+@media print,(forced-colors:active){
+  #vocabularyApp .vocab-shop-redesign > :is(.vocab-topbar,.vocab-shop-hero){
+    background:Canvas!important;
+    color:CanvasText!important;
+    border-color:CanvasText!important;
+    box-shadow:none!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero :is(h1,h1 span,p){
+    color:CanvasText!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter,
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__backdrop{
+    display:none!important;
+  }
+}
+
+/* Player identity: showcase earned cosmetics in the shop header. */
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar:has(.vocab-student-identity-mini){
+  min-height:76px;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini{
+  flex:0 1 auto;
+  max-width:min(100%,345px);
+  min-width:0;
+  order:2;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini .vocab-student-identity__avatar{
+  width:58px;
+  height:58px;
+  flex:none;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini .vocab-student-identity__badge{
+  width:28px;
+  height:27px;
+  right:-8px;
+  bottom:-4px;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__title-art{
+  width:165px;
+  height:55px;
+  max-width:100%;
+  overflow:visible;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__title-art img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+@media(max-width:850px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini{
+    order:2;
+    flex:0 1 auto;
+    width:auto;
+    max-width:270px;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__title-art{
+    width:145px;
+    height:49px;
+  }
+}
+@media(max-width:520px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini{
+    order:4;
+    flex:1 1 100%;
+    width:100%;
+    max-width:100%;
+    justify-content:flex-start;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-topbar__course{
+    order:3;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__name{
+    text-align:left;
+    align-items:flex-start;
+  }
+}
+
+
+/* Large shop-only cosmetic showcase. Explicit dimensions beat the older
+   compact navigation rules, without enlarging the practice HUD. */
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar:has(.vocab-student-identity-mini){
+  min-height:0;
+  overflow:visible;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar:has(.vocab-student-identity-mini) .vocab-student-identity-mini{
+  --shop-avatar-size:108px;
+  --shop-badge-size:66px;
+  --shop-title-width:285px;
+  --shop-title-height:108px;
+  display:flex!important;
+  flex:0 1 auto;
+  max-width:min(100%,480px)!important;
+  gap:24px!important;
+  padding:4px 12px 8px 0;
+  overflow:visible;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini .vocab-student-identity__avatar{
+  width:var(--shop-avatar-size)!important;
+  height:var(--shop-avatar-size)!important;
+  min-width:var(--shop-avatar-size)!important;
+  flex:0 0 var(--shop-avatar-size)!important;
+  overflow:visible!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini .vocab-student-identity__badge{
+  width:var(--shop-badge-size)!important;
+  height:var(--shop-badge-size)!important;
+  right:-15px!important;
+  bottom:-8px!important;
+  object-fit:contain!important;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__name{
+  max-width:none!important;
+  min-width:0;
+  flex:1 1 auto;
+  align-items:center!important;
+  text-align:center!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__title-art{
+  width:var(--shop-title-width)!important;
+  height:var(--shop-title-height)!important;
+  max-width:100%!important;
+  overflow:visible!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-topbar .vocab-student-identity-mini__title-art img{
+  object-fit:contain!important;
+  object-position:center!important;
+}
+@media(max-width:850px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar:has(.vocab-student-identity-mini) .vocab-student-identity-mini{
+    --shop-avatar-size:94px;
+    --shop-badge-size:56px;
+    --shop-title-width:230px;
+    --shop-title-height:94px;
+    gap:18px!important;
+  }
+}
+@media(max-width:520px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-topbar:has(.vocab-student-identity-mini) .vocab-student-identity-mini{
+    --shop-avatar-size:82px;
+    --shop-badge-size:48px;
+    --shop-title-width:190px;
+    --shop-title-height:78px;
+    flex:1 1 100%;
+    max-width:100%!important;
+    justify-content:center;
+    flex-wrap:nowrap;
+    gap:16px!important;
+  }
+}
+
+/* Compact shop banner: wallet occupies the previously unused space below
+   the intro; the stall spans both rows. Keep the verified wallet markup. */
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero,
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"] > .vocab-shop-hero,
+#vocabularyApp .vocab-shop-redesign[data-equipped-theme="blockverse"] > .vocab-shop-hero{
+  grid-template-areas:"intro stall" "wallet stall"!important;
+  grid-template-rows:auto auto!important;
+  row-gap:12px!important;
+  align-content:center!important;
+  padding-block:14px!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__intro{
+  align-self:end!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__display{
+  display:contents!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__backdrop{
+  inset:10% 4% 5% 54%;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter{
+  grid-area:stall;
+  align-self:center!important;
+  justify-self:center!important;
+  max-width:520px;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter img{
+  max-height:250px!important;
+}
+#vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__display .vocab-shop-hero__balance{
+  grid-area:wallet;
+  justify-self:start!important;
+  align-self:start!important;
+  max-width:100%!important;
+  padding:8px 14px!important;
+  z-index:2;
+}
+@media(max-width:640px){
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero,
+  #vocabularyApp .vocab-shop-redesign[data-equipped-theme="afterlight"] > .vocab-shop-hero,
+  #vocabularyApp .vocab-shop-redesign[data-equipped-theme="blockverse"] > .vocab-shop-hero{
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:"intro" "wallet" "stall"!important;
+    grid-template-rows:auto auto auto!important;
+    row-gap:10px!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__counter img{
+    max-height:175px!important;
+  }
+  #vocabularyApp .vocab-shop-redesign > .vocab-shop-hero .vocab-shop-hero__backdrop{
+    inset:48% 4% 3%;
+  }
+}

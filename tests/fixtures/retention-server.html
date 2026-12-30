@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Isolated server-backed Daily Review</title><link rel="stylesheet" href="../../admin-sandbox.css"></head><body class="sandbox-page"><main id="vocabularyApp"></main><script type="module">
+import {createDailyReviewSession} from '../../src/vocabulary/daily-review-session.js';
+import {mountDailyReview} from '../../src/vocabulary/daily-review-view.js';
+const root=document.querySelector('main');
+function home(){root.innerHTML='<button type="button">Daily Review</button>';root.querySelector('button').onclick=()=>mountDailyReview(root,{onBack:home,session:createDailyReviewSession({invoke:async body=>{const r=await fetch('/api',{method:'POST',headers:{Authorization:'Bearer isolated-test-token','Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error('Review unavailable');return r.json();}})});}
+home();
+</script></body></html>
