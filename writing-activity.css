@@ -110,3 +110,6 @@
 .wa-gate-note{padding:12px;background:#fff0d2;color:#83550b!important;border-radius:10px;line-height:1.5}
 .wa-form-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:850px){.wa-review-grid{grid-template-columns:1fr}.wa-student-row{grid-template-columns:1fr}.wa-missing ul{columns:2}.wa-compact-controls{grid-template-columns:1fr 1fr}.wa-compact-controls label:first-child{grid-column:1/-1}}
+
+/* Keep marking controls and save result in view at standard desktop height. */
+.wa-marking form{gap:9px}.wa-marking textarea{min-height:44px}.wa-marking h3{margin-top:9px}.wa-original-response{line-height:1.7}

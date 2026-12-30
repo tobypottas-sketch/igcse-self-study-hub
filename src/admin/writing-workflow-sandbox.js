@@ -1,6 +1,6 @@
 import { openWritingActivity } from '../writing/teacher-report.js';
 import { mountStudentFeedback } from '../assessor/student-feedback.js';
-import { FeedbackError } from '../assessor/student-client.js';
+import { FeedbackError } from '../assessor/student-client.js?v=review-score-notes-v1';
 import { escapeHtml as e } from '../views/html.js';
 export const fixtureTask='Write an email to a friend about a new school club. Explain why you joined, describe an activity you enjoyed, and invite your friend to try it. Write 120–160 words.';
 export const fixtureResponse='Hi Jamie,\n\nHow are you? I wanted to tell you about the photography club I joined last week. I decided to join because I love taking pictures and wanted to meet people who enjoy the same hobby.\n\nOn Thursday we visited the school garden and learnt how to take photographs in natural light. My favourite part was trying different angles to make ordinary flowers look really interesting. Our teacher explained how to use shadows, which made a huge difference to my pictures.\n\nI think you would enjoy the club too, especially because you always take great photos on our trips. Why don’t you come along next Thursday? We meet in the art room after school and you can borrow a camera if you need one.\n\nLet me know what you think!\nAlex';

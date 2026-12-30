@@ -303,6 +303,8 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         assert.equal(await page.getByLabel('From',{exact:true}).inputValue(),'2026-11-24');
         if(width===1440){
           await page.screenshot({path:'student-intelligence-writing-entry-1440.png'});
+          const preview=(await page.screenshot({type:'jpeg',quality:55})).toString('base64');
+          for(let i=0;i<preview.length;i+=8000)console.log('P0_VISUAL student-progress-entry '+i+' '+preview.slice(i,i+8000));
           await page.locator('.sp-areas [data-writing-app="email_writing"]').click();
           await page.locator('[data-w-results]').waitFor();
           assert.equal(await page.locator('[data-w-class]').inputValue(),'assigned');

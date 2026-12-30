@@ -2,7 +2,7 @@
 import { createWritingSandbox,mountWritingWorkflowSandbox } from '../../src/admin/writing-workflow-sandbox.js';
 import { openWritingActivity } from '../../src/writing/teacher-report.js';
 import { mountStudentFeedback } from '../../src/assessor/student-feedback.js';
-import { FeedbackError } from '../../src/assessor/student-client.js';
+import { FeedbackError } from '../../src/assessor/student-client.js?v=review-score-notes-v1';
 const root=document.querySelector('#app'),fixture=createWritingSandbox();
 const mode=new URLSearchParams(location.search).get('mode');
 if(mode==='before'){const {openWritingActivity:before}=await import('../../src/writing/teacher-report-before-fixture.js');const css=document.createElement('link');css.rel='stylesheet';css.href='writing-activity-before.css';document.head.append(css);await before(root,fixture.client,{onBack:()=>{}});}
