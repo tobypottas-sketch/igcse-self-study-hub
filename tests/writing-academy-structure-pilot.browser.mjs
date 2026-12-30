@@ -50,7 +50,8 @@ try {
     'supabase/migrations/20261126090000_writing_academy_persistence.sql',
     'supabase/migrations/20261126150000_writing_structure_progress_pilot.sql',
     'supabase/migrations/20261230082310_writing_formative_feedback.sql',
-    'supabase/migrations/20261230120000_writing_formative_annotations.sql'
+    'supabase/migrations/20261230120000_writing_formative_annotations.sql',
+    'supabase/migrations/20261230143000_pending_writing_for_staff.sql'
   ]) await database.query(await readFile(file,'utf8'));
   await database.query(`
     create role authenticator login noinherit;
@@ -163,14 +164,27 @@ try {
   console.log('Structure pilot passed with real PostgreSQL and PostgREST and isolated Chromium contexts with synthetic identities.');
   // Actual student submission, teacher workspace and student feedback via real PostgREST.
   const studentPath='/tests/fixtures/writing-p0-preview.html?mode=postgrest-formative&role=student';
-  const teacherPath='/tests/fixtures/writing-p0-preview.html?mode=postgrest-formative&role=teacher&classId='+classId;
+  const teacherPath='/tests/fixtures/pending-writing-home.html?mode=postgrest';
+  const queuePath='rpc/pending_writing_for_staff';
+  const emptyTeacher=await device(teacher,teacherPath);
+  await emptyTeacher.page.waitForFunction(()=>window.fixture&&document.querySelector('[data-pending-writing]').hidden);
+  assert.deepEqual((await request(queuePath,{user:teacher,payload:{p_submission_id:null}})).data,[]);
   const writer=await device(student,studentPath);
   await writer.page.getByRole('button',{name:'Submit Writing',exact:true}).click();
   await writer.page.getByText('Submitted successfully. Your teacher can now see this version.',{exact:true}).waitFor();
   const original=(await database.query("select id,response from public.student_writing_submissions where student_id=$1 and app_key='email_writing'",[student])).rows;
   assert.equal(original.length,1);
   const marker=await device(teacher,teacherPath);
-  await marker.page.locator('[data-submission-id]').first().click();
+  const pendingPanel=marker.page.locator('[data-pending-writing]');
+  await pendingPanel.getByRole('button',{name:'Mark writing'}).waitFor();
+  assert.equal(await pendingPanel.locator('.hw-pending-row').count(),1);
+  assert.equal(await pendingPanel.locator('[data-submission-id]').getAttribute('data-submission-id'),original[0].id);
+  assert.equal(await marker.page.locator('[data-pending-writing-tile]').innerText(),'1 awaiting marking');
+  const queueResult=await request(queuePath,{user:teacher,payload:{p_submission_id:original[0].id}});
+  assert.equal(queueResult.status,200);assert.equal(queueResult.data[0].submission_id,original[0].id);assert.ok(!Object.hasOwn(queueResult.data[0],'response'));assert.equal(queueResult.data[0].draft_saved,false);
+  for(const user of [otherTeacher,student,other,inactive,pending]){const denied=await request(queuePath,{user,payload:{p_submission_id:original[0].id}});assert.equal(denied.status,200);assert.deepEqual(denied.data,[]);}
+  const anonymous=await request(queuePath,{payload:{p_submission_id:original[0].id}});assert.ok([401,403].includes(anonymous.status));
+  await marker.page.locator('[data-merit-bell]').click();await marker.page.locator('[data-pending-writing-notifications]').getByRole('button',{name:'Mark writing'}).click();
   await marker.page.getByRole('button',{name:'Annotate selection or insertion point'}).waitFor();
   await marker.page.evaluate(()=>{const node=document.querySelector('.wa-annotation-text').firstChild,r=new Range();r.setStart(node,0);r.setEnd(node,2);getSelection().removeAllRanges();getSelection().addRange(r);document.querySelector('.wa-annotation-text').dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));});
   await marker.page.getByRole('button',{name:'Red',exact:true}).click();
@@ -184,10 +198,15 @@ try {
   const otherWriter=await device(other,studentPath);
   await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
   const wrongTeacher=await request('writing_formative_feedback?select=submission_id,content,language,released',{user:otherTeacher});assert.equal(wrongTeacher.status,200);assert.deepEqual(wrongTeacher.data,[]);
-  await marker.page.reload();await marker.page.locator('[data-submission-id]').first().click();await marker.page.getByText('Draft',{exact:true}).waitFor();
+  await marker.page.reload();await pendingPanel.getByText('Draft saved',{exact:true}).waitFor();await pendingPanel.getByRole('button',{name:'Mark writing'}).click();await marker.page.getByText('Draft',{exact:true}).waitFor();
   await marker.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
   assert.equal(await marker.page.locator('[data-total]').innerText(),'12 / 15');assert.equal(await marker.page.locator('textarea[name=strengths]').inputValue(),'Clear purpose.');
   marker.page.once('dialog',d=>d.accept());await marker.page.getByRole('button',{name:'Release feedback'}).click();await marker.page.getByText('Feedback released to the student.').waitFor();
+  await marker.page.getByRole('button',{name:'Submissions'}).click();
+  await marker.page.waitForFunction(()=>document.querySelector('[data-pending-writing]')?.hidden===true);
+  assert.deepEqual((await request(queuePath,{user:teacher,payload:{p_submission_id:null}})).data,[]);
+  assert.equal(await marker.page.locator('[data-pending-writing-tile]').isVisible(),false);
+  console.log('PASS: real authenticated pending-writing queue, exact notification navigation, draft reload, release/return and scoped access.');
   await writer.page.getByRole('button',{name:'Hide teacher feedback'}).click();await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();
   await writer.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
   assert.equal(await writer.page.locator('.wa-annotation-text').textContent(),original[0].response);
