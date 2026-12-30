@@ -20,7 +20,7 @@ jobs:
           mkdir -p essay-fixture
           curl -fsSL https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/58f347ec54a38e89efb9efb30e04e9c640cf8ce6/essay-app.html -o essay-fixture/essay-app.html
           curl -fsSL https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/58f347ec54a38e89efb9efb30e04e9c640cf8ce6/essay-suite-polish.css -o essay-fixture/essay-suite-polish.css
-          ESSAY_FIXTURE=essay-fixture/essay-app.html node --test tests/exam-task-presentation.test.mjs
+          ESSAY_FIXTURE=essay-fixture/essay-app.html node --test tests/exam-task-presentation.test.mjs tests/exam-task-presentation.essay-bank.mjs
           node --test tests/p0-writing.test.mjs tests/essay-writing-tracking.test.mjs tests/review-writing-questions.test.mjs
       - run: |
           python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/exam-task-http.log 2>&1 &
