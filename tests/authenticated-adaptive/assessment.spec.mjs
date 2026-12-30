@@ -255,7 +255,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.locator('.assessment-history-card').filter({hasText:'Parity spelling edited'}).filter({hasNotText:'make-up'}).getByRole('button',{name:'View results',exact:true}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).click();
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
-  await page.getByText('Edit question 1',{exact:true}).click();
+  await page.getByLabel('Edit question 1',{exact:true}).click();
   await page.getByRole('button',{name:'Save item'}).first().click();
   await page.getByRole('button',{name:'Confirm test'}).waitFor();
   await page.getByRole('button',{name:'Save as template'}).click();
