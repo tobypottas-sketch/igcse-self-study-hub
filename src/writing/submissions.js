@@ -33,6 +33,15 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
   const without=doc.createElement('button');without.type='button';without.className='button';without.textContent='Submit without AI feedback';without.hidden=!WRITING_RETENTION_UI_ENABLED;
   const status=doc.createElement('p');status.setAttribute('role','status');
   section.append(title,hint,button);if(WRITING_RETENTION_UI_ENABLED)section.append(without);section.append(status);host.append(section);
+  const feedbackToggle=doc.createElement('button');feedbackToggle.type='button';feedbackToggle.className='button';feedbackToggle.textContent='My teacher feedback';
+  const feedbackHost=doc.createElement('div');feedbackHost.setAttribute('aria-live','polite');feedbackHost.hidden=true;section.append(feedbackToggle,feedbackHost);
+  feedbackToggle.addEventListener('click',async()=>{
+    if(!feedbackHost.hidden){feedbackHost.hidden=true;feedbackToggle.textContent='My teacher feedback';return;}
+    feedbackHost.hidden=false;feedbackToggle.disabled=true;feedbackToggle.textContent='Hide teacher feedback';feedbackHost.textContent='Loading teacher feedback…';
+    try{const {getReleasedFormativeFeedback,renderReleasedFeedback}=await import('./formative-feedback.js');const rows=await getReleasedFormativeFeedback(client,appKey);if(!disposed)renderReleasedFeedback(feedbackHost,rows);}
+    catch{if(!disposed)feedbackHost.textContent='Could not load teacher feedback. Close and reopen to try again.';}
+    finally{feedbackToggle.disabled=false;}
+  });
   let busy=false;
   const retention=createWritingVersionController(client);
   let history=null,disposed=false;
@@ -52,3 +61,4 @@ export function mountWritingSubmission(host,{client,appKey,getTask,getResponse,a
   button.addEventListener('click',()=>void submit());without.addEventListener('click',()=>void submit(true));
   return {rememberAssessment(input){if(WRITING_RETENTION_UI_ENABLED)retention.remember({appKey,...input});},clearAssessment(){if(WRITING_RETENTION_UI_ENABLED)retention.clear();},dispose(){disposed=true;history?.dispose();retention.clear();section.remove();}};
 }
+

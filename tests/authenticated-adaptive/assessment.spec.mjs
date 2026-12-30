@@ -255,7 +255,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.locator('.assessment-history-card').filter({hasText:'Parity spelling edited'}).filter({hasNotText:'make-up'}).getByRole('button',{name:'View results',exact:true}).click();
   await page.getByRole('button',{name:'Reuse as new draft'}).click();
   await page.getByRole('heading',{name:'Parity spelling edited — copy'}).waitFor();
-  await page.getByText('Edit question 1',{exact:true}).click();
+  await page.getByLabel('Edit question 1',{exact:true}).click();
   await page.getByRole('button',{name:'Save item'}).first().click();
   await page.getByRole('button',{name:'Confirm test'}).waitFor();
   await page.getByRole('button',{name:'Save as template'}).click();
@@ -327,7 +327,7 @@ for(const engine of ['chromium','webkit'])test('actual Administrator Sandbox ent
   await page.getByRole('button',{name:'Review test'}).click();
   await page.getByRole('heading',{name:'Parity mixed'}).waitFor();
   assert.equal(await page.locator('.assessment-moderation-item').count(),3);
-  for(let ordinal=1;ordinal<=3;ordinal++){const editor=page.getByText('Edit question '+ordinal,{exact:true});await editor.click();await page.locator('.assessment-moderation-item').nth(ordinal-1).getByRole('button',{name:'Save item'}).waitFor();await editor.click();}
+  for(let ordinal=1;ordinal<=3;ordinal++){const editor=page.getByLabel('Edit question '+ordinal,{exact:true});await editor.click();await page.locator('.assessment-moderation-item').nth(ordinal-1).getByRole('button',{name:'Save item'}).waitFor();await editor.click();}
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:dir+'/teacher-mixed-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

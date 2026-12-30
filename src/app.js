@@ -1142,11 +1142,20 @@ export async function bootApp(clientOverride = null) {
     if (action === 'writing-activity') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
       activityGeneration++;
+      const actor=currentState.profile.id;
+      const origin=currentState.view==='student-progress' && progressState?.classId && progressState?.period && ['email_writing','review_writing','essay_writing'].includes(target.dataset.writingApp)
+        ? {...progressState,loading:false,refreshing:false,checkerLoading:false,intelHistoryLoading:false} : null;
+      const context=origin?{classId:origin.classId,studentId:origin.studentId,appKey:target.dataset.writingApp,period:{...origin.period}}:null;
       progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
       currentState = { ...currentState, view:'writing-activity' };
       const initialId=WRITING_RETENTION_UI_ENABLED?target.dataset.writingVersion??null:null;
       if(initialId)await client.rpc('writing_ack_notification',{p_submission:initialId});
-      await openWritingActivity(root, client, {onBack:()=>renderCurrentState(),initialId,canDelete:currentState.profile.role==='admin'});
+      await openWritingActivity(root, client, {context,initialId,canDelete:currentState.profile.role==='admin',onBack:()=>{
+        if(origin && currentState.view==='writing-activity' && currentState.profile?.id===actor && staffProgress()){
+          currentState={...currentState,view:'student-progress'};progressState=origin;drawProgress();return;
+        }
+        return renderCurrentState();
+      }});
     }
     else if (action === 'writing-assessor') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
@@ -1508,3 +1517,4 @@ if (typeof document !== 'undefined') {
     console.error('Hub startup failed', error);
   });
 }
+

@@ -111,14 +111,14 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 const assessmentAndReviewOffStartup = [
   'src/assessor/email-feedback.js', 'src/assessor/essay-feedback.js', 'src/assessor/review-feedback.js',
   'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js',
-  'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
+  'src/writing/teacher-workspace.js', 'src/writing/formative-feedback.js', 'src/admin/writing-workflow-sandbox.js', 'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   // These are reached only from the lazy assessment/homework workspace or standalone studio entry.
   'src/assessment/impact-evidence.js', 'src/email-writing/router.js', 'src/homework/studio-assignment.js',
   'src/homework/writing.js', 'src/tracking/essay-writing-wrapper.js', 'src/writing/first-draft-evidence.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js', 'src/assessment/writing-sandbox.js',
-  'src/reporting/vocabulary-retention-report.js', 'src/vocabulary/daily-review-session.js',
+  'src/reporting/vocabulary-retention-report.js', 'src/reporting/retention-intelligence.js', 'src/vocabulary/daily-review-session.js',
   'src/vocabulary/daily-review-view.js', 'src/vocabulary/ngsl-teacher-results.js', 'src/vocabulary/ngsl-teacher-report-polished.js'
 ];
 const activeLearningOffStartup = [
@@ -533,3 +533,4 @@ async function exerciseAdaptiveStudent(page, origin) {
   assert.equal(attempts.length,20);
   assert.equal(new Set(attempts.map(p=>p.adaptiveQuestionId)).size,20);
 }
+

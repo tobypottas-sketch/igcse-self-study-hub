@@ -34,12 +34,14 @@ test('busy is reported true while the request runs and false when it succeeds, a
   assert.equal(signal.aborted, false, 'a finished request was never cancelled');
 });
 
-test('busy is restored to false after every kind of failure', async () => {
+test('busy is restored after every failure while rate-limited retries stay disabled', async () => {
   for (const failure of [new FeedbackError('too long', 'timeout'), new FeedbackError('limit', 'rate_daily'), new FeedbackError('offline', 'network'), new Error('unexpected')]) {
-    const { log, button, consent } = setup(async () => { throw failure; });
+    let calls=0;const { log, button, consent,feedback } = setup(async () => { calls++;throw failure; });
     consent.checked = true; button.click(); await tick(); await tick();
     assert.deepEqual(log, [true, false], failure.code ?? failure.message);
-    assert.equal(button.disabled, false, 'the button works again');
+    assert.equal(button.disabled, failure.code==='rate_daily');
+    if(failure.code==='rate_daily'){const label=button.textContent;button.click();feedback.clear();await tick();assert.equal(calls,1);assert.equal(button.disabled,true);assert.match(label,/Try again in/);}
+    feedback.dispose();
   }
 });
 
@@ -78,3 +80,4 @@ test('Review Writing locks its task controls while busy and never cancels the re
   for (const guard of ['if(feedbackBusy||!QUESTIONS[topic])return;', 'if(feedbackBusy){renderQuestionOptions();return;}', 'if(feedbackBusy){e.target.value=state.customPrompt;return;}', 'function switchBackToWorkTask(){\n if(feedbackBusy)return;']) assert.ok(html.includes(guard), guard);
   assert.doesNotMatch(readFileSync('src/assessor/review-feedback.js', 'utf8'), /feedback\.clear\(\)[^\n]*busy/);
 });
+

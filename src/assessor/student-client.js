@@ -16,10 +16,11 @@ export function messageFor(status, body, now = Date.now()) {
   const retry = Number.isInteger(body?.retryAfterSeconds) ? body.retryAfterSeconds : 0;
   if (status === 429 && body?.error === 'rate_limited') {
     if (body.reason === 'busy') return ['rate_busy', 'Your feedback is still being prepared. Please wait for it to finish.'];
-    if (body.reason === 'too_soon') return ['rate_too_soon', 'Please wait ' + (retry > 0 ? Math.min(retry, 600) + ' seconds' : 'a minute') + ' before asking again. This gives everyone a fair turn.'];
+    if (body.reason === 'too_soon') return ['rate_too_soon', 'Please wait ' + (retry > 0 ? retry + ' seconds' : 'a minute') + ' before asking again. This gives everyone a fair turn.'];
     if (body.reason === 'daily_limit') return ['rate_daily', 'You have used all of today’s feedback requests. They start again ' + (retry > 0 ? 'at about ' + clock(retry, now) : 'tomorrow') + '. You can keep improving your writing and ask again then.'];
     if (body.reason === 'global_limit') return ['rate_global', 'Feedback has reached its limit for today. Please try again tomorrow. Your writing is still here.'];
   }
+  if (status === 429) return ['rate_unknown', 'The feedback service is temporarily rate-limited. Your writing is still here.'];
   if (status === 403 && body?.error === 'feedback_not_available') return ['not_available', 'AI feedback is not available for your account yet. Please ask your teacher.'];
   if (status === 401 || (status === 403 && body?.error === 'active_student_required')) return ['access_denied', 'Please sign in again with your student account to get feedback.'];
   if (status === 400 && body?.error === 'remove_personal_identifiers') return ['personal_details', 'Please remove email addresses and personal details from your writing, then try again.'];
@@ -42,6 +43,16 @@ export function parseFeedback(body) {
   const scoreReasons = !partial && scores && f.scoreReasons && typeof f.scoreReasons === 'object' && typeof f.scoreReasons.content === 'string' && typeof f.scoreReasons.language === 'string' ? { content: text(f.scoreReasons.content, 240), language: text(f.scoreReasons.language, 240) } : null;
   return { partial, strengths: partial ? [] : strengths, improvements: partial ? [] : improvements, nextStep: partial ? '' : text(f.nextStep, 450), lengthNotice, scores, scoreReasons };
 }
+// Retry-After can be delta seconds or an HTTP date. Prefer the server's Date
+// header for date-form values to avoid student device clock skew.
+export function retryAfterSeconds(res,body,now=Date.now()){
+  const raw=res?.headers?.get('Retry-After')?.trim();
+  const serverDate=Date.parse(res?.headers?.get('Date')??'');
+  const date=raw&&!/^\d+$/.test(raw)?Date.parse(raw):NaN;
+  const header=raw&&/^\d+$/.test(raw)?Number(raw):Number.isFinite(date)?Math.ceil((date-(Number.isFinite(serverDate)?serverDate:now))/1000):0;
+  const json=Number.isInteger(body?.retryAfterSeconds)&&body.retryAfterSeconds>0?body.retryAfterSeconds:0;
+  return Math.max(0,Number.isSafeInteger(header)?header:0,json);
+}
 const TIMEOUT_MS = 90000;
 export async function requestFeedback(client, input, { signal, fetcher = globalThis.fetch, timeoutMs = TIMEOUT_MS, now = Date.now, captureRequired=false } = {}) {
   if (!input || !APPS.includes(input.app) || input.privacyNoticeAccepted !== true || typeof input.task !== 'string' || input.task.trim().length < 10 || input.task.length > 1500 ||
@@ -63,7 +74,7 @@ export async function requestFeedback(client, input, { signal, fetcher = globalT
     if (caught?.name === 'AbortError') throw caught;
     throw new FeedbackError('We could not reach the feedback service. Check your internet connection and try again. Your writing is still here.', 'network');
   } finally { clearTimeout(timer); signal?.removeEventListener('abort', onCallerAbort); }
-  if (!res.ok) { const [code, message] = messageFor(res.status, body, now()); throw new FeedbackError(message, code, Number.isInteger(body?.retryAfterSeconds) ? body.retryAfterSeconds : 0); }
+  if (!res.ok) { const [code, message] = messageFor(res.status, body, now()); throw new FeedbackError(message, code, retryAfterSeconds(res,body,now())); }
   const feedback = parseFeedback(body);
   if (!feedback) throw new FeedbackError('We could not read the feedback this time. Your writing is still here. Please try again in a minute.', 'invalid_response');
   if (WRITING_RETENTION_UI_ENABLED && typeof body?.receipt?.body==='string' && body.receipt.body.length<=24000 && /^[0-9a-f]{64}$/.test(body.receipt.mac??'')) Object.defineProperty(feedback,'receipt',{value:body.receipt,enumerable:false});
@@ -77,3 +88,4 @@ export async function requestCapturedFeedback(client,input,{enabled=WRITING_CAPT
  const app={email_writing:'email',review_writing:'review',essay_writing:'essay'}[input?.appKey];
  return requestFeedback(client,{app,task:input?.task,response:input?.response,privacyNoticeAccepted:input?.privacyNoticeAccepted,captureId:input?.captureId,sessionId:input?.sessionId,assignmentId:input?.assignmentId,taskId:input?.taskId,taskVersion:input?.taskVersion},{...options,captureRequired:true});
 }
+

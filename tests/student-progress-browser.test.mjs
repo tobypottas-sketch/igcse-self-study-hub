@@ -173,6 +173,7 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
       if(table==='teacher_classes') data=classes.filter(c=>!adminBenchmark||!c.id.startsWith('additional')).map(c=>({class_id:c.id,teacher_id:'fixture-user'}));
       if(benchmark&&table==='classes')data=classes.map(c=>({...c,active:true}));
       if(usageTest&&table==='classes')data=[...classes,{id:'outside',class_name:'Other teacher class',active:true}];
+      if(!usageTest&&!benchmark&&table==='profiles'&&params.role==='student')data=learners.map(([id,display_name])=>({id,display_name,role:'student',active:true}));
       if(usageTest&&table==='profiles'&&params.role==='student')data=[...learners.map(([id,display_name])=>({id,display_name,role:'student',active:true})),{id:'outside-student',display_name:'Outside Fixture',role:'student',active:true}].filter(p=>!params.id||params.id.includes(p.id));
       if(table==='rpc'){
         window.progressFixture.queries++;
@@ -300,6 +301,20 @@ browserTest('staff flows preserve controls, dates, sorting and navigation at des
         await page.getByRole('button',{name:'Apply dates'}).click();
         await page.locator('.sp-tabs').getByRole('button',{name:'Learning areas',exact:true}).waitFor();
         assert.equal(await page.getByLabel('From',{exact:true}).inputValue(),'2026-11-24');
+        if(width===1440){
+          await page.screenshot({path:'student-intelligence-writing-entry-1440.png'});
+          const preview=(await page.screenshot({type:'jpeg',quality:55})).toString('base64');
+          for(let i=0;i<preview.length;i+=8000)console.log('P0_VISUAL student-progress-entry '+i+' '+preview.slice(i,i+8000));
+          await page.locator('.sp-areas [data-writing-app="email_writing"]').click();
+          await page.locator('[data-w-results]').waitFor();
+          assert.equal(await page.locator('[data-w-class]').inputValue(),'assigned');
+          assert.equal(await page.locator('[data-w-app]').inputValue(),'email_writing');
+          assert.equal(await page.locator('[data-w-from]').inputValue(),'2026-11-24');
+          assert.equal(await page.locator('[data-w-to]').inputValue(),'2026-11-26');
+          await page.locator('[data-writing-back]').click();
+          await page.locator('.sp-areas [data-writing-app="email_writing"]').waitFor();
+          assert.equal(await page.getByLabel('From',{exact:true}).inputValue(),'2026-11-24');
+        }
         await page.getByText('Usage ready · loading mastery and pending merits…').waitFor({state:'hidden'});
 
         if(width===1440) {
@@ -919,3 +934,4 @@ browserTest('class priority handoff requires explicit confirmation and links onl
   }finally{await page.close();}
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 });
+

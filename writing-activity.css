@@ -62,3 +62,57 @@
 .wa-retained .wa-panel-heading .button{white-space:nowrap}
 @media(max-width:850px){.wa-retained .wa-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.wa-retained .wa-table{min-width:0;display:block}.wa-retained .wa-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.wa-retained .wa-table tbody,.wa-retained .wa-table tr{display:block}.wa-retained .wa-table tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--wa-line)}.wa-retained .wa-table td{padding:0;border:0;min-width:0;overflow-wrap:anywhere}.wa-retained .wa-table td:first-child{font-weight:700;grid-column:1/-1}.wa-retained .wa-table td:last-child{grid-column:1/-1}.wa-retained .wa-table td:nth-child(3)::before{content:"AI estimate: "}.wa-retained .wa-table td:nth-child(4)::before{content:"Review: "}}
+
+
+/* Classroom report only. Retained review keeps its existing scoped styles. */
+.wa-classroom{width:min(1380px,calc(100% - 48px));padding:24px 0 48px;gap:14px;--wa-ink:#103440;--wa-muted:#45616e;--wa-line:#dce6e8;--wa-teal:#087f83}
+.wa-classroom [hidden]{display:none!important}
+.wa-classroom .wa-hero{background:#fff8f4;color:var(--wa-ink);box-shadow:none;padding:20px;border:1px solid var(--wa-line);border-radius:18px}
+.wa-classroom .wa-hero h1,.wa-classroom .wa-hero p,.wa-classroom .wa-hero .wa-kicker{color:var(--wa-ink)}
+.wa-classroom .wa-hero-icon{background:#def3e8;color:#17603f;width:48px;height:48px;flex-basis:48px;font-size:26px}
+.wa-classroom .wa-back,.wa-secondary{background:#fff;border:1px solid #dce6e8;border-radius:9px;color:#103440;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
+.wa-classroom .wa-back:hover,.wa-secondary:hover{background:#edf5f5}
+.wa-classroom .wa-panel{padding:18px 20px}
+.wa-compact-controls{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.wa-category-tabs{display:flex;gap:8px;margin-top:14px;border-bottom:1px solid var(--wa-line);padding-bottom:12px;flex-wrap:wrap}
+.wa-category-tabs button{border:1px solid var(--wa-line);border-radius:9px;background:#fff;color:var(--wa-ink);padding:10px 18px;font:inherit;font-weight:700;cursor:pointer}
+.wa-category-tabs button[aria-pressed="true"],.wa-primary{border:1px solid #087f83;background:#087f83;color:white;border-radius:9px;padding:10px 16px;font:inherit;font-weight:700;cursor:pointer}
+.wa-primary:hover{background:#0e5f61}
+.wa-more{margin-top:12px;color:var(--wa-muted);font-size:.87rem}
+.wa-more summary,.wa-missing summary,.wa-mark summary{cursor:pointer;font-weight:700}
+.wa-more label{margin-top:12px}
+.wa-student-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(0,2fr);gap:16px;align-items:center;border-top:1px solid var(--wa-line);padding:16px 0}
+.wa-submission-items{display:grid;gap:8px}.wa-submission-item{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--wa-muted);font-size:.88rem}
+.wa-missing{border-top:1px solid var(--wa-line);padding-top:14px;color:var(--wa-muted)}
+.wa-missing ul{columns:3;line-height:1.9}
+.wa-review-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:0 0 14px}
+.wa-review-head h1{margin-top:10px;font-size:1.8rem;letter-spacing:-.03em}
+.wa-review-head p{color:var(--wa-muted);font-size:.9rem}
+.wa-review-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:14px}
+.wa-reading-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.wa-reading-meta strong{font-size:.85rem;color:#17603f}
+.wa-reading h3,.wa-marking h3{margin:14px 0 6px;font-size:1rem}
+.wa-original-task{background:#f4f6f7;border-radius:10px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.wa-original-response{font-size:1rem;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;color:#103440}
+.wa-marking form{display:grid;gap:12px}.wa-marking label,.wa-reading label{display:grid;gap:5px;font-size:.85rem;font-weight:700}
+.wa-marking textarea,.wa-reading select{border:1px solid #dce6e8;border-radius:8px;padding:8px;font:inherit;width:100%;resize:vertical;background:#fff;color:#103440}
+.wa-mark{border:0;padding:0;margin:0;min-width:0}.wa-mark legend{font-weight:750;margin-bottom:6px}
+.wa-mark-options{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.wa-mark-options label{position:relative;display:block}
+.wa-mark-options input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.wa-mark-options span{display:grid;place-items:center;border:1px solid #dce6e8;border-radius:7px;min-height:36px;cursor:pointer}
+.wa-mark-options input:checked+span{background:#087f83;color:white;border-color:#087f83}
+.wa-mark-options input:focus-visible+span{outline:3px solid #2e73d6;outline-offset:2px}
+.wa-mark p{line-height:1.45;margin:6px 0;font-size:.83rem}
+.wa-mark details{font-size:.8rem;color:var(--wa-muted)}
+.wa-total{display:flex;justify-content:space-between;background:#def3e8;padding:12px 14px;border-radius:10px;color:#17603f;font-weight:800}
+.wa-total output{font-size:1.25rem}
+.wa-gate-note{padding:12px;background:#fff0d2;color:#83550b!important;border-radius:10px;line-height:1.5}
+.wa-form-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:850px){.wa-review-grid{grid-template-columns:1fr}.wa-student-row{grid-template-columns:1fr}.wa-missing ul{columns:2}.wa-compact-controls{grid-template-columns:1fr 1fr}.wa-compact-controls label:first-child{grid-column:1/-1}}
+
+/* Keep marking controls and save result in view at standard desktop height. */
+.wa-marking form{gap:9px}.wa-marking textarea{min-height:44px}.wa-marking h3{margin-top:9px}.wa-original-response{line-height:1.7}
+
+/* Released marking is read-only; keep selected scores readable, mute disabled actions. */
+.wa-form-actions button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.wa-mark-options input:disabled+span{cursor:default}

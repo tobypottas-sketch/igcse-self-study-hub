@@ -34,7 +34,15 @@ jobs:
       - run: node --test tests/writing-academy-foundation.test.js tests/writing-activity.test.js tests/review-academy-pedagogy.test.mjs tests/writing-academy-persistence.test.js tests/writing-academy-preview-progress.test.js tests/writing-academy-recognition.test.js tests/writing-academy-expression-r2-4.test.js
       - run: npm install --no-save --package-lock=false playwright@1.56.1 @electric-sql/pglite@0.6.0
       - run: node scripts/test-writing-persistence-db.mjs
-      - run: npx playwright install --with-deps chromium
+      - run: node scripts/test-formative-feedback-db.mjs
+      - run: npx playwright install chromium
+      - name: P0 writing workflow synthetic regression and Chrome screenshots
+        run: |
+          git fetch --no-tags --depth=1 origin 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe
+          git show 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe:src/writing/teacher-report.js > src/writing/teacher-report-before-fixture.js
+          git show 09ca9c34ba866cb4a0658be9a8c84ae926b71dbe:writing-activity.css > tests/fixtures/writing-activity-before.css
+          node --test tests/p0-writing.test.mjs
+          node tests/p0-browser.mjs
       - name: Require writing tactile browser checks (no skips)
         env:
           REQUIRE_WRITING_TACTILE_BROWSER: '1'
@@ -86,3 +94,4 @@ jobs:
           WRITING_PILOT_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/writing_structure_pilot_test
           WRITING_PILOT_POSTGREST_BIN: /tmp/postgrest
         run: node tests/writing-academy-structure-pilot.browser.mjs
+
