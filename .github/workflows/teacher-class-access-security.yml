@@ -106,7 +106,9 @@ jobs:
         if: always()
         with:
           name: administration-browser-evidence
-          path: ${{ runner.temp }}/admin-evidence/
+          path: |
+            ${{ runner.temp }}/admin-evidence/
+            student-intelligence-writing-entry-1440.png
           if-no-files-found: error
 
   reporting-database:
@@ -139,3 +141,4 @@ jobs:
 
       - name: Verify individual analytics RPC permissions and evidence
         run: node scripts/test-student-intelligence-db.mjs
+

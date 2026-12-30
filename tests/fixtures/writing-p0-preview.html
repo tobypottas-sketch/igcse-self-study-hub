@@ -10,6 +10,14 @@ if(mode==='before'){const {openWritingActivity:before}=await import('../../src/w
 else if(mode==='direct')await openWritingActivity(root,fixture.client,{context:fixture.context,syntheticAssessment:fixture.assessment,onBack:()=>{root.textContent='Back to Student Progress';}});
 else if(mode==='ai-test'){
  let calls=0;const state=mountStudentFeedback(root,{app:'email',getTask:()=>fixture.submissions[0].task,getResponse:()=>fixture.submissions[0].response,getClient:()=>null,request:async()=>{calls++;document.body.dataset.calls=calls;if(calls===1)throw new FeedbackError('Wait','rate_too_soon',2);return {partial:false,strengths:[],improvements:[],nextStep:'Add detail.'};}});window.clearFeedback=()=>state.clear();
+ }else if(mode==='postgrest-formative'){
+ // Used only by the isolated local PostgREST browser harness, never by production.
+ const {getSupabaseClient}=await import('../../src/supabase.js');
+ const client=await getSupabaseClient(),query=new URLSearchParams(location.search);
+ if(query.get('role')==='teacher')await openWritingActivity(root,client,{context:{classId:query.get('classId'),appKey:'email_writing',period:fixture.context.period},onBack:()=>{root.textContent='Back';}});
+ else mountWritingSubmission(root,{client,appKey:'email_writing',getTask:()=>fixtureTaskForServer(),getResponse:()=>responseForServer()});
+ function fixtureTaskForServer(){return 'Synthetic formative task: Write an informal email to a friend.'}
+ function responseForServer(){return 'Hi Jamie,\n\nThis is a synthetic response for the isolated integration.\n\nAlex'}
  }else if(mode==='formative'){
  // Synthetic PostgREST-shaped transport: real adapter, session-scoped fake storage.
  const key='p0-formative-fixture';let learner=null;

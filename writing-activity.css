@@ -113,3 +113,6 @@
 
 /* Keep marking controls and save result in view at standard desktop height. */
 .wa-marking form{gap:9px}.wa-marking textarea{min-height:44px}.wa-marking h3{margin-top:9px}.wa-original-response{line-height:1.7}
+
+/* Released marking is read-only; keep selected scores readable, mute disabled actions. */
+.wa-form-actions button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}.wa-mark-options input:disabled+span{cursor:default}

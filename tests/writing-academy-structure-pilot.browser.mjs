@@ -48,7 +48,8 @@ try {
     'supabase/migrations/20261013101928_self_study_foundation.sql',
     'supabase/migrations/20261124130000_student_writing_submissions.sql',
     'supabase/migrations/20261126090000_writing_academy_persistence.sql',
-    'supabase/migrations/20261126150000_writing_structure_progress_pilot.sql'
+    'supabase/migrations/20261126150000_writing_structure_progress_pilot.sql',
+    'supabase/migrations/20261230082310_writing_formative_feedback.sql'
   ]) await database.query(await readFile(file,'utf8'));
   await database.query(`
     create role authenticator login noinherit;
@@ -90,7 +91,7 @@ try {
   const bundle=(await build({stdin:{resolveDir:process.cwd(),contents:"export {createClient} from '@supabase/supabase-js'"},
     write:false,bundle:true,format:'esm',platform:'browser'})).outputFiles[0].text;
   browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
-  async function device(user) {
+  async function device(user,path='/review-structure-pilot.html') {
     const context=await browser.newContext();
     const page=await context.newPage();
     page.setDefaultTimeout(10000);
@@ -115,16 +116,18 @@ try {
       const headers=await original.allHeaders();
       const upstream=await fetch(original.url().replace(siteOrigin+'/rest/v1',restOrigin),{
         method:original.method(),
-        headers:{connection:'close',...Object.fromEntries(['accept','authorization','content-type','content-profile'].filter(key=>headers[key]).map(key=>[key,headers[key]]))},
+        headers:{connection:'close',...Object.fromEntries(['accept','authorization','content-type','content-profile','accept-profile','prefer','range','range-unit'].filter(key=>headers[key]).map(key=>[key,headers[key]]))},
         body:original.postData()??undefined
       });
       const body=await upstream.text();
 
       await route.fulfill({status:upstream.status,headers:Object.fromEntries(upstream.headers),body});
     });
-    await page.goto(siteOrigin+'/review-structure-pilot.html');
-    await page.locator('#writingAcademy[aria-busy=false]').waitFor();
-    if(user!==unenrolled) assert.equal(await page.getByRole('alert').count(),0,await page.locator('#writingAcademy').innerText());
+    await page.goto(siteOrigin+path);
+    if(path==='/review-structure-pilot.html'){
+      await page.locator('#writingAcademy[aria-busy=false]').waitFor();
+      if(user!==unenrolled) assert.equal(await page.getByRole('alert').count(),0,await page.locator('#writingAcademy').innerText());
+    }
     return {context,page};
   }
   const first=await device(student);
@@ -157,9 +160,36 @@ try {
   await first.page.reload();
   assert.equal(await first.page.locator('.wa-stage-tab[aria-current=step]').getAttribute('data-stage'),'master');
   console.log('Structure pilot passed with real PostgreSQL and PostgREST and isolated Chromium contexts with synthetic identities.');
+  // Actual student submission, teacher workspace and student feedback via real PostgREST.
+  const studentPath='/tests/fixtures/writing-p0-preview.html?mode=postgrest-formative&role=student';
+  const teacherPath='/tests/fixtures/writing-p0-preview.html?mode=postgrest-formative&role=teacher&classId='+classId;
+  const writer=await device(student,studentPath);
+  await writer.page.getByRole('button',{name:'Submit Writing',exact:true}).click();
+  await writer.page.getByText('Submitted successfully. Your teacher can now see this version.',{exact:true}).waitFor();
+  const original=(await database.query("select id,response from public.student_writing_submissions where student_id=$1 and app_key='email_writing'",[student])).rows;
+  assert.equal(original.length,1);
+  const marker=await device(teacher,teacherPath);
+  await marker.page.locator('[data-submission-id]').first().click();
+  await marker.page.locator('input[name=content][value="5"]').check();await marker.page.locator('input[name=language][value="7"]').check();
+  await marker.page.locator('textarea[name=strengths]').fill('Clear purpose.');await marker.page.locator('textarea[name=priorities]').fill('Add detail.');await marker.page.locator('textarea[name=nextSteps]').fill('Give an example.');
+  await marker.page.getByRole('button',{name:'Save draft'}).click();await marker.page.getByText('Draft saved. Not yet visible to the student.').waitFor();
+  await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  const otherWriter=await device(other,studentPath);
+  await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  const wrongTeacher=await request('writing_formative_feedback?select=submission_id,content,language,released',{user:otherTeacher});assert.equal(wrongTeacher.status,200);assert.deepEqual(wrongTeacher.data,[]);
+  await marker.page.reload();await marker.page.locator('[data-submission-id]').first().click();await marker.page.getByText('Draft',{exact:true}).waitFor();
+  assert.equal(await marker.page.locator('[data-total]').innerText(),'12 / 15');assert.equal(await marker.page.locator('textarea[name=strengths]').inputValue(),'Clear purpose.');
+  marker.page.once('dialog',d=>d.accept());await marker.page.getByRole('button',{name:'Release feedback'}).click();await marker.page.getByText('Feedback released to the student.').waitFor();
+  await writer.page.getByRole('button',{name:'Hide teacher feedback'}).click();await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();
+  await otherWriter.page.getByRole('button',{name:'Hide teacher feedback'}).click();await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  const persisted=(await database.query('select submission_id,total,released,created_by,updated_by from public.writing_formative_feedback')).rows;assert.deepEqual(persisted,[{submission_id:original[0].id,total:12,released:true,created_by:teacher,updated_by:teacher}]);
+  assert.equal((await database.query('select response from public.student_writing_submissions where id=$1',[original[0].id])).rows[0].response,original[0].response);
+  console.log('PASS: full formative workflow in actual browser, Supabase client, PostgREST and isolated PostgreSQL with synthetic student/teacher accounts.');
+
 } finally {
   await browser?.close();
   site?.kill();
   rest?.kill();
   await database.end();
 }
+
