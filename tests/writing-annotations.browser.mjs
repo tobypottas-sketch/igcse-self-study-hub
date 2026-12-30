@@ -52,10 +52,14 @@ try{
  
  await load('light');await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('05-light');await verify();
  await load('dense');await page.locator('.wa-code-label').nth(28).waitFor();assert.equal((await verify()).count,29);await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('06-dense');
- await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('07-multiline-adjacent');
- await page.locator('.wa-annotation-highlight.insertion').first().evaluate(el=>el.scrollIntoView({block:'center'}));await shot('08-insertion');
+ await load('adjacent');await page.locator('.wa-code-label').nth(37).waitFor();assert.equal((await verify()).count,38);await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('07-multiline-adjacent');
+ await load('dense');await page.locator('.wa-code-label').nth(28).waitFor();await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));
+ await page.locator('.wa-code-label').filter({hasText:'WM ◦'}).click();await shot('08-insertion');await page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
  const shown=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),shown);await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('12-hidden');await page.getByRole('button',{name:'Show annotations'}).click();await verify();
  for(const width of [1100,850,720]){await page.setViewportSize({width,height:900});await page.waitForTimeout(100);await verify();const p=await positions();await page.getByRole('button',{name:'Hide annotations'}).click();assert.deepEqual(await positions(),p);await page.getByRole('button',{name:'Show annotations'}).click();await shot('responsive-'+width);}
- await page.setViewportSize({width:1440,height:900});await load('student');await verify();await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('09-student');await page.locator('.wa-code-label').filter({hasText:'WW'}).last().click();await shot('10-student-bubble');await page.getByRole('button',{name:'Marking codes',exact:true}).click();await shot('11-reference');
+ await page.setViewportSize({width:1440,height:900});
+ await page.locator('.wa-annotation-text').evaluate(el=>el.style.fontFamily='Georgia, serif');await page.waitForTimeout(100);await verify();
+ await page.locator('.wa-annotation-text').evaluate(el=>el.style.fontFamily='system-ui');await page.waitForTimeout(100);await verify();
+ await load('student');await verify();await page.locator('.wa-annotation-text').evaluate(el=>el.scrollIntoView({block:'start'}));await shot('09-student');await page.locator('.wa-code-label').filter({hasText:'WW'}).last().click();await shot('10-student-bubble');await page.getByRole('button',{name:'Marking codes',exact:true}).click();await shot('11-reference');
  console.log('PASS: Chrome actual shared workspace/feedback renderer, selection, save/reopen, code/comment edit/removal, undo, dense geometry, text integrity, responsive geometry and student read-only display.');
 }finally{await browser?.close();server.close();}

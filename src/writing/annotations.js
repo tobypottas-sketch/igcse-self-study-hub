@@ -22,7 +22,7 @@ export function annotationFor(text,start,end,color='yellow'){
 const CSS=`
 .wa-annotation-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 4px;font:500 12px/1.4 system-ui;color:#45616e}
 .wa-annotation-controls button,.wa-annotation-pop button{font:600 12px/1.2 system-ui;color:#103440;background:white;border:1px solid #dce6e8;border-radius:7px;padding:6px 9px;cursor:pointer}
-.wa-annotation-controls button:first-child{min-width:120px;white-space:nowrap}
+.wa-annotation-controls button:first-child{width:138px;flex:0 0 138px;white-space:nowrap}
 .wa-annotation-controls button:disabled,.wa-annotation-pop button:disabled{opacity:.45;cursor:default}
 .wa-annotation-controls button:focus-visible,.wa-annotation-pop button:focus-visible,.wa-code-label:focus-visible{outline:3px solid #2e73d6;outline-offset:2px}
 .wa-annotation-paper{position:relative;isolation:isolate;padding:10px 0 0;min-width:0}
@@ -47,6 +47,15 @@ const CSS=`
 .wa-annotation-pop p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .wa-annotation-reference{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:6px 0}
 .wa-annotation-reference div{display:flex;gap:8px}.wa-annotation-reference dt{font-weight:800;min-width:24px}.wa-annotation-reference dd{margin:0}
+.wa-released-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:22px}
+.wa-released-assessment{position:sticky;top:12px;align-self:start;padding:18px;background:#fff;border:1px solid #dce6e8;border-radius:12px;color:#103440}
+.wa-released-assessment h3{margin:0 0 12px;font-size:1.12rem}
+.wa-released-assessment .wa-released-marks{padding:12px;border-radius:8px;background:#def3e8;color:#17603f;margin:0 0 16px}
+.wa-released-assessment .wa-released-detail{margin:12px 0;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.wa-released-assessment .wa-released-detail strong{display:block;font-size:.88rem;margin-bottom:3px}
+.wa-released-assessment .wa-released-date{font-size:.82rem;color:#45616e;margin-top:14px}
+@media(max-width:850px){.wa-released-grid{grid-template-columns:1fr}.wa-released-assessment{position:static}}
+
 `;
 function installStyle(doc){if(doc.getElementById('wa-annotation-style'))return;const style=doc.createElement('style');style.id='wa-annotation-style';style.textContent=CSS;doc.head.append(style);}
 function button(doc,label,action,attrs={}){const b=doc.createElement('button');b.type='button';b.textContent=label;for(const [k,v] of Object.entries(attrs))b.setAttribute(k,v);b.addEventListener('click',action);return b;}
@@ -156,9 +165,11 @@ export function mountWritingAnnotations(host,{text,annotations=[],editable=false
  doc.addEventListener('keydown',event=>{if(event.key==='Escape'&&!pop.hidden){const focused=pop.contains(doc.activeElement);close();if(focused)original.focus({preventScroll:true});}},{signal});
  const refresh=()=>{draw();if(!pop.hidden&&(active||selection))position(rects(current.find(a=>a.id===active)??selection)[0]);};
  win.addEventListener('resize',refresh,{signal});win.addEventListener('scroll',()=>{if(!pop.hidden){if(active||selection)position(rects(current.find(a=>a.id===active)??selection)[0]);else close();}},{capture:true,signal});
- const ro=new ResizeObserver(refresh);ro.observe(original);doc.fonts?.ready.then(refresh);
+ const ro=new ResizeObserver(refresh);ro.observe(original);doc.fonts?.ready.then(refresh);doc.fonts?.addEventListener('loadingdone',refresh,{signal});
+ const layoutObserver=new MutationObserver(refresh);
+ for(let el=original;el;el=el.parentElement)layoutObserver.observe(el,{attributes:true,attributeFilter:['class','style']});
  const observer=new MutationObserver(()=>{if(!host.isConnected)dispose();});observer.observe(doc.body,{childList:true,subtree:true});
- function dispose(){disposed=true;abort.abort();ro.disconnect();observer.disconnect();pop.remove();}
+ function dispose(){disposed=true;abort.abort();ro.disconnect();layoutObserver.disconnect();observer.disconnect();pop.remove();}
  draw();
  return {get,setStatus(value){saveState.textContent=value;},set(value){current=validateAnnotations(value,text);undo=[];draw();},setEditable(value){editing=value;close();updateControls();},dispose};
 }
