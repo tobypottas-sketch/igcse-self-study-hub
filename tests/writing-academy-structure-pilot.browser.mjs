@@ -49,7 +49,8 @@ try {
     'supabase/migrations/20261124130000_student_writing_submissions.sql',
     'supabase/migrations/20261126090000_writing_academy_persistence.sql',
     'supabase/migrations/20261126150000_writing_structure_progress_pilot.sql',
-    'supabase/migrations/20261230082310_writing_formative_feedback.sql'
+    'supabase/migrations/20261230082310_writing_formative_feedback.sql',
+    'supabase/migrations/20261230120000_writing_formative_annotations.sql'
   ]) await database.query(await readFile(file,'utf8'));
   await database.query(`
     create role authenticator login noinherit;
@@ -170,6 +171,12 @@ try {
   assert.equal(original.length,1);
   const marker=await device(teacher,teacherPath);
   await marker.page.locator('[data-submission-id]').first().click();
+  await marker.page.getByRole('button',{name:'Annotate selection or insertion point'}).waitFor();
+  await marker.page.evaluate(()=>{const node=document.querySelector('.wa-annotation-text').firstChild,r=new Range();r.setStart(node,0);r.setEnd(node,2);getSelection().removeAllRanges();getSelection().addRange(r);document.querySelector('.wa-annotation-text').dispatchEvent(new PointerEvent('pointerup',{bubbles:true}));});
+  await marker.page.getByRole('button',{name:'Red',exact:true}).click();
+  await marker.page.getByRole('button',{name:'Cap — Capitalisation'}).click();
+  await marker.page.getByRole('button',{name:'Dismiss annotation toolbar'}).click();
+  await marker.page.getByText('Annotations saved. Private draft.').waitFor();
   await marker.page.locator('input[name=content][value="5"]').check();await marker.page.locator('input[name=language][value="7"]').check();
   await marker.page.locator('textarea[name=strengths]').fill('Clear purpose.');await marker.page.locator('textarea[name=priorities]').fill('Add detail.');await marker.page.locator('textarea[name=nextSteps]').fill('Give an example.');
   await marker.page.getByRole('button',{name:'Save draft'}).click();await marker.page.getByText('Draft saved. Not yet visible to the student.').waitFor();
@@ -178,9 +185,12 @@ try {
   await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
   const wrongTeacher=await request('writing_formative_feedback?select=submission_id,content,language,released',{user:otherTeacher});assert.equal(wrongTeacher.status,200);assert.deepEqual(wrongTeacher.data,[]);
   await marker.page.reload();await marker.page.locator('[data-submission-id]').first().click();await marker.page.getByText('Draft',{exact:true}).waitFor();
+  await marker.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
   assert.equal(await marker.page.locator('[data-total]').innerText(),'12 / 15');assert.equal(await marker.page.locator('textarea[name=strengths]').inputValue(),'Clear purpose.');
   marker.page.once('dialog',d=>d.accept());await marker.page.getByRole('button',{name:'Release feedback'}).click();await marker.page.getByText('Feedback released to the student.').waitFor();
   await writer.page.getByRole('button',{name:'Hide teacher feedback'}).click();await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();
+  await writer.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
+  assert.equal(await writer.page.locator('.wa-annotation-text').textContent(),original[0].response);
   await otherWriter.page.getByRole('button',{name:'Hide teacher feedback'}).click();await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
   const persisted=(await database.query('select submission_id,total,released,created_by,updated_by from public.writing_formative_feedback')).rows;assert.deepEqual(persisted,[{submission_id:original[0].id,total:12,released:true,created_by:teacher,updated_by:teacher}]);
   assert.equal((await database.query('select response from public.student_writing_submissions where id=$1',[original[0].id])).rows[0].response,original[0].response);
