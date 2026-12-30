@@ -18,7 +18,7 @@ const source=readFileSync(new URL('../supabase/functions/vocabulary-battles/inde
 const code=stripTypeScriptTypes(source).replace(/^import .*;\n/gm,'');
 
 
-function createHarness({sandbox=false,bank=privateBank}={}){
+function createHarness({sandbox=false,bank=privateBank,archive=[]}={}){
  let handler;
  const matches=[];
  const vocabulary_reward_owned=[USER,OPP,OUT].map((student_id,index)=>({
@@ -98,7 +98,7 @@ function createHarness({sandbox=false,bank=privateBank}={}){
  }
  const env={SUPABASE_URL:'https://example.test',SUPABASE_PUBLISHABLE_KEYS:'{"default":"public"}',SUPABASE_SECRET_KEYS:'{"default":"secret"}'};
  const Deno={env:{get:k=>env[k]},serve:fn=>{handler=fn;}};
- new Function('createClient','Deno','equippedAvatars',code.replace(/const CURRENT_BANK\s*=\s*\[\];/,()=> 'const CURRENT_BANK='+JSON.stringify(bank)+';'))(client,Deno,equippedAvatars);
+ new Function('createClient','Deno','equippedAvatars',code.replace(/const ARCHIVED_PRIVATE_BANK\s*=\s*\[\];/,()=> 'const ARCHIVED_PRIVATE_BANK='+JSON.stringify(archive)+';').replace(/const CURRENT_BANK\s*=\s*\[\];/,()=> 'const CURRENT_BANK='+JSON.stringify(bank)+';'))(client,Deno,equippedAvatars);
  async function call(user,body){
   const response=await handler(new Request('https://example.test',{method:'POST',
    headers:{Authorization:'Bearer '+user, 'Content-Type':'application/json'},body:JSON.stringify(body)}));
@@ -326,4 +326,32 @@ test('lightweight lobby status exposes only the caller own matches and enforces 
  assert.equal(active.payload.active[0].id,MATCH);
  assert.equal(active.payload.pending.length,0);
  assert.equal((await h.call(OUT,{action:'lobby_status',classId:CLASS})).status,403);
+});
+
+
+test('rotated private bank preserves old match scoring without offering archived questions in new rounds',async()=>{
+ const active=privateBank.filter(q=>q.unit===1);
+ assert.ok(active.length>=10);
+ const archive=active.map(q=>({...q,id:q.id.replace('integrity-v1-','integrity-v99-')}));
+ const h=createHarness({bank:active,archive});
+ assert.equal((await h.call(USER,{action:'challenge',classId:CLASS,opponentId:OPP,unitNumber:1})).status,200);
+ const row=h.matches[0];
+ assert.ok(row.question_ids.every(id=>active.some(q=>q.id===id.split(':')[0])));
+ const old=archive[0];
+ row.question_ids=[old.id+':0123'];
+ assert.equal((await h.call(OPP,{action:'accept',battleId:MATCH})).status,200);
+ await h.call(USER,{action:'ready',battleId:MATCH});
+ await h.call(OPP,{action:'ready',battleId:MATCH});
+ row.starts_at=new Date(Date.now()-1000).toISOString();
+ row.ends_at=new Date(Date.now()+59000).toISOString();
+ const status=await h.call(USER,{action:'status',battleId:MATCH});
+ assert.equal(status.payload.question.prompt,old.prompt);
+ assert.equal('correct' in status.payload.question,false);
+ const answer=await h.call(USER,{action:'answer',battleId:MATCH,index:0,choice:old.correct});
+ assert.equal(answer.status,200);
+ assert.equal(answer.payload.points,100);
+ row.ends_at=new Date(Date.now()-1000).toISOString();
+ const finished=await h.call(USER,{action:'status',battleId:MATCH});
+ assert.equal(finished.payload.score,100);
+ assert.equal(finished.payload.finished,true);
 });

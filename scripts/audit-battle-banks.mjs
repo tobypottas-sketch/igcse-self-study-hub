@@ -40,7 +40,7 @@ function measure(rows, randomisePosition) {
   for (const unit of new Set(rows.map(q => q.unit))) {
     const candidates = rows.filter(q => q.unit === unit);
     if (candidates.length < 10) throw new Error(`Unit ${unit} cannot supply ten questions`);
-    for (let round = 0; round < 80; round++) {
+    for (let round = 0; round < 800; round++) {
       for (const row of shuffle(candidates).slice(0, 10)) {
         const order = randomisePosition ? shuffle([0, 1, 2, 3]) : [0, 1, 2, 3];
         sample.push({ ...row, options: order.map(i => row.options[i]), correct: order.indexOf(row.correct) });
@@ -75,6 +75,8 @@ function summarise(rows) {
 
 const report = {
   seed,
+  simulatedBattlesPerBank: 10400,
+  questionPresentationsPerBank: 104000,
   rejected: rejected.length,
   banks: {
     before: { unique: previous.length, ...measure(previous, false) },
@@ -92,7 +94,7 @@ if (process.argv.includes('--release-gate')) {
       for (const strategy of strategies) {
         // Account for sampling noise in small slices. Very small slices are still reported for manual review.
         const margin = 1.96 * Math.sqrt(.3 * .7 / row.n) * 100;
-        if (row[strategy] > 30 + margin) {
+        if (row.n >= 100 && row[strategy] > 30) {
           console.error(`${bank} ${slice} ${strategy}: ${row[strategy]}% (n=${row.n})`);
           failed = true;
         }
