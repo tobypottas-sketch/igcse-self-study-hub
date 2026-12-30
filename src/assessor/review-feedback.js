@@ -1,3 +1,5 @@
+import {installReviewTaskPresentation} from '../writing/task-presentation.js';
+installReviewTaskPresentation();
 import { mountWritingSubmission } from '../writing/submissions.js';
 // Review Writing → shared student feedback. Loaded by review-writing.html after its login gate.
 import { getSupabaseClient } from '../supabase.js';

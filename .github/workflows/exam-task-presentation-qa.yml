@@ -1,0 +1,33 @@
+name: Exam task presentation QA
+on:
+  pull_request:
+    paths:
+      - 'src/writing/exam-task.js'
+      - 'src/writing/task-presentation.js'
+      - 'tests/exam-task-presentation*'
+      - '.github/workflows/exam-task-presentation-qa.yml'
+jobs:
+  exam-tasks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: |
+          mkdir -p essay-fixture
+          curl -fsSL https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/58f347ec54a38e89efb9efb30e04e9c640cf8ce6/essay-app.html -o essay-fixture/essay-app.html
+          curl -fsSL https://raw.githubusercontent.com/tobypottas-sketch/igcse-essay-writing/58f347ec54a38e89efb9efb30e04e9c640cf8ce6/essay-suite-polish.css -o essay-fixture/essay-suite-polish.css
+          ESSAY_FIXTURE=essay-fixture/essay-app.html node --test tests/exam-task-presentation.test.mjs tests/exam-task-presentation.essay-bank.mjs
+          node --test tests/p0-writing.test.mjs tests/essay-writing-tracking.test.mjs tests/review-writing-questions.test.mjs
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/exam-task-http.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/essay-writing.html >/dev/null && break; sleep 1; done
+          node tests/exam-task-presentation.browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-task-presentation-evidence
+          path: exam-task-evidence/*.png

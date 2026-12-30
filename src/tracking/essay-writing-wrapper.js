@@ -1,3 +1,4 @@
+import {installEssayTaskPresentation} from '../writing/task-presentation.js';
 import { getSupabaseClient } from '../supabase.js';
 import {hasStudioHomework,openStudioHomework} from '../homework/studio-assignment.js';
 import { buildTrackingEvent, shouldCountActiveTime } from './core.js';
@@ -272,7 +273,9 @@ function showFailure(message) {
 function attachToLoadedFrame(frame) {
   try {
     const win = frame.contentWindow;
+    if (win?.location.href === 'about:blank') return;
     if (!win || win.location.origin !== window.location.origin) throw new Error('Essay app origin mismatch.');
+    installEssayTaskPresentation(win);
     sendHubContext(win);
     const newlyInstrumented = instrumentEssay(win);
     if (!newlyInstrumented) return;
@@ -280,6 +283,8 @@ function attachToLoadedFrame(frame) {
     track({ event_type: 'app_open', mode: currentEssayMode(win) });
     track({ event_type: 'section_use', activity_id: 'stage:task', skill: 'essay_task', mode: currentEssayMode(win), metadata: { word_count: safeWordCount(win) } });
     startActiveTime(win);
+    const status=document.getElementById('wrapperStatus');
+    if(status)status.hidden=true;
   } catch (error) {
     showFailure('Essay Writing opened, but activity tracking could not attach.');
     console.warn(error);
