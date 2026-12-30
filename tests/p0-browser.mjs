@@ -11,17 +11,22 @@ try{
  browser=await chromium.launch({channel:'chrome',headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});page.setDefaultTimeout(5000);
  page.on('pageerror',e=>console.error('pageerror:',e.message));
- const shot=async name=>page.screenshot({path:'writing-preview-p0-'+name+'.png'});
+ const shot=async name=>{
+   await page.screenshot({path:'writing-preview-p0-'+name+'.png'});
+   // Synthetic browser evidence only; JPEG preview allows inspection even when ZIP transfer is unavailable.
+   const preview=(await page.screenshot({type:'jpeg',quality:55})).toString('base64');
+   for(let i=0;i<preview.length;i+=8000)console.log('P0_VISUAL '+name+' '+i+' '+preview.slice(i,i+8000));
+ };
  await page.goto(base+'/tests/fixtures/writing-p0-preview.html?mode=before');
  await page.locator('[data-w-class]').selectOption('synthetic-class-2');await page.locator('[data-w-app]').selectOption('email_writing');
  await page.getByText('View writing 1',{exact:true}).click();await shot('before-inline');
- await page.goto(base+'/tests/fixtures/writing-p0-preview.html');await page.getByText('Teacher writing review').click();await page.getByText('View writing').first().waitFor();
+ await page.goto(base+'/tests/fixtures/writing-p0-preview.html');await page.getByText('Teacher writing review').click();await page.locator('[data-submission-id]').first().waitFor();
  assert.equal(await page.locator('[data-w-class]').inputValue(),'synthetic-class-2');assert.equal(await page.locator('[data-w-app]').inputValue(),'email_writing');await shot('after-submissions');
- assert.equal(await page.getByText('View writing').count(),2);
- await page.getByRole('button',{name:'Review Writing',exact:true}).click();await page.getByText('View writing').first().waitFor();assert.equal(await page.getByText('View writing').count(),1);await shot('after-review-category');
- await page.getByRole('button',{name:'Essay Writing',exact:true}).click();await page.getByText('View writing').first().waitFor();assert.equal(await page.getByText('View writing').count(),1);
+ assert.equal(await page.locator('[data-submission-id]').count(),2);
+ await page.getByRole('button',{name:'Review Writing',exact:true}).click();await page.locator('[data-submission-id]').first().waitFor();assert.equal(await page.locator('[data-submission-id]').count(),1);await shot('after-review-category');
+ await page.getByRole('button',{name:'Essay Writing',exact:true}).click();await page.locator('[data-submission-id]').first().waitFor();assert.equal(await page.locator('[data-submission-id]').count(),1);
  await page.locator('[data-w-class]').selectOption('synthetic-class-1');await page.getByText('No recorded submissions for this selection.').waitFor();
- await page.locator('[data-w-class]').selectOption('synthetic-class-2');await page.getByRole('button',{name:'Informal Email',exact:true}).click();await page.getByText('View writing').first().waitFor();await page.getByText('View writing').first().click();
+ await page.locator('[data-w-class]').selectOption('synthetic-class-2');await page.getByRole('button',{name:'Informal Email',exact:true}).click();await page.locator('[data-submission-id]').first().waitFor();await page.locator('[data-submission-id]').first().click();
  assert.match(await page.locator('.wa-original-response').innerText(),/Hi Jamie,\n\nHow are you/);await shot('after-workspace');
  await page.getByRole('button',{name:'Save draft'}).click();assert.match(await page.locator('[data-save-status]').innerText(),/Select both marks/);
  await page.locator('input[name=content][value="5"]').check();await page.locator('input[name=language][value="7"]').check();assert.equal(await page.locator('[data-total]').innerText(),'12 / 15');

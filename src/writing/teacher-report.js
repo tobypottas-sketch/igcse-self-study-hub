@@ -2,7 +2,6 @@ import { WRITING_RETENTION_UI_ENABLED } from './retention.js';
 import { reportingPeriod, timestampOf } from '../reporting/periods.js';
 import { WRITING_APPS, chinaDate, buildWritingRows } from './submissions.js';
 import { escapeHtml as e } from '../views/html.js';
-import { openTeacherWorkspace } from './teacher-workspace.js';
 import { countAssessorWords } from '../assessor/view.js';
 async function allPages(query) {
   const rows=[];for(let offset=0;;offset+=500){const {data,error}=await query().range(offset,offset+499);if(error)throw error;rows.push(...(data??[]));if((data??[]).length<500)return rows;}
@@ -47,8 +46,10 @@ export async function openWritingActivity(root,client,{onBack,initialId=null,can
     let entries=[],generation=0,loaded=false;
     const filters=()=>({classId:$('class').value,appKey:$('app').value,from:$('from').value,to:$('to').value,task:$('task').value});
     function syncTabs(){for(const tab of page.querySelectorAll('[data-w-category]'))tab.setAttribute('aria-pressed',String(tab.dataset.wCategory===$('app').value));}
-    function read(row,id){
+    async function read(row,id){
       const submission=row.submissions.find(s=>s.id===id);if(!submission)return;
+      const token=generation;const {openTeacherWorkspace}=await import('./teacher-workspace.js');
+      if(token!==generation||!page.isConnected)return;
       results.hidden=true;filterPanel.hidden=true;page.querySelector('.wa-hero').hidden=true;workspace.hidden=false;
       openTeacherWorkspace(workspace,{row,submission,className:classes.find(c=>c.id===row.classId)?.class_name??'',syntheticAssessment,onBack:()=>{workspace.hidden=true;workspace.replaceChildren();results.hidden=false;filterPanel.hidden=false;page.querySelector('.wa-hero').hidden=false;results.querySelector('[data-submission-id="'+CSS.escape(id)+'"]')?.focus();},onSelect:next=>read(row,next)});
     }
