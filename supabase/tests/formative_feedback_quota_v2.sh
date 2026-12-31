@@ -17,7 +17,7 @@ create table public.profiles(id uuid primary key,role text,active boolean,must_c
 insert into public.profiles select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'student',true,false from generate_series(1,30)n;
 SQL
 "${SQL[@]}" -f supabase/migrations/20261107150000_student_feedback_quota.sql
-"${SQL[@]}" -f supabase/validation/formative-quota-v2.sql
+"${SQL[@]}" -f supabase/migrations/20261231050411_formative_feedback_quota_v2.sql
 secret=$(printf '%064d' 1)
 "${SQL[@]}" -c "insert into private.feedback_worker_secret(hash) values(sha256(convert_to('$secret','UTF8'))); update private.feedback_settings set mode='on',gap_seconds=0,formative_neuron_limit=600,formative_request_limit=30"
 uid(){ printf '00000000-0000-4000-8000-%012d' "$1"; }
