@@ -72,10 +72,10 @@ export async function openWritingActivity(root,client,{onBack,initialId=null,can
         const start=new Date(period.start).toISOString();
         const end=new Date(Math.min(period.end,(Number.isFinite(period.asOf)?period.asOf:Date.now())+1)).toISOString();
         const collected=[];
-        for(let i=0;i<ids.length;i+=50)collected.push(...await allPages(()=>client.from('student_writing_submissions').select('id,student_id,app_key,task,response,submitted_at').in('student_id',ids.slice(i,i+50)).eq('app_key',f.appKey).gte('submitted_at',start).lt('submitted_at',end).order('id')));
+        for(let i=0;i<ids.length;i+=50)collected.push(...await allPages(()=>client.from('student_writing_submissions').select('id,student_id,app_key,task,response,submitted_at,homework_class_id').in('student_id',ids.slice(i,i+50)).eq('app_key',f.appKey).gte('submitted_at',start).lt('submitted_at',end).order('id')));
         if(token!==generation||!page.isConnected)return;
         const enrolment = new Map(roster.filter(s=>s.classId===f.classId).map(s=>[s.studentId,timestampOf(s.startedAt)]));
-        entries=collected.filter(row=>timestampOf(row.submitted_at)>=enrolment.get(row.student_id));loaded=true;
+        entries=collected.filter(row=>(!row.homework_class_id||row.homework_class_id===f.classId)&&timestampOf(row.submitted_at)>=enrolment.get(row.student_id));loaded=true;
         const tasks=[...new Set(entries.map(s=>s.task))].sort();
         $('task').innerHTML='<option value="">All questions</option>'+options(tasks.map(t=>[t,t]));
         if(tasks.includes(f.task))$('task').value=f.task;

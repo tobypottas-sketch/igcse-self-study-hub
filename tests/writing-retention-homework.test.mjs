@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {assignmentContext,writingTaskArgs,writingHomeworkAvailable} from '../src/homework/writing.js';
 const id='22222222-2222-4222-8222-222222222222';
 const a={id,module:'writing',writing_app:'review_writing',writing_task:'Review the fictional museum.',writing_task_id:'hw_'+id,writing_task_version:1,students:[{current_eligible:true,active:true}]};
-test('writing availability defaults off and fails closed',async()=>{
- let calls=0;const client={rpc:async()=>{calls++;return {data:true}}};
- assert.equal(await writingHomeworkAvailable(client),false);assert.equal(calls,0);
+test('ordinary availability uses independent backend status and fails closed',async()=>{
+ let calls=[];const client={rpc:async(name)=>{calls.push(name);return {data:true}}};
+ assert.equal(await writingHomeworkAvailable(client),true);assert.deepEqual(calls,['homework_formative_writing_status']);
+ assert.equal(await writingHomeworkAvailable(client,{enabled:false}),false);assert.equal(calls.length,1);
+ assert.equal(await writingHomeworkAvailable({rpc:async()=>({data:false})}),false);
+ assert.equal(await writingHomeworkAvailable({rpc:async()=>({error:{message:'missing function'}})}),false);
  assert.equal(await writingHomeworkAvailable(client,{enabled:true}),true);
  assert.equal(await writingHomeworkAvailable({rpc:async()=>({data:true,error:{}})},{enabled:true}),false);
  assert.equal(await writingHomeworkAvailable({rpc:async()=>({data:'true'})},{enabled:true}),false);
