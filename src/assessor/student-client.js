@@ -25,6 +25,7 @@ export function messageFor(status, body, now = Date.now()) {
   if (status === 401 || (status === 403 && body?.error === 'active_student_required')) return ['access_denied', 'Please sign in again with your student account to get feedback.'];
   if (status === 400 && body?.error === 'remove_personal_identifiers') return ['personal_details', 'Please remove email addresses and personal details from your writing, then try again.'];
   if (status === 400 || status === 413) return ['invalid_submission', 'Check that your writing is not empty and not longer than 6,000 characters, then try again.'];
+  if (status === 503 && body?.category === 'provider_busy') return ['unavailable', 'AI feedback is busy right now. Your writing is still here. You can still submit it to your teacher. Please try again in a minute.'];
   if (status === 503 && body?.category === 'quota_or_rate_limit') return ['allowance_used', 'AI feedback is temporarily unavailable or has used its allowance. Your writing is still here. You can still submit it to your teacher.'];
   return ['unavailable', 'We could not get your feedback this time. Your writing is still here. You can still submit it to your teacher. Please try again in a minute.'];
 }
@@ -33,8 +34,8 @@ const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : '
 export function parseFeedback(body) {
   const f = body?.feedback;
   if (!f || typeof f !== 'object' || typeof f.partial !== 'boolean' || !Array.isArray(f.strengths) || !Array.isArray(f.improvements)) return null;
-  const strengths = f.strengths.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400) })).filter(item => item.quote && item.advice);
-  const improvements = f.improvements.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), type: item?.type === 'error' ? 'error' : 'style', suggestion: text(item?.suggestion, 300) })).filter(item => item.quote && item.advice);
+  const strengths = f.strengths.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), ...(item?.source==='writing_check'?{source:'writing_check'}:{}) })).filter(item => item.quote && item.advice);
+  const improvements = f.improvements.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), type: item?.type === 'error' ? 'error' : 'style', suggestion: text(item?.suggestion, 300), ...(item?.source==='guided_revision'?{source:'guided_revision'}:{}) })).filter(item => item.quote && item.advice);
   const n = f.lengthNotice;
   const lengthNotice = n && Number.isInteger(n.wordCount) && Number.isInteger(n.minimum) ? { wordCount: n.wordCount, minimum: n.minimum, maximum: Number.isInteger(n.maximum) ? n.maximum : null, message: text(n.message, 400), suggestion: text(n.suggestion, 300) } : null;
   const partial = f.partial || (!strengths.length && !improvements.length);
