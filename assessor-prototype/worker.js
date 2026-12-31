@@ -164,7 +164,7 @@ function matchesSchema(value,schema) {
     case "array":
       return Array.isArray(value) && value.length<=(schema.maxItems??Infinity) &&
         value.every(item=>matchesSchema(item,schema.items));
-    case "string":return typeof value==="string" && [...value].length<=(schema.maxLength??Infinity);
+    case "string":return typeof value==="string" && [...value].length<=(schema.maxLength??Infinity) && (!schema.enum || schema.enum.includes(value));
     case "integer":return Number.isInteger(value) && value>=(schema.minimum??-Infinity) && value<=(schema.maximum??Infinity);
     case "boolean":return typeof value==="boolean";
     default:return false;
@@ -213,12 +213,15 @@ async function diagnoseAI(env,structured=false) {
     return {ok:false,model:MODEL,category:classifyAIError(error),code:safeAIErrorCode(error)};
   }
 }
-async function ask(env,system,message,max_tokens,schema){
-  const response=await env.AI.run(MODEL,{
+async function ask(env,system,message,max_tokens,schema,deadlineMs=0){
+  const pending=env.AI.run(MODEL,{
     messages:[{role:"system",content:system},{role:"user",content:message}],
     temperature:0,max_tokens,stream:false,
     response_format:{type:"json_schema",json_schema:schema}
   });
+  let timer;
+  let response;
+  try { response=deadlineMs ? await Promise.race([pending,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('Model timeout'),{code:3008})),deadlineMs);})]) : await pending; } finally { if (timer !== undefined) clearTimeout(timer); }
   const data=parseModel(response);
   if(!matchesSchema(data,schema))throw Error("Invalid AI response schema");
   return data;
@@ -227,7 +230,7 @@ export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
     if(path==="/assess")return handleStaffAssessment(request,env,(...args)=>ask(env,...args),classifyAIError);
-    if(path==="/feedback")return handleStudentFeedback(request,env,(...args)=>ask(env,...args),classifyAIError);
+    if(path==="/feedback")return handleStudentFeedback(request,env,(...args)=>ask(env,...args,45000),classifyAIError);
     if(request.method==="GET"&&path==="/")
       return json({service:"0511 teacher assessment prototype",aiConnected:Boolean(env.AI),studentsEnabled:false});
     if(request.method!=="POST"||(path!=="/teacher-test"&&path!=="/diagnose"))return json({error:"Not found"},404);
@@ -265,3 +268,4 @@ export default {
     }
   }
 };
+
