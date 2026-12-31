@@ -18,6 +18,7 @@ insert into public.profiles select ('00000000-0000-4000-8000-'||lpad(n::text,12,
 SQL
 "${SQL[@]}" -f supabase/migrations/20261107150000_student_feedback_quota.sql
 "${SQL[@]}" -f supabase/migrations/20261231050411_formative_feedback_quota_v2.sql
+"${SQL[@]}" -f supabase/migrations/20261231050951_formative_feedback_temporary_capacity.sql
 secret=$(printf '%064d' 1)
 "${SQL[@]}" -c "insert into private.feedback_worker_secret(hash) values(sha256(convert_to('$secret','UTF8'))); update private.feedback_settings set mode='on',gap_seconds=0,formative_neuron_limit=600,formative_request_limit=30"
 uid(){ printf '00000000-0000-4000-8000-%012d' "$1"; }
@@ -28,7 +29,7 @@ check(){ if [[ "$2" != "$3" ]]; then echo "FAIL $1: got $2 expected $3";exit 1; 
 for i in $(seq 1 30); do (begin "$i" >"$TMP/$i") & done; wait
 check '30 independent concurrent calls: exactly four reservations under 600 neurons' "$(grep -l '"allowed": true' "$TMP"/* | wc -l | xargs)" 4
 check 'global atomic budget reaches exactly 600' "$("${SQL[@]}" -c 'select neurons from private.feedback_formative_budget')" 600
-check 'remaining 26 receive global_limit' "$(grep -l 'global_limit' "$TMP"/* | wc -l | xargs)" 26
+check 'remaining 26 receive temporary global_busy' "$(grep -l 'global_busy' "$TMP"/* | wc -l | xargs)" 26
 for i in $(seq 1 30); do if grep -q '"allowed": true' "$TMP/$i"; then fin "$i" "$(field ticket <"$TMP/$i")" true 37 >/dev/null; fi; done
 check 'refunds preserve attempts and settle measured usage' "$("${SQL[@]}" -c 'select neurons||chr(58)||attempts from private.feedback_formative_budget')" 148:4
 "${SQL[@]}" -c 'truncate private.feedback_quota_usage,private.feedback_formative_budget'
@@ -41,4 +42,7 @@ fin 1 "$ticket" true null >/dev/null
 check 'unknown failure retains reserve' "$("${SQL[@]}" -c 'select neurons||chr(58)||attempts from private.feedback_formative_budget')" 150:1
 fin 1 "$ticket" true 0 >/dev/null
 check 'repeated finalisation cannot alter counters' "$("${SQL[@]}" -c 'select neurons||chr(58)||attempts from private.feedback_formative_budget')" 150:1
+"${SQL[@]}" -c 'truncate private.feedback_quota_usage,private.feedback_formative_budget; update private.feedback_settings set formative_request_limit=1'
+a=$(begin 1); fin 1 "$(field ticket <<<"$a")" true 20 >/dev/null
+check 'permanent attempt exhaustion is daily global_limit' "$(begin 2 | field reason)" global_limit
 echo 'All true multi-session quota tests passed'
