@@ -32,11 +32,12 @@ const rpc=(who,n,p)=>checked(who.client.rpc(n,p),n);
 test('real authenticated Homework Centre writing contract, browser and safeguards',{timeout:240000},async()=>{
  if(ordinary)await mkdir('formative-writing-evidence',{recursive:true});
  const shot=async(page,name)=>{if(ordinary)await page.screenshot({path:'formative-writing-evidence/'+name+'.png',fullPage:true});};
- const teacher=await user('hwteacher','teacher'),student=await user('hwstudent','student'),outsider=await user('hwoutsider','student'),otherTeacher=await user('hwotherteacher','teacher');
- const classes=await checked(admin.from('classes').insert([{class_name:'G9 Synthetic writing'},{class_name:'G9 Synthetic outside'}]).select('id,class_name'),'classes');
+ const teacher=await user('hwteacher','teacher'),student=await user('hwstudent','student'),outsider=await user('hwoutsider','student'),otherTeacher=await user('hwotherteacher','teacher'),secondStudent=ordinary?await user('hwsecondstudent','student'):null;
+ const classes=await checked(admin.from('classes').insert([{class_name:'G9 Synthetic writing'},{class_name:'G9 Synthetic outside'},...(ordinary?[{class_name:'G10 Synthetic second'}]:[])]).select('id,class_name'),'classes');
  const cls=classes.find(c=>c.class_name.includes('writing')).id,out=classes.find(c=>c.class_name.includes('outside')).id;
  await insert('teacher_classes',[{teacher_id:teacher.id,class_id:cls},{teacher_id:otherTeacher.id,class_id:out}]);
  await insert('student_class_memberships',[{student_id:student.id,class_id:cls},{student_id:outsider.id,class_id:out}]);
+ if(ordinary){const second=classes.find(c=>c.class_name.includes('second')).id;await insert('teacher_classes',[{teacher_id:teacher.id,class_id:second}]);await insert('student_class_memberships',[{student_id:secondStudent.id,class_id:second}]);}
  assert.equal(await rpc(teacher,'homework_writing_status'),false);
  if(firstDraft)assert.equal(await rpc(student,'writing_first_draft_status'),false);
  assert.ok((await teacher.client.rpc('homework_publish_writing',args(cls,'email_writing'))).error);
@@ -67,14 +68,14 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
    }catch(error){res.writeHead(502,{'content-type':'application/json'}).end(JSON.stringify({message:'Synthetic local proxy error: '+error.name}));}
   });
   browser=await chromium.launch();
-  const open=async(who,staff,app)=>{
+  const open=async(who,staff,app,home=false)=>{
    const page=await browser.newPage({viewport:{width:ordinary?1440:staff?1280:390,height:900}});
    const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><link rel="stylesheet" href="/writing-activity.css"><div id="app"></div><script type="module">
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
 const checkedClient=client;
-await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
+if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPendingWriting}=await import('/src/views/pending-writing.js?v=adaptive-v3-2c-v1');const root=document.querySelector('#app');renderHome(root,{role:'teacher',display_name:'Synthetic Teacher'},[],{students:[],assignedClassCount:2});const {data,error}=await client.rpc('pending_writing_for_staff',{});if(error)throw error;setPendingWriting(root,{status:'ready',rows:data});}else await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
@@ -91,15 +92,17 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
   await teacherPage.locator('[name=writingTask]').fill('Write an email about a fictional museum visit.');
   await teacherPage.locator('[name=due]').fill('2099-01-01T12:00');
   await teacherPage.locator('[name=class][value="'+cls+'"]').check();
+  if(ordinary)await teacherPage.locator('[name=class][value="'+classes.find(c=>c.class_name.includes('second')).id+'"]').check();
   await teacherPage.locator('[data-hw-student-dialog] [name=student]').waitFor({state:'attached'});
   await shot(teacherPage,'02-writing-composer');
   await teacherPage.getByRole('button',{name:'Preview',exact:true}).click();
   await shot(teacherPage,'03-examination-question-preview');
   await teacherPage.getByRole('button',{name:'Publish homework'}).click();
+  if(ordinary){await teacherPage.getByText('Homework published to 2 classes.').waitFor();await teacherPage.getByRole('button',{name:'View details for Synthetic browser-authored email'}).first().click();}
   await teacherPage.locator('.hw-detail-heading').getByRole('heading',{name:'Synthetic browser-authored email'}).waitFor();
   await shot(teacherPage,'04-published-homework-details');
   await teacherPage.close();
-  const authored=(await rpc(teacher,'homework_read')).find(a=>a.title==='Synthetic browser-authored email');
+  const authoredRows=(await rpc(teacher,'homework_read')).filter(a=>a.title==='Synthetic browser-authored email');const authored=authoredRows.find(a=>a.class_id===cls);if(ordinary){assert.equal(authoredRows.length,2);assert.equal(authoredRows.find(a=>a.class_id!==cls).summary.assigned,1);assert.equal((await rpc(secondStudent,'homework_read')).filter(a=>a.title==='Synthetic browser-authored email').length,1);}
   assert.ok(authored?.writing_task_id);assert.equal(authored.writing_app,'email_writing');assert.equal(authored.summary.assigned,1);
   for(const app of ['email_writing','review_writing','essay_writing']){
    const a=args(cls,app),id=await rpc(teacher,'homework_publish_writing',a);
@@ -136,7 +139,7 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
     assert.ok((await student.client.rpc('homework_submit_formative_writing',{p_assignment:id,p_response:'Different retry'})).error);
     const [pending]=await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id});assert.equal(pending.class_id,cls);assert.equal(pending.app_key,app);
     assert.deepEqual(await rpc(otherTeacher,'homework_formative_writing_results',{p_assignment:id}),[]);
-    if(app==='email_writing'){const markingPage=await open(teacher,true,app);await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();await markingPage.getByRole('button',{name:'Mark writing'}).click();await markingPage.getByRole('heading',{name:'Teacher assessment'}).waitFor();await shot(markingPage,'09-exact-marking-workspace');await markingPage.close();}
+    if(app==='email_writing'){const homePage=await open(teacher,true,app,true);await homePage.getByRole('heading',{name:/Awaiting marking/}).waitFor();const queue=homePage.locator('[data-pending-writing]');assert.equal(await queue.locator('[data-submission-id="'+mark.submission_id+'"]').count(),1);assert.equal(await homePage.locator('[data-pending-writing-notifications] [data-submission-id="'+mark.submission_id+'"]').count(),1);await shot(homePage,'08-teacher-awaiting-marking');await homePage.close();const markingPage=await open(teacher,true,app);await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();await markingPage.getByRole('button',{name:'Mark writing'}).click();await markingPage.getByRole('heading',{name:'Teacher assessment'}).waitFor();await shot(markingPage,'09-exact-marking-workspace');await markingPage.close();}
     const annotations=[{id:crypto.randomUUID(),start:2,end:11,quote:'synthetic',color:'yellow',code:'WW',comment:'Choose a more precise word.'}];
     const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion',annotations}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
     assert.deepEqual(await checked(student.client.from('writing_formative_feedback').select('submission_id').eq('submission_id',mark.submission_id),'student private draft'),[]);
@@ -172,7 +175,7 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
    const selected={...args(cls,'essay_writing'),p_students:[student.id]};const selectedId=await rpc(teacher,'homework_publish_writing',selected);assert.equal((await rpc(teacher,'homework_read',{p_assignment:selectedId}))[0].summary.assigned,1);
    assert.ok((await teacher.client.rpc('homework_publish_writing',{...args(cls,'essay_writing'),p_students:[outsider.id]})).error);
    assert.ok((await teacher.client.rpc('homework_publish_writing',{...args(cls,'essay_writing'),p_due:new Date(Date.now()-10000).toISOString()})).error);
-   ownerSql(`update public.homework_assignments set assigned_at=now()-interval '2 days',due_at=now()-interval '1 day' where id='${'${selectedId}'}'`);
+   ownerSql(`update public.homework_assignments set assigned_at=now()-interval '2 days',due_at=now()-interval '1 day' where id='${selectedId}'`);
    assert.equal((await rpc(student,'homework_read',{p_assignment:selectedId}))[0].students[0].status,'overdue');
    await rpc(student,'homework_submit_formative_writing',formativeArgs(selected,selectedId));assert.equal((await rpc(teacher,'homework_read',{p_assignment:selectedId}))[0].summary.completed_late,1);
   }

@@ -173,4 +173,93 @@ returns table(student_id uuid,submission_id uuid,marking_status text) language s
 $$;
 revoke all on function public.homework_formative_writing_results(uuid) from public,anon;
 grant execute on function public.homework_formative_writing_results(uuid) to authenticated;
+-- When an archive holds the assignment lock, use the actual read time for writing only.
+-- The archived snapshot must include any submission committed while closure waited.
+CREATE OR REPLACE FUNCTION public.homework_read(p_assignment uuid DEFAULT NULL::uuid, p_class uuid DEFAULT NULL::uuid, p_count_only boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with actor as (
+    select auth.uid() as id, private.current_role() as role
+  ), assignments as materialized (
+    select a.*, c.class_name, c.active as class_active, actor.id as actor_id, actor.role as actor_role
+    from actor cross join public.homework_assignments a
+    join public.classes c on c.id = a.class_id
+    where (p_assignment is null or a.id = p_assignment)
+      and (p_class is null or a.class_id = p_class)
+      and case when actor.role = 'student' then
+        exists (
+          select 1 from public.homework_recipients r where r.student_id = actor.id and r.assignment_id = a.id)
+      else not p_count_only and private.homework_can_manage(a.class_id, a.owner_id) end
+      and (not p_count_only or (a.archived_at is null and a.cancelled_at is null and c.active is true and exists (
+        select 1 from public.homework_recipients r
+        join public.student_class_memberships m on m.id = r.membership_id
+        join public.profiles p on p.id = r.student_id and p.active is true and p.role = 'student'
+        where r.assignment_id = a.id and r.student_id = actor.id and m.ended_at is null and m.class_id = a.class_id and m.student_id = r.student_id)))
+  ), progress as (
+    select a.id, r.student_id, p.display_name, p.active,
+      (a.archived_at is null and a.cancelled_at is null) as live_scope,
+      (p.active is true and p.role = 'student' and a.class_active is true and m.id is not null and m.ended_at is null and m.class_id = a.class_id and m.student_id = r.student_id) as current_eligible,
+      case when a.actor_role <> 'student' then
+        regexp_replace(substring(p.school_email from '^([0-9]+)@'), '^0+([0-9])', '\1')
+      end as student_number,
+      case when m.id is null then a.assigned_at else m.ended_at end as transferred_at, e.mission_count, e.completed_at,
+      case
+        when e.completed_at <= a.due_at then 'completed'
+        when e.completed_at > a.due_at then 'completed_late'
+        when least(statement_timestamp(), a.cancelled_at, a.archived_at) > a.due_at then 'overdue'
+        when e.mission_count > 0 or exists (select 1 from private.homework_target_rounds tr where tr.assignment_id=a.id and tr.student_id=r.student_id and tr.started_at<=least(statement_timestamp(),a.cancelled_at,a.archived_at,m.ended_at)) then 'in_progress'
+        else 'not_started'
+      end as status
+    from assignments a
+    join public.homework_recipients r on r.assignment_id = a.id
+      and (a.actor_role <> 'student' or r.student_id = a.actor_id)
+    join public.profiles p on p.id = r.student_id
+    left join public.student_class_memberships m on m.id = r.membership_id
+    cross join lateral private.homework_assignment_progress(
+       a.module, a.id, r.student_id, a.unit_number, a.pathway_id, a.mission_target, a.assigned_at,
+      least(case when a.module='writing' then clock_timestamp() else statement_timestamp() end, a.cancelled_at, a.archived_at,
+        case when m.id is null then a.assigned_at - interval '1 microsecond' else m.ended_at - interval '1 microsecond' end)
+    ) e
+  ), totals as (
+    select id, bool_or(live_scope) as live_scope,
+      count(*) as originally_assigned,
+      count(*) filter (where not current_eligible) as excluded,
+      count(*) filter (where not current_eligible and transferred_at is not null) as transferred,
+      count(*) filter (where not current_eligible and transferred_at is null and active is not true) as inactive,
+      count(*) filter (where not live_scope or current_eligible) as assigned,
+      count(*) filter (where (not live_scope or current_eligible) and status = 'completed') as completed,
+      count(*) filter (where (not live_scope or current_eligible) and status = 'completed_late') as completed_late,
+      count(*) filter (where (not live_scope or current_eligible) and status = 'in_progress') as in_progress,
+      count(*) filter (where (not live_scope or current_eligible) and status = 'not_started') as not_started,
+      count(*) filter (where (not live_scope or current_eligible) and status = 'overdue') as overdue,
+      jsonb_agg(case when live_scope then to_jsonb(progress) - 'id' - 'live_scope' else to_jsonb(progress) - 'id' - 'live_scope' - 'current_eligible' end order by display_name, student_id)
+        filter (where p_assignment is not null or exists (select 1 from actor where role = 'student')) as students
+    from progress group by id
+  )
+  select case when p_count_only then to_jsonb(coalesce(sum(t.in_progress + t.not_started + t.overdue), 0))
+    else coalesce(jsonb_agg(jsonb_build_object(
+      'id', a.id, 'class_id', a.class_id, 'class_name', a.class_name, 'module', a.module,
+      'title', a.title, 'instructions', a.instructions, 'unit_number', a.unit_number,
+      'pathway_id', a.pathway_id, 'mission_target', a.mission_target, 'assigned_at', a.assigned_at,
+       'target_count',coalesce((select jsonb_array_length(i.context->'targets') from public.learning_interventions i where i.homework_assignment_id=a.id and i.context->>'targetScope'='exact-targets'),0),
+      'writing_app', a.writing_app, 'writing_task', a.writing_task, 'writing_task_id', a.writing_task_id, 'writing_task_version', a.writing_task_version,
+      'due_at', a.due_at, 'cancelled_at', a.cancelled_at, 'archived_at', a.archived_at,
+      'summary', coalesce(s.summary,
+        case when t.live_scope then to_jsonb(t) - 'id' - 'students' - 'live_scope'
+             else to_jsonb(t) - 'id' - 'students' - 'live_scope' - 'originally_assigned' - 'excluded' - 'transferred' - 'inactive' end,
+        jsonb_build_object('assigned',0,'completed',0,'completed_late',0,'in_progress',0,'not_started',0,'overdue',0)),
+      'students', case when s.assignment_id is null then case when p_assignment is not null or a.actor_role = 'student' then coalesce(t.students,'[]'::jsonb) else t.students end
+        when a.actor_role = 'student' then (
+          select coalesce(jsonb_agg(entry.value), '[]'::jsonb)
+          from jsonb_array_elements(s.students) entry(value)
+          where entry.value ->> 'student_id' = a.actor_id::text
+        )
+        else s.students end
+    ) order by a.due_at, a.id), '[]'::jsonb) end
+  from assignments a left join totals t on t.id = a.id
+  left join private.homework_archive_snapshots s on s.assignment_id = a.id
+$function$;
 commit;
