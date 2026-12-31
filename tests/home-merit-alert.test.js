@@ -62,7 +62,7 @@ test('pending merits open a staff dialog once per session, without awarding them
   assert.doesNotMatch(root.innerHTML,/data-merit-dialog/);
   renderHome(root, profile, apps, { pendingMerits:0, students:[] });
   assert.equal(opens,2);
-  assert.match(root.innerHTML,/All caught up/);
+  assert.match(root.innerHTML,/No outstanding merits/);
   assert.match(root.innerHTML,/data-action="activity">View student progress<\/button>/);
   assert.doesNotMatch(root.innerHTML,/home-merit-bell__count/);
 });
@@ -84,7 +84,7 @@ test('staff bell reopens dismissed dialog and shows empty state without a zero b
   assert.equal(opens,2);
   assert.doesNotMatch(root.innerHTML,/home-merit-bell__count/);
   click();assert.equal(opens,3);
-  assert.match(root.innerHTML,/All caught up/);
+  assert.match(root.innerHTML,/No outstanding merits/);
   assert.match(root.innerHTML,/data-action="activity">View student progress<\/button>/);
   dismiss();renderHome(root,{...profile,role:'student'},apps,dashboard);
   assert.doesNotMatch(root.innerHTML,/data-merit-bell|data-merit-dialog/);

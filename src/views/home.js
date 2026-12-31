@@ -116,12 +116,17 @@ function groupedMeritRows(alerts) {
 function meritPopupMarkup(model, profile, loaded) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return '';
   const pending = model.pendingMerits > 0;
-  const heading = !loaded ? 'Merit notifications' : pending ? `${plural(model.pendingMerits, 'merit')} ready to award` : 'All caught up';
+  const star = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg>';
+  const check = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
   return `<dialog id="merit-notifications" class="merit-dialog" data-merit-dialog aria-labelledby="merit-dialog-title">
-    <h2 id="merit-dialog-title">${escapeHtml(heading)}</h2>
-    ${!loaded || !pending ? `<p class="merit-dialog__intro">${loaded ? 'No outstanding merits for your students.' : 'Merit information is unavailable. Open Student Progress to check.'}</p>` : ''}
+    <h2 id="merit-dialog-title"><span class="merit-dialog__bell-icon">${meritBell}</span>Notifications</h2>
+    <section class="merit-dialog__merits" data-merit-notification-section aria-labelledby="merit-notification-title">
+    <div class="merit-dialog__section-heading"><span class="merit-dialog__section-icon">${star}</span><h3 id="merit-notification-title">Merits awaiting award</h3></div>
+    ${pending ? `<p class="merit-dialog__summary">${escapeHtml(plural(model.pendingMerits, 'merit'))} ready to award</p>` : ''}
+    ${!loaded || !pending ? `<p class="merit-dialog__intro${loaded ? ' merit-dialog__empty' : ''}">${loaded ? `<span class="merit-dialog__check">${check}</span>No outstanding merits` : 'Merit information is unavailable. Open Student Progress to check.'}</p>` : ''}
     ${pending && model.meritAlerts.length ? `<ul class="merit-dialog__list">${groupedMeritRows(model.meritAlerts)}</ul>` : ''}
     ${pending ? '<p class="merit-dialog__note">Record merits in Engage before clearing them here.</p>' : ''}
+    </section>
     <p data-merit-clear-status role="status" aria-live="polite"></p><div class="merit-dialog__actions">${pending && model.meritAlerts.length ? `<button type="button" class="button" data-action="merit-popup-clear-all">Clear all (${escapeHtml(model.pendingMerits)})</button>` : ''}<button type="button" class="button" data-merit-dismiss autofocus>${pending ? 'Later' : 'Close'}</button><button type="button" class="button button--primary" data-action="activity">${pending ? 'Review merits' : 'View student progress'}</button></div>
   </dialog>`;
 }
@@ -129,7 +134,7 @@ function meritPopupMarkup(model, profile, loaded) {
 function meritBellMarkup(model, profile) {
   if (!model.showActivityControls || profile.active === false || profile.must_change_password) return '';
   const count = model.pendingMerits;
-  return `<button type="button" class="home-merit-bell" data-merit-bell data-merit-count="${escapeHtml(count)}" aria-haspopup="dialog" aria-controls="merit-notifications" aria-label="Merit notifications${count ? ': ' + escapeHtml(count) + ' pending' : ''}" title="Merit notifications">${meritBell}${count ? `<span class="home-merit-bell__count" aria-hidden="true">${escapeHtml(count > 99 ? '99+' : count)}</span>` : ''}</button>`;
+  return `<button type="button" class="home-merit-bell" data-merit-bell data-merit-count="${escapeHtml(count)}" aria-haspopup="dialog" aria-controls="merit-notifications" aria-label="Notifications${count ? ': ' + escapeHtml(count) + ' pending' : ''}" title="Notifications">${meritBell}${count ? `<span class="home-merit-bell__count" aria-hidden="true">${escapeHtml(count > 99 ? '99+' : count)}</span>` : ''}</button>`;
 }
 
 function renderMeritAlert(model) {
