@@ -68,14 +68,14 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
    }catch(error){res.writeHead(502,{'content-type':'application/json'}).end(JSON.stringify({message:'Synthetic local proxy error: '+error.name}));}
   });
   browser=await chromium.launch();
-  const open=async(who,staff,app,home=false)=>{
+  const open=async(who,staff,app,home=false,disabled=false)=>{
    const page=await browser.newPage({viewport:{width:ordinary?1440:staff?1280:390,height:900}});
-   const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><link rel="stylesheet" href="/writing-activity.css"><div id="app"></div><script type="module">
+   const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/home-skills.css"><link rel="stylesheet" href="/homework.css"><link rel="stylesheet" href="/writing-activity.css"><div id="app"></div><script type="module">
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
 const checkedClient=client;
-if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPendingWriting}=await import('/src/views/pending-writing.js?v=adaptive-v3-2c-v1');const root=document.querySelector('#app');renderHome(root,{role:'teacher',display_name:'Synthetic Teacher',active:true,must_change_password:false},[],{students:[],assignedClassCount:2});const {data,error}=await client.rpc('pending_writing_for_staff',{});if(error)throw error;setPendingWriting(root,{status:'ready',rows:data});}else await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
+if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPendingWriting}=await import('/src/views/pending-writing.js?v=adaptive-v3-2c-v1');const root=document.querySelector('#app');renderHome(root,{role:'teacher',display_name:'Synthetic Teacher',active:true,must_change_password:false},[],{students:[],assignedClassCount:2});const {data,error}=await client.rpc('pending_writing_for_staff',{});if(error)throw error;setPendingWriting(root,{status:'ready',rows:data});}else await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${disabled?'{enabled:false}':ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
@@ -84,6 +84,7 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
    return page;
   };
   // Exercise a genuine authenticated teacher browser composer before learner routing.
+  if(ordinary){const disabledPage=await open(teacher,true,'email_writing',false,true);await disabledPage.getByRole('button',{name:'Create homework'}).click();assert.equal(await disabledPage.locator('[name=module]').count(),0);await shot(disabledPage,'00-disabled-policy-baseline');await disabledPage.close();}
   const teacherPage=await open(teacher,true,'email_writing');
   await teacherPage.getByRole('button',{name:'Create homework'}).click();
   await teacherPage.locator('[name=title]').fill('Synthetic browser-authored email');

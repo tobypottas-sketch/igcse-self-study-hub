@@ -894,15 +894,15 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         const unit=catalogue.find(u=>u.unit_number===a.unit_number);
         const pathway=VOCABULARY_PATHWAYS.find(p=>p.id===a.pathway_id);
         const unitLabel=writing?writingAppLabel(a):'Unit '+a.unit_number+(unit?' — '+unit.title:'');
-        const pathwayLabel=writing?a.writing_task:pathway?.label??a.pathway_id;
+        const pathwayLabel=pathway?.label??a.pathway_id;
         const missionLabel=a.target_count>0?(a.mission_target===1?'targeted round':'targeted rounds'):(a.mission_target===1?'mission':'missions');
         groups[group].push(`<article class="hw-card hw-learner-card" data-state="${h(state)}">
           <header class="hw-learner-card-head"><span class="hw-learner-icon">${icon(complete?'preview':'book')}</span><div><span class="hw-learner-eyebrow">${writing?"WRITING ACADEMY":"VOCABULARY BUILDER"}</span><h3>${h(a.title)}</h3></div><span class="hw-status" data-state="${h(state)}">${h(status)}</span></header>
           <section class="hw-learner-task" aria-label="Your task">
-            <div class="hw-learner-task-copy"><span class="hw-learner-task-label">YOUR TASK</span><strong class="hw-learner-task-unit">${h(unitLabel)}</strong><span class="hw-learner-task-pathway">${h(pathwayLabel)}</span></div>
+            <div class="hw-learner-task-copy"><span class="hw-learner-task-label">YOUR TASK</span><strong class="hw-learner-task-unit">${h(unitLabel)}</strong>${writing?'':`<span class="hw-learner-task-pathway">${h(pathwayLabel)}</span>`}</div>
             ${writing?'':studentArt(Number(a.unit_number)===3?'food':Number(a.unit_number)===4?'transport':'vocabulary','hw-learner-unit-art')}
             <div class="hw-learner-task-target">${icon('list')} <strong>${writing?'Submit one written response':`${complete?'Assigned:':'Complete'} ${h(a.mission_target)} ${missionLabel}`}</strong></div>
-            ${a.instructions?`<p class="hw-instructions hw-learner-instructions"><span>TEACHER INSTRUCTIONS</span>${h(a.instructions)}</p>`:''}
+            ${!writing&&a.instructions?`<p class="hw-instructions hw-learner-instructions"><span>TEACHER INSTRUCTIONS</span>${h(a.instructions)}</p>`:''}
           </section>
           <div class="hw-learner-deadline">${icon('calendar')} <span class="hw-learner-deadline-copy"><strong>Deadline</strong><span>${h(dateLabel(a.due_at))} <small>· China time</small></span></span>${!complete&&!closed&&Number.isFinite(Date.parse(a.due_at))?`<b class="hw-time-left">${Date.parse(a.due_at)<=Date.now()?'Past due':Date.parse(a.due_at)-Date.now()<3600000?'Due within 1 hour':Date.parse(a.due_at)-Date.now()<86400000?'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/3600000)+'h':'Due in '+Math.ceil((Date.parse(a.due_at)-Date.now())/86400000)+'d'}</b>`:''} </div>
           <div class="hw-learner-progress"><div><strong>Your progress</strong></div>${progressBar(student?.mission_count,a.mission_target,writing,a.target_count>0)}</div>
