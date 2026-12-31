@@ -33,8 +33,9 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
   } else if (WRITING_RETENTION_UI_ENABLED) {
     scoreBlock.classList.add('sf-score--none'); scoreBlock.append(el(doc, 'h3', 'sf-label', 'AI-estimated score'), el(doc, 'p', 'sf-score__unavailable', 'Score unavailable')); panel.append(scoreBlock);
   }
-  if (!WRITING_RETENTION_UI_ENABLED) panel.append(el(doc, 'p', 'sf-note', 'AI practice feedback · not a Cambridge assessment.'));
+  if (!WRITING_RETENTION_UI_ENABLED) panel.append(el(doc, 'p', 'sf-note', 'AI suggestions and writing checks · not a Cambridge assessment.'));
   if (feedback.partial) {
+    if (feedback.lengthNotice) panel.append(el(doc, 'p', 'sf-length', feedback.lengthNotice.message));
     const r = el(doc, 'div', 'sf-row sf-row--notice');
     r.append(el(doc, 'h3', 'sf-label', 'No specific feedback this time'), el(doc, 'p', 'sf-advice', compact ? 'No reliable corrections found. Revise your writing or ask your teacher.' : 'We only show comments we can match to your exact words, and we could not do that for this version. This does not mean your writing has no mistakes. Try again after revising, or check it with your teacher.'));
     panel.append(r);
@@ -45,7 +46,7 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
       panel.append(el(doc, 'p', 'sf-length', compact ? n.wordCount + ' words · target ' + target : n.wordCount + ' words: the task asks for ' + target + '. Add a reason, example or detail to each point to develop your ideas.'));
     }
     const best = feedback.strengths[0];
-    if (best) { const r = row('good', 'Strength'); r.append(quote(best.quote), el(doc, 'p', 'sf-advice', best.advice)); panel.append(r); }
+    if (best) { const r = row('good', best.source==='writing_check' ? 'Strength · writing check' : 'Strength'); r.append(quote(best.quote), el(doc, 'p', 'sf-advice', best.advice)); panel.append(r); }
     const fixes = feedback.improvements.slice(0, 2);
     if (fixes.length) {
       const label = fixes.every(item => item.type !== 'error') ? 'Improve your writing' : (fixes.length > 1 ? 'Corrections' : 'Correction'); const r = row('fix', label); const ul = el(doc, 'ul', 'sf-list');
@@ -57,7 +58,7 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
           wrong.prepend(el(doc, 'span', 'sf-sr', 'Incorrect: ')); right.prepend(el(doc, 'span', 'sf-sr', 'Correct: '));
           change.append(wrong, el(doc, 'span', 'sf-arrow', '\u2192'), right); li.append(change);
         } else {
-          if (item.type !== 'error') li.append(el(doc, 'p', 'sf-tag', compact ? 'Optional improvement' : 'Optional wording change'));
+          if (item.type !== 'error') li.append(el(doc, 'p', 'sf-tag', item.source==='guided_revision' ? 'Guided revision' : compact ? 'Optional improvement' : 'Optional wording change'));
           li.append(quote(item.quote));
           if (item.suggestion) { const s = el(doc, 'p', 'sf-suggestion'); s.append(el(doc, 'strong', '', 'You could write: '), doc.createTextNode(item.suggestion)); li.append(s); }
         }
