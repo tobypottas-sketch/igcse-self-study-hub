@@ -2,7 +2,7 @@ name: Formative feedback quota concurrency
 on:
   pull_request:
     paths:
-      - 'supabase/validation/formative-quota-v2.sql'
+      - 'supabase/migrations/20261231050411_formative_feedback_quota_v2.sql'
       - 'supabase/tests/formative_feedback_quota_v2.sh'
       - '.github/workflows/formative-feedback-quota-v2.yml'
   workflow_dispatch:
