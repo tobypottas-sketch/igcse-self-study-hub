@@ -409,7 +409,29 @@ export async function runFormativePipeline(input, runAI) {
     const entry = evidence.catalogue.find(candidate=>candidate.quote===exact && (kind(item)==='error' ? candidate.kind==='possible_error' : candidate.kind==='feature'));
     return { evidence:entry?.id, advice:item.advice, example:item.example };
   });
-  return verifyAssessment({strengths:link(raw.strengths,()=> 'style'), improvements:link(raw.improvements,item=>item.kind),nextStep:raw.nextStep},input,evidence,counts,{formative:true});
+  const result = verifyAssessment({strengths:link(raw.strengths,()=> 'style'), improvements:link(raw.improvements,item=>item.kind),nextStep:raw.nextStep},input,evidence,counts,{formative:true});
+  // A model-selected, verified excerpt can still guide revision when its proposed
+  // rewrite was rejected. Never reuse rejected model prose or example text.
+  // These narrow, optional questions do not assert a missing idea or invent facts.
+  if (!result.improvements.length) {
+    const prompts = {
+      email: [[/\b(?:would you like|why not|do you want to|shall we)\b/iu, 'Make your invitation easy to answer: check whether your friend knows when and where to meet.']],
+      review: [[/\b(?:entrance fee|ticket price|admission|cost|price)\b/iu, 'If you know the cost, include it or explain why the experience offers value for money. Do not guess a price.'], [/\b(?:recommend|worth arriving|worth visiting|worth a visit)\b/iu, 'Make your recommendation useful to the reader: check that it gives a practical reason, and add a specific activity or tip if helpful.']],
+      essay: [[/\b(?:in my opinion|i believe|i think|i would argue)\b/iu, 'Test your conclusion against a concrete example. Can you explain what your preferred solution would look like in practice?']]
+    };
+    for (const item of raw.improvements) {
+      if (item.kind !== 'style') continue;
+      const exact = locate(input.response,item.quote);
+      const entry = evidence.catalogue.find(e=>e.kind==='feature' && e.quote===exact);
+      if (!entry || evidence.errors.some(e=>e.quote.includes(exact)||exact.includes(e.quote))) continue;
+      const matched = (prompts[input.taskType] || []).find(([pattern])=>pattern.test(exact));
+      if (!matched) continue;
+      result.improvements.push({quote:entry.quote,advice:matched[1],type:'style',suggestion:'',source:'guided_revision'});
+      result.feedbackVerified=true;
+      break;
+    }
+  }
+  return result;
 }
 // The two-stage evidence-grounded pipeline, shared by the teacher route and the student route.
 export async function runPipeline(input, runAI, counts, setStage = () => {}) {
