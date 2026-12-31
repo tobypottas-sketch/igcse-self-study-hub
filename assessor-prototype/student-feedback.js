@@ -1,6 +1,6 @@
 import { issueWritingReceipt } from './writing-receipt.js';
 import { studentCoach } from './clear-errors.js';
-import { AssessmentError, ValidationFailure, response, configuration, verifyAccount, zeroCounts, runPipeline } from './staff-assessment.js';
+import { AssessmentError, ValidationFailure, response, configuration, verifyAccount, zeroCounts, runPipeline, runFormativePipeline } from './staff-assessment.js';
 // Student writing feedback: a separate, authenticated route that reuses the teacher pipeline but never returns marks.
 // Nothing is stored, logged or sent to analytics. The only state is a per-student counter (no text) in Supabase.
 const BODY_BYTES = 12000;
@@ -47,10 +47,10 @@ async function readStudentSubmission(request, includeExact = false, requireCaptu
 }
 // The quota functions are only usable with the Worker's own secret. No student credential is sent: the student's identity is the ID Supabase
 // itself verified from their session. The publishable key (role anon) is all the gateway needs.
-async function rpc(config, name, body) {
+async function rpc(config, name, body, timeoutMs = 10000) {
   let res;
   try {
-    res = await fetch(config.supabase + '/rest/v1/rpc/' + name, { method:'POST', redirect:'manual', signal:AbortSignal.timeout(10000),
+    res = await fetch(config.supabase + '/rest/v1/rpc/' + name, { method:'POST', redirect:'manual', signal:AbortSignal.timeout(timeoutMs),
       headers:{ apikey:config.key, 'Content-Type':'application/json' }, body:JSON.stringify(body) });
   } catch { throw new AssessmentError(503, 'quota_unavailable'); }
   if (!res.ok) throw new AssessmentError(503, 'quota_unavailable');
@@ -69,7 +69,14 @@ async function reserve(config, secret, studentId) {
 }
 // Releases the in-flight slot. A refund is only granted for the exact ticket this Worker was given, which the student never sees.
 async function release(config, secret, studentId, ticket, refund) {
-  try { await rpc(config, 'finish_student_feedback', { p_secret:secret, p_student_id:studentId, p_ticket:ticket, p_refund:refund }); } catch { /* the slot expires on its own */ }
+  for (let attempt=0; attempt<2; attempt++) {
+    try {
+      const result=await rpc(config, 'finish_student_feedback', { p_secret:secret, p_student_id:studentId, p_ticket:ticket, p_refund:refund }, 4000);
+      if (result?.ok===true) return;
+    } catch { /* idempotent ticket permits a single safe retry */ }
+  }
+  // No student data, secrets, writing or raw provider output in telemetry.
+  console.warn('formative_feedback_release_failed');
 }
 // What a student may see: verified strengths, verified corrections, one writing target, a neutral length note and an AI-estimated score (Content, Language, Total).
 // Never mark reasons, evidence or other teacher-only data.
@@ -135,7 +142,10 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     if (typeof env.FEEDBACK_QUOTA_SECRET !== 'string' || env.FEEDBACK_QUOTA_SECRET.length < 32) throw new AssessmentError(503, 'quota_unavailable');   // fail closed
     stage = 'quota'; ticket = await reserve(config, env.FEEDBACK_QUOTA_SECRET, studentId);
     stage = 'assessment';
-    const result = await runPipeline(input, runAI, zeroCounts(), () => {});
+    // Retention/capture are independently gated and deliberately not activated by this change.
+    // Only the ordinary non-retained practice path uses the new no-mark pipeline.
+    const useFormative=!receiptEnabled;
+    const result = useFormative ? await runFormativePipeline(input, runAI) : await runPipeline(input, runAI, zeroCounts(), () => {});
     const feedback = addCoaching(studentView(result), input);
     const receipt=receiptEnabled?await issueWritingReceipt({studentId:id,app:input.taskType,task:exactTask,response:exactResponse,feedback},env.WRITING_RECEIPT_SECRET):null;
     return response({ feedback,...(receipt?{receipt}: {}) }, 200, origin);
@@ -154,3 +164,4 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     if (ticket) await release(config, env.FEEDBACK_QUOTA_SECRET, studentId, ticket, refund);
   }
 }
+
