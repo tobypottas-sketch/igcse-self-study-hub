@@ -1,4 +1,5 @@
 import {renderExamTask,installExamTaskStyles} from '../writing/exam-task.js';
+import {countAssessorWords} from '../assessor/view.js';
 import { createWritingVersionController } from '../writing/retention.js';
 import { WRITING_FIRST_DRAFT_UI_ENABLED, createAssignedDraftCapture } from '../writing/first-draft-evidence.js';
 import { escapeHtml as h } from '../views/html.js';
@@ -42,7 +43,7 @@ export async function mountAssignedWriting(host,{client,id,onBack,enabled,firstD
   const student=a.students[0].student_id;
   const key=student?'hub:assigned-writing:'+student+':'+id:null;
   let storage=null;try{storage=host.ownerDocument.defaultView?.sessionStorage??null;}catch{}
-  const count=()=>{form.querySelector('[data-word-count]').textContent=(response.value.trim().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length??0)+' words';};
+  const count=()=>{form.querySelector('[data-word-count]').textContent=countAssessorWords(response.value)+' words';};
   let stored=false;
   try{if(key&&storage){response.value=storage.getItem(key)??'';stored=true;}}catch{}
   count();

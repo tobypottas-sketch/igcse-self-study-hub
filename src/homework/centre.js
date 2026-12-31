@@ -92,7 +92,7 @@ function progressBar(count, target, writing=false, targeted=false) {
 
 export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, interventionDraft = null, writingPolicy, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
-  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>${interventionDraft?'← Learning priorities':'← Hub home'}</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Track class completion, identify overdue work and set vocabulary practice.' : 'See what’s due and continue your vocabulary practice.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
+  mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>${interventionDraft?'← Learning priorities':'← Hub home'}</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Set homework, track class completion and identify overdue work.' : 'See what’s due and continue your homework.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   let dismissOpenMenu = () => {};
   const watchOutsideMenu = (container, closeMenu) => {
     dismissOpenMenu();
@@ -232,10 +232,11 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} Create homework</h1><p>${writingEnabled?'Set practice for your class in just a few steps.':'Set vocabulary practice for your class in just a few steps.'}</p></div>${artwork('create')}</header>
       <form class="hw-form hw-composer">
         <section class="hw-form-panel" aria-labelledby="hw-assignment-details">${panelHeading('hw-assignment-details', 'list', 'Assignment details', 'details')}
+        ${writingEnabled?`<label>Assignment type<select name="module">${option("vocabulary","Vocabulary Builder")}${Object.entries(WRITING_HOMEWORK_APPS).map(([key,label])=>option(key,label)).join("")}</select></label>`:""}
+        ${writingEnabled?`<label data-hw-writing-field hidden>Full examination question<textarea name="writingTask" rows="8" maxlength="12000" minlength="10" disabled></textarea></label>`:""}
         <label>Title<input name="title" required maxlength="120" placeholder="e.g. Unit 3 practice or Informal Email"></label>
         <label>Instructions (optional)<textarea name="instructions" maxlength="4000" rows="3" placeholder="Optional instructions for students"></textarea></label></section>
         <section class="hw-form-panel hw-practice" aria-labelledby="hw-practice">${panelHeading('hw-practice', 'calendar', 'Practice and deadline', 'practice')}<div class="hw-fields">
-        ${writingEnabled?`<label>Assignment type<select name="module">${option("vocabulary","Vocabulary Builder")}${Object.entries(WRITING_HOMEWORK_APPS).map(([key,label])=>option(key,label)).join("")}</select></label><label data-hw-writing-field hidden>Full examination question<textarea name="writingTask" rows="8" maxlength="12000" minlength="10" disabled></textarea></label>`:""}
         <label data-hw-vocab-field>Unit<select name="unit" required>${catalogue.map(unit => option(unit.unit_number, `Unit ${unit.unit_number} — ${unit.title}`)).join('')}</select></label>
         <label data-hw-vocab-field>Pathway<select name="pathway" required></select></label>
         <label data-hw-vocab-field>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>

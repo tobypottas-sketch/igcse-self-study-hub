@@ -1,0 +1,36 @@
+name: Formative feedback quota concurrency
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261231050411_formative_feedback_quota_v2.sql'
+      - 'supabase/migrations/20261231050951_formative_feedback_temporary_capacity.sql'
+      - 'supabase/tests/formative_feedback_quota_v2.sh'
+      - '.github/workflows/formative-feedback-quota-v2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: formative-quota-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated-quota:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: disposable-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test isolated multi-session quota reservations
+        run: bash supabase/tests/formative_feedback_quota_v2.sh
