@@ -23,8 +23,8 @@ function setup(t, { role = 'student', active = true, mustChange = false, begin =
     if (u.includes('/rpc/')) assert.equal(options.headers.Authorization, undefined, 'no student credential goes to the quota functions'); else assert.equal(options.headers.Authorization, 'Bearer student-token');
     if (u.includes('/auth/v1/user')) { calls.order.push('auth'); return Response.json({ id: uid }); }
     if (u.includes('/rest/v1/profiles')) { calls.order.push('profile'); return Response.json([{ role, active, must_change_password: mustChange }]); }
-    if (u.endsWith('/rpc/begin_student_feedback')) { calls.order.push('begin'); calls.begin = JSON.parse(options.body); return Response.json(begin, { status: beginStatus }); }
-    if (u.endsWith('/rpc/finish_student_feedback')) { calls.order.push('finish'); calls.finishFull = JSON.parse(options.body); calls.finish = { p_ticket: calls.finishFull.p_ticket, p_refund: calls.finishFull.p_refund }; return Response.json({ ok: true }); }
+    if (u.endsWith('/rpc/begin_student_feedback_v2')) { calls.order.push('begin'); calls.begin = JSON.parse(options.body); return Response.json(begin, { status: beginStatus }); }
+    if (u.endsWith('/rpc/finish_student_feedback_v2')) { calls.order.push('finish'); calls.finishFull = JSON.parse(options.body); calls.finish = { p_ticket: calls.finishFull.p_ticket, p_refund: calls.finishFull.p_refund }; return Response.json({ ok: true }); }
     throw new Error('unexpected fetch ' + u);
   });
   const env = { HUB_ORIGIN: ORIGIN, SUPABASE_URL: AUTH_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable-key', FEEDBACK_QUOTA_SECRET: QUOTA_SECRET, AI: { run: async (model, args) => { calls.order.push('ai'); calls.ai.push({ model, args }); if (aiError) throw aiError; // Existing evidence/assessment fixtures are adapted to the one-pass wire format.
@@ -172,8 +172,9 @@ test('GET / and /assess behaviour are unchanged and /feedback is an additional r
 
 test('the quota functions get the Worker secret and the VERIFIED student id, never the student token, and the secret never reaches the AI, the student or the body', async t => {
   const { env, calls } = setup(t); const res = await worker.fetch(request(), env); const text = await res.text();
-  assert.deepEqual(calls.begin, { p_secret: QUOTA_SECRET, p_student_id: uid });
-  assert.deepEqual(calls.finishFull, { p_secret: QUOTA_SECRET, p_student_id: uid, p_ticket: TICKET, p_refund: false });
+  assert.ok(Number.isSafeInteger(calls.begin.p_neurons) && calls.begin.p_neurons > 0);
+  assert.deepEqual(calls.begin, { p_secret: QUOTA_SECRET, p_student_id: uid, p_neurons: calls.begin.p_neurons });
+  assert.deepEqual(calls.finishFull, { p_secret: QUOTA_SECRET, p_student_id: uid, p_ticket: TICKET, p_refund: false, p_actual_neurons: null });
   assert.ok(!text.includes(QUOTA_SECRET) && !JSON.stringify(calls.ai).includes(QUOTA_SECRET));
 });
 test('the student id comes from Supabase verification, not from anything the student sends', async t => {
@@ -219,7 +220,7 @@ test('a finalisation transport error is retried once and the exact original tick
   const original=globalThis.fetch;
   let finishes=0;
   globalThis.fetch=async(url,options)=>{
-    if(String(url).endsWith('/finish_student_feedback') && ++finishes===1)throw Error('transient network');
+    if(String(url).endsWith('/finish_student_feedback_v2') && ++finishes===1)throw Error('transient network');
     return original(url,options);
   };
   try {
