@@ -213,7 +213,7 @@ async function diagnoseAI(env,structured=false) {
     return {ok:false,model:MODEL,category:classifyAIError(error),code:safeAIErrorCode(error)};
   }
 }
-async function ask(env,system,message,max_tokens,schema,deadlineMs=0){
+async function ask(env,system,message,max_tokens,schema,{deadlineMs=0,onUsage}={}){
   const pending=env.AI.run(MODEL,{
     messages:[{role:"system",content:system},{role:"user",content:message}],
     temperature:0,max_tokens,stream:false,
@@ -222,6 +222,7 @@ async function ask(env,system,message,max_tokens,schema,deadlineMs=0){
   let timer;
   let response;
   try { response=deadlineMs ? await Promise.race([pending,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('Model timeout'),{code:3008})),deadlineMs);})]) : await pending; } finally { if (timer !== undefined) clearTimeout(timer); }
+  onUsage?.(response?.usage);
   const data=parseModel(response);
   if(!matchesSchema(data,schema))throw Error("Invalid AI response schema");
   return data;
@@ -230,7 +231,7 @@ export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
     if(path==="/assess")return handleStaffAssessment(request,env,(...args)=>ask(env,...args),classifyAIError);
-    if(path==="/feedback")return handleStudentFeedback(request,env,(...args)=>ask(env,...args,45000),classifyAIError);
+    if(path==="/feedback")return handleStudentFeedback(request,env,(...args)=>ask(env,...args),classifyAIError);
     if(request.method==="GET"&&path==="/")
       return json({service:"0511 teacher assessment prototype",aiConnected:Boolean(env.AI),studentsEnabled:false});
     if(request.method!=="POST"||(path!=="/teacher-test"&&path!=="/diagnose"))return json({error:"Not found"},404);
