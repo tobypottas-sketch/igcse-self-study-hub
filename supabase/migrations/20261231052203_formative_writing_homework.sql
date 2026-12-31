@@ -19,6 +19,11 @@ create or replace function public.homework_writing_status() returns boolean lang
    and exists(select 1 from public.profiles p where p.id=auth.uid() and p.active and not p.must_change_password)
    and (private.formative_homework_enabled() or private.writing_homework_enabled())
 $$;
+create function public.homework_formative_writing_status() returns boolean language sql stable security definer set search_path='' as $
+ select private.formative_homework_enabled() and exists(select 1 from public.profiles p where p.id=auth.uid() and p.active and not p.must_change_password and p.role::text in ('student','teacher','admin'))
+$;
+revoke all on function public.homework_formative_writing_status() from public,anon;
+grant execute on function public.homework_formative_writing_status() to authenticated;
 -- Preserve canonical writing/feedback table; assignment identity cannot be set by direct student inserts.
 alter table public.student_writing_submissions
  add column homework_assignment_id uuid references public.homework_assignments(id),
