@@ -25,11 +25,11 @@ test('bad input never reaches the network; signed-out students are told to sign 
   await assert.rejects(requestFeedback({ auth: { getSession: async () => ({ data: { session: null } }) } }, input, { fetcher }), error => error.code === 'access_denied');
   assert.equal(calls, 0);
 });
-test('only the three estimated scores and known fields survive; raw marks, reasons and other fields are dropped', () => {
+test('only practice feedback fields survive; uncalibrated marks and reasons are dropped', () => {
   const dirty = { feedback: { ...good.feedback, scores: { content: 5, language: 7, total: 12, reason: 'SECRET' }, contentMark: 5, languageMark: 7, totalMark: 12, contentReason: 'SECRET', quotedErrorCandidatesRequireTeacherReview: [{ quote: 'x' }], strengths: [{ quote: 'a', advice: 'b', mark: 9 }], improvements: [] }, marks: { total: 12 } };
   const clean = parseFeedback(dirty); const text = JSON.stringify(clean);
   assert.ok(!/Mark|SECRET|quotedError|"mark"/i.test(text)); assert.deepEqual(Object.keys(clean).sort(), ['improvements', 'lengthNotice', 'nextStep', 'partial', 'scoreReasons', 'scores', 'strengths']);
-  assert.equal(clean.scoreReasons, null); assert.deepEqual(clean.scores, { content: 5, language: 7, total: 12 }); assert.deepEqual(Object.keys(clean.scores), ['content', 'language', 'total']);
+  assert.equal(clean.scoreReasons, null); assert.equal(clean.scores,null);
   for (const bad of [{ content: 7, language: 5, total: 12 }, { content: 5, language: 7, total: 13 }, { content: 5.5, language: 7, total: 12.5 }, { content: '5', language: 7, total: 12 }, 'nine', null])
     assert.equal(parseFeedback({ feedback: { ...good.feedback, scores: bad } }).scores, null, JSON.stringify(bad));
   assert.equal(parseFeedback({ feedback: { ...good.feedback, partial: true, scores: { content: 5, language: 7, total: 12 } } }).scores, null);
@@ -43,7 +43,7 @@ test('every failure has a friendly, accurate message that blames nothing on the 
   const cases = [[429, { error: 'rate_limited', reason: 'daily_limit', retryAfterSeconds: 3600 }, 'rate_daily', /used all of today/], [429, { error: 'rate_limited', reason: 'too_soon', retryAfterSeconds: 25 }, 'rate_too_soon', /25 seconds/],
     [429, { error: 'rate_limited', reason: 'busy' }, 'rate_busy', /still being prepared/], [429, { error: 'rate_limited', reason: 'global_limit' }, 'rate_global', /reached its limit for today/], [403, { error: 'feedback_not_available' }, 'not_available', /ask your teacher/],
     [403, { error: 'active_student_required' }, 'access_denied', /sign in/i], [401, {}, 'access_denied', /sign in/i], [400, { error: 'remove_personal_identifiers' }, 'personal_details', /remove email/], [413, {}, 'invalid_submission', /6,000/],
-    [503, { error: 'feedback_unavailable', category: 'quota_or_rate_limit' }, 'allowance_used', /allowance for today/], [503, { error: 'quota_unavailable' }, 'unavailable', /nothing was saved/], [500, null, 'unavailable', /try again/]];
+    [503, { error: 'feedback_unavailable', category: 'quota_or_rate_limit' }, 'allowance_used', /allowance/], [503, { error: 'quota_unavailable' }, 'unavailable', /submit it to your teacher/], [500, null, 'unavailable', /try again/]];
   for (const [status, body, code, pattern] of cases) {
     await assert.rejects(requestFeedback(session, input, { fetcher: send(body, status) }), error => { assert.equal(error.code, code); assert.match(error.message, pattern); assert.doesNotMatch(error.message, /pilot|student_id|database|supabase|cloudflare worker|stack|500|503/i); return true; });
   }
@@ -79,7 +79,7 @@ test('Review Writing adapter keeps the chosen or teacher-set prompt and adds the
 });
 test('the privacy notice says what really happens and makes no claims the code does not keep', () => {
   const all = [PRIVACY_SUMMARY, ...PRIVACY_DETAIL, PRIVACY_CONSENT].join(' ');
-  assert.match(all, /does not save/i); assert.match(all, /autosave/i); assert.match(all, /AI/); assert.match(all, /personal details/i); assert.match(all, /estimated score/i); assert.match(all, /not an official/i); assert.match(all, /mistakes/i); assert.doesNotMatch(all, /anonymous|guarantee|100%|never stored by Cloudflare|encrypted at rest/i);
+  assert.match(all, /does not save/i); assert.match(all, /autosave/i); assert.match(all, /AI/); assert.match(all, /personal details/i); assert.match(all, /practice suggestions/i); assert.match(all, /not an official/i); assert.match(all, /mistakes/i); assert.doesNotMatch(all, /anonymous|guarantee|100%|never stored by Cloudflare|encrypted at rest/i);
 });
 test('nothing in the student feedback code touches storage, analytics, the database client or logging', () => {
   for (const file of ['src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js', 'src/assessor/email-feedback.js', 'src/assessor/review-feedback.js', 'src/assessor/essay-feedback.js', 'assessor-prototype/student-feedback.js']) {
@@ -136,3 +136,4 @@ test('the client accepts the essay app and sends exactly the same fields', async
   await requestFeedback(session, { ...input, app: 'essay', task: 'Write your essay about homework. Write 120\u2013160 words.', response: 'Weekend homework is a topic many students discuss.' }, { fetcher: async (url, options) => { sent = JSON.parse(options.body); return Response.json(good); } });
   assert.equal(sent.app, 'essay'); assert.deepEqual(Object.keys(sent).sort(), ['app', 'privacyNoticeAccepted', 'response', 'task']);
 });
+
