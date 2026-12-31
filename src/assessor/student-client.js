@@ -18,6 +18,7 @@ export function messageFor(status, body, now = Date.now()) {
     if (body.reason === 'busy') return ['rate_busy', 'Your feedback is still being prepared. Please wait for it to finish.'];
     if (body.reason === 'too_soon') return ['rate_too_soon', 'Please wait ' + (retry > 0 ? retry + ' seconds' : 'a minute') + ' before asking again. This gives everyone a fair turn.'];
     if (body.reason === 'daily_limit') return ['rate_daily', 'You have used all of today’s feedback requests. They start again ' + (retry > 0 ? 'at about ' + clock(retry, now) : 'tomorrow') + '. You can keep improving your writing and ask again then.'];
+    if (body.reason === 'global_busy') return ['rate_global_busy', 'Many students are requesting feedback right now. Please try again shortly. Your writing is still here.'];
     if (body.reason === 'global_limit') return ['rate_global', 'Feedback has reached its limit for today. Please try again tomorrow. Your writing is still here.'];
   }
   if (status === 429) return ['rate_unknown', 'The feedback service is temporarily rate-limited. Your writing is still here.'];
