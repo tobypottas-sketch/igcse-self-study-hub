@@ -233,10 +233,10 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <form class="hw-form hw-composer">
         <section class="hw-form-panel" aria-labelledby="hw-assignment-details">${panelHeading('hw-assignment-details', 'list', 'Assignment details', 'details')}
         ${writingEnabled?`<label>Assignment type<select name="module">${option("vocabulary","Vocabulary Builder")}${Object.entries(WRITING_HOMEWORK_APPS).map(([key,label])=>option(key,label)).join("")}</select></label>`:""}
-        ${writingEnabled?`<label data-hw-writing-field hidden>Full examination question<textarea name="writingTask" rows="8" maxlength="12000" minlength="10" disabled></textarea></label>`:""}
+        
         <label>Title<input name="title" required maxlength="120" placeholder="e.g. Unit 3 practice or Informal Email"></label>
         <label>Instructions (optional)<textarea name="instructions" maxlength="4000" rows="3" placeholder="Optional instructions for students"></textarea></label></section>
-        <section class="hw-form-panel hw-practice" aria-labelledby="hw-practice">${panelHeading('hw-practice', 'calendar', 'Practice and deadline', 'practice')}<div class="hw-fields">
+        <section class="hw-form-panel hw-practice" aria-labelledby="hw-practice">${panelHeading('hw-practice', 'calendar', 'Practice and deadline', 'practice')}${writingEnabled?`<label data-hw-writing-field hidden>Full examination question<textarea name="writingTask" rows="8" maxlength="12000" minlength="10" disabled></textarea></label>`:""}<div class="hw-fields">
         <label data-hw-vocab-field>Unit<select name="unit" required>${catalogue.map(unit => option(unit.unit_number, `Unit ${unit.unit_number} — ${unit.title}`)).join('')}</select></label>
         <label data-hw-vocab-field>Pathway<select name="pathway" required></select></label>
         <label data-hw-vocab-field>Missions to complete<input type="number" name="target" value="3" min="1" max="100" required></label>
@@ -339,6 +339,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const writingSelected=()=>!!form.elements.module && form.elements.module.value!=='vocabulary';
     const syncModule=()=>{
       const writing=writingSelected();
+      form.classList.toggle('hw-composer--writing',writing);
+      form.querySelector('#hw-practice').innerHTML=icon('calendar')+' '+(writing?'Question and deadline':'Practice and deadline');
       for(const field of form.querySelectorAll('[data-hw-vocab-field]')){field.hidden=writing;field.style.display=writing?'none':'';field.querySelector('input,select').disabled=writing;}
       const task=form.elements.writingTask;if(task){task.closest('label').hidden=!writing;task.closest('label').style.display=writing?'':'none';task.disabled=!writing;task.required=writing;}
     };

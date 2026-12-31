@@ -1150,3 +1150,10 @@
   .sn-dialog .sn-actions button{max-width:none}
 }
 @media(prefers-reduced-motion:reduce){.sn-dialog .sn-actions button:active,.sn-dialog .sn-actions .sn-view:active span{transform:none}}
+
+/* Ordinary assigned writing uses the existing panels and their full available width. */
+.hw-centre .hw-composer--writing .hw-practice .hw-fields{grid-template-columns:minmax(0,1fr)}
+.hw-centre .hw-composer--writing .hw-practice textarea{width:100%;min-height:10rem;resize:vertical}
+.hw-writing-assignment .hw-assigned-writing-form{max-width:none}
+.hw-writing-assignment .hw-assigned-writing-form>button{justify-self:end;min-width:min(100%,16rem)}
+.hw-writing-assignment .hw-assigned-writing-form>p[role=status]:not(:empty){font-weight:650}

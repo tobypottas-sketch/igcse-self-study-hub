@@ -26,7 +26,7 @@ async function user(name,role){
  await checked(client.auth.signInWithPassword({email,password}),'sign in '+name);
  return {id:user.id,email,client};
 }
-const args=(classId,app)=>({p_request:crypto.randomUUID(),p_class:classId,p_title:'Synthetic '+app,p_instructions:'Write independently.',p_app:app,p_task:'Write about a fictional museum visit.',p_task_id:'hw_'+crypto.randomUUID(),p_task_version:1,p_due:new Date(Date.now()+7*86400000).toISOString()});
+const args=(classId,app)=>({p_request:crypto.randomUUID(),p_class:classId,p_title:'Synthetic '+app,p_instructions:'Write independently.',p_app:app,p_task:'You recently visited a fictional museum with your class.\n\nWrite '+(app==='email_writing'?'an email to your friend':app==='review_writing'?'a review for your school website':'an essay for your teacher')+' about the visit.\n\nIn your writing, you should:\n• describe what you saw\n• explain what surprised you\n• say whether you would recommend the museum.\n\nWrite between 120 and 160 words.',p_task_id:'hw_'+crypto.randomUUID(),p_task_version:1,p_due:new Date(Date.now()+7*86400000).toISOString()});
 const submitArgs=(a,id)=>({p_request_id:crypto.randomUUID(),p_app:a.p_app,p_task:a.p_task,p_response:'A synthetic response with supporting detail.',p_task_id:a.p_task_id,p_task_version:a.p_task_version,p_assignment:id});
 const rpc=(who,n,p)=>checked(who.client.rpc(n,p),n);
 test('real authenticated Homework Centre writing contract, browser and safeguards',{timeout:240000},async()=>{
@@ -89,7 +89,7 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
   await teacherPage.locator('[name=title]').fill('Synthetic browser-authored email');
   await shot(teacherPage,'01-assignment-type-selector');
   await teacherPage.locator('[name=module]').selectOption('email_writing');
-  await teacherPage.locator('[name=writingTask]').fill('Write an email about a fictional museum visit.');
+  await teacherPage.locator('[name=writingTask]').fill('You recently visited a fictional museum.\n\nWrite an email to your friend about the visit.\n\nIn your email, you should:\n• describe the museum\n• explain what surprised you\n• say whether you would recommend it.\n\nWrite between 120 and 160 words.');
   await teacherPage.locator('[name=due]').fill('2099-01-01T12:00');
   await teacherPage.locator('[name=class][value="'+cls+'"]').check();
   if(ordinary)await teacherPage.locator('[name=class][value="'+classes.find(c=>c.class_name.includes('second')).id+'"]').check();
