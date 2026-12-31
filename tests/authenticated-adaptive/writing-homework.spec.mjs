@@ -97,7 +97,7 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
   await shot(teacherPage,'02-writing-composer');
   await teacherPage.getByRole('button',{name:'Preview',exact:true}).click();
   await shot(teacherPage,'03-examination-question-preview');
-  await teacherPage.getByRole('button',{name:'Publish homework'}).click();
+  await teacherPage.getByRole('button',{name:ordinary?'Publish to 2 classes':'Publish homework',exact:true}).click();
   if(ordinary){await teacherPage.getByText('Homework published to 2 classes.').waitFor();await teacherPage.getByRole('button',{name:'View details for Synthetic browser-authored email'}).first().click();}
   await teacherPage.locator('.hw-detail-heading').getByRole('heading',{name:'Synthetic browser-authored email'}).waitFor();
   await shot(teacherPage,'04-published-homework-details');
