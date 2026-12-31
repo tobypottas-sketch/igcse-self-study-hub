@@ -27,7 +27,11 @@ function setup(t, { role = 'student', active = true, mustChange = false, begin =
     if (u.endsWith('/rpc/finish_student_feedback')) { calls.order.push('finish'); calls.finishFull = JSON.parse(options.body); calls.finish = { p_ticket: calls.finishFull.p_ticket, p_refund: calls.finishFull.p_refund }; return Response.json({ ok: true }); }
     throw new Error('unexpected fetch ' + u);
   });
-  const env = { HUB_ORIGIN: ORIGIN, SUPABASE_URL: AUTH_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable-key', FEEDBACK_QUOTA_SECRET: QUOTA_SECRET, AI: { run: async (model, args) => { calls.order.push('ai'); calls.ai.push({ model, args }); if (aiError) throw aiError; return { response: replies[calls.ai.length - 1] }; } } };
+  const env = { HUB_ORIGIN: ORIGIN, SUPABASE_URL: AUTH_URL, SUPABASE_PUBLISHABLE_KEY: 'synthetic-publishable-key', FEEDBACK_QUOTA_SECRET: QUOTA_SECRET, AI: { run: async (model, args) => { calls.order.push('ai'); calls.ai.push({ model, args }); if (aiError) throw aiError; // Existing evidence/assessment fixtures are adapted to the one-pass wire format.
+    const [e,a]=replies; if (!a) return {response:e};
+    const catalogue=[...e.requirements.filter(x=>x.quote).map(x=>({...x,kind:'style'})),...e.features.map(x=>({...x,kind:'style'})),...e.errors.map(x=>({...x,kind:'error'}))];
+    return {response:{strengths:a.strengths.map(x=>({quote:catalogue[x.evidence-1]?.quote??'fabricated quote',advice:x.advice})),
+      improvements:a.improvements.map(x=>({quote:catalogue[x.evidence-1]?.quote??'fabricated quote',advice:x.advice,example:x.example??catalogue[x.evidence-1]?.correction??'',kind:catalogue[x.evidence-1]?.kind??'style'})),nextStep:a.nextStep}}; } } };
   return { calls, env };
 }
 const everything = body => JSON.stringify(body);
@@ -37,13 +41,13 @@ test('an active student gets verified feedback and the Worker maps the app to th
   const body = await res.json(); assert.deepEqual(Object.keys(body), ['feedback']);
   assert.equal(body.feedback.partial, false); assert.equal(body.feedback.strengths.length, 1); assert.equal(body.feedback.improvements.length >= 0, true);
   assert.equal(typeof body.feedback.nextStep, 'string');
-  assert.equal(calls.ai.length, 2); assert.equal(JSON.parse(calls.ai[0].args.messages.at(-1).content).taskType, 'review');
+  assert.equal(calls.ai.length, 1); assert.equal(JSON.parse(calls.ai[0].args.messages.at(-1).content).taskType, 'review');
   assert.deepEqual(calls.order.filter(x => x !== 'ai'), ['auth', 'profile', 'begin', 'finish']); assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: false });
   assert.equal(res.headers.get('cache-control'), 'no-store');
 });
-test('only the three estimated scores reach a student: no reasons, evidence lists, teacher-only data or diagnostics', async t => {
+test('no uncalibrated scores reach a student: no reasons, evidence lists, teacher-only data or diagnostics', async t => {
   const { env } = setup(t); const text = await (await worker.fetch(request(), env)).text();
-  const body = JSON.parse(text); assert.deepEqual(body.feedback.scores, { content: 4, language: 6, total: 10 }); assert.deepEqual(Object.keys(body.feedback.scores), ['content', 'language', 'total']);
+  const body = JSON.parse(text); assert.equal(body.feedback.scores, null);
   for (const forbidden of ['contentMark', 'languageMark', 'totalMark', 'contentReason', 'languageReason', 'SECRET-', 'quotedErrorCandidates', 'verifiedEvidence', 'observedEvidence', 'checks', 'reviewStatus', 'warning', 'stage', 'model', 'Cambridge examiner'])
     assert.ok(!text.includes(forbidden), forbidden + ' leaked to the student');
   assert.deepEqual(Object.keys(body.feedback).sort(), ['improvements', 'lengthNotice', 'nextStep', 'partial', 'scores', 'strengths']);
@@ -52,11 +56,11 @@ const essayTask = 'Your school council is discussing whether teachers should sto
 const essayWriting = 'Many students feel that weekends should be free from homework because they need time to rest and see their families. However, some homework helps pupils remember lessons. In my opinion, a little weekend homework is fine.';
 const essayEvidence = { requirements: [{ taskQuote: 'both sides of the issue', quote: 'However, some homework helps pupils remember lessons' }], features: [{ label: 'reason', quote: 'because they need time to rest and see their families' }], errors: [] };
 const essayAssessment = { ...assessment, contentReason: 'SECRET-TEACHER-REASON the essay gives both sides.', strengths: [{ evidence: 2, advice: 'Gives a clear reason for the opinion.' }], improvements: [{ evidence: 1, advice: 'Develop this point with an example.', example: 'For example, a student with a long project could use the weekend to plan carefully.' }], nextStep: 'Add a specific example to the second argument.' };
-test('the essay app is accepted: the Worker fixes the task type to essay and only the three scores reach the student', async t => {
+test('the essay app is accepted: the Worker fixes the task type to essay and no scores reach the student', async t => {
   const { env, calls } = setup(t, { replies: [essayEvidence, essayAssessment] }); const res = await worker.fetch(request({ app: 'essay', task: essayTask, response: essayWriting, privacyNoticeAccepted: true }), env);
   assert.equal(res.status, 200); const text = await res.text(); const body = JSON.parse(text);
   assert.equal(JSON.parse(calls.ai[0].args.messages.at(-1).content).taskType, 'essay');
-  assert.deepEqual(body.feedback.scores, { content: 4, language: 6, total: 10 });
+  assert.equal(body.feedback.scores, null);
   assert.deepEqual(Object.keys(body.feedback).sort(), ['improvements', 'lengthNotice', 'nextStep', 'partial', 'scores', 'strengths']);
   for (const forbidden of ['contentMark', 'languageMark', 'totalMark', 'contentReason', 'languageReason', 'SECRET-']) assert.ok(!text.includes(forbidden), forbidden + ' leaked to the student');
   assert.deepEqual(calls.order.filter(x => x !== 'ai'), ['auth', 'profile', 'begin', 'finish']);   // the same quota and refund path as the other apps
@@ -191,4 +195,38 @@ test('end to end: a strengths-only model answer still yields verified correction
   assert.deepEqual(body.feedback.improvements.filter(i => i.type === 'error').map(i => [i.quote, i.suggestion]).filter(([q]) => ['dont', 'Whats'].includes(q)), [['dont', "don't"], ['Whats', "What's"]]);
   assert.match(body.feedback.nextStep, /\S/); assert.doesNotMatch(text, /contentMark|languageMark|totalMark|SECRET-/);
   for (const i of body.feedback.improvements) assert.ok(slips.includes(i.quote), 'quote is verbatim: ' + i.quote);
+});
+
+
+test('single-call email coaching cannot issue marks and keeps exact-source quotations', async t => {
+  const response='Hi Alex, I had fun at the museum because the robots could dance. We has a great time. Come with us next time.';
+  const task='Write an informal email to your friend about the trip, favourite activity and an invitation.';
+  const e={requirements:[],features:[{label:'reason',quote:'because the robots could dance'}],errors:[]};
+  const a={strengths:[{evidence:1,advice:'Explains why the robot show was enjoyable.'}],improvements:[],nextStep:''};
+  const {env,calls}=setup(t,{replies:[e,a]});
+  const res=await worker.fetch(request({app:'email',task,response,privacyNoticeAccepted:true}),env);
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.feedback.scores,null);
+  assert.equal(calls.ai.length,1);
+  assert.equal(calls.ai[0].args.max_tokens,440);
+  assert.equal(JSON.parse(calls.ai[0].args.messages.at(-1).content).taskType,'email');
+  assert.ok([...body.feedback.strengths,...body.feedback.improvements].every(x=>response.includes(x.quote)));
+});
+
+test('a finalisation transport error is retried once and the exact original ticket is used', async t => {
+  const {env,calls}=setup(t);
+  const original=globalThis.fetch;
+  let finishes=0;
+  globalThis.fetch=async(url,options)=>{
+    if(String(url).endsWith('/finish_student_feedback') && ++finishes===1)throw Error('transient network');
+    return original(url,options);
+  };
+  try {
+    const res=await worker.fetch(request(),env);
+    assert.equal(res.status,200);
+    assert.equal(finishes,2);
+    assert.equal(calls.finish.p_ticket,TICKET);
+    assert.equal(calls.ai.length,1);
+  } finally { globalThis.fetch=original; }
 });
