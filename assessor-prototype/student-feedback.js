@@ -1,6 +1,6 @@
 import { issueWritingReceipt } from './writing-receipt.js';
 import { studentCoach } from './clear-errors.js';
-import { AssessmentError, ValidationFailure, response, configuration, verifyAccount, zeroCounts, runPipeline, runFormativePipeline } from './staff-assessment.js';
+import { AssessmentError, ValidationFailure, response, configuration, verifyAccount, zeroCounts, runPipeline, runFormativePipeline, FORMATIVE, formativeSchema } from './staff-assessment.js';
 // Student writing feedback: a separate, authenticated route that reuses the teacher pipeline but never returns marks.
 // Nothing is stored, logged or sent to analytics. The only state is a per-student counter (no text) in Supabase.
 const BODY_BYTES = 12000;
@@ -58,8 +58,15 @@ async function rpc(config, name, body, timeoutMs = 10000) {
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Atomically reserves one request for this student, or says why not. Fails closed: any unexpected answer means no AI call.
-async function reserve(config, secret, studentId) {
-  const answer = await rpc(config, 'begin_student_feedback', { p_secret:secret, p_student_id:studentId });
+export function reserveNeurons(input) {
+  // Deliberately over-reserve: UTF-8 byte count bounds ordinary model tokens;
+  // include the schema, chat framing overhead and the entire output token cap.
+  // The Cloudflare Free hard ceiling remains authoritative.
+  const bytes=new TextEncoder().encode(FORMATIVE+JSON.stringify(input)+JSON.stringify(formativeSchema)).length;
+  return Math.ceil((bytes+1024)*0.026668 + 440*0.204805);
+}
+async function reserve(config, secret, studentId, neurons=null) {
+  const answer = await rpc(config, neurons===null?'begin_student_feedback':'begin_student_feedback_v2', { p_secret:secret, p_student_id:studentId,...(neurons===null?{}:{p_neurons:neurons}) });
   if (answer?.allowed === true && UUID.test(answer.ticket ?? '')) return answer.ticket;
   if (answer?.allowed === false && QUOTA_REASONS.has(answer.reason)) {
     const retry = Number.isInteger(answer.retry_after) && answer.retry_after > 0 ? Math.min(answer.retry_after, 86400) : 0;
@@ -68,10 +75,10 @@ async function reserve(config, secret, studentId) {
   throw new AssessmentError(503, 'quota_unavailable');
 }
 // Releases the in-flight slot. A refund is only granted for the exact ticket this Worker was given, which the student never sees.
-async function release(config, secret, studentId, ticket, refund) {
+async function release(config, secret, studentId, ticket, refund, formative=false, actual=null) {
   for (let attempt=0; attempt<2; attempt++) {
     try {
-      const result=await rpc(config, 'finish_student_feedback', { p_secret:secret, p_student_id:studentId, p_ticket:ticket, p_refund:refund }, 4000);
+      const result=await rpc(config, formative?'finish_student_feedback_v2':'finish_student_feedback', { p_secret:secret, p_student_id:studentId, p_ticket:ticket, p_refund:refund,...(formative?{p_actual_neurons:actual}:{}) }, 4000);
       if (result?.ok===true) return;
     } catch { /* idempotent ticket permits a single safe retry */ }
   }
@@ -100,18 +107,38 @@ export function studentView(result) {
   const scores = !partial && Number.isInteger(c) && c >= 0 && c <= 6 && Number.isInteger(l) && l >= 0 && l <= 9 ? { content:c, language:l, total:c + l } : null;
   return { partial, strengths:partial ? [] : strengths, improvements:partial ? [] : improvements, nextStep:partial ? '' : target, lengthNotice, scores };
 }
+// Narrow, literal checks for a specific existing feature. No model prose is rescued
+// or accepted by relaxing the evidence/terminology rules. Returned quotes come
+// directly from the response, and only an observable marker is described.
+function sourceStrength(input) {
+  const text=input.response;
+  const guidance=[
+    [/\bbecause\s+[\p{L}][^.!?;\n]{8,110}/iu,'You use because to give a reason, helping the reader understand your point.'],
+    [/\b(?:however|although|whereas|on the other hand|but)\b[,]?\s+[\p{L}][^.!?;\n]{8,110}/iu,'You use a contrasting expression to present a different idea.'],
+    [/\b(?:for example|for instance|such as)\b[,]?\s+[\p{L}][^.!?;\n]{8,110}/iu,'You introduce an example to make the point more specific.']
+  ];
+  if(input.taskType==='review')guidance.push([/\bI (?:would )?recommend\b[^.!?;\n]{8,110}/iu,'You make a recommendation, which helps the reader decide whether to try it.']);
+  if(input.taskType==='essay')guidance.push([/\bin my opinion\b[,]?\s+[\p{L}][^.!?;\n]{8,110}/iu,'You state your own opinion explicitly, so the reader knows your position.']);
+  for(const [pattern,advice] of guidance){
+    const match=text.match(pattern);
+    if(match?.[0] && text.includes(match[0]))return {quote:match[0],advice,source:'writing_check'};
+  }
+  return null;
+}
 // Adds what the Worker can verify itself (clear slips found in the student's own text, and a concrete writing target) to the model-based view.
 // Model feedback is untouched; coaching only fills gaps, so feedback is not praise-only when a useful, evidence-supported target exists.
-export function addCoaching(view, input) {
+export function addCoaching(view, input, { formative=false } = {}) {
   const existing = view.partial ? [] : view.improvements;
   const coach = studentCoach(input.taskType, input.response, existing);
   const improvements = [...existing, ...coach.improvements].slice(0, 3);
   const nextStep = (!view.partial && view.nextStep) || coach.target;
-  const partial = view.partial && !improvements.length && !nextStep;
-  return { ...view, partial, improvements:partial ? [] : improvements, nextStep:partial ? '' : nextStep };
+  const verifiedStrength = formative && !view.strengths.length ? sourceStrength(input) : null;
+  const strengths = verifiedStrength ? [verifiedStrength] : view.strengths;
+  const partial = view.partial && !strengths.length && !improvements.length;
+  return { ...view, partial, strengths:partial ? [] : strengths, improvements:partial ? [] : improvements, nextStep:partial ? '' : nextStep };
 }
 export async function handleStudentFeedback(request, env, runAI, classifyAIError) {
-  let origin; let stage = 'authorization'; let ticket = null; let studentId = ''; let config; let refund = false;
+  let origin; let stage = 'authorization'; let ticket = null; let studentId = ''; let config; let refund = false; let useFormative=false; let actualNeurons=null;
   try {
     config = configuration(env);
     if (request.headers.get('Origin') !== config.origin) throw new AssessmentError(403, 'origin_not_allowed');
@@ -140,13 +167,21 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
     if (!env.AI) throw new AssessmentError(503, 'ai_unavailable');
     studentId = id;
     if (typeof env.FEEDBACK_QUOTA_SECRET !== 'string' || env.FEEDBACK_QUOTA_SECRET.length < 32) throw new AssessmentError(503, 'quota_unavailable');   // fail closed
-    stage = 'quota'; ticket = await reserve(config, env.FEEDBACK_QUOTA_SECRET, studentId);
+    useFormative=!receiptEnabled;
+    stage = 'quota'; ticket = await reserve(config, env.FEEDBACK_QUOTA_SECRET, studentId,useFormative?reserveNeurons(input):null);
     stage = 'assessment';
     // Retention/capture are independently gated and deliberately not activated by this change.
     // Only the ordinary non-retained practice path uses the new no-mark pipeline.
-    const useFormative=!receiptEnabled;
-    const result = useFormative ? await runFormativePipeline(input, runAI) : await runPipeline(input, runAI, zeroCounts(), () => {});
-    const feedback = addCoaching(studentView(result), input);
+    const trackUsage = usage=>{
+      const measured=usage?.neurons;
+      if(typeof measured==='number' && Number.isFinite(measured) && measured>=0 && measured<=10000) actualNeurons=Math.ceil(measured);
+      // Some binding versions expose tokens but not neurons; calculate from documented model pricing.
+      else if(Number.isSafeInteger(usage?.prompt_tokens) && usage.prompt_tokens>=0 && Number.isSafeInteger(usage?.completion_tokens) && usage.completion_tokens>=0)
+        actualNeurons=Math.ceil(usage.prompt_tokens*0.026668 + usage.completion_tokens*0.204805);
+    };
+    const result = useFormative ? await runFormativePipeline(input,(...args)=>runAI(...args,{deadlineMs:45000,onUsage:trackUsage})) : await runPipeline(input, runAI, zeroCounts(), () => {});
+    if(useFormative && result.feedbackVerified===false) refund=true;
+    const feedback = addCoaching(studentView(result), input, {formative:useFormative});
     const receipt=receiptEnabled?await issueWritingReceipt({studentId:id,app:input.taskType,task:exactTask,response:exactResponse,feedback},env.WRITING_RECEIPT_SECRET):null;
     return response({ feedback,...(receipt?{receipt}: {}) }, 200, origin);
   } catch (error) {
@@ -156,12 +191,12 @@ export async function handleStudentFeedback(request, env, runAI, classifyAIError
       return response(body, error.status, origin);
     }
     // Fixed coarse codes only: never student text, model output or stack traces.
-    const category = stage === 'assessment' ? classifyAIError(error) : null;
+    const category = stage === 'assessment' ? (useFormative && Number(error?.code)===3040?'provider_busy':classifyAIError(error)) : null;
     const ownFault = error instanceof ValidationFailure || error instanceof SyntaxError || /^(?:Invalid AI|No AI text|No JSON|Bad JSON)/.test(String(error?.message ?? ''));
-    refund = Boolean(ticket) && !ownFault && PLATFORM_FAILURES.has(category);
+    refund = Boolean(ticket) && (useFormative ? (ownFault || PLATFORM_FAILURES.has(category) || ['provider_busy','json_mode_or_schema','upstream_ai_error'].includes(category)) : (!ownFault && PLATFORM_FAILURES.has(category)));
     return response({ error:'feedback_unavailable', ...(category ? { category } : {}) }, 503, origin);
   } finally {
-    if (ticket) await release(config, env.FEEDBACK_QUOTA_SECRET, studentId, ticket, refund);
+    if (ticket) await release(config, env.FEEDBACK_QUOTA_SECRET, studentId, ticket, refund,useFormative,actualNeurons);
   }
 }
 
