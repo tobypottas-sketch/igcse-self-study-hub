@@ -13,7 +13,7 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
   const row = (kind, label) => { const r = el(doc, 'div', 'sf-row sf-row--' + kind); r.append(el(doc, 'h3', 'sf-label', label)); return r; };
   const quote = text => el(doc, 'blockquote', 'sf-quote', text);
   const scoreBlock = el(doc, 'div', 'sf-score');
-  const sc = feedback.scores;
+  const sc = WRITING_RETENTION_UI_ENABLED ? feedback.scores : null;
   if (sc && !feedback.partial) {
     const tile = (name, value, max, total) => { const t = el(doc, 'div', 'sf-score__tile' + (total ? ' sf-score__tile--total' : '')); const v = el(doc, 'p', 'sf-score__value'); v.append(el(doc, 'strong', '', String(value)), el(doc, 'span', '', '/' + max)); t.append(el(doc, 'p', 'sf-score__name', name), v); return t; };
     const grid = el(doc, 'div', 'sf-score__grid'); grid.append(...(compact ? [tile('Total', sc.total, 15, true), tile('Content', sc.content, 6), tile('Language', sc.language, 9)] : [tile('Content', sc.content, 6), tile('Language', sc.language, 9), tile('Total', sc.total, 15, true)]));
@@ -29,10 +29,11 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
       scoreBlock.append(explanations);
     }
     scoreBlock.append(el(doc, 'p', 'sf-score__note', compact ? 'AI estimate · not a Cambridge mark' : 'An AI estimate to guide your revision. It is not an official Cambridge mark.'));
-  } else {
-    scoreBlock.classList.add('sf-score--none'); scoreBlock.append(el(doc, 'h3', 'sf-label', 'AI-estimated score'), el(doc, 'p', 'sf-score__unavailable', 'Score unavailable'));
+    panel.append(scoreBlock);
+  } else if (WRITING_RETENTION_UI_ENABLED) {
+    scoreBlock.classList.add('sf-score--none'); scoreBlock.append(el(doc, 'h3', 'sf-label', 'AI-estimated score'), el(doc, 'p', 'sf-score__unavailable', 'Score unavailable')); panel.append(scoreBlock);
   }
-  panel.append(scoreBlock);
+  if (!WRITING_RETENTION_UI_ENABLED) panel.append(el(doc, 'p', 'sf-note', 'AI practice feedback · not a Cambridge assessment.'));
   if (feedback.partial) {
     const r = el(doc, 'div', 'sf-row sf-row--notice');
     r.append(el(doc, 'h3', 'sf-label', 'No specific feedback this time'), el(doc, 'p', 'sf-advice', compact ? 'No reliable corrections found. Revise your writing or ask your teacher.' : 'We only show comments we can match to your exact words, and we could not do that for this version. This does not mean your writing has no mistakes. Try again after revising, or check it with your teacher.'));
@@ -47,7 +48,7 @@ export function renderStudentFeedback(doc, feedback, { onRevise, compact = false
     if (best) { const r = row('good', 'Strength'); r.append(quote(best.quote), el(doc, 'p', 'sf-advice', best.advice)); panel.append(r); }
     const fixes = feedback.improvements.slice(0, 2);
     if (fixes.length) {
-      const label = compact && fixes.every(item => item.type !== 'error') ? 'Improve your writing' : (fixes.length > 1 ? 'Corrections' : 'Correction'); const r = row('fix', label); const ul = el(doc, 'ul', 'sf-list');
+      const label = fixes.every(item => item.type !== 'error') ? 'Improve your writing' : (fixes.length > 1 ? 'Corrections' : 'Correction'); const r = row('fix', label); const ul = el(doc, 'ul', 'sf-list');
       fixes.forEach(item => {
         const li = el(doc, 'li', 'sf-fix');
         if (item.type === 'error' && item.suggestion) {
@@ -79,7 +80,7 @@ export function mountStudentFeedback(host, options) {
   const now=()=>Date.now();
   const section = el(doc, 'section', 'student-feedback');
   const title = el(doc, 'h2', 'sf-title', 'Get feedback on your writing');
-  const lead = el(doc, 'p', 'sf-lead', compact ? 'See your score, fix one thing, then revise.' : 'Get an AI-estimated score, a strength, up to two corrections and one next step. Then revise and ask again.');
+  const lead = el(doc, 'p', 'sf-lead', WRITING_RETENTION_UI_ENABLED ? (compact ? 'See your score, fix one thing, then revise.' : 'Get an AI-estimated score, a strength, up to two corrections and one next step. Then revise and ask again.') : (compact ? 'Get specific suggestions, then revise.' : 'Get feedback on your writing, fix one or two things, then revise. You can still submit to your teacher without AI feedback.'));
   const privacy = el(doc, 'details', 'sf-privacy'); privacy.append(el(doc, 'summary', '', 'How your writing is used'), el(doc, 'p', '', WRITING_RETENTION_UI_ENABLED?'Your task and anonymised writing are sent securely to Cloudflare Workers AI for suggestions. AI feedback is not retained merely by asking for it; if you explicitly submit this version, the Hub may save it and its verified feedback for authorised teachers.':PRIVACY_SUMMARY));
   const list = el(doc, 'ul', 'sf-privacy-list'); (WRITING_RETENTION_UI_ENABLED?PRIVACY_DETAIL.map((line,i)=>i===2?'If you explicitly submit this exact version to your teacher, the Hub saves the writing and any verified AI feedback and estimated marks. Your class teacher and authorised administrators can see submitted versions. Teacher marks are separate; they are visible to you when returned.':line):PRIVACY_DETAIL).forEach(t => list.append(el(doc, 'li', '', t))); privacy.append(list);
   const consentLabel = el(doc, 'label', 'sf-consent'); const box = el(doc, 'input'); box.type = 'checkbox'; consentLabel.append(box, el(doc, 'span', '', PRIVACY_CONSENT));
@@ -149,4 +150,5 @@ export function mountStudentFeedback(host, options) {
   const leave = () => clear(); win?.addEventListener('pagehide', leave);
   return { clear, dispose() { if (disposed) return; clear(); disposed = true; stopCooldown(); button.removeEventListener('click', run); win?.removeEventListener('pagehide', leave); host.replaceChildren(); } };
 }
+
 
