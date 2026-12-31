@@ -10,7 +10,9 @@ assert.equal(api,'http://127.0.0.1:54321');
 assert.match(db??'',/@127\.0\.0\.1:54322\/postgres$/);
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const admin=createClient(api,service,{auth:{persistSession:false,autoRefreshToken:false}});
-const firstDraft=process.env.WRITING_FIRST_DRAFT_ONLY==='true';
+const ordinary=process.env.FORMATIVE_WRITING_HOMEWORK_ONLY==='true';
+const firstDraft=!ordinary&&process.env.WRITING_FIRST_DRAFT_ONLY==='true';
+const formativeArgs=(a,id)=>({p_assignment:id,p_response:a.p_response??'A synthetic response with supporting detail.'});
 const password='Synthetic-Writing-Hw-Only-5!';
 const checked=async(p,label)=>{const {data,error}=await p;assert.ifError(error?Error(label+': '+error.message):null);return data;};
 const ownerSql=sql=>execFileSync('psql',[db,'-XAtq','-v','ON_ERROR_STOP=1','-c',sql],{encoding:'utf8'}).trim();
@@ -36,11 +38,12 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
  if(firstDraft)assert.equal(await rpc(student,'writing_first_draft_status'),false);
  assert.ok((await teacher.client.rpc('homework_publish_writing',args(cls,'email_writing'))).error);
  assert.equal(Number(ownerSql('select count(*) from private.writing_retained_versions')),0);
- ownerSql("update private.writing_retention_policy set enabled=true,approval_reference='SYNTHETIC LOCAL ONLY',retention_mode='enrolment',receipt_secret='fictional-local-receipt-secret-no-production-1234',homework_enabled=true");
+ if(ordinary){assert.equal(await rpc(teacher,'homework_formative_writing_status'),false);ownerSql('update private.formative_homework_policy set enabled=true');}else ownerSql("update private.writing_retention_policy set enabled=true,approval_reference='SYNTHETIC LOCAL ONLY',retention_mode='enrolment',receipt_secret='fictional-local-receipt-secret-no-production-1234',homework_enabled=true");
  if(firstDraft)ownerSql('update private.writing_retention_policy set first_draft_enabled=true');
  let browser,server;
  try{
   assert.equal(await rpc(teacher,'homework_writing_status'),true);
+  if(ordinary){assert.equal(await rpc(teacher,'homework_formative_writing_status'),true);assert.equal(await rpc(student,'writing_retention_status'),false);assert.equal(await rpc(student,'writing_first_draft_status'),false);}
   assert.ok((await otherTeacher.client.rpc('homework_publish_writing',args(cls,'review_writing'))).error);
   const catalogue=await rpc(teacher,'homework_catalogue');assert.ok(Array.isArray(catalogue)&&catalogue.length>0,'Synthetic catalogue unavailable');
   const roster=await rpc(teacher,'homework_classes');assert.ok(roster.some(c=>c.id===cls),'Teacher class not visible');
@@ -67,8 +70,8 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
-const checkedClient={rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
-await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}});window.fixtureReady=true;
+const checkedClient={from:(...args)=>client.from(...args),rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
+await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
@@ -97,6 +100,7 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
    assert.deepEqual(await rpc(outsider,'homework_read',{p_assignment:id}),[]);
    assert.deepEqual(await rpc(otherTeacher,'homework_read',{p_assignment:id}),[]);
    assert.ok((await outsider.client.rpc('writing_submit_version',submitArgs(a,id))).error);
+   if(ordinary){assert.ok((await outsider.client.rpc('homework_submit_formative_writing',formativeArgs(a,id))).error);assert.ok((await teacher.client.rpc('homework_submit_formative_writing',formativeArgs(a,id))).error);assert.ok((await student.client.rpc('writing_submit_version',submitArgs(a,id))).error);}
    assert.ok((await student.client.rpc('writing_submit_version',{...submitArgs(a,id),p_task_version:2})).error);
    if(firstDraft){assert.ok((await outsider.client.rpc('writing_first_draft_begin',{p_assignment:id})).error);assert.ok((await student.client.rpc('writing_submit_version',submitArgs(a,id))).error);assert.equal(await rpc(student,'writing_first_draft_status'),true);assert.equal(await rpc(teacher,'writing_first_draft_status'),false);}
    const page=await open(student,false,app);
@@ -106,6 +110,20 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
    await page.locator('[name=consent]').check();await page.getByRole('button',{name:'Submit writing'}).click();
    await page.getByText('Writing submitted. Your homework is complete.').waitFor();await page.close();
    const detail=(await rpc(teacher,'homework_read',{p_assignment:id}))[0];assert.equal(detail.summary.completed,1);
+   if(ordinary){
+    const [mark]=await rpc(teacher,'homework_formative_writing_results',{p_assignment:id});assert.equal(mark.student_id,student.id);assert.equal(mark.marking_status,'awaiting');
+    assert.equal(await rpc(student,'homework_submit_formative_writing',formativeArgs(a,id)),mark.submission_id);
+    assert.ok((await student.client.rpc('homework_submit_formative_writing',{p_assignment:id,p_response:'Different retry'})).error);
+    const [pending]=await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id});assert.equal(pending.class_id,cls);assert.equal(pending.app_key,app);
+    assert.deepEqual(await rpc(otherTeacher,'homework_formative_writing_results',{p_assignment:id}),[]);
+    const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion'}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
+    assert.deepEqual(await checked(student.client.from('writing_formative_feedback').select('submission_id').eq('submission_id',mark.submission_id),'student private draft'),[]);
+    assert.equal((await rpc(teacher,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'draft');
+    await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
+    assert.equal((await rpc(student,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'released');
+    assert.equal((await checked(student.client.from('writing_formative_feedback').select('content,language,released').eq('submission_id',mark.submission_id),'released feedback'))[0].language,6);
+    assert.deepEqual(await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id}),[]);
+   }
    if(firstDraft){const p=JSON.parse(ownerSql(`select row_to_json(d) from (select id,capture_id,assessment_digest from private.writing_first_draft_sessions where assignment_id='${id}') d`));assert.ok(p.capture_id);const verify={p_capture:p.capture_id,p_session:p.id,p_assignment:id,p_app:app,p_task:a.p_task,p_task_id:a.p_task_id,p_task_version:1,p_assessment_digest:p.assessment_digest};assert.equal(await rpc(student,'writing_first_draft_feedback_allowed',verify),true);assert.equal(await rpc(student,'writing_first_draft_feedback_allowed',{...verify,p_assessment_digest:'0'.repeat(64)}),false);assert.ok((await outsider.client.rpc('writing_first_draft_feedback_allowed',verify)).error);}
 
    assert.ok((await rpc(student,'student_notifications_read')).some(n=>n.assignment_id===id&&n.kind==='completed'));
@@ -118,21 +136,21 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
   const a=args(cls,'review_writing'),id=await rpc(teacher,'homework_publish_writing',a),sub=submitArgs(a,id);
   const session=firstDraft?await rpc(student,'writing_first_draft_begin',{p_assignment:id}):null;
   const capture={p_session:session,p_request:sub.p_request_id,p_response:sub.p_response};
-  const [one,two]=await Promise.all(firstDraft?[rpc(student,'writing_first_draft_capture',capture),rpc(student,'writing_first_draft_capture',capture)]:[rpc(student,'writing_submit_version',sub),rpc(student,'writing_submit_version',sub)]);assert.deepEqual(one,two);
+  const [one,two]=await Promise.all(ordinary?[rpc(student,'homework_submit_formative_writing',formativeArgs(sub,id)),rpc(student,'homework_submit_formative_writing',formativeArgs(sub,id))]:firstDraft?[rpc(student,'writing_first_draft_capture',capture),rpc(student,'writing_first_draft_capture',capture)]:[rpc(student,'writing_submit_version',sub),rpc(student,'writing_submit_version',sub)]);assert.deepEqual(one,two);
   if(firstDraft)assert.ok((await student.client.rpc('writing_first_draft_capture',{...capture,p_response:'Tampered retry.'})).error);
   assert.equal((await rpc(teacher,'homework_read',{p_assignment:id}))[0].summary.completed,1);
   const b=args(cls,'essay_writing'),bid=await rpc(teacher,'homework_publish_writing',b);
   const closeSession=firstDraft?await rpc(student,'writing_first_draft_begin',{p_assignment:bid}):null;
-  const [submission,closure]=await Promise.all([firstDraft?student.client.rpc('writing_first_draft_capture',{p_session:closeSession,p_request:crypto.randomUUID(),p_response:'Synthetic before closure.'}):student.client.rpc('writing_submit_version',submitArgs(b,bid)),teacher.client.rpc('homework_manage',{p_id:bid,p_action:'archive'})]);
+  const [submission,closure]=await Promise.all([ordinary?student.client.rpc('homework_submit_formative_writing',formativeArgs(b,bid)):firstDraft?student.client.rpc('writing_first_draft_capture',{p_session:closeSession,p_request:crypto.randomUUID(),p_response:'Synthetic before closure.'}):student.client.rpc('writing_submit_version',submitArgs(b,bid)),teacher.client.rpc('homework_manage',{p_id:bid,p_action:'archive'})]);
   assert.ifError(closure.error);const after=(await rpc(teacher,'homework_read',{p_assignment:bid}))[0];
   assert.ok(after.archived_at);assert.equal(after.summary.completed,submission.error?0:1);
   const c=args(cls,'email_writing'),cid=await rpc(teacher,'homework_publish_writing',c);
-  ownerSql("update private.writing_retention_policy set enabled=false");
+  if(ordinary){assert.equal(ownerSql('select count(*) from private.writing_retained_versions'),'0');ownerSql('update private.formative_homework_policy set enabled=false');assert.equal(await rpc(student,'homework_formative_writing_status'),false);}else ownerSql("update private.writing_retention_policy set enabled=false");
   assert.equal(await rpc(teacher,'homework_writing_status'),false);assert.ok((await student.client.rpc('writing_submit_version',submitArgs(c,cid))).error);
   assert.equal(ownerSql('select homework_enabled from private.writing_retention_policy'),'f');
   if(firstDraft){assert.equal(ownerSql('select first_draft_enabled from private.writing_retention_policy'),'f');assert.equal(await rpc(student,'writing_first_draft_status'),false);}
  }finally{
-  ownerSql('update private.writing_retention_policy set enabled=false');
+  if(ordinary)ownerSql('update private.formative_homework_policy set enabled=false');else ownerSql('update private.writing_retention_policy set enabled=false');
   await browser?.close();server?.close();
  }
 });
