@@ -69,11 +69,11 @@ test('real authenticated Homework Centre writing contract, browser and safeguard
   browser=await chromium.launch();
   const open=async(who,staff,app)=>{
    const page=await browser.newPage({viewport:{width:ordinary?1440:staff?1280:390,height:900}});
-   const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><div id="app"></div><script type="module">
+   const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/homework.css"><link rel="stylesheet" href="/writing-activity.css"><div id="app"></div><script type="module">
 import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomework} from '/src/homework/centre.js';
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
-const checkedClient={from:(...args)=>client.from(...args),rpc:async(name,args)=>{const r=await client.rpc(name,args);if(r.error)console.error('Synthetic RPC '+name+': '+r.error.code+' '+r.error.message);return r;}};
+const checkedClient=client;
 await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
@@ -116,7 +116,18 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
    await card.getByRole('button',{name:'Start writing'}).click();
    await page.getByLabel('Your response').fill('A synthetic response with supporting detail.');
    if(app==='email_writing')await shot(page,'06-assigned-writing-interface');
-   await page.locator('[name=consent]').check();await page.getByRole('button',{name:'Submit writing'}).click();
+   await page.locator('[name=consent]').check();
+   if(ordinary&&app==='email_writing'){
+    await page.route('**/rest/v1/rpc/homework_submit_formative_writing',route=>route.abort(),{times:1});
+    await page.getByRole('button',{name:'Submit writing'}).click();
+    await page.getByText('Not submitted. Your writing is still here. Please try again.').waitFor();
+    assert.equal(await page.getByLabel('Your response').inputValue(),'A synthetic response with supporting detail.');
+    await page.getByRole('button',{name:'My Homework'}).click();
+    await card.getByRole('button',{name:'Start writing'}).click();
+    assert.equal(await page.getByLabel('Your response').inputValue(),'A synthetic response with supporting detail.');
+    await page.locator('[name=consent]').check();
+   }
+   await page.getByRole('button',{name:'Submit writing'}).click();
    await page.getByText('Writing submitted. Your homework is complete.').waitFor();if(app==='email_writing')await shot(page,'07-submission-confirmation');await page.close();
    const detail=(await rpc(teacher,'homework_read',{p_assignment:id}))[0];assert.equal(detail.summary.completed,1);
    if(ordinary){
@@ -126,12 +137,14 @@ await openHomework({mount:document.querySelector('#app'),client:checkedClient,st
     const [pending]=await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id});assert.equal(pending.class_id,cls);assert.equal(pending.app_key,app);
     assert.deepEqual(await rpc(otherTeacher,'homework_formative_writing_results',{p_assignment:id}),[]);
     if(app==='email_writing'){const markingPage=await open(teacher,true,app);await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();await markingPage.getByRole('button',{name:'Mark writing'}).click();await markingPage.getByRole('heading',{name:'Teacher assessment'}).waitFor();await shot(markingPage,'09-exact-marking-workspace');await markingPage.close();}
-    const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion'}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
+    const annotations=[{id:crypto.randomUUID(),start:2,end:11,quote:'synthetic',color:'yellow',code:'WW',comment:'Choose a more precise word.'}];
+    const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion',annotations}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
     assert.deepEqual(await checked(student.client.from('writing_formative_feedback').select('submission_id').eq('submission_id',mark.submission_id),'student private draft'),[]);
     assert.equal((await rpc(teacher,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'draft');
     await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
     assert.equal((await rpc(student,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'released');
     assert.equal((await checked(student.client.from('writing_formative_feedback').select('content,language,released').eq('submission_id',mark.submission_id),'released feedback'))[0].language,6);
+    assert.deepEqual((await checked(student.client.from('writing_formative_feedback').select('annotations').eq('submission_id',mark.submission_id),'released annotations'))[0].annotations,annotations);
     assert.deepEqual(await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id}),[]);
     if(app==='email_writing'){const feedbackPage=await open(student,false,app);await feedbackPage.locator('details.hw-learner-history > summary').click();const completedCard=feedbackPage.locator('article').filter({has:feedbackPage.getByRole('heading',{name:a.p_title})});await completedCard.getByRole('button',{name:'Teacher feedback'}).click();await feedbackPage.getByText('Clear purpose').waitFor();await shot(feedbackPage,'10-released-student-feedback');await feedbackPage.close();}
    }
