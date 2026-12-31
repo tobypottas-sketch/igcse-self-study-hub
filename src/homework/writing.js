@@ -35,13 +35,13 @@ export async function mountAssignedWriting(host,{client,id,onBack,enabled,firstD
   const retention=legacy?createWritingVersionController(client,{enabled:true}):null;
   const capture=legacy&&firstDraftEnabled?createAssignedDraftCapture(client,context,{enabled:true}):null;
   installExamTaskStyles(host.ownerDocument);
-  host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3>${renderExamTask(context.task,context.appKey)}${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p data-word-count role="status">0 words</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;
+  host.innerHTML=`<section class="hw-card hw-writing-assignment"><button class="button" type="button" data-hw-writing-back>← My Homework</button><h2 tabindex="-1">${h(a.title)}</h2><p>${h(writingAppLabel(a))} · Assigned writing</p><h3>Your task</h3>${renderExamTask(context.task,context.appKey)}${a.instructions?`<h3>Teacher instructions</h3><p class="hw-instructions">${h(a.instructions)}</p>`:''}<form class="hw-form"><label>Your response<textarea name="response" rows="12" required maxlength="30000"></textarea></label><p data-word-count aria-live="polite">0 words</p><label class="hw-check"><input name="consent" type="checkbox" required> I am ready to submit this response to my teacher.</label><button type="submit" class="button button--primary">Submit writing</button><p role="status"></p></form></section>`;
   const back=host.querySelector('[data-hw-writing-back]'),form=host.querySelector('form'),status=form.querySelector('[role=status]'),submit=form.querySelector('button'),response=form.elements.response,consent=form.elements.consent;
   host.querySelector('h2').focus();
   // Session storage is scoped to this exact recipient and assignment; never share drafts across accounts.
   const student=a.students[0].student_id;
   const key=student?'hub:assigned-writing:'+student+':'+id:null;
-  const storage=host.ownerDocument.defaultView?.sessionStorage;
+  let storage=null;try{storage=host.ownerDocument.defaultView?.sessionStorage??null;}catch{}
   const count=()=>{form.querySelector('[data-word-count]').textContent=(response.value.trim().match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length??0)+' words';};
   let stored=false;
   try{if(key&&storage){response.value=storage.getItem(key)??'';stored=true;}}catch{}
