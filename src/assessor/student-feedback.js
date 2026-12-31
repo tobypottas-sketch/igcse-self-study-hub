@@ -139,7 +139,7 @@ export function mountStudentFeedback(host, options) {
       }else if(error?.code?.startsWith('rate_')){
         // An unknown upstream 429 has no reliable server expiry. Back off locally
         // for one minute, then allow an explicit retry; never automatic inference.
-        const reason=error.code==='rate_busy'?'A previous request is still running.':error.code==='rate_daily'?'Your daily feedback allowance is used.':error.code==='rate_global'?'The shared daily feedback allowance is used.':error.retryAfterSeconds>0?'Temporarily rate-limited.':'The service did not provide a retry time. Waiting briefly before an optional retry.';
+        const reason=error.code==='rate_busy'?'A previous request is still running.':error.code==='rate_daily'?'Your daily feedback allowance is used.':error.code==='rate_global'?'The shared daily feedback allowance is used.':error.code==='rate_global_busy'?'Many students are requesting feedback right now.':error.retryAfterSeconds>0?'Temporarily rate-limited.':'The service did not provide a retry time. Waiting briefly before an optional retry.';
         startCooldown(error.retryAfterSeconds>0?error.retryAfterSeconds:60,reason);
       }else{
         progress.fail(message, { timedOut: error?.code === 'timeout' }); say(message, 'error');
