@@ -92,7 +92,7 @@ export function studentView(result) {
     .map(item => ({ quote:item.quote, advice:item.advice }));
   const strengths = clean(result?.strengths);
   const improvements = (Array.isArray(result?.improvements) ? result.improvements : []).filter(item => typeof item?.quote === 'string' && typeof item?.advice === 'string' && !MARK_TALK.test(item.advice))
-    .map(item => ({ quote:item.quote, advice:item.advice, type:item.type === 'error' ? 'error' : 'style', suggestion:typeof item.suggestion === 'string' && !MARK_TALK.test(item.suggestion) ? item.suggestion : '' }));
+    .map(item => ({ quote:item.quote, advice:item.advice, type:item.type === 'error' ? 'error' : 'style', suggestion:typeof item.suggestion === 'string' && !MARK_TALK.test(item.suggestion) ? item.suggestion : '', ...(item.source==='guided_revision'?{source:'guided_revision'}:{}) }));
   const notice = result?.lengthNotice;
   const lengthNotice = notice && Number.isInteger(notice.wordCount) && Number.isInteger(notice.minimum) ? {
     wordCount:notice.wordCount, minimum:notice.minimum, maximum:Number.isInteger(notice.maximum) ? notice.maximum : null,
