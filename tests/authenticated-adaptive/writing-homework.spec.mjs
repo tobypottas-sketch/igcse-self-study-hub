@@ -75,7 +75,7 @@ import {createClient} from '/src/vendor/supabase-2.117.3.js';import {openHomewor
 const client=createClient(location.origin,${JSON.stringify(anon)},{auth:{persistSession:false,autoRefreshToken:false}});
 try{const {error}=await client.auth.signInWithPassword({email:${JSON.stringify(who.email)},password:${JSON.stringify(password)}});if(error)throw Error('Browser authentication failed: '+error.message);
 const checkedClient=client;
-if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPendingWriting}=await import('/src/views/pending-writing.js?v=adaptive-v3-2c-v1');const root=document.querySelector('#app');renderHome(root,{role:'teacher',display_name:'Synthetic Teacher'},[],{students:[],assignedClassCount:2});const {data,error}=await client.rpc('pending_writing_for_staff',{});if(error)throw error;setPendingWriting(root,{status:'ready',rows:data});}else await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
+if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPendingWriting}=await import('/src/views/pending-writing.js?v=adaptive-v3-2c-v1');const root=document.querySelector('#app');renderHome(root,{role:'teacher',display_name:'Synthetic Teacher',active:true,must_change_password:false},[],{students:[],assignedClassCount:2});const {data,error}=await client.rpc('pending_writing_for_staff',{});if(error)throw error;setPendingWriting(root,{status:'ready',rows:data});}else await openHomework({mount:document.querySelector('#app'),client:checkedClient,staff:${staff},onBack:()=>{},writingPolicy:${ordinary?'undefined':`{inline:true,enabled:true,firstDraftEnabled:${firstDraft}}`}});window.fixtureReady=true;
 }catch(error){window.fixtureError=String(error.message??error);document.querySelector('#app').textContent=window.fixtureError;}
 </script>`;
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',msg=>{if(msg.type()==='error'&&msg.text().startsWith('Synthetic RPC '))errors.push(msg.text());});page.on('requestfailed',r=>{const u=new URL(r.url());errors.push('Failed request '+u.pathname+': '+r.failure()?.errorText);});
@@ -93,7 +93,7 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
   await teacherPage.locator('[name=due]').fill('2099-01-01T12:00');
   await teacherPage.locator('[name=class][value="'+cls+'"]').check();
   if(ordinary)await teacherPage.locator('[name=class][value="'+classes.find(c=>c.class_name.includes('second')).id+'"]').check();
-  await teacherPage.locator('[data-hw-student-dialog] [name=student]').waitFor({state:'attached'});
+  await teacherPage.locator('[data-hw-student-dialog] [name=student]').first().waitFor({state:'attached'});
   await shot(teacherPage,'02-writing-composer');
   await teacherPage.getByRole('button',{name:'Preview',exact:true}).click();
   await shot(teacherPage,'03-examination-question-preview');
@@ -139,12 +139,38 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
     assert.ok((await student.client.rpc('homework_submit_formative_writing',{p_assignment:id,p_response:'Different retry'})).error);
     const [pending]=await rpc(teacher,'pending_writing_for_staff',{p_submission_id:mark.submission_id});assert.equal(pending.class_id,cls);assert.equal(pending.app_key,app);
     assert.deepEqual(await rpc(otherTeacher,'homework_formative_writing_results',{p_assignment:id}),[]);
-    if(app==='email_writing'){const homePage=await open(teacher,true,app,true);await homePage.getByRole('heading',{name:/Awaiting marking/}).waitFor();const queue=homePage.locator('[data-pending-writing]');assert.equal(await queue.locator('[data-submission-id="'+mark.submission_id+'"]').count(),1);assert.equal(await homePage.locator('[data-pending-writing-notifications] [data-submission-id="'+mark.submission_id+'"]').count(),1);await shot(homePage,'08-teacher-awaiting-marking');await homePage.close();const markingPage=await open(teacher,true,app);await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();await markingPage.getByRole('button',{name:'Mark writing'}).click();await markingPage.getByRole('heading',{name:'Teacher assessment'}).waitFor();await shot(markingPage,'09-exact-marking-workspace');await markingPage.close();}
-    const annotations=[{id:crypto.randomUUID(),start:2,end:11,quote:'synthetic',color:'yellow',code:'WW',comment:'Choose a more precise word.'}];
-    const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion',annotations}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
+    let markingPage=null;
+    if(app==='email_writing'){const homePage=await open(teacher,true,app,true);await homePage.getByRole('heading',{name:/Awaiting marking/}).waitFor();const queue=homePage.locator('[data-pending-writing]');assert.equal(await queue.locator('[data-submission-id="'+mark.submission_id+'"]').count(),1);assert.equal(await homePage.locator('[data-pending-writing-notifications] [data-submission-id="'+mark.submission_id+'"]').count(),1);await shot(homePage,'08-teacher-awaiting-marking');await homePage.close();markingPage=await open(teacher,true,app);await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();await markingPage.getByRole('button',{name:'Mark writing'}).click();await markingPage.getByRole('heading',{name:'Teacher assessment'}).waitFor();await shot(markingPage,'09-exact-marking-workspace');}
+    let annotations=[{id:crypto.randomUUID(),start:2,end:11,quote:'synthetic',color:'yellow',code:'WW',comment:'Choose a more precise word.'}];
+    if(markingPage){
+      await markingPage.getByRole('button',{name:'Annotate selection or insertion point'}).waitFor();
+      await markingPage.locator('.wa-annotation-text').evaluate(el=>{const range=document.createRange();range.setStart(el.firstChild,2);range.setEnd(el.firstChild,11);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);});
+      await markingPage.getByRole('button',{name:'Annotate selection or insertion point'}).click();
+      await markingPage.locator('.wa-annotation-pop').getByRole('button',{name:/^WW —/}).click();
+      await markingPage.locator('.wa-annotation-pop').getByRole('button',{name:'Annotation comment'}).click();
+      await markingPage.getByLabel('Short teacher comment').fill('Choose a more precise word.');
+      await markingPage.getByRole('button',{name:'Save comment'}).click();
+      await markingPage.getByText('Annotations saved. Private draft.').waitFor();
+      await markingPage.locator('label:has(input[name=content][value="4"])').click();
+      await markingPage.locator('label:has(input[name=language][value="6"])').click();
+      await markingPage.getByLabel('Strengths').fill('Clear purpose');
+      await markingPage.getByLabel('Priorities for improvement').fill('Add details');
+      await markingPage.getByLabel('Actionable next steps').fill('Revise the conclusion');
+      await markingPage.getByRole('button',{name:'Save draft'}).click();
+      await markingPage.getByText('Draft saved. Not yet visible to the student.').waitFor();
+      annotations=(await checked(teacher.client.from('writing_formative_feedback').select('annotations').eq('submission_id',mark.submission_id),'browser annotations'))[0].annotations;
+      assert.equal(annotations.length,1);assert.equal(annotations[0].quote,'synthetic');assert.equal(annotations[0].code,'WW');assert.equal(annotations[0].comment,'Choose a more precise word.');
+      await markingPage.close();markingPage=await open(teacher,true,app);
+      await markingPage.getByRole('button',{name:'View details for '+a.p_title}).click();
+      await markingPage.getByRole('button',{name:'Mark writing'}).click();
+      await markingPage.locator('[data-mark-status]').filter({hasText:'Draft'}).waitFor();
+      assert.equal(await markingPage.getByLabel('Strengths').inputValue(),'Clear purpose');
+    }else{
+      const saved=await checked(teacher.client.from('writing_formative_feedback').insert({submission_id:mark.submission_id,content:4,language:6,strengths:'Clear purpose',priorities:'Add details',next_steps:'Revise the conclusion',annotations}).select('submission_id,released'),'save draft');assert.equal(saved[0].released,false);
+    }
     assert.deepEqual(await checked(student.client.from('writing_formative_feedback').select('submission_id').eq('submission_id',mark.submission_id),'student private draft'),[]);
     assert.equal((await rpc(teacher,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'draft');
-    await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
+    if(markingPage){markingPage.once('dialog',dialog=>dialog.accept());await markingPage.getByRole('button',{name:'Release feedback'}).click();await markingPage.getByText('Feedback released to the student.').waitFor();await markingPage.close();}else await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
     assert.equal((await rpc(student,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'released');
     assert.equal((await checked(student.client.from('writing_formative_feedback').select('content,language,released').eq('submission_id',mark.submission_id),'released feedback'))[0].language,6);
     assert.deepEqual((await checked(student.client.from('writing_formative_feedback').select('annotations').eq('submission_id',mark.submission_id),'released annotations'))[0].annotations,annotations);
