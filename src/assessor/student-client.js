@@ -18,6 +18,7 @@ export function messageFor(status, body, now = Date.now()) {
     if (body.reason === 'busy') return ['rate_busy', 'Your feedback is still being prepared. Please wait for it to finish.'];
     if (body.reason === 'too_soon') return ['rate_too_soon', 'Please wait ' + (retry > 0 ? retry + ' seconds' : 'a minute') + ' before asking again. This gives everyone a fair turn.'];
     if (body.reason === 'daily_limit') return ['rate_daily', 'You have used all of today’s feedback requests. They start again ' + (retry > 0 ? 'at about ' + clock(retry, now) : 'tomorrow') + '. You can keep improving your writing and ask again then.'];
+    if (body.reason === 'global_busy') return ['rate_global_busy', 'Many students are requesting feedback right now. Please try again shortly. Your writing is still here.'];
     if (body.reason === 'global_limit') return ['rate_global', 'Feedback has reached its limit for today. Please try again tomorrow. Your writing is still here.'];
   }
   if (status === 429) return ['rate_unknown', 'The feedback service is temporarily rate-limited. Your writing is still here.'];
@@ -25,21 +26,22 @@ export function messageFor(status, body, now = Date.now()) {
   if (status === 401 || (status === 403 && body?.error === 'active_student_required')) return ['access_denied', 'Please sign in again with your student account to get feedback.'];
   if (status === 400 && body?.error === 'remove_personal_identifiers') return ['personal_details', 'Please remove email addresses and personal details from your writing, then try again.'];
   if (status === 400 || status === 413) return ['invalid_submission', 'Check that your writing is not empty and not longer than 6,000 characters, then try again.'];
-  if (status === 503 && body?.category === 'quota_or_rate_limit') return ['allowance_used', 'AI feedback has used up its allowance for today. Please try again tomorrow. Your writing is still here.'];
-  return ['unavailable', 'We could not get your feedback this time. Your writing is still here and nothing was saved. Please try again in a minute.'];
+  if (status === 503 && body?.category === 'provider_busy') return ['unavailable', 'AI feedback is busy right now. Your writing is still here. You can still submit it to your teacher. Please try again in a minute.'];
+  if (status === 503 && body?.category === 'quota_or_rate_limit') return ['allowance_used', 'AI feedback is temporarily unavailable or has used its allowance. Your writing is still here. You can still submit it to your teacher.'];
+  return ['unavailable', 'We could not get your feedback this time. Your writing is still here. You can still submit it to your teacher. Please try again in a minute.'];
 }
 const text = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 // Rebuilds the feedback from known fields only (so an unexpected field, such as a mark, can never be displayed).
 export function parseFeedback(body) {
   const f = body?.feedback;
   if (!f || typeof f !== 'object' || typeof f.partial !== 'boolean' || !Array.isArray(f.strengths) || !Array.isArray(f.improvements)) return null;
-  const strengths = f.strengths.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400) })).filter(item => item.quote && item.advice);
-  const improvements = f.improvements.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), type: item?.type === 'error' ? 'error' : 'style', suggestion: text(item?.suggestion, 300) })).filter(item => item.quote && item.advice);
+  const strengths = f.strengths.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), ...(item?.source==='writing_check'?{source:'writing_check'}:{}) })).filter(item => item.quote && item.advice);
+  const improvements = f.improvements.slice(0, 2).map(item => ({ quote: text(item?.quote, 300), advice: text(item?.advice, 400), type: item?.type === 'error' ? 'error' : 'style', suggestion: text(item?.suggestion, 300), ...(item?.source==='guided_revision'?{source:'guided_revision'}:{}) })).filter(item => item.quote && item.advice);
   const n = f.lengthNotice;
   const lengthNotice = n && Number.isInteger(n.wordCount) && Number.isInteger(n.minimum) ? { wordCount: n.wordCount, minimum: n.minimum, maximum: Number.isInteger(n.maximum) ? n.maximum : null, message: text(n.message, 400), suggestion: text(n.suggestion, 300) } : null;
   const partial = f.partial || (!strengths.length && !improvements.length);
   const sc = f.scores, whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
-  const scores = !partial && sc && whole(sc.content, 6) && whole(sc.language, 9) && sc.total === sc.content + sc.language ? { content: sc.content, language: sc.language, total: sc.total } : null;
+  const scores = WRITING_RETENTION_UI_ENABLED && !partial && sc && whole(sc.content, 6) && whole(sc.language, 9) && sc.total === sc.content + sc.language ? { content: sc.content, language: sc.language, total: sc.total } : null;
   const scoreReasons = !partial && scores && f.scoreReasons && typeof f.scoreReasons === 'object' && typeof f.scoreReasons.content === 'string' && typeof f.scoreReasons.language === 'string' ? { content: text(f.scoreReasons.content, 240), language: text(f.scoreReasons.language, 240) } : null;
   return { partial, strengths: partial ? [] : strengths, improvements: partial ? [] : improvements, nextStep: partial ? '' : text(f.nextStep, 450), lengthNotice, scores, scoreReasons };
 }
@@ -88,4 +90,5 @@ export async function requestCapturedFeedback(client,input,{enabled=WRITING_CAPT
  const app={email_writing:'email',review_writing:'review',essay_writing:'essay'}[input?.appKey];
  return requestFeedback(client,{app,task:input?.task,response:input?.response,privacyNoticeAccepted:input?.privacyNoticeAccepted,captureId:input?.captureId,sessionId:input?.sessionId,assignmentId:input?.assignmentId,taskId:input?.taskId,taskVersion:input?.taskVersion},{...options,captureRequired:true});
 }
+
 

@@ -20,7 +20,7 @@ const run=async(t,body,overrides={},answer=false)=>{
    return Response.json(answer);
   }
   if(path.endsWith('/writing_retention_feedback_allowed'))return Response.json(true);
-  if(path.endsWith('/begin_student_feedback'))return Response.json({allowed:false,reason:'daily_limit',retry_after:10});
+  if(path.endsWith('/begin_student_feedback') || path.endsWith('/begin_student_feedback_v2'))return Response.json({allowed:false,reason:'daily_limit',retry_after:10});
   assert.fail('Unexpected request '+path);
  });
  const req=new Request(origin+'/feedback',{method:'POST',headers:{Origin:origin,Authorization:'Bearer synthetic-jwt','Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -40,5 +40,5 @@ test('capture gate cannot run without retention receipt configuration',async t=>
  const r=await run(t,{...base,...capture},{WRITING_RETENTION_ENABLED:'false'});assert.equal(r.status,503);assert.equal(r.calls.length,2);
 });
 test('default-disabled worker retains existing request contract',async t=>{
- const r=await run(t,base,{WRITING_FIRST_DRAFT_ENABLED:'false',WRITING_RETENTION_ENABLED:'false'});assert.equal(r.status,429);assert.deepEqual(r.calls.slice(2),['/rest/v1/rpc/begin_student_feedback']);
+ const r=await run(t,base,{WRITING_FIRST_DRAFT_ENABLED:'false',WRITING_RETENTION_ENABLED:'false'});assert.equal(r.status,429);assert.deepEqual(r.calls.slice(2),['/rest/v1/rpc/begin_student_feedback_v2']);
 });
