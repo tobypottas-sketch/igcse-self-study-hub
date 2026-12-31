@@ -1,0 +1,38 @@
+name: Formative writing homework integration
+on:
+  pull_request:
+    paths:
+      - 'src/homework/**'
+      - 'src/writing/**'
+      - 'supabase/migrations/*_formative_writing_homework.sql'
+      - 'tests/authenticated-adaptive/writing-homework.spec.mjs'
+      - '.github/workflows/formative-writing-homework.yml'
+permissions:
+  contents: read
+jobs:
+  authenticated-writing-homework:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      WRITING_HOMEWORK_ONLY: 'true'
+      FORMATIVE_WRITING_HOMEWORK_ONLY: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.75.0'
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: bash tests/authenticated-adaptive/run.sh
+      - if: always()
+        run: |
+          if [ -f supabase/config.toml ]; then supabase stop --no-backup; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: formative-writing-homework-browser-evidence
+          path: formative-writing-evidence/
+          if-no-files-found: warn
