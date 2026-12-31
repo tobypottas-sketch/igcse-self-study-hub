@@ -150,4 +150,22 @@ AS $function$
 $function$
 ;
 
+-- Read marking state independently from completion; never disclose draft content.
+create function public.homework_formative_writing_results(p_assignment uuid)
+returns table(student_id uuid,submission_id uuid,marking_status text) language sql stable security definer set search_path='' as $
+ select s.student_id,s.id,case when f.released then 'released'
+   when f.submission_id is not null and private.current_role()::text in ('teacher','admin') then 'draft'
+   else 'awaiting' end
+ from public.student_writing_submissions s
+ join public.homework_assignments a on a.id=s.homework_assignment_id and a.class_id=s.homework_class_id
+ left join public.writing_formative_feedback f on f.submission_id=s.id
+ where a.id=p_assignment and a.module='writing'
+ and exists(select 1 from public.profiles p where p.id=auth.uid() and p.active and not p.must_change_password)
+ and ((private.current_role()::text='student' and s.student_id=auth.uid())
+   or (private.current_role()::text='admin')
+   or (private.current_role()::text='teacher' and private.homework_can_manage(a.class_id,a.owner_id)
+       and private.teacher_can_access_student(s.student_id)))
+$;
+revoke all on function public.homework_formative_writing_results(uuid) from public,anon;
+grant execute on function public.homework_formative_writing_results(uuid) to authenticated;
 commit;
