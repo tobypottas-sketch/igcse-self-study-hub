@@ -143,15 +143,23 @@ test('when the AI fails, the student gets a coarse error, the turn is refunded a
   assert.equal(body.error, 'feedback_unavailable'); assert.equal(body.category, 'quota_or_rate_limit'); assert.ok(!text.includes('PRIVATE') && !text.includes('museum') && !text.includes('neurons'));
   assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: true });
 });
-test('a malformed model answer gives a coarse failure and does NOT refund (junk cannot be retried for free)', async t => {
+test('a malformed formative model answer returns the student turn but does not claim unused provider capacity', async t => {
   const { env, calls } = setup(t, { replies: [{ nonsense: true }] }); const res = await worker.fetch(request(), env); assert.equal(res.status, 503);
-  assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: false }); assert.ok(!(await res.text()).includes('museum'));
+  assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: true });
+  assert.equal(calls.finishFull.p_actual_neurons, null);
+  assert.equal(calls.ai.length, 1); assert.ok(!(await res.text()).includes('museum'));
 });
-test('a result with no checked feedback is returned as a labelled partial, without marks, and still uses the turn', async t => {
+test('unverified model feedback is replaced only by literal source coaching, without marks, and the student turn is returned', async t => {
   const { env, calls } = setup(t, { replies: [evidence, { ...assessment, strengths: [{ evidence: 9, advice: 'Invented' }], improvements: [] }] });
   const res = await worker.fetch(request(), env); const body = await res.json(); assert.equal(res.status, 200);
-  assert.equal(body.feedback.partial, true); assert.deepEqual(body.feedback.strengths, []); assert.deepEqual(body.feedback.improvements, []); assert.equal(body.feedback.nextStep, '');
-  assert.ok(!JSON.stringify(body).includes('Invented') && !JSON.stringify(body).includes('Mark')); assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: false });
+  assert.equal(body.feedback.partial, false); assert.equal(body.feedback.scores, null);
+  assert.equal(body.feedback.strengths.length, 1);
+  assert.ok(writing.includes(body.feedback.strengths[0].quote));
+  assert.equal(body.feedback.strengths[0].source, 'writing_check');
+  assert.deepEqual(body.feedback.improvements, []); assert.equal(body.feedback.nextStep, '');
+  assert.ok(!JSON.stringify(body).includes('Invented') && !JSON.stringify(body).includes('Mark'));
+  assert.deepEqual(calls.finish, { p_ticket: TICKET, p_refund: true });
+  assert.equal(calls.finishFull.p_actual_neurons, null);
 });
 test('the AI sees the writing and the task but never identity, tokens or the ticket', async t => {
   const { env, calls } = setup(t); await worker.fetch(request(), env); const text = JSON.stringify(calls.ai.map(c => c.args));
