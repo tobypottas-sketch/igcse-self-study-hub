@@ -14,7 +14,7 @@ const css=`
 .hw-marking-count{display:grid;place-items:center;min-width:38px;height:38px;box-sizing:border-box;background:#FCE9C7;color:#83550B;border-radius:10px;padding:0 9px;font-size:1.25rem;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
 .hw-marking-heading p{margin:4px 0 0;color:#45616E;font-size:.84rem}
 .hw-pending-list{margin:0;padding:0;list-style:none}
-.hw-pending-row{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) auto auto;align-items:center;gap:14px;border-top:1px solid #EADBC3;padding:10px 0}
+.hw-pending-row{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) 144px auto;align-items:center;gap:14px;border-top:1px solid #EADBC3;padding:10px 0}
 .hw-pending-row:last-child{padding-bottom:0}
 .hw-pending-row>div,.hw-pending-meta{min-width:0;overflow-wrap:anywhere}
 .hw-pending-row strong{display:block;font-size:.93rem;font-weight:750;color:#103440}

@@ -39,14 +39,15 @@ try {
     if(path==='/fixture'){
      const index=await readFile(join(root,'index.html'),'utf8');
      const styles=index.match(/<link rel="stylesheet"[^>]+>/g).join('\n');
-     res.setHeader('Content-Type','text/html');
-     res.end('<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><main id="app"></main><script type="module">import {renderHome,updateHomeMerits} from "/src/views/home.js";import {setPendingWriting} from "/src/views/pending-writing.js?v=adaptive-v3-2c-v1";window.fixture={renderHome,updateHomeMerits,setPendingWriting};</script></body></html>');
+     res.setHeader('Content-Type','text/html; charset=utf-8');
+     res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><main id="app"></main><script type="module">import {renderHome,updateHomeMerits} from "/src/views/home.js";import {setPendingWriting} from "/src/views/pending-writing.js?v=adaptive-v3-2c-v1";window.fixture={renderHome,updateHomeMerits,setPendingWriting};</script></body></html>');
      return;
     }
     const file=resolve(root,'.'+decodeURIComponent(path));
     if(!file.startsWith(root+'/'))throw new Error('invalid path');
     const data=await readFile(file);
-    res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');
+    const type=mime[extname(file)]||'application/octet-stream';
+    res.setHeader('Content-Type',type.startsWith('text/')?type+'; charset=utf-8':type);
     res.end(data);
    } catch {res.statusCode=404;res.end('Not found');}
   });
@@ -103,7 +104,13 @@ try {
    await render(false,rows.slice(0,3));
    assert.equal(await queue.locator('.hw-pending-row').count(),3);
    assert.match(await queue.innerText(),/Draft saved/);
-   if(version==='after')assert.match(await queue.innerText(),/3 writing submissions require your attention/);
+   if(version==='after'){
+    assert.match(await queue.innerText(),/3 writing submissions require your attention/);
+    for(const selector of ['.hw-pending-meta','.hw-mark-status','.hw-mark-action']){
+      const xs=await queue.locator(selector).evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().x));
+      assert.ok(Math.max(...xs)-Math.min(...xs)<1,selector+' columns must align');
+    }
+   }
    await noOverflow(queue);await screenshot('04-home-multiple');
    await render(false,rows);
    assert.equal(await queue.locator('.hw-pending-row').count(),5);
