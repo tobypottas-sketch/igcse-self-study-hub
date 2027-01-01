@@ -20,6 +20,12 @@ on:
       - 'admin-sandbox.css'
       - 'tests/retention-sandbox-browser.mjs'
       - 'tests/retention-server-browser.mjs'
+      - 'tests/retention-genuine-browser.mjs'
+      - 'tests/fixtures/retention-genuine.html'
+      - 'tests/db/retention-genuine.scenario.sql'
+      - 'tests/db/retention-genuine-concurrency.sh'
+      - 'supabase/migrations/*_vocabulary_retention_genuine_pilot_reconciled.sql'
+      - 'src/reporting/genuine-retention.js'
       - 'tests/fixtures/retention-server.html'
       - 'tests/fixtures/retention-sandbox.html'
       - '.github/workflows/daily-review-candidate.yml'
@@ -63,6 +69,14 @@ jobs:
       - run: npx playwright install chromium
       - name: Server-backed isolated browser journey
         run: node tests/retention-server-browser.mjs
+      - name: Reconciled genuine schema, security and scoring
+        run: |
+          createdb retention_genuine
+          PGDATABASE=retention_genuine psql -X -v ON_ERROR_STOP=1 -f tests/db/retention-genuine.scenario.sql
+      - name: Concurrent genuine allocation
+        run: PGDATABASE=retention_genuine bash tests/db/retention-genuine-concurrency.sh
+      - name: Genuine homepage and teacher browser journey
+        run: PGDATABASE=retention_genuine node tests/retention-genuine-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
