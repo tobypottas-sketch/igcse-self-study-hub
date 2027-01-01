@@ -1,0 +1,65 @@
+name: Homework practice marks verification
+on:
+  pull_request:
+    paths:
+      - 'src/homework/**'
+      - 'homework.css'
+      - 'supabase/proposals/homework_practice_marks.sql'
+      - 'supabase/migrations/*_homework_practice_marks.sql'
+      - 'tests/homework-practice-marks*'
+      - 'tests/fixtures/homework-practice-marks-schema.sql'
+      - '.github/workflows/homework-practice-marks.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-marks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: '2.75.0'
+      - name: Generate migration candidate with Supabase CLI
+        run: |
+          if [ -f supabase/proposals/homework_practice_marks.sql ]; then
+            supabase migration new homework_practice_marks
+            file="$(find supabase/migrations -name '*_homework_practice_marks.sql' -print -quit)"
+            cp supabase/proposals/homework_practice_marks.sql "$file"
+            echo "GENERATED_MIGRATION=$file"
+          fi
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite@0.6.0 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/homework-practice-marks.test.mjs
+      - name: Practice marks against synthetic PostgreSQL
+        run: |
+          export HOMEWORK_MARKS_SQL="$(find "$PWD/supabase/migrations" -name '*_homework_practice_marks.sql' -print -quit)"
+          node tests/homework-practice-marks.db.mjs
+      - name: Serve candidate and baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/homework-baseline"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/homework-baseline"
+          python3 -m http.server 4173 --directory .. >"$RUNNER_TEMP/homework-candidate.log" 2>&1 &
+          python3 -m http.server 4174 --directory "$RUNNER_TEMP/homework-baseline" >"$RUNNER_TEMP/homework-baseline.log" 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/igcse-self-study-hub/homework.css >/dev/null && curl -fsS http://127.0.0.1:4174/homework.css >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: node tests/homework-practice-marks.browser.mjs
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=chromium --output=test-results/homework-marks-regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homework-practice-marks-evidence
+          path: |
+            homework-marks-evidence/
+            supabase/migrations/*_homework_practice_marks.sql
+          if-no-files-found: warn

@@ -1157,3 +1157,24 @@
 .hw-writing-assignment .hw-assigned-writing-form{max-width:none}
 .hw-writing-assignment .hw-assigned-writing-form>button{justify-self:end;min-width:min(100%,16rem)}
 .hw-writing-assignment .hw-assigned-writing-form>p[role=status]:not(:empty){font-weight:650}
+
+/* Assignment practice marks: teacher detail only. */
+.hw-centre--staff .hw-mark-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hw-centre--staff .hw-mark-summary{grid-template-columns:repeat(5,minmax(0,1fr))}
+.hw-centre--staff .hw-mark-summary .hw-metric-copy{min-width:0}
+.hw-centre--staff .hw-mark-summary .hw-metric-copy strong{font-size:clamp(1.2rem,2vw,1.8rem);font-variant-numeric:tabular-nums;overflow-wrap:normal}
+.hw-centre--staff .hw-practice-explanation{font-size:.85rem;color:#45616e;max-width:80ch;line-height:1.5}
+.hw-centre--staff .hw-practice-cell{font-variant-numeric:tabular-nums}
+.hw-centre--staff .hw-practice-cell small,.hw-combined-table td small{display:block;font-size:.78rem;color:#45616e;margin-top:3px}
+.hw-centre--staff .hw-practice-value{color:#17603f;font-weight:800;font-variant-numeric:tabular-nums}
+.hw-centre--staff .hw-practice-provisional{color:#83550b;font-weight:700}
+.hw-centre--staff .hw-practice-neutral{color:#45616e;font-size:.82rem}
+.hw-centre--staff .hw-mark-sort{display:flex;align-items:center;gap:8px;font-size:.85rem;color:#45616e;margin-block:8px}
+.hw-centre--staff .hw-mark-sort select,.hw-centre--staff [data-hw-second]{max-width:100%;border:1px solid #dce6e8;border-radius:8px;background:#fff;padding:8px;color:#103440;font:inherit}
+.hw-centre--staff .hw-practice-combine [data-hw-combine-controls]{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-top:10px}
+.hw-centre--staff .hw-practice-combine [data-hw-combine-controls] label{display:flex;gap:6px;flex-direction:column;min-width:0;flex:1}
+.hw-centre--staff .hw-practice-combine [data-hw-combined]:not(:empty){margin-top:12px;border-top:1px solid #dce6e8;padding-top:12px}
+.hw-centre--staff .hw-mark-table-wrap{overflow-x:auto}
+.hw-centre--staff .hw-combined-table{min-width:650px}
+@media(max-width:1100px){.hw-centre--staff .hw-mark-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.hw-centre--staff .hw-mark-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}

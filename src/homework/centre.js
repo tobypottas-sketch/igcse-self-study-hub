@@ -1,3 +1,4 @@
+import {practiceResult,practiceSummary,markCell,downloadPracticeCSV,combinedPractice,combinedMarkup} from './practice-marks.js';
 import {reconcileTargetedRecipients,validateTargetedSelection} from '../reporting/targeted-practice.js?v=phase3c-v2-homework-ux-v1-targeted-composer-v2';
 import {renderExamTask,installExamTaskStyles} from '../writing/exam-task.js';
 import { escapeHtml as h } from '../views/html.js';
@@ -727,17 +728,24 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const writing=isWritingHomework(assignment);
     const markingRows=writing&&staff?await homeworkRpc(client,'homework_formative_writing_results',{p_assignment:id}).catch(()=>null):null;
     const marking=new Map((markingRows??[]).map(row=>[row.student_id,row]));
+    const vocabularyMarks=staff&&!writing;
+    const practiceData=vocabularyMarks?await homeworkRpc(client,'homework_practice_marks',{p_assignments:[id]}).catch(()=>null):null;
+    const markRows=Array.isArray(practiceData)?practiceData.find(a=>a.id===id)?.students??null:null;
+    const markMap=new Map((markRows??[]).map(row=>[row.student_id,row]));
     if(writing)installExamTaskStyles(content.ownerDocument);
     const totals = assignment.summary ?? {};
     const complete = completedOf(totals);
     const students = [...(assignment.students ?? [])].sort((a,b) => statusRank(a.status)-statusRank(b.status) || a.display_name.localeCompare(b.display_name));
+    const practiceRows=students.map(student=>({student,eligible:eligibleRecipient(assignment,student),result:practiceResult(markMap.get(student.student_id)??{...student,evidence_status:'unavailable'},assignment.mission_target)}));
+    const practiceMap=new Map(practiceRows.map(r=>[r.student.student_id,r.result]));
+    const markSummary=practiceSummary(practiceRows.filter(r=>r.eligible).map(r=>r.result),assignment.mission_target*10);
     const attention = students.filter(s=>eligibleRecipient(assignment,s)&&needsAttention(s));
     const percentage = totals.assigned ? Math.round(100 * complete / totals.assigned)+'%' : '—';
     const editable = !assignment.cancelled_at && !assignment.archived_at;
     const canReview=intervention&&!intervention.reviewedAt&&(!editable||(totals.assigned>0&&complete===totals.assigned));
     const canArchive = !assignment.archived_at;
     const status = assignment.archived_at ? 'Archived' : assignment.cancelled_at ? 'Cancelled' : totals.assigned && complete === totals.assigned ? 'Completed' : Date.parse(assignment.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
-    content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><button class="button" data-hw-refresh>Refresh data</button></div>
+    content.innerHTML = `<div class="hw-page-tools"><button class="button hw-detail-back" data-hw-list>← Assignments</button><div class="hw-mark-actions">${vocabularyMarks?`<button class="button" data-hw-export-marks ${markRows?'':'disabled'}>Export marks (CSV)</button>`:''}<button class="button" data-hw-refresh>Refresh data</button></div></div>
       <section class="hw-detail-heading">
         <div class="hw-detail-copy"><h2>${icon('list')} ${h(assignment.title)}</h2><p>${h(assignment.class_name)} · ${h(requirements(assignment))}</p>${writing?renderExamTask(assignment.writing_task,assignment.writing_app):""}
         <p>${icon('calendar')} Due ${h(dateLabel(assignment.due_at))} (China time) · <strong>${percentage} complete</strong></p>${assignment.archived_at ? `<p>${icon('archive')} Closed ${h(dateLabel(assignment.archived_at))} (China time)</p>` : ''}</div>
@@ -752,11 +760,10 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       ${canArchive ? `<button type="button" class="hw-action-item" data-hw-detail-archive>${icon('archive')} Close &amp; archive assignment</button>` : ''}</div></div>
       </section>
       ${intervention?'<section class="hw-card" aria-label="Targeted intervention"><h3>Targeted intervention</h3><p>Practice evidence reference: '+h(dateLabel(intervention.context.evidenceStart))+' – '+h(dateLabel(intervention.context.evidenceEnd))+' (end exclusive). '+h(intervention.context.targetScope==='exact-targets'?assignment.target_count+' exact vocabulary targets per practice round.':'Unit/pathway practice.')+'</p><p><strong>'+h(intervention.reviewedAt?'Reviewed':assignment.cancelled_at?'Cancelled':assignment.archived_at?'Archived':complete===0?(totals.in_progress?'In progress':'Assigned'):complete===(totals.assigned??0)?'Practice completed':'In progress')+'</strong> · '+complete+' / '+(totals.assigned??0)+' completed</p><p><strong>Independent follow-up:</strong> '+h(intervention.reviewedAt?'Insufficient independent follow-up evidence':complete?'Pending comparable independent check':'Not yet evaluated')+'. Completion is not evidence of improvement.</p>'+(canReview?'<button type="button" class="button" data-hw-review>Mark practice reviewed</button>':'')+'</section>':''}
-      <section class="hw-detail-summary" aria-label="Assignment completion">
+      <section class="hw-detail-summary${vocabularyMarks?' hw-mark-summary':''}" aria-label="Assignment completion">
         ${metric('Assigned', totals.assigned ?? 0,'',h(populationNote(totals)))}
         ${metric('Completed', complete, 'good', `${percentage} of recipients`)}
-        ${metric('Outstanding', Math.max(0,(totals.assigned ?? 0)-complete), 'attention')}
-        ${metric('Overdue', totals.overdue ?? 0, 'danger')}
+        ${vocabularyMarks?metric('Class average',markSummary.average===null?'—':`${markSummary.average}/${assignment.mission_target*10}`,'',markSummary.percentage===null?'Verified final marks only':`${markSummary.percentage}% · final marks only`)+metric('Verified marks',markRows?markSummary.verified:'—','good')+metric('Not final',markRows?markSummary.unverified:'—','attention','Incomplete or insufficient evidence'):metric('Outstanding', Math.max(0,(totals.assigned ?? 0)-complete), 'attention')+metric('Overdue', totals.overdue ?? 0, 'danger')}
       </section>
       <section class="hw-completion-panel" aria-label="Class completion"><div class="hw-completion-title"><h3>Class completion</h3><strong>${percentage}</strong></div>
         <progress class="hw-assignment-progress" value="${complete}" max="${Math.max(1,totals.assigned ?? 0)}" aria-label="Class completion"></progress>
@@ -764,15 +771,18 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       <section class="hw-attention-panel" aria-labelledby="hw-attention-heading"><div class="hw-page-tools"><div><h3 id="hw-attention-heading">${attention.length ? 'Needs attention' : 'No students needing attention'}</h3><p>${attention.length ? (assignment.archived_at || assignment.cancelled_at ? 'Incomplete work at closure or last recorded status.' : 'Students who have not completed this assignment.') : 'No outstanding student status to follow up.'}</p></div>
         ${attention.length ? '<button class="button" data-hw-copy>Copy names</button>' : ''}</div>
         ${attention.length ? `<div class="hw-attention-names">${attention.slice(0,8).map(s=>`<span data-state="${h(s.status)}">${h(s.display_name)} <small>${h(labels[s.status])}</small></span>`).join('')}${attention.length>8 ? `<button class="button" data-hw-show-attention>View all ${attention.length}</button>` : ''}</div>` : ''}<p class="hw-copy-feedback" role="status" data-hw-copy-feedback hidden></p></section>
+      ${vocabularyMarks?`<section class="hw-card hw-practice-combine"><div class="hw-page-tools"><div><h3>Combine assignment marks</h3><p>Combine this assignment with one other vocabulary assignment from ${h(assignment.class_name)}.</p></div><button type="button" class="button" data-hw-combine-open ${markRows?'':'disabled'}>Select second assignment</button></div><div data-hw-combine-controls hidden></div><div data-hw-combined role="status"></div></section>`:''}
       <section class="hw-student-panel" aria-labelledby="hw-student-heading"><div class="hw-page-tools"><h3 id="hw-student-heading">Student progress</h3><label class="hw-student-search"><span class="hw-sr">Search students</span><input type="search" data-hw-student-search placeholder="Search students"></label></div>
+      ${vocabularyMarks?`<p class="hw-practice-explanation">${markRows?'Practice marks: one mark per planned activity correct on its first independent response, from the earliest qualifying missions. Retries and recovery do not earn marks. Incomplete work is provisional; unverifiable evidence has no final mark.':'Practice marks are unavailable. Refresh data to retry; completion remains available.'}</p><label class="hw-mark-sort">Sort <select data-hw-mark-sort><option value="status">Completion status</option><option value="mark-desc">Practice mark (high to low)</option><option value="mark-asc">Practice mark (low to high)</option><option value="name">Student name</option></select></label>`:''}
       <div class="hw-actions hw-detail-filters" aria-label="Filter students">
         <button class="button" data-hw-status="" aria-pressed="true">${students.length} originally assigned</button><button class="button" data-hw-status="attention" aria-pressed="false">${attention.length} outstanding</button>
         ${Object.entries(labels).map(([status,label]) => `<button class="button" data-hw-status="${status}" aria-pressed="false">${totals[status] ?? 0} ${label.toLowerCase()}</button>`).join('')}
       </div>
-      <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">Progress</th><th scope="col">Status</th><th scope="col">Completed (China time)</th>${writing?'<th scope="col">Marking</th>':''}</tr></thead>
-      <tbody>${students.map(student => `<tr data-status="${h(student.status)}" data-eligible="${eligibleRecipient(assignment,student)}">
+      <table class="hw-table hw-detail-table"><thead><tr><th scope="col">Student</th><th scope="col">${vocabularyMarks?(assignment.target_count>0?'Rounds completed':'Missions completed'):'Progress'}</th>${vocabularyMarks?'<th scope="col">Practice mark</th><th scope="col">Accuracy</th>':''}<th scope="col">${vocabularyMarks?'Completion status':'Status'}</th><th scope="col">Completed (China time)</th>${writing?'<th scope="col">Marking</th>':''}</tr></thead>
+      <tbody>${students.map(student => `<tr data-status="${h(student.status)}" data-eligible="${eligibleRecipient(assignment,student)}"${vocabularyMarks?` data-practice-mark="${practiceMap.get(student.student_id).final??''}"`:''}>
         <th scope="row">${h(student.display_name)}<small>${h([student.student_number, !student.active && 'Inactive', student.transferred_at && 'Transferred', !eligibleRecipient(assignment,student) && (isCurrent(assignment) ? 'Excluded from current totals' : 'Excluded at closure')].filter(Boolean).join(' · '))}</small></th>
         <td data-label="Progress">${progressBar(student.mission_count, assignment.mission_target,isWritingHomework(assignment),assignment.target_count>0)}</td>
+        ${vocabularyMarks?`<td data-label="Practice mark" class="hw-practice-cell">${markCell(practiceMap.get(student.student_id))}</td><td data-label="Accuracy" class="hw-practice-cell">${practiceMap.get(student.student_id).accuracy===null?'—':practiceMap.get(student.student_id).accuracy+'%'}</td>`:''}
         <td data-label="Status"><span class="hw-status" data-state="${h(student.status)}">${h(labels[student.status] ?? 'Unavailable')}</span></td>
         <td data-label="Completed">${h(dateLabel(student.completed_at))}</td>${writing?`<td data-label="Marking">${marking.has(student.student_id)?(marking.get(student.student_id).marking_status==='released'?'Feedback released':`<span>${marking.get(student.student_id).marking_status==='draft'?'Draft saved':'Awaiting marking'}</span> <button type="button" class="button" data-hw-mark="${h(marking.get(student.student_id).submission_id)}">Mark writing</button>`):student.completed_at?'Marking status unavailable':'—'}</td>`:''}</tr>`).join('')}</tbody></table>
       <p data-hw-none hidden>No students match this filter.</p></section>`;
@@ -781,6 +791,36 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       const {openPendingWriting}=await import('../writing/pending-writing.js');
       await openPendingWriting(content,client,button.dataset.hwMark,{onBack:()=>detail(id)});
     };
+    if(vocabularyMarks){
+      const exportButton=content.querySelector('[data-hw-export-marks]');
+      exportButton.onclick=()=>downloadPracticeCSV(assignment.title,practiceRows,content.ownerDocument);
+      const chooser=content.querySelector('[data-hw-combine-open]'),controls=content.querySelector('[data-hw-combine-controls]'),combined=content.querySelector('[data-hw-combined]');
+      chooser.onclick=async()=>{
+        chooser.disabled=true;controls.hidden=false;controls.textContent='Loading assignments…';
+        try{
+          const available=(await homeworkRpc(client,'homework_read',{p_class:assignment.class_id})).filter(a=>a.module==='vocabulary'&&a.id!==id);
+          controls.innerHTML=available.length?'<label>Second assignment <select data-hw-second><option value="">Choose assignment…</option>'+available.map(a=>option(a.id,a.title+' (/'+a.mission_target*10+')')).join('')+'</select></label> <button class="button" data-hw-combine-run disabled>Combine selected assignments</button>':'No other permitted vocabulary assignments in this class.';
+          const select=controls.querySelector('[data-hw-second]'),run=controls.querySelector('[data-hw-combine-run]');
+          if(select){
+            select.onchange=()=>{run.disabled=!select.value;combined.replaceChildren();};
+            run.onclick=async()=>{
+              const second=select.value;if(!available.some(a=>a.id===second))return;
+              run.disabled=true;select.disabled=true;combined.textContent='Calculating marks…';
+              try{
+                const data=await homeworkRpc(client,'homework_practice_marks',{p_assignments:[id,second]});
+                if(!Array.isArray(data)||data.length!==2||!data.some(a=>a.id===id)||!data.some(a=>a.id===second))throw new Error('Combined results unavailable.');
+                const ordered=[data.find(a=>a.id===id),data.find(a=>a.id===second)];
+                const result=combinedPractice(ordered);
+                combined.innerHTML=combinedMarkup(ordered,result);
+                combined.querySelector('[data-hw-combined-export]').onclick=()=>downloadPracticeCSV(ordered.map(a=>a.title).join(' + '),result,content.ownerDocument);
+              }catch{combined.textContent='Combined marks unavailable. Please try again.';}
+              finally{select.disabled=false;run.disabled=!select.value;}
+            };
+          }
+        }catch{controls.textContent='Assignments unavailable. Select again to retry.';}
+        finally{chooser.disabled=false;}
+      };
+    }
     const menuButton = content.querySelector('[data-hw-manage]');
     const menu = content.querySelector('#hw-manage-actions');
     if (menuButton) {
@@ -814,6 +854,18 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     if (deleteButton) deleteButton.onclick = () => { dismissOpenMenu(); menu.hidden=true; menuButton.setAttribute('aria-expanded','false'); deleteAssignment(assignment,menuButton); };
     const filters = [...content.querySelectorAll('[data-hw-status]')];
     const rows = [...content.querySelectorAll('tbody tr')];
+    const markSort=content.querySelector('[data-hw-mark-sort]');
+    if(markSort)markSort.onchange=()=>{
+      const name=(a,b)=>a.querySelector('th').textContent.localeCompare(b.querySelector('th').textContent);
+      const compare=(a,b)=>{
+        if(markSort.value==='name')return name(a,b);
+        if(markSort.value==='status')return statusRank(a.dataset.status)-statusRank(b.dataset.status)||name(a,b);
+        const x=a.dataset.practiceMark,y=b.dataset.practiceMark;
+        if(x===''||y==='')return x===y?name(a,b):x===''?1:-1;
+        return (markSort.value==='mark-desc'?Number(y)-Number(x):Number(x)-Number(y))||name(a,b);
+      };
+      rows.sort(compare).forEach(row=>row.parentElement.append(row));
+    };
     let selectedStatus = '';
     const studentSearch = content.querySelector('[data-hw-student-search]');
     const filterRows = () => {
