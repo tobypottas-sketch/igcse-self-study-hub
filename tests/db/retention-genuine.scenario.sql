@@ -40,6 +40,7 @@ begin
  update private.retention_genuine_control set enabled=true;
  if private.retention_genuine_eligible('00000000-0000-4000-8000-000000000014',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Study class enrolled';end if;
  r:=public.retention_genuine_queue(s);
+ if (r->>'day')::date<>(now() at time zone 'Asia/Shanghai')::date or private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date+1) then raise exception 'China school calendar boundary';end if;
  if (r->>'allocated')::int<>10 or jsonb_array_length(r->'questions')<>10 then raise exception 'Cap failure %',r;end if;
  if r<>public.retention_genuine_queue(s) then raise exception 'Queue changed';end if;
  if (public.retention_genuine_queue('00000000-0000-4000-8000-000000000013')->>'allocated')::int<>0 then raise exception 'Unknown exposure seeded';end if;

@@ -118,6 +118,9 @@ const assessmentAndReviewOffStartup = [
   'src/assessment/impact-evidence.js', 'src/email-writing/router.js', 'src/homework/studio-assignment.js',
   'src/homework/writing.js', 'src/tracking/essay-writing-wrapper.js', 'src/writing/first-draft-evidence.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js', 'src/assessment/writing-sandbox.js',
+  // Isolated feature modules; explicitly assert they never enter cold or returning startup.
+  'src/reporting/genuine-retention.js', 'src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js',
+  'src/writing/exam-task.js', 'src/writing/task-presentation.js',
   'src/reporting/vocabulary-retention-report.js', 'src/reporting/retention-intelligence.js', 'src/vocabulary/daily-review-session.js',
   'src/vocabulary/daily-review-view.js', 'src/vocabulary/ngsl-teacher-results.js', 'src/vocabulary/ngsl-teacher-report-polished.js'
 ];

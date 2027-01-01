@@ -66,6 +66,7 @@ export async function bootApp(clientOverride = null) {
   }
 
   let currentState = { view:'login' };
+  let retentionAccess=null,retentionCleanup=null,retentionJournal=null,retentionActor=null,retentionAccessGeneration=0;
   let stopBattleInvitations=()=>{};
   let stopStudentNotifications=()=>{};
   let notificationGeneration=0;
@@ -610,6 +611,10 @@ export async function bootApp(clientOverride = null) {
   }
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      const retentionOpen=['daily-review','retention-intelligence'].includes(currentState.view);
+      retentionAccessGeneration++;retentionAccess=null;retentionCleanup?.();retentionCleanup=null;
+      try{retentionJournal?.clear();}catch{} retentionJournal=null;retentionActor=null;
+      const entry=root.querySelector('[data-retention-entry]');if(entry){entry.hidden=true;entry.style.display='none';}
       closeSandbox();
       disposeAssessment();
       clearStudentNotifications();
@@ -619,7 +624,7 @@ export async function bootApp(clientOverride = null) {
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-      if (currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
+      if (retentionOpen || currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
         currentState = { view:'login' };
         root.replaceChildren();
         setTimeout(() => { void renderCurrentState(); },0);
@@ -741,13 +746,13 @@ export async function bootApp(clientOverride = null) {
       }).catch(() => {});
   };
 
-  let retentionAccess=null,retentionCleanup=null,retentionJournal=null,retentionActor=null;
   const refreshRetentionAccess=()=>{
-    const entry=root.querySelector('[data-retention-entry]'),actor=currentState.profile?.id;
+    const entry=root.querySelector('[data-retention-entry]'),actor=currentState.profile?.id,generation=++retentionAccessGeneration;
     retentionAccess=null;
     if(!entry||!actor)return;
-    void import('./reporting/genuine-retention.js').then(({loadGenuineRetentionAccess})=>loadGenuineRetentionAccess(client)).then(access=>{
-      if(!entry.isConnected||currentState.view!=='home'||currentState.profile?.id!==actor)return;
+    void Promise.resolve().then(()=>client.rpc('retention_genuine_access')).then(({data:access,error})=>{
+      if(error||typeof access?.student!=='boolean'||!Array.isArray(access.classes)||!access.classes.every(c=>typeof c.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id)&&typeof c.name==='string'))return;
+      if(generation!==retentionAccessGeneration||!entry.isConnected||currentState.view!=='home'||currentState.profile?.id!==actor)return;
       if(currentState.profile.role==='student'?access.student:staffProgress()&&access.classes.length){
         retentionAccess={actor,access};entry.hidden=false;entry.style.removeProperty('display');
       }
@@ -770,7 +775,7 @@ export async function bootApp(clientOverride = null) {
   globalThis.window?.addEventListener('focus',refreshPendingIfStale);
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
   const renderCurrentState = async () => {
-    retentionCleanup?.();retentionCleanup=null;retentionAccess=null;
+    retentionCleanup?.();retentionCleanup=null;retentionAccess=null;retentionAccessGeneration++;
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;

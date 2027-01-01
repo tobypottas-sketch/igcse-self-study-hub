@@ -26,11 +26,6 @@ export function adaptGenuineRetention(raw,classId){
  }
  return {d:{genuine:true,scope:'genuine-class',className:raw.className,endDay:raw.asOfDay,students,targets},rows};
 }
-export async function loadGenuineRetentionAccess(client){
- const {data,error}=await client.rpc('retention_genuine_access');
- if(error||typeof data?.student!=='boolean'||!Array.isArray(data.classes)||!data.classes.every(c=>uuid(c.id)&&typeof c.name==='string'))return {student:false,classes:[]};
- return data;
-}
 export function mountGenuineRetention(root,{client,classes,isCurrent=()=>true,onBack}){
  let generation=0;
  const selected=classes[0]?.id;

@@ -82,6 +82,8 @@ function fixture(role, active, reset, usageTest=false, benchmark=0, meritTest=fa
     },
     from(table){return query(table);},
     rpc(name, args){
+      // Denied pilot access probe is not a Student Progress reporting query.
+      if(name==='retention_genuine_access')return Promise.resolve({data:{student:false,classes:[]},error:null});
       if(name==='homework_catalogue')return Promise.resolve({data:[{unit_number:1,title:'Fixture unit',pathways:['paraphrasing','meaning']}],error:null});
       if(name==='homework_classes')return Promise.resolve({data:args?.p_class?[{id:args.p_class,students:roster.filter(row=>row.payload.class_id===args.p_class).map(row=>({id:row.payload.student_id,name:row.payload.display_name}))}]:classes.map(c=>({id:c.id,name:c.class_name})),error:null});
       if(name==='homework_mastered_students')return Promise.resolve({data:[],error:null});
