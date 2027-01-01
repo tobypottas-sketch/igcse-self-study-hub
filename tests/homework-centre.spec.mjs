@@ -6,7 +6,7 @@ const viewports = [1920, 1440, 1024, 768, 390];
 
 test.use({ actionTimeout: 5000 });
 
-async function open(page, { populated = false, staff = true, url = hub, realisticClasses = false, eligibilityExample = false } = {}) {
+async function open(page, { populated = false, staff = true, url = hub, realisticClasses = false, eligibilityExample = false, viewStateFixture = false } = {}) {
   await page.route(url + 'homework-test', route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14,10 +14,12 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
       <body><div id="mount"></div></body></html>`
   }));
   await page.goto(url + 'homework-test');
-  await page.evaluate(async ({ populated, staff, realisticClasses, eligibilityExample }) => {
+  await page.evaluate(async ({ populated, staff, realisticClasses, eligibilityExample, viewStateFixture }) => {
     const { openHomework } = await import(new URL('src/homework/centre.js', location.href).href);
     const student = { id: 's1', name: 'Example Student' };
-    const classes = realisticClasses
+    const classes = viewStateFixture && realisticClasses
+      ? [{id:'c1',name:'G9 ESL 2'},{id:'c2',name:'G10 ESL 5'}]
+      : realisticClasses
       ? ['G9 ESL 1','G9 ESL 2','G9 ESL 3','G9 ESL 4','G9 ESL 5','G9 ESL+EFL','G10 ESL 1','G10 ESL 2','G10 ESL 4','G10 ESL 5','G10 ESL 6','G10 ESL 7','G11 ESL 1','G11 ESL 2','G11 ESL 3','TEST CLASS'].map((name,i)=>({name,id:'c'+(i+1)}))
       : [{ id: 'c1', name: 'Example Class' }, { id: 'c2', name: 'Other Class' }];
     const due = new Date(Date.now() + 86400000 * 7).toISOString();
@@ -33,10 +35,12 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
       assignment.title = 'Unit 6 vocabulary practice (Wednesday 9th December)';
       assignment.summary = { assigned:15, originally_assigned:18, excluded:3, inactive:3, transferred:0, completed:7, completed_late:1, overdue:7 };
     }
-    const assignments = populated ? staff ? [assignment, other] : [assignment] : [];
+    const assignments = populated ? staff ? [assignment, ...(viewStateFixture ? [{...assignment,id:'a3',title:'Vocabulary review two'}, {...assignment,id:'a4',title:'Vocabulary review three'}] : []), other] : [assignment] : [];
+    let failAction=false, failRead=false;
     const mount = document.querySelector('#mount');
     window.homeworkCalls = [];
-    await openHomework({ mount, staff, onBack: () => { mount.textContent = 'Hub home opened'; }, client: {
+    const options = { mount, staff, onBack: () => { mount.textContent = 'Hub home opened'; } };
+    const client = {
       async rpc(name, args) {
         window.homeworkCalls.push({ name, args });
         switch (name) {
@@ -46,12 +50,17 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
           case 'homework_classes':
             return { data: args.p_class ? [{ students: [student, { id: 's2', name: 'Other Student' }] }] : classes };
           case 'homework_read':
-            return { data: args.p_assignment ? [assignment] : assignments };
+            if (viewStateFixture && !args.p_assignment && failRead) { failRead=false; return {error:{message:'Synthetic refresh failure'}}; }
+            return { data: args.p_assignment ? (viewStateFixture ? assignments.filter(a=>a.id===args.p_assignment) : [assignment]) : assignments };
           case 'homework_mastered_students':
             return {data:args.p_students.filter(id=>id==='s1').map(student_id=>({student_id,mastered_at:new Date(Date.now()-5*86400000).toISOString()}))};
           case 'homework_mastered_count':
             return { data:args.p_students ? args.p_students.length : 2 };
           case 'homework_publish':
+            if (viewStateFixture) {
+              const published={...assignment,id:'published',title:args.p_title,due_at:args.p_due,class_id:args.p_class,class_name:classes.find(c=>c.id===args.p_class)?.name,archived_at:null,cancelled_at:null};
+              assignments.push(published); return {data:published.id};
+            }
             Object.assign(assignment, { title: args.p_title, due_at: args.p_due });
             return { data: assignment.id };
           case 'homework_delete':
@@ -59,16 +68,28 @@ async function open(page, { populated = false, staff = true, url = hub, realisti
             assignments.splice(assignments.findIndex(a=>a.id===args.p_id),1);
             return {data:null};
           case 'homework_manage':
-            if (args.p_action === 'edit') assignment.title = args.p_title;
-            if (args.p_action === 'cancel') assignment.cancelled_at = due;
-            if (args.p_action === 'archive') assignment.archived_at = due;
+            if (viewStateFixture && failAction) { failAction=false; return {error:{message:'Synthetic assignment action failure'}}; }
+            const target=viewStateFixture ? assignments.find(a=>a.id===args.p_id) : assignment;
+            if (!target) throw new Error('Unknown synthetic assignment');
+            if (args.p_action === 'edit') target.title = args.p_title;
+            if (args.p_action === 'cancel') target.cancelled_at = due;
+            if (args.p_action === 'archive') target.archived_at = due;
             return { data: true };
           default:
             throw new Error('Unexpected RPC: ' + name);
         }
       }
-    } });
-  }, { populated, staff, realisticClasses, eligibilityExample });
+    };
+    await openHomework({...options,client});
+    if (viewStateFixture) window.homeworkFixture={
+      failNextAction:()=>{failAction=true;}, failNextRead:()=>{failRead=true;},
+      switchAccount:async()=>openHomework({...options,client:{async rpc(name,args){
+        if(name==='homework_classes'&&!args.p_class) return {data:[classes[0],{id:'c3',name:'Second teacher class'}]};
+        if(name==='homework_read') return {data:[{...assignment,id:'b1',title:'Second teacher assignment',archived_at:null,cancelled_at:null}]};
+        return client.rpc(name,args);
+      }}})
+    };
+  }, { populated, staff, realisticClasses, eligibilityExample, viewStateFixture });
 }
 
 async function verifyLayout(page) {
@@ -758,3 +779,129 @@ for (const width of [1440,768,390]) {
     expect(await page.evaluate(()=>window.homeworkCalls.filter(c=>c.args?.p_action==='archive').length)).toBe(0);
   });
 }
+
+async function expectHomeworkContext(page, {classId='c1', query='Vocabulary review', status='Upcoming', sort='title', view='current', titles}={}) {
+  await expect(page.locator('[data-hw-class]')).toHaveValue(classId);
+  await expect(page.locator('[data-hw-search]')).toHaveValue(query);
+  await expect(page.locator('[data-hw-filter]')).toHaveValue(status);
+  await expect(page.locator('[data-hw-sort]')).toHaveValue(sort);
+  await expect(page.locator('[data-hw-view="'+view+'"]')).toHaveAttribute('aria-pressed','true');
+  if (titles) await expect(page.locator('.hw-board article h3')).toHaveText(titles);
+}
+async function selectHomeworkContext(page) {
+  await page.locator('[data-hw-class]').selectOption('c1');
+  await page.locator('[data-hw-search]').fill('Vocabulary review');
+  await page.locator('[data-hw-filter]').selectOption('Upcoming');
+  await page.locator('[data-hw-sort]').selectOption('title');
+}
+async function askArchive(page,title) {
+  const card=page.locator('.hw-assignment-card').filter({has:page.getByRole('button',{name:'View details for '+title,exact:true})});
+  await card.getByRole('button',{name:'Actions for '+title,exact:true}).click();
+  await card.getByRole('button',{name:'Close & archive assignment'}).click();
+}
+async function archiveHomework(page,title) {
+  await askArchive(page,title);
+  await page.getByRole('button',{name:'Close & archive',exact:true}).click();
+  await expect(page.getByText('Assignment closed and archived. Final results are available in History.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'View details for '+title,exact:true})).toHaveCount(0);
+}
+async function refreshHomework(page) {
+  const before=await page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_read'&&!c.args?.p_assignment).length);
+  await page.getByRole('button',{name:'Refresh data'}).click();
+  await expect.poll(()=>page.evaluate(()=>window.homeworkCalls.filter(c=>c.name==='homework_read'&&!c.args?.p_assignment).length)).toBe(before+1);
+}
+test('view state: successive archives preserve class, search, status and sort including final empty class', async ({page},info)=>{
+  await page.setViewportSize({width:1440,height:900});
+  await open(page,{populated:true,viewStateFixture:true,realisticClasses:true});
+  await selectHomeworkContext(page);
+  const titles=['Vocabulary review','Vocabulary review three','Vocabulary review two'];
+  await expectHomeworkContext(page,{titles});
+  await page.evaluate(()=>{window.originalClassControl=document.querySelector('[data-hw-class]');});
+  await page.screenshot({path:info.outputPath('view-state-01-before.png'),fullPage:true});
+  for (const [i,title] of titles.entries()) {
+    await archiveHomework(page,title);
+    await expectHomeworkContext(page,{titles:titles.slice(i+1)});
+    expect(await page.evaluate(()=>window.originalClassControl===document.querySelector('[data-hw-class]'))).toBe(true);
+    await expect(page.locator('[data-hw-class] option[value="c1"]')).toHaveCount(1);
+    if(i===2) await expect(page.getByText('No matching assignments')).toBeVisible();
+    await page.screenshot({path:info.outputPath(['view-state-02-after-first.png','view-state-03-after-second.png','view-state-04-final-empty.png'][i]),fullPage:true});
+  }
+  await page.locator('[data-hw-class]').selectOption('');
+  await page.locator('[data-hw-search]').fill('');
+  await page.locator('[data-hw-filter]').selectOption('');
+  await expectHomeworkContext(page,{classId:'',query:'',status:'',titles:['Context practice']});
+  await archiveHomework(page,'Context practice');
+  await expectHomeworkContext(page,{classId:'',query:'',status:'',titles:[]});
+});
+test('view state: manual refresh, failed action, edit, cancel, History and detail return', async ({page})=>{
+  await open(page,{populated:true,viewStateFixture:true});
+  await selectHomeworkContext(page);
+  const titles=['Vocabulary review','Vocabulary review three','Vocabulary review two'];
+  await expectHomeworkContext(page,{titles});
+  await refreshHomework(page);
+  await expectHomeworkContext(page,{titles});
+  await page.evaluate(()=>window.homeworkFixture.failNextRead());
+  await refreshHomework(page);
+  await expect(page.locator('.hw-error').filter({hasText:'The homework request could not be completed'})).toBeVisible();
+  await expectHomeworkContext(page,{titles});
+  await page.evaluate(()=>window.homeworkFixture.failNextAction());
+  await askArchive(page,'Vocabulary review');
+  await page.getByRole('button',{name:'Close & archive',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('The homework request could not be completed');
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await expectHomeworkContext(page,{titles});
+  await page.getByRole('button',{name:'View details for Vocabulary review',exact:true}).click();
+  await page.getByRole('button',{name:'Assignment actions'}).click();
+  await page.getByRole('button',{name:'Edit assignment',exact:true}).click();
+  await page.getByLabel('Title').fill('Vocabulary review revised');
+  await page.getByRole('button',{name:'Save changes'}).click();
+  await expect(page.getByRole('heading',{name:'Vocabulary review revised',exact:true})).toBeVisible();
+  await page.locator('[data-hw-list]').click();
+  await expectHomeworkContext(page,{titles:['Vocabulary review revised',...titles.slice(1)]});
+  await page.getByRole('button',{name:'View details for Vocabulary review revised',exact:true}).click();
+  await page.getByRole('button',{name:'Assignment actions'}).click();
+  await page.getByText('Cancel assignment',{exact:true}).click();
+  await page.getByRole('button',{name:'Confirm cancellation'}).click();
+  await expect(page.locator('.hw-detail-heading .hw-status')).toHaveText('Cancelled');
+  await page.locator('[data-hw-list]').click();
+  await expectHomeworkContext(page,{titles:titles.slice(1)});
+  await page.getByRole('button',{name:'History',exact:true}).click();
+  await page.locator('[data-hw-filter]').selectOption('Cancelled');
+  await refreshHomework(page);
+  await expectHomeworkContext(page,{view:'history',status:'Cancelled',titles:['Vocabulary review revised']});
+  await page.getByRole('button',{name:'View details for Vocabulary review revised',exact:true}).click();
+  await page.locator('[data-hw-list]').click();
+  await expectHomeworkContext(page,{view:'history',status:'Cancelled',titles:['Vocabulary review revised']});
+});
+test('view state: publishing returns to previous context; a new teacher session starts with defaults', async ({page})=>{
+  await open(page,{populated:true,viewStateFixture:true});
+  await selectHomeworkContext(page);
+  await page.getByRole('button',{name:'Create homework'}).click();
+  await page.getByLabel('Title').fill('Vocabulary review published');
+  await page.locator('input[name="class"][value="c1"]').check();
+  await page.locator('select[name="unit"]').selectOption('2');
+  await page.getByLabel('Deadline (China time)').fill(new Date(Date.now()+7*86400000).toISOString().slice(0,10)+'T18:00');
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  await page.getByRole('region',{name:'Homework preview'}).getByRole('button',{name:'Publish homework'}).click();
+  await expect(page.getByRole('heading',{name:'Vocabulary review published',exact:true})).toBeVisible();
+  await page.locator('[data-hw-list]').click();
+  await expectHomeworkContext(page,{titles:['Vocabulary review','Vocabulary review published','Vocabulary review three','Vocabulary review two']});
+  await page.evaluate(()=>window.homeworkFixture.switchAccount());
+  await expectHomeworkContext(page,{classId:'',query:'',status:'',sort:'due',titles:['Second teacher assignment']});
+  await expect(page.locator('[data-hw-class] option[value="c2"]')).toHaveCount(0);
+  await expect(page.locator('[data-hw-class] option[value="c3"]')).toHaveCount(1);
+});
+test('view state: returning from details restores practical list scroll position',async({page})=>{
+  await page.setViewportSize({width:390,height:650});
+  await open(page,{populated:true,viewStateFixture:true});
+  await selectHomeworkContext(page);
+  const last=page.getByRole('button',{name:'View details for Vocabulary review two',exact:true});
+  await last.scrollIntoViewIfNeeded();
+  const before=await page.evaluate(()=>window.scrollY);
+  expect(before).toBeGreaterThan(0);
+  await last.click();
+  await expect(page.locator('.hw-detail-heading')).toBeVisible();
+  await page.locator('[data-hw-list]').click();
+  await expectHomeworkContext(page,{titles:['Vocabulary review','Vocabulary review three','Vocabulary review two']});
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThanOrEqual(before-10);
+});
