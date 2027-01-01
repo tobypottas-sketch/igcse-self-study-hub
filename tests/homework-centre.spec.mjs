@@ -842,12 +842,12 @@ test('view state: manual refresh, failed action, edit, cancel, History and detai
   await expectHomeworkContext(page,{titles});
   await page.evaluate(()=>window.homeworkFixture.failNextRead());
   await refreshHomework(page);
-  await expect(page.getByText('Synthetic refresh failure')).toBeVisible();
+  await expect(page.locator('.hw-error').filter({hasText:'The homework request could not be completed'})).toBeVisible();
   await expectHomeworkContext(page,{titles});
   await page.evaluate(()=>window.homeworkFixture.failNextAction());
   await askArchive(page,'Vocabulary review');
   await page.getByRole('button',{name:'Close & archive',exact:true}).click();
-  await expect(page.getByRole('dialog')).toContainText('Synthetic assignment action failure');
+  await expect(page.getByRole('dialog')).toContainText('The homework request could not be completed');
   await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
   await expectHomeworkContext(page,{titles});
   await page.getByRole('button',{name:'View details for Vocabulary review',exact:true}).click();
