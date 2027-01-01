@@ -416,7 +416,9 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
-  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
+  assert.equal(await dialog.getByRole('heading',{level:2}).innerText(),'Notifications');
+  assert.equal(await dialog.getByRole('heading',{level:3,name:'Merits awaiting award'}).count(),1);
+  assert.equal(await dialog.locator('.merit-dialog__summary').innerText(),'3 merits ready to award');
   const desktopBounds = await dialog.boundingBox();
   assert.ok(desktopBounds.width <= 460);
   await page.setViewportSize({width:768,height:600});

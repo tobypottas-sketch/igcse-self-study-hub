@@ -30,7 +30,7 @@ export function mountGenuineRetention(root,{client,classes,isCurrent=()=>true,on
  let generation=0;
  const selected=classes[0]?.id;
  function drawShell(classId,message){
-  root.innerHTML='<section class="sandbox-hub retention-report"><button type="button" class="ri-back" data-back>← Back to Hub</button><h1>Vocabulary retention</h1><label class="ri-control">Class <select aria-label="Class" data-class>'+classes.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===classId?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label><div data-report aria-live="polite">'+message+'</div></section>';
+  root.innerHTML='<section class="sandbox-hub retention-report ri-simplified"><header class="retention-header"><div><button type="button" class="ri-back" data-back>← Back to Hub</button><h1>Vocabulary retention</h1></div></header><label class="ri-control">Class <select aria-label="Class" data-class>'+classes.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===classId?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label><div data-report aria-live="polite">'+message+'</div></section>';
   root.querySelector('[data-back]').onclick=onBack;
   root.querySelector('[data-class]').onchange=e=>void load(e.target.value);
  }

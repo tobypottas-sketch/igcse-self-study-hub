@@ -259,7 +259,7 @@ export function renderHome(root, profile, apps, activityDashboard = null, { regi
 
       ${!staffWorkspace?`<div data-merit-banner>${renderMeritAlert(model)}</div>`:''}
       ${ASSESSMENT_CENTRE_ENABLED && profile.role === 'student' && !demo ? '<button type="button" class="home-homework-card" data-action="assessment-centre"><strong>My Assessments</strong><span data-assessment-notice>Supervised vocabulary assessments</span></button>' : ''}
-      ${profile.role === 'student' && !demo ? '<button type="button" class="home-homework-card" data-action="daily-review" data-retention-entry hidden style="display:none"><strong>Daily Review</strong><span>Recall previously studied vocabulary</span></button>' : ''}
+      ${profile.role === 'student' && !demo ? '<button type="button" class="home-homework-card" data-action="daily-review" data-retention-entry hidden style="display:none"><span class="home-homework-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a8 8 0 1 1 3 6m-3-6V5m0 6h6M12 7v5l3 2"/></svg></span><span class="home-homework-card__copy"><strong>Daily Review</strong><span class="home-homework-card__description">Recall previously studied vocabulary</span></span><span class="home-homework-card__right"><span class="home-homework-card__cta">Open review →</span></span></button>' : ''}
       ${profile.role === 'student' ? (demo ? '<button type="button" class="button" data-action="homework-centre">My Homework <span data-homework-count></span></button>' : studentHomeworkCard()) : ''}
       ${staffWorkspace&&!demo?'<section class="hw-marking-queue" data-pending-writing hidden aria-live="polite"></section>':''}
       ${staffTools}
