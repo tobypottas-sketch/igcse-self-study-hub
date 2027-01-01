@@ -1325,7 +1325,7 @@ function missionFields() {
 function persistVocabularyAttempt(current, rawAnswer, flags, localResult) {
   const contentSource = current.activityRecord ? 'unit_activity' : current.context ? 'context' : 'item';
   const pathwayFields = state.mixedReview && current.pathwayPlan ? { pathwayId:current.pathwayPlan.pathwayId, pathwayStage:current.pathwayPlan.learnerStage, servedPathwayStage:current.pathwayPlan.servedStage ?? current.pathwayPlan.learnerStage } : state.pathwayId ? { pathwayId:state.pathwayId, pathwayStage:current.pathwayPlan?.learnerStage ?? state.pathwayStage, servedPathwayStage:current.pathwayPlan?.servedStage ?? state.pathwayStage } : {};
-  const payload = { occurrenceId:current.target.occurrenceId, contextId:current.context?.contextId ?? null, activityContentId:current.activityRecord?.activityContentId ?? null, activityVariantId:current.question.activityVariantId ?? null, contentSource, primaryEvidenceTargetId:current.primaryEvidenceTargetId, questionType:current.question.type, rawAnswer, strands:current.question.strands, evidenceStrength:current.question.evidenceStrength, supportLevel:flags.declaredSupportLevel ?? flags.supportLevel, productive:current.question.productive, repeatedGuess:false, firstAttempt:flags.firstAttempt, retryUsed:flags.retryUsed, recoveredLater:flags.recoveredLater, review:flags.review, preview:false, ...pathwayFields, ...missionFields() };
+  const payload = { occurrenceId:current.target.occurrenceId, contextId:current.context?.contextId ?? null, activityContentId:current.activityRecord?.activityContentId ?? null, activityVariantId:current.question.activityVariantId ?? null, contentSource, primaryEvidenceTargetId:current.primaryEvidenceTargetId, questionType:current.question.type, rawAnswer, ...(current.matchSet && typeof current.matchFirstCheckRawAnswer === 'string' ? {matchFirstCheckRawAnswer:current.matchFirstCheckRawAnswer} : {}), strands:current.question.strands, evidenceStrength:current.question.evidenceStrength, supportLevel:flags.declaredSupportLevel ?? flags.supportLevel, productive:current.question.productive, repeatedGuess:false, firstAttempt:flags.firstAttempt, retryUsed:flags.retryUsed, recoveredLater:flags.recoveredLater, review:flags.review, preview:false, ...pathwayFields, ...missionFields() };
   const reserved=flags.firstAttempt?state.homeworkTargetRound?.attemptIds.get(current.target.occurrenceId):null;
   current.pendingAttemptId ??= reserved ?? crypto.randomUUID();
   payload.attemptId = current.pendingAttemptId;
@@ -1393,6 +1393,9 @@ function handleAnswer(form, providedAnswer = null) {
     const checked = checkMatchSet(current.matchSet, current.matchState);
     if (!checked.complete) { paintMatchSet(current, null, 'Pair every word with a definition, then check.'); return; }
     current.matchState = checked.state;
+    // Capture the primary answer on the first complete submitted check, before any early return.
+    // Other pairs and subsequent corrections are not new evidence.
+    current.matchFirstCheckRawAnswer ??= checked.rawAnswer;
     if (checked.primaryCorrect && !checked.allCorrect) { paintMatchSet(current); return; }
     providedAnswer = checked.rawAnswer;
   }

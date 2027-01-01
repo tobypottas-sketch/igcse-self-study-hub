@@ -1,3 +1,4 @@
+import { markCuratedAnswer } from '../_shared/vocabulary-engine.js';
 import { PATHWAY_IDS, PATHWAY_STAGE_IDS, isPathwayQuestionAllowed, pathwayStageIndex } from '../_shared/vocabulary-pathway-contract.js';
 
 const ID_RE = /^[a-z0-9_:-]{1,160}$/i;
@@ -116,7 +117,7 @@ export function validateVocabularyAttempt(value={}){
     throw new Error('Adaptive attempts cannot also belong to a standard mission.');
   if (challengeId && !optionalUuid(value.attemptId,'Attempt ID'))
     throw new Error('Adaptive attempts require a stable attempt ID.');
-  return{adaptiveChallengeId:challengeId,adaptiveQuestionId:questionId,attemptId:optionalUuid(value.attemptId,'Attempt ID'),occurrenceId:id(value.occurrenceId,'Occurrence ID'),contextId,activityContentId,activityVariantId,contentSource:inferredSource,primaryEvidenceTargetId:optionalId(value.primaryEvidenceTargetId,'Primary evidence target ID'),questionType:value.questionType,rawAnswer,strands:validateStrands(value.strands),evidenceStrength:value.evidenceStrength??null,supportLevel:value.supportLevel??null,productive:value.productive===true,repeatedGuess:value.repeatedGuess===true,firstAttempt:value.firstAttempt!==false,retryUsed:value.retryUsed===true,recoveredLater:value.recoveredLater===true,review:value.review===true,preview:value.preview===true,...pathway,...validateMission(value)};
+  return{adaptiveChallengeId:challengeId,adaptiveQuestionId:questionId,attemptId:optionalUuid(value.attemptId,'Attempt ID'),occurrenceId:id(value.occurrenceId,'Occurrence ID'),contextId,activityContentId,activityVariantId,contentSource:inferredSource,primaryEvidenceTargetId:optionalId(value.primaryEvidenceTargetId,'Primary evidence target ID'),questionType:value.questionType,rawAnswer,matchFirstCheckRawAnswer:value.questionType==='word_definition_match'&&typeof value.matchFirstCheckRawAnswer==='string'&&value.matchFirstCheckRawAnswer.trim()&&value.matchFirstCheckRawAnswer.length<=500?value.matchFirstCheckRawAnswer:null,strands:validateStrands(value.strands),evidenceStrength:value.evidenceStrength??null,supportLevel:value.supportLevel??null,productive:value.productive===true,repeatedGuess:value.repeatedGuess===true,firstAttempt:value.firstAttempt!==false,retryUsed:value.retryUsed===true,recoveredLater:value.recoveredLater===true,review:value.review===true,preview:value.preview===true,...pathway,...validateMission(value)};
 }
 
 export function assertUnitActivityQuestionMatchesContentType(contentType,questionType){const allowed=UNIT_ACTIVITY_QUESTION_TYPES[String(contentType??'')];if(!allowed?.has(String(questionType??'')))throw new Error('Vocabulary unit activity content type does not match question type.');return true;}
@@ -147,11 +148,18 @@ export function authoritativeSupportLevel(input={}){
   return'none';
 }
 
+// Same authoritative accepted-answer contract as the graded attempt. No raw response is added to metadata.
+export function markFirstMatchingCheck(input, reference){
+  if(input.questionType!=='word_definition_match'||typeof input.matchFirstCheckRawAnswer!=='string')return null;
+  return markCuratedAnswer({...reference,questionType:input.questionType,rawAnswer:input.matchFirstCheckRawAnswer}).correct;
+}
 export function buildStoredAttemptMetadata(value={}){
   const strand=STRANDS.has(value.strand)?value.strand:strandForQuestionType(value.questionType);
   const output={unit_number:Number(value.unitNumber),strand,question_type:value.questionType,attempt_number:value.firstAttempt===false?2:1,outcome:value.correct?'correct':'try_again',retry_used:value.retryUsed===true,recovery:value.recoveredLater===true,target_id:id(value.vocabularyId,'Vocabulary ID'),occurrence_id:id(value.occurrenceId,'Occurrence ID')};
   if(value.pathwayId&&value.pathwayStage&&value.servedPathwayStage){output.pathway_id=String(value.pathwayId);output.pathway_stage=String(value.pathwayStage);output.served_pathway_stage=String(value.servedPathwayStage);}
   if(value.missionId&&value.missionSize&&value.missionKind&&value.practiceFamily){output.mission_id=String(value.missionId);output.mission_size=Number(value.missionSize);output.mission_kind=String(value.missionKind);output.practice_family=String(value.practiceFamily);}
+  // Only the independently server-marked first submitted primary answer is stored, never the raw answer.
+  if(value.questionType==='word_definition_match'&&typeof value.matchFirstCheckCorrect==='boolean')output.match_first_check_correct=value.matchFirstCheckCorrect;
   if(MISCONCEPTIONS.has(value.misconceptionCategory))output.misconception=value.misconceptionCategory;
   if(EVIDENCE_STRENGTHS.has(value.evidenceStrength))output.evidence_strength=value.evidenceStrength;
   if(SUPPORT_LEVELS.has(value.supportLevel))output.support_level=value.supportLevel;

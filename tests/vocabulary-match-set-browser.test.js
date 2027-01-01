@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {markCuratedAnswer} from '../supabase/functions/_shared/vocabulary-engine.js';
+import {buildStoredAttemptMetadata, validateVocabularyAttempt, authoritativeSupportLevel, markFirstMatchingCheck} from '../supabase/functions/vocabulary-attempt-action/validation.js';
 import { fileURLToPath } from 'node:url';
 import { findChromium, loadPlaywright } from './helpers/pathway-geometry-harness.mjs';
 import { openMission } from './helpers/question-latency-harness.mjs';
@@ -47,15 +50,19 @@ window.__ms = {
 
 async function open(options = {}) {
   const api = await openMission({ root, pathway:'meaning', stage:'match', ...options });
+  try {
   await api.page.evaluate(HELPERS);
   await api.start();
   // The Match stage serves one of two activities; answer cards until the matching set appears.
+  let prior=0;
   for (let n = 0; n < 12; n += 1) {
     if (await api.page.$(SET)) break;
-    await api.answer(true); await api.clickNext(5000);
+    await api.answer(true); await api.clickNext(5000);prior++;
   }
   await api.page.waitForSelector(SET);
+  if(options.server?.missionEnabled&&prior)await api.page.waitForFunction(n=>window.__server.committed.size>=n,prior,{timeout:6000});
   return api;
+  } catch(error){await api.close().catch(()=>{});throw error;}
 }
 const evalIn = (api, fn, arg) => api.page.evaluate(fn, arg);
 const classes = (api, selector) => api.page.evaluate(sel => document.querySelector(sel)?.className ?? null, selector);
@@ -214,6 +221,7 @@ browserTest('a wrong set: correct pairs tick and stay locked, wrong pairs shake 
     const net = await api.net();
     assert.equal(net.length, 2, 'first attempt + supported retry, never one per pair');
     assert.equal(new Set(net.map(call => call.attemptId)).size, 2);
+    await api.page.waitForFunction(()=>window.__server.committed.size===2,null,{timeout:4000});
     const payloads = await api.page.evaluate(() => [...window.__server.committed.values()].map(b => ({ f:b.firstAttempt, r:b.retryUsed, t:b.questionType })));
     assert.deepEqual(payloads.map(p => [p.f, p.r]), [[true, false], [false, true]]);
   } finally { await api.close(); }
@@ -423,4 +431,77 @@ browserTest('drag a word onto its definition pairs them; drag shows a ghost and 
     const pairedWords = await evalIn(api, () => [...document.querySelectorAll('[data-match-word]')].filter(b => /pair|selected/i.test(b.className + b.getAttribute('aria-label'))).length);
     assert.ok(pairedWords >= 1);
   } finally { await api.close(); }
+});
+
+browserTest('homework matching evidence: actual first Check, secondary corrections, retries and recovery', async () => {
+  const results=[];
+  await mkdir('homework-marks-evidence',{recursive:true});
+  for(const kind of ['correct','wrong_then_correct','wrong_twice','secondary_retry']){
+    const api=await open({width:1440,height:900,server:{missionEnabled:true}});
+    try {
+      const before=await api.serverCommitted();
+      const pairs=await evalIn(api,()=>window.__ms.pairs()), primary=pairs.find(p=>p.primary), others=pairs.filter(p=>!p.primary);
+      const wrong=kind==='correct'?[]:kind==='secondary_retry'?[others[0].term,others[1].term]:[primary.term,others[0].term];
+      await evalIn(api,terms=>window.__ms.pairAll(terms),wrong);
+      if(kind==='correct')await api.page.screenshot({path:'homework-marks-evidence/05-student-matching-first-check.png',animations:'disabled'});
+      await click(api,'[data-match-check]');
+      if(kind!=='correct'){
+        await api.page.waitForSelector('.is-shake');
+        await evalIn(api,terms=>window.__ms.pairAll(terms),kind==='wrong_twice'?wrong:[]);
+        await click(api,'[data-match-check]');
+      }
+      await api.page.waitForSelector('[data-action="next-question"]');
+      await api.page.waitForFunction(n=>window.__server.committed.size===n,before+(kind==='wrong_then_correct'||kind==='wrong_twice'?2:1),{timeout:6000});
+      const payloads=await evalIn(api,n=>[...window.__server.committed.values()].slice(n),before);
+      assert.ok(payloads.every(p=>p.missionId==='00000000-0000-4000-8000-000000000555'&&p.missionSize===10));
+      const expected=kind==='correct'||kind==='secondary_retry';
+      assert.equal(payloads[0].matchFirstCheckRawAnswer===primary.definition,expected);
+      assert.equal(payloads.every(p=>p.matchFirstCheckRawAnswer===payloads[0].matchFirstCheckRawAnswer),true);
+      const events=payloads.map(p=>{
+        const checked=validateVocabularyAttempt(p);
+        // Independently expected first-check outcome above; actual authoritative server marker and metadata helper below.
+        const reference={item:{vocabularyId:'synthetic-vocab'},context:{acceptedAnswers:[primary.definition]}};
+        return buildStoredAttemptMetadata({unitNumber:13,strand:'meaning',questionType:checked.questionType,
+          firstAttempt:checked.firstAttempt,retryUsed:checked.retryUsed,recoveredLater:checked.recoveredLater,
+          correct:markCuratedAnswer({...reference,questionType:checked.questionType,rawAnswer:checked.rawAnswer}).correct,matchFirstCheckCorrect:markFirstMatchingCheck(checked,reference),
+          evidenceStrength:'medium',supportLevel:authoritativeSupportLevel(checked),vocabularyId:'synthetic-vocab',occurrenceId:'synthetic-occurrence',
+          pathwayId:'meaning',pathwayStage:'match',servedPathwayStage:'match'});
+      });
+      assert.equal(events[0].match_first_check_correct,expected);
+      let missionEvents=null;
+      if(kind==='wrong_twice'){
+        // Complete the actual ten planned activities and the queued recovery, using the rendered controls.
+        for(let step=0;step<15;step++){
+          const next=await api.clickNext(5000);
+          if(next.reason==='summary')break;
+          assert.equal(next.reason,'question');
+          if(await api.page.$(SET)){
+            await evalIn(api,()=>window.__ms.pairAll([]));await click(api,'[data-match-check]');
+          }else if(await api.page.$('[data-match-card]')){
+            await evalIn(api,()=>{
+              const accepted=window.__currentQuestion.markingReference?.acceptedAnswers??[];
+              const card=[...document.querySelectorAll('[data-match-card]')].find(b=>accepted.includes(b.dataset.matchCard));if(!card)throw Error('Missing curated correct match card');
+              card.click();document.querySelector('[data-match-submit]').click();
+            });
+          }else await api.answer(true);
+          await api.page.waitForSelector('[data-action="next-question"]');
+          const recovered=await evalIn(api,()=>[...window.__server.committed.values()].some(p=>p.recoveredLater));
+          if(recovered)break;
+        }
+        await api.page.waitForFunction(id=>[...window.__server.committed.values()].some(p=>p.occurrenceId===id&&p.recoveredLater),payloads[0].occurrenceId,{timeout:6000});
+        const captured=await evalIn(api,()=>[...window.__server.committed.values()].map(p=>({payload:p,...window.__server.attemptResults.get(p.attemptId)})));
+        const recovered=captured.find(x=>x.payload.occurrenceId===payloads[0].occurrenceId&&x.payload.recoveredLater);
+        assert.equal(recovered.correct,true);
+        missionEvents=captured.map(({payload:p,correct,firstMatchCorrect})=>buildStoredAttemptMetadata({unitNumber:13,strand:'meaning',questionType:p.questionType,firstAttempt:p.firstAttempt,retryUsed:p.retryUsed,recoveredLater:p.recoveredLater,correct,
+          matchFirstCheckCorrect:typeof firstMatchCorrect==='boolean'?firstMatchCorrect:null,evidenceStrength:'medium',supportLevel:authoritativeSupportLevel(p),vocabularyId:'synthetic-vocab',occurrenceId:p.occurrenceId,pathwayId:'meaning',pathwayStage:'match',servedPathwayStage:p.servedPathwayStage??'match'}));
+        const independent=missionEvents.filter(e=>e.attempt_number===1&&!e.recovery&&!e.retry_used);
+        assert.equal(independent.length,10,'ten planned first responses, recovery excluded');
+        assert.equal(new Set(independent.map(e=>e.occurrence_id)).size,10);
+        assert.equal(independent.filter(e=>e.outcome==='correct'&&e.support_level==='none').length,9,'nine correct independent responses despite recovery');
+      }
+      results.push({kind,events,missionEvents,expected:expected?1:0});
+    }finally{await api.close();}
+  }
+  await mkdir('homework-marks-evidence',{recursive:true});
+  await writeFile('homework-marks-evidence/matching-first-checks.json',JSON.stringify(results,null,2));
 });

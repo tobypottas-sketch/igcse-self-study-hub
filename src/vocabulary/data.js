@@ -175,6 +175,7 @@ export async function submitVocabularyAttempt(client, input = {}, { accessToken 
     primaryEvidenceTargetId:input.primaryEvidenceTargetId ?? null,
     questionType:input.questionType,
     rawAnswer:input.rawAnswer,
+    ...(input.questionType === 'word_definition_match' && typeof input.matchFirstCheckRawAnswer === 'string' ? {matchFirstCheckRawAnswer:input.matchFirstCheckRawAnswer} : {}),
     strands:Array.isArray(input.strands) ? input.strands : undefined,
     evidenceStrength:input.evidenceStrength ?? null,
     supportLevel:input.supportLevel ?? null,

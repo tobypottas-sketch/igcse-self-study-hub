@@ -1,0 +1,65 @@
+name: Homework practice marks verification
+on:
+  pull_request:
+    paths:
+      - 'src/homework/**'
+      - 'src/vocabulary/**'
+      - 'supabase/functions/vocabulary-attempt-action/**'
+      - 'tests/vocabulary-match-set-browser.test.js'
+      - 'tests/helpers/question-latency-harness.mjs'
+      - 'homework.css'
+      - 'supabase/migrations/*_homework_practice_marks.sql'
+      - 'tests/homework-practice-marks*'
+      - 'tests/fixtures/homework-practice-marks-schema.sql'
+      - '.github/workflows/homework-practice-marks.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-marks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false @electric-sql/pglite@0.6.0 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node --test tests/homework-practice-marks.test.mjs tests/homework-practice-marks-activity-types.test.mjs
+      - name: Actual student matching interface (Chromium required)
+        run: |
+          set -o pipefail
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/vocabulary-match-set-browser.test.js | tee /tmp/homework-matching-browser.log
+          grep -Fx '# skipped 0' /tmp/homework-matching-browser.log
+          test -s homework-marks-evidence/matching-first-checks.json
+      - name: Practice marks against synthetic PostgreSQL
+        run: |
+          export HOMEWORK_MARKS_SQL="$(find "$PWD/supabase/migrations" -name '*_homework_practice_marks.sql' -print -quit)"
+          HOMEWORK_MATCHING_BROWSER=1 node tests/homework-practice-marks.db.mjs
+      - name: Serve candidate and baseline
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/homework-baseline"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/homework-baseline"
+          python3 -m http.server 4173 --directory .. >"$RUNNER_TEMP/homework-candidate.log" 2>&1 &
+          python3 -m http.server 4174 --directory "$RUNNER_TEMP/homework-baseline" >"$RUNNER_TEMP/homework-baseline.log" 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/igcse-self-study-hub/homework.css >/dev/null && curl -fsS http://127.0.0.1:4174/homework.css >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: node tests/homework-practice-marks.browser.mjs
+      - run: npx playwright test tests/homework-centre.spec.mjs --reporter=line --browser=chromium --output=test-results/homework-marks-regression
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: homework-practice-marks-evidence
+          path: |
+            homework-marks-evidence/
+            supabase/migrations/*_homework_practice_marks.sql
+          if-no-files-found: warn
