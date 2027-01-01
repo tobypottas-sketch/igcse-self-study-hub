@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {practiceResult,practiceSummary,combinedPractice,practiceCSV} from '../src/homework/practice-marks.js';
+import {markCuratedAnswer} from '../supabase/functions/_shared/vocabulary-engine.js';
+import {buildStoredAttemptMetadata} from '../supabase/functions/vocabulary-attempt-action/validation.js';
 const db=new PGlite();
 const fixture=await readFile(new URL('./fixtures/homework-practice-marks-schema.sql',import.meta.url),'utf8');
 const migration=await readFile(process.env.HOMEWORK_MARKS_SQL??new URL('../supabase/migrations/20270101021003_homework_practice_marks.sql',import.meta.url),'utf8');
@@ -31,7 +33,7 @@ try {
  const A=uid(100),B=uid(101),C=uid(102),D=uid(103);
  await assignment(A,4,'meaning',3);await assignment(B,5,'context',1);await assignment(C,6,'paraphrasing',2);await assignment(D,7,'paraphrasing',4);
  const plans=new Set();
- async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false,historical=false,firstCheck=null,matchingEvents=null}={}){
+ async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false,historical=false,firstCheck=null,matchingEvents=null,matrixTypes=null}={}){
   const id=newId(),start=date(day,1),complete=date(day,4),targets=Array.from({length:10},(_,i)=>'u'+unit+'_'+(10*set+i));
   if(!revision&&!plans.has(unit+'-'+path+'-'+set)){
    plans.add(unit+'-'+path+'-'+set);
@@ -44,6 +46,14 @@ try {
   for(let i=0;i<(missing?9:10);i++){
    const meta={mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path,attempt_number:1,recovery:false,retry_used:false,support_level:assisted&&i===0?'light':'none',outcome:i<correct?'correct':'try_again',question_type:i===0?'word_definition_match':'type_missing_word'};
    if(i===0&&!historical)meta.match_first_check_correct=firstCheck??i<correct;
+   if(matrixTypes){
+    const type=matrixTypes[i],wantCorrect=i%3!==1,supported=i%3===2;
+    const reverse=['spot_meaning_change','identify_inaccurate_paraphrase'].includes(type);
+    const raw=wantCorrect?(reverse?'wrong meaning':'colour'):(reverse?'colour':'not accepted');
+    const result=markCuratedAnswer({item:{vocabularyId:'synthetic'},sense:{masteryContexts:[{contextId:'ctx',meaning:'colour'}],wrongParaphrases:['wrong meaning']},context:{contextId:'ctx',acceptedAnswers:['colour','color'],distractors:[{text:'wrong meaning',misconceptionCategory:'meaning_confusion'}]},questionType:type,rawAnswer:raw});
+    assert.equal(result.correct,wantCorrect);
+    Object.assign(meta,buildStoredAttemptMetadata({questionType:type,unitNumber:unit,strand:'meaning',correct:result.correct,firstAttempt:true,retryUsed:false,recoveredLater:false,supportLevel:supported?'light':'none',vocabularyId:'synthetic',occurrenceId:targets[i],pathwayId:path,pathwayStage:'match',servedPathwayStage:supported?'recognise':'match',matchFirstCheckCorrect:type==='word_definition_match'?result.correct:null}));
+   }
    if(i===0&&matchingEvents){const first=matchingEvents[0];Object.assign(meta,first,{mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path});if(assisted)meta.support_level='light';if(historical)delete meta.match_first_check_correct;}
    const row=(meta,score,when)=>'('+[quote(newId()),quote(newId()),quote(student),quote(classId),quote('vocabulary_paraphrase'),quote('question_attempt'),quote(when),escJSON(meta),score,1].join(',')+')';
    events.push(row(meta,meta.outcome==='correct'?1:0,date(day,2)));
@@ -100,6 +110,19 @@ try {
  await mkdir('homework-marks-evidence',{recursive:true});await writeFile('homework-marks-evidence/matching-sql-results.json',JSON.stringify(data,null,2));
  await db.exec('reset role');await mission(students[0],13,'meaning',2,17,0);await db.exec("update homework_assignments set due_at='2026-12-25',title='Edited title',archived_at='2026-12-24' where id='"+M+"';");
  await actor(teacher);[data]=await rpc([M]);assertStatus(data,students[0],'final',10);
+ // Representative authoritative-answer matrix across all 52 accepted activity types.
+ await db.exec('reset role');
+ const types=["meaning_match","paraphrase_match","context_inference","question_text_bridge","context_gap_fill","replace_phrase","produce_paraphrase","use_target","identify_inaccurate_paraphrase","mini_mixed_check","which_situation_fits","meaning_in_context","correct_usage","collocation_builder","word_family_switch","find_evidence","phrase_match","build_paraphrase","complete_paraphrase","rewrite_phrase","same_idea","spot_meaning_change","build_same_idea","rewrite_idea","improve_vocabulary","explain_another_way","definition_to_word","word_definition_match","drag_word_definition","drag_definition_word","gap_fill_bank","drag_word_sentence","type_missing_word","spell_word","choose_word_sentence","word_family_choice","type_word_from_definition","context_sentence_match","word_family_match","precision_choice","precision_match","spelling_choice","spelling_cue_match","spelling_rebuild","spell_in_context","gloss_in_context_type","type_in_passage","word_family_identify","family_multi_form","precision_type_cued","upgrade_passage","spot_the_error"];
+ const expectedMatrix=[];
+ for(let j=0;j<Math.ceil(types.length/10);j++){
+  const id=uid(300+j),batch=types.slice(j*10,j*10+10);while(batch.length<10)batch.push('type_missing_word');
+  await assignment(id,20+j,'meaning',1,{roster:[students[0]]});
+  await mission(students[0],20+j,'meaning',1,16,10,{matrixTypes:batch});
+  expectedMatrix.push({id,mark:batch.filter((_,i)=>i%3===0).length});
+ }
+ await actor(teacher);
+ for(const {id,mark} of expectedMatrix){const [matrix]=await rpc([id]);assertStatus(matrix,students[0],'final',mark);const row=matrix.students.find(s=>s.student_id===students[0]),result=practiceResult(row,1);assert.equal(result.final,mark);assert.equal(result.accuracy,mark*10);assert.match(practiceCSV('Matrix',[{student:row,result,eligible:true}]),new RegExp(',"1","1","'+mark+'","10","'+mark*10+'"'));}
+ console.log('PASS: 52 activity types, 60 planned first responses, independent expected raw marks, SQL, presentation and CSV agree exactly');
  // A completion-credit adaptive route can represent more than ten planned activities, so it cannot be a /10 mark.
  await db.exec('reset role');const adaptive=uid(203);await assignment(adaptive,9,'meaning',1,{roster:[students[0]]});await insert('vocabulary_adaptive_completions','challenge_id,student_id,unit_number,pathway_id,classification,verified_at',[values(newId(),students[0],9,'meaning','verified_accelerated',date(17))]);await actor(teacher);
  [data]=await rpc([adaptive]);assertStatus(data,students[0],'insufficient',null);

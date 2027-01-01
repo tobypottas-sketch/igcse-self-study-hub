@@ -27,7 +27,14 @@ jobs:
       - run: npm install --no-save --package-lock=false @electric-sql/pglite@0.6.0 playwright@1.56.1
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/homework-practice-marks.test.mjs tests/homework-practice-marks-activity-types.test.mjs
-      - run: node --test tests/vocabulary-match-set-browser.test.js
+      - name: Actual student matching interface (Chromium required)
+        run: |
+          set -o pipefail
+          export CHROMIUM_PATH="$(node --input-type=module -e 'import { chromium } from "playwright"; console.log(chromium.executablePath())')"
+          test -x "$CHROMIUM_PATH"
+          node --test tests/vocabulary-match-set-browser.test.js | tee /tmp/homework-matching-browser.log
+          grep -Fx '# skipped 0' /tmp/homework-matching-browser.log
+          test -s homework-marks-evidence/matching-first-checks.json
       - name: Practice marks against synthetic PostgreSQL
         run: |
           export HOMEWORK_MARKS_SQL="$(find "$PWD/supabase/migrations" -name '*_homework_practice_marks.sql' -print -quit)"

@@ -67,7 +67,7 @@ eligible as materialized (
 ), marks as (
  select s.student_id,s.evidence_id,s.evidence_kind,s.completed_at,
  case when not s.unambiguous then null
- when s.evidence_kind='mission' and s.mission_size=10 and ev.n=10 and ev.distinct_targets=10 and ev.valid=10
+ when s.evidence_kind='mission' and (s.set_number is not null or s.revision_assignment=p_assignment) and s.mission_size=10 and ev.n=10 and ev.distinct_targets=10 and ev.valid=10
   and (s.revision_assignment is null or ev.targets=(select array_agg(t order by t) from unnest(s.revision_targets) t))
   and (s.set_number is null or ev.targets=(select array_agg(sm.occurrence_id order by sm.occurrence_id) from public.vocabulary_set_members sm where sm.unit_number=s.unit_number and sm.pathway_id=s.pathway_id and sm.set_number=s.set_number))
  then ev.earned
