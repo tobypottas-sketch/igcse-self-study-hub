@@ -79,8 +79,10 @@ eligible as materialized (
   array_agg(e.metadata->>'occurrence_id' order by e.metadata->>'occurrence_id') targets,
   count(*) filter(where e.attempt_id is not null and e.class_id=s.class_id and e.metadata->>'unit_number'=s.unit_number::text and e.metadata->>'pathway_id'=s.pathway_id
    and e.metadata->>'occurrence_id' is not null and e.metadata->>'retry_used'='false' and e.metadata->>'support_level' in ('none','light','major')
+   and e.metadata->>'question_type' in ('meaning_match','paraphrase_match','context_inference','question_text_bridge','context_gap_fill','replace_phrase','produce_paraphrase','use_target','identify_inaccurate_paraphrase','mini_mixed_check','which_situation_fits','meaning_in_context','correct_usage','collocation_builder','word_family_switch','find_evidence','phrase_match','build_paraphrase','complete_paraphrase','rewrite_phrase','same_idea','spot_meaning_change','build_same_idea','rewrite_idea','improve_vocabulary','explain_another_way','definition_to_word','word_definition_match','drag_word_definition','drag_definition_word','gap_fill_bank','drag_word_sentence','type_missing_word','spell_word','choose_word_sentence','word_family_choice','type_word_from_definition','context_sentence_match','word_family_match','precision_choice','precision_match','spelling_choice','spelling_cue_match','spelling_rebuild','spell_in_context','gloss_in_context_type','type_in_passage','word_family_identify','family_multi_form','precision_type_cued','upgrade_passage','spot_the_error')
+   and (e.metadata->>'question_type'<>'word_definition_match' or e.score=0 or jsonb_typeof(e.metadata->'match_first_check_correct')='boolean')
    and e.max_score=1 and ((e.score=1 and e.metadata->>'outcome'='correct') or (e.score=0 and e.metadata->>'outcome'='try_again'))) valid,
-  count(*) filter(where e.score=1 and e.metadata->>'support_level'='none') earned
+  count(*) filter(where e.score=1 and e.metadata->>'support_level'='none' and (e.metadata->>'question_type'<>'word_definition_match' or e.metadata->'match_first_check_correct'='true'::jsonb)) earned
   from public.activity_events e where s.evidence_kind='mission' and s.unambiguous and e.user_id=s.student_id and e.app_key='vocabulary_paraphrase'
    and e.event_type='question_attempt' and e.occurred_at between s.started_at and s.completed_at
    and e.metadata->>'mission_id'=s.evidence_id::text and e.metadata->>'attempt_number'='1' and e.metadata->>'recovery'='false'
@@ -90,9 +92,11 @@ eligible as materialized (
     and e.metadata->>'unit_number'=s.unit_number::text and e.metadata->>'pathway_id'=s.pathway_id
     and e.metadata->>'attempt_number'='1' and e.metadata->>'recovery'='false' and e.metadata->>'retry_used'='false'
     and e.metadata->>'support_level' in ('none','light','major') and e.metadata->>'mission_id' is null
-    and e.metadata->>'adaptive_challenge_id' is null and e.max_score=1 and
+    and e.metadata->>'adaptive_challenge_id' is null and e.metadata->>'question_type' in ('meaning_match','paraphrase_match','context_inference','question_text_bridge','context_gap_fill','replace_phrase','produce_paraphrase','use_target','identify_inaccurate_paraphrase','mini_mixed_check','which_situation_fits','meaning_in_context','correct_usage','collocation_builder','word_family_switch','find_evidence','phrase_match','build_paraphrase','complete_paraphrase','rewrite_phrase','same_idea','spot_meaning_change','build_same_idea','rewrite_idea','improve_vocabulary','explain_another_way','definition_to_word','word_definition_match','drag_word_definition','drag_definition_word','gap_fill_bank','drag_word_sentence','type_missing_word','spell_word','choose_word_sentence','word_family_choice','type_word_from_definition','context_sentence_match','word_family_match','precision_choice','precision_match','spelling_choice','spelling_cue_match','spelling_rebuild','spell_in_context','gloss_in_context_type','type_in_passage','word_family_identify','family_multi_form','precision_type_cued','upgrade_passage','spot_the_error')
+   and (e.metadata->>'question_type'<>'word_definition_match' or e.score=0 or jsonb_typeof(e.metadata->'match_first_check_correct')='boolean')
+    and e.max_score=1 and
     ((e.score=1 and e.metadata->>'outcome'='correct') or (e.score=0 and e.metadata->>'outcome'='try_again'))) valid,
-   count(*) filter(where e.score=1 and e.metadata->>'support_level'='none') earned
+   count(*) filter(where e.score=1 and e.metadata->>'support_level'='none' and (e.metadata->>'question_type'<>'word_definition_match' or e.metadata->'match_first_check_correct'='true'::jsonb)) earned
   from private.homework_target_questions q left join public.activity_events e on e.attempt_id=q.attempt_id and e.user_id=s.student_id
    and e.app_key='vocabulary_paraphrase' and e.event_type='question_attempt' and e.occurred_at between s.started_at and s.completed_at
   where s.evidence_kind='targeted' and q.round_id=s.evidence_id
@@ -102,9 +106,25 @@ select * from marks
 $$;
 revoke all on function private.homework_mark_evidence(uuid) from public,anon,authenticated;
 
+-- Immutable final reporting snapshots: private, never accessible to students or teachers directly.
+-- Public assignment editing only permits title/instructions/deadline extensions; original target/unit/pathway are immutable.
+create table if not exists private.homework_practice_mark_finals (
+ assignment_id uuid not null,
+ student_id uuid not null,
+ maximum integer not null check(maximum>0 and maximum%10=0),
+ earned integer not null check(earned>=0 and earned<=maximum),
+ evidence_ids jsonb not null,
+ recorded_at timestamptz not null default clock_timestamp(),
+ recorded_by uuid not null,
+ scoring_version text not null default 'independent-first-response-v1',
+ primary key(assignment_id,student_id)
+);
+alter table private.homework_practice_mark_finals enable row level security;
+revoke all on private.homework_practice_mark_finals from public,anon,authenticated;
+
 -- Staff-only reporting. The existing homework_read snapshot is authoritative for completion and recipient eligibility.
 create or replace function public.homework_practice_marks(p_assignments uuid[])
-returns jsonb language plpgsql stable security definer set search_path='' as $$
+returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare result jsonb;
 begin
  if auth.uid() is null or not exists(select 1 from public.profiles p where p.id=auth.uid() and p.active and not p.must_change_password and p.role in ('teacher','admin')) then
@@ -139,6 +159,23 @@ begin
  )
  select coalesce(jsonb_agg((d.a-'students')||jsonb_build_object('students',coalesce(o.students,'[]'::jsonb)) order by d.a->>'id'),'[]'::jsonb)
  into result from details d left join output o on o.id=d.a->>'id';
+ -- First verified final wins. Additional practice, new assignments or changed evidence cannot silently replace it.
+ insert into private.homework_practice_mark_finals(assignment_id,student_id,maximum,earned,evidence_ids,recorded_by)
+ select (a->>'id')::uuid,(s->>'student_id')::uuid,(a->>'mission_target')::int*10,(s->>'earned')::int,s->'evidence_ids',auth.uid()
+ from jsonb_array_elements(result) a cross join lateral jsonb_array_elements(a->'students') s
+ where s->>'evidence_status'='final' and s->>'earned' is not null
+ on conflict(assignment_id,student_id) do nothing;
+ -- Do not change completion or current eligibility. Return the immutable grade only for a compatible completion snapshot.
+ select coalesce(jsonb_agg(a||jsonb_build_object('students',coalesce((
+  select jsonb_agg(case when f.assignment_id is null then s
+   when f.maximum=(a->>'mission_target')::int*10 and (s->>'mission_count')::int=f.maximum/10
+    and s->>'status' in ('completed','completed_late')
+   then s||jsonb_build_object('selected_count',f.maximum/10,'verified_count',f.maximum/10,'earned',f.earned,'evidence_ids',f.evidence_ids,'evidence_status','final')
+   else s||jsonb_build_object('earned',null,'evidence_status','insufficient') end order by s->>'display_name',s->>'student_id')
+  from jsonb_array_elements(a->'students') s left join private.homework_practice_mark_finals f
+   on f.assignment_id=(a->>'id')::uuid and f.student_id=(s->>'student_id')::uuid
+ ),'[]'::jsonb)) order by a->>'id'),'[]'::jsonb) into result
+ from jsonb_array_elements(result) a;
  return result;
 end
 $$;

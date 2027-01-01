@@ -51,12 +51,36 @@ try{
  await page.locator('[data-hw-combine-run]').click();
  await page.locator('[data-hw-combined-export]').waitFor();
  const combined=page.locator('[data-hw-combined]');
- assert.match(await combined.innerText(),/Combined practice marks \/40/);
+ assert.match(await combined.innerText(),/Combined formative practice marks \/40/);
  assert.match(await combined.innerText(),/34\/40/);
  await combined.scrollIntoViewIfNeeded();
  await screenshot('03-combined-weekend-marks');
  const d2=page.waitForEvent('download');await page.locator('[data-hw-combined-export]').click();const csv2=await readFile(await (await d2).path(),'utf8');assert.match(csv2,/"4","4","34","40","85"/);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.deepEqual(errors,[]);
+ // Exercise the actual teacher detail + download against the SQL output derived from actual student matching checks.
+ const matching=JSON.parse(await readFile(out+'/matching-sql-results.json','utf8'));
+ await page.reload();
+ await page.evaluate(async A=>{
+   const {openHomework}=await import(new URL('src/homework/centre.js',location.href).href);
+   await openHomework({mount:document.querySelector('#mount'),staff:true,focusAssignmentId:A.id,onBack(){},client:{async rpc(name,args={}){
+     if(name==='homework_catalogue')return {data:[{unit_number:A.unit_number,title:'Synthetic matching',pathways:['meaning']}]};
+     if(name==='homework_classes')return {data:[{id:A.class_id,name:'Synthetic Class'}]};
+     if(name==='homework_read'||name==='homework_practice_marks')return {data:[A]};
+     if(name==='homework_intervention_read')return {data:null};
+     return {data:false};
+   }}});
+ },matching);
+ await page.locator('[data-hw-export-marks]').waitFor();
+ const matchingTable=page.locator('.hw-detail-table');
+ for(const [name,mark] of [['Synthetic Learner 1','10/10'],['Synthetic Learner 2','9/10'],['Synthetic Learner 3','9/10'],['Synthetic Learner 4','9/10'],['Synthetic Learner 5','Insufficient evidence']]){
+   assert.match(await matchingTable.locator('tbody tr').filter({hasText:name}).innerText(),new RegExp(mark));
+ }
+ await matchingTable.scrollIntoViewIfNeeded();await screenshot('04-matching-first-check-marks');
+ const d3=page.waitForEvent('download');await page.locator('[data-hw-export-marks]').click();const matchingCSV=await readFile(await (await d3).path(),'utf8');
+ for(const [name,mark] of [['Synthetic Learner 1','10'],['Synthetic Learner 2','9'],['Synthetic Learner 3','9'],['Synthetic Learner 4','9'],['Synthetic Learner 5','']]){
+   const line=matchingCSV.split('\r\n').find(l=>l.includes(name));assert.ok(line);assert.match(line,new RegExp(',"1","1",'+(mark?'"'+mark+'"':'')+',"10",'));
+ }
+ console.log('PASS matching browser first-check evidence → PostgreSQL → teacher table and CSV');
  console.log('PASS 1440×900 teacher detail, sort, individual CSV, explicit pair /40, combined CSV, no overflow');
 }finally{await browser.close();}

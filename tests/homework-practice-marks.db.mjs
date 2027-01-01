@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
+import {practiceResult,practiceSummary,combinedPractice,practiceCSV} from '../src/homework/practice-marks.js';
 const db=new PGlite();
 const fixture=await readFile(new URL('./fixtures/homework-practice-marks-schema.sql',import.meta.url),'utf8');
-const migration=await readFile(process.env.HOMEWORK_MARKS_SQL??new URL('../supabase/proposals/homework_practice_marks.sql',import.meta.url),'utf8');
+const migration=await readFile(process.env.HOMEWORK_MARKS_SQL??new URL('../supabase/migrations/20270101021003_homework_practice_marks.sql',import.meta.url),'utf8');
 const uid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const teacher=uid(1),other=uid(2),admin=uid(3),classId=uid(4),otherClass=uid(5);
 let counter=1000;
@@ -30,7 +31,7 @@ try {
  const A=uid(100),B=uid(101),C=uid(102),D=uid(103);
  await assignment(A,4,'meaning',3);await assignment(B,5,'context',1);await assignment(C,6,'paraphrasing',2);await assignment(D,7,'paraphrasing',4);
  const plans=new Set();
- async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false}={}){
+ async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false,historical=false,firstCheck=null,matchingEvents=null}={}){
   const id=newId(),start=date(day,1),complete=date(day,4),targets=Array.from({length:10},(_,i)=>'u'+unit+'_'+(10*set+i));
   if(!revision&&!plans.has(unit+'-'+path+'-'+set)){
    plans.add(unit+'-'+path+'-'+set);
@@ -42,8 +43,11 @@ try {
   const events=[];
   for(let i=0;i<(missing?9:10);i++){
    const meta={mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path,attempt_number:1,recovery:false,retry_used:false,support_level:assisted&&i===0?'light':'none',outcome:i<correct?'correct':'try_again',question_type:i===0?'word_definition_match':'type_missing_word'};
+   if(i===0&&!historical)meta.match_first_check_correct=firstCheck??i<correct;
+   if(i===0&&matchingEvents){const first=matchingEvents[0];Object.assign(meta,first,{mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path});if(assisted)meta.support_level='light';if(historical)delete meta.match_first_check_correct;}
    const row=(meta,score,when)=>'('+[quote(newId()),quote(newId()),quote(student),quote(classId),quote('vocabulary_paraphrase'),quote('question_attempt'),quote(when),escJSON(meta),score,1].join(',')+')';
-   events.push(row(meta,i<correct?1:0,date(day,2)));
+   events.push(row(meta,meta.outcome==='correct'?1:0,date(day,2)));
+   if(i===0&&matchingEvents)for(const subsequent of matchingEvents.slice(1))events.push(row({...meta,...subsequent,mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path},subsequent.outcome==='correct'?1:0,date(day,3)));
    if(retry&&i>=correct)events.push(row({...meta,attempt_number:2,retry_used:true,support_level:'light',outcome:'correct'},1,date(day,3)),row({...meta,recovery:true,outcome:'correct'},1,date(day,3)));
    if(duplicate&&i===0)events.push(row(meta,i<correct?1:0,date(day,3)));
   }
@@ -74,10 +78,28 @@ try {
  [data]=await rpc([C]);assertStatus(data,students[0],'final',20);
  [data]=await rpc([D]);assertStatus(data,students[0],'final',40);
  [data]=await rpc([newer]);assertStatus(data,students[0],'final',20);
- assert.equal((await rpc([A,B])).length,2);
+ const pair=await rpc([A,B]);assert.equal(pair.length,2);
+ const a=pair.find(x=>x.id===A),individual=a.students.filter(s=>s.current_eligible!==false).map(s=>practiceResult(s,a.mission_target));
+ const summary=practiceSummary(individual,30);assert.equal(summary.verified,2);assert.equal(summary.average,13);assert.equal(summary.percentage,43);
+ const combined=combinedPractice(pair), c=combined.find(r=>r.student.student_id===students[0]);assert.equal(c.result.final,34);assert.equal(c.result.maximum,40);assert.equal(c.result.accuracy,85);
+ assert.match(practiceCSV('Weekend',combined),/"4","4","34","40","85"/);
+ assert.equal(combined.find(r=>r.student.student_id===students[1]).result.final,null);
  await assert.rejects(rpc([A,A]),/Select one or two/);
  await db.exec('reset role');await assignment(competing,8,'meaning',2,{start:date(15),roster:[students[0]]});await actor(teacher);
- [data]=await rpc([newer]);assertStatus(data,students[0],'insufficient',null);
+ [data]=await rpc([newer]);assertStatus(data,students[0],'final',20);[data]=await rpc([competing]);assertStatus(data,students[0],'insufficient',null);
+ // Matching first-check evidence: a later correct primary cannot change a known wrong first check.
+ await db.exec('reset role');const M=uid(204);await assignment(M,13,'meaning',1);
+ const capture=process.env.HOMEWORK_MATCHING_BROWSER==='1'?JSON.parse(await readFile('homework-marks-evidence/matching-first-checks.json','utf8')):null;
+ const eventCase=kind=>capture?.find(x=>x.kind===kind)?.events??null;
+ await mission(students[0],13,'meaning',1,16,10,{matchingEvents:eventCase('correct')});
+ await mission(students[1],13,'meaning',1,16,10,{firstCheck:false,matchingEvents:eventCase('wrong_then_correct')});
+ await mission(students[2],13,'meaning',1,16,10,{firstCheck:false,matchingEvents:eventCase('wrong_twice')});
+ await mission(students[3],13,'meaning',1,16,10,{assisted:true,matchingEvents:eventCase('correct')});
+ await mission(students[4],13,'meaning',1,16,10,{historical:true,matchingEvents:eventCase('secondary_retry')});
+ await actor(teacher);[data]=await rpc([M]);assertStatus(data,students[0],'final',10);assertStatus(data,students[1],'final',9);assertStatus(data,students[2],'final',9);assertStatus(data,students[3],'final',9);assertStatus(data,students[4],'insufficient',null);
+ await mkdir('homework-marks-evidence',{recursive:true});await writeFile('homework-marks-evidence/matching-sql-results.json',JSON.stringify(data,null,2));
+ await db.exec('reset role');await mission(students[0],13,'meaning',2,17,0);await db.exec("update homework_assignments set due_at='2026-12-25',title='Edited title',archived_at='2026-12-24' where id='"+M+"';");
+ await actor(teacher);[data]=await rpc([M]);assertStatus(data,students[0],'final',10);
  // A completion-credit adaptive route can represent more than ten planned activities, so it cannot be a /10 mark.
  await db.exec('reset role');const adaptive=uid(203);await assignment(adaptive,9,'meaning',1,{roster:[students[0]]});await insert('vocabulary_adaptive_completions','challenge_id,student_id,unit_number,pathway_id,classification,verified_at',[values(newId(),students[0],9,'meaning','verified_accelerated',date(17))]);await actor(teacher);
  [data]=await rpc([adaptive]);assertStatus(data,students[0],'insufficient',null);
@@ -89,7 +111,7 @@ try {
   for(let k=0;k<size;k++){
    const attempt=newId(),occ='target-'+k;
    await insert('private.homework_target_questions','round_id,occurrence_id,attempt_id',[values(round,occ,attempt)]);
-   await db.exec('insert into activity_events values ('+[quote(newId()),quote(attempt),quote(students[0]),quote(classId),quote('vocabulary_paraphrase'),quote('question_attempt'),quote(date(16,2)),escJSON({occurrence_id:occ,unit_number:10+j,pathway_id:'meaning',attempt_number:1,recovery:false,retry_used:false,support_level:'none',outcome:k<8?'correct':'try_again'}),k<8?1:0,1].join(',')+')');
+   await db.exec('insert into activity_events values ('+[quote(newId()),quote(attempt),quote(students[0]),quote(classId),quote('vocabulary_paraphrase'),quote('question_attempt'),quote(date(16,2)),escJSON({occurrence_id:occ,unit_number:10+j,pathway_id:'meaning',attempt_number:1,recovery:false,retry_used:false,support_level:'none',outcome:k<8?'correct':'try_again',question_type:'type_missing_word'}),k<8?1:0,1].join(',')+')');
   }
   await actor(teacher);[data]=await rpc([target]);assertStatus(data,students[0],size===10?'final':'insufficient',size===10?8:null);await db.exec('reset role');
  }

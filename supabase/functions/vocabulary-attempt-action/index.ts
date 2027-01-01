@@ -364,6 +364,7 @@ Deno.serve(async (req: Request) => {
       unitNumber:occurrence.unit_number, strand, questionType:input.questionType,
       firstAttempt:input.firstAttempt, retryUsed:input.retryUsed, recoveredLater:input.recoveredLater,
       correct:marked.correct, misconceptionCategory:marked.misconceptionCategory,
+      matchFirstCheckCorrect:input.matchFirstCheckRawAnswer===null?null:markCuratedAnswer({item:{vocabularyId:item.vocabulary_id},sense,context:markingContext,questionType:input.questionType,rawAnswer:input.matchFirstCheckRawAnswer}).correct,
       evidenceStrength:contract.evidenceStrength, supportLevel,
       vocabularyId:occurrence.vocabulary_id, occurrenceId:occurrence.occurrence_id,
       pathwayId:input.pathwayId, pathwayStage:input.pathwayStage, servedPathwayStage:input.servedPathwayStage,

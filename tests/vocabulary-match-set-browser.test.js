@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {buildStoredAttemptMetadata, validateVocabularyAttempt, authoritativeSupportLevel} from '../supabase/functions/vocabulary-attempt-action/validation.js';
 import { fileURLToPath } from 'node:url';
 import { findChromium, loadPlaywright } from './helpers/pathway-geometry-harness.mjs';
 import { openMission } from './helpers/question-latency-harness.mjs';
@@ -423,4 +425,42 @@ browserTest('drag a word onto its definition pairs them; drag shows a ghost and 
     const pairedWords = await evalIn(api, () => [...document.querySelectorAll('[data-match-word]')].filter(b => /pair|selected/i.test(b.className + b.getAttribute('aria-label'))).length);
     assert.ok(pairedWords >= 1);
   } finally { await api.close(); }
+});
+
+browserTest('homework matching evidence: actual first Check, secondary corrections, retries and recovery', async () => {
+  const results=[];
+  for(const kind of ['correct','wrong_then_correct','wrong_twice','secondary_retry']){
+    const api=await open();
+    try {
+      const pairs=await evalIn(api,()=>window.__ms.pairs()), primary=pairs.find(p=>p.primary), others=pairs.filter(p=>!p.primary);
+      const wrong=kind==='correct'?[]:kind==='secondary_retry'?[others[0].term,others[1].term]:[primary.term,others[0].term];
+      await evalIn(api,terms=>window.__ms.pairAll(terms),wrong);
+      await click(api,'[data-match-check]');
+      if(kind!=='correct'){
+        await api.page.waitForSelector('.is-shake');
+        await evalIn(api,terms=>window.__ms.pairAll(terms),kind==='wrong_twice'?wrong:[]);
+        await click(api,'[data-match-check]');
+      }
+      await api.page.waitForSelector('[data-action="next-question"]');
+      await api.page.waitForFunction(n=>window.__server.committed.size===n,kind==='wrong_then_correct'||kind==='wrong_twice'?2:1,{timeout:6000});
+      const payloads=await evalIn(api,()=>[...window.__server.committed.values()]);
+      const expected=kind==='correct'||kind==='secondary_retry';
+      assert.equal(payloads[0].matchFirstCheckRawAnswer===primary.definition,expected);
+      assert.equal(payloads.every(p=>p.matchFirstCheckRawAnswer===payloads[0].matchFirstCheckRawAnswer),true);
+      const events=payloads.map(p=>{
+        const checked=validateVocabularyAttempt(p);
+        // The real submitted primary answer is independently compared with the curated fixture definition.
+        // Metadata is built by the exact production Edge helper; the SQL fixture consumes this output.
+        return buildStoredAttemptMetadata({unitNumber:13,strand:'meaning',questionType:checked.questionType,
+          firstAttempt:checked.firstAttempt,retryUsed:checked.retryUsed,recoveredLater:checked.recoveredLater,
+          correct:checked.rawAnswer===primary.definition,matchFirstCheckCorrect:checked.matchFirstCheckRawAnswer===primary.definition,
+          evidenceStrength:'medium',supportLevel:authoritativeSupportLevel(checked),vocabularyId:'synthetic-vocab',occurrenceId:'synthetic-occurrence',
+          pathwayId:'meaning',pathwayStage:'match',servedPathwayStage:'match'});
+      });
+      assert.equal(events[0].match_first_check_correct,expected);
+      results.push({kind,events,expected:expected?1:0});
+    }finally{await api.close();}
+  }
+  await mkdir('homework-marks-evidence',{recursive:true});
+  await writeFile('homework-marks-evidence/matching-first-checks.json',JSON.stringify(results,null,2));
 });
