@@ -1186,3 +1186,6 @@
 .hw-centre--staff .hw-combined-table th:nth-child(4){width:13%}
 .hw-centre--staff .hw-combined-table th:nth-child(5){width:10%;white-space:nowrap;overflow-wrap:normal}
 .hw-centre--staff .hw-combined-table th:nth-child(6){width:17%}
+
+/* Keep the short accuracy heading intact when membership notes widen the student column. */
+.hw-centre--staff .hw-detail-table:has(.hw-practice-cell) th:nth-child(4){white-space:nowrap;overflow-wrap:normal;min-width:5.5rem}
