@@ -1,3 +1,4 @@
+import { markCuratedAnswer } from '../_shared/vocabulary-engine.js';
 import { PATHWAY_IDS, PATHWAY_STAGE_IDS, isPathwayQuestionAllowed, pathwayStageIndex } from '../_shared/vocabulary-pathway-contract.js';
 
 const ID_RE = /^[a-z0-9_:-]{1,160}$/i;
@@ -147,6 +148,11 @@ export function authoritativeSupportLevel(input={}){
   return'none';
 }
 
+// Same authoritative accepted-answer contract as the graded attempt. No raw response is added to metadata.
+export function markFirstMatchingCheck(input, reference){
+  if(input.questionType!=='word_definition_match'||typeof input.matchFirstCheckRawAnswer!=='string')return null;
+  return markCuratedAnswer({...reference,questionType:input.questionType,rawAnswer:input.matchFirstCheckRawAnswer}).correct;
+}
 export function buildStoredAttemptMetadata(value={}){
   const strand=STRANDS.has(value.strand)?value.strand:strandForQuestionType(value.questionType);
   const output={unit_number:Number(value.unitNumber),strand,question_type:value.questionType,attempt_number:value.firstAttempt===false?2:1,outcome:value.correct?'correct':'try_again',retry_used:value.retryUsed===true,recovery:value.recoveredLater===true,target_id:id(value.vocabularyId,'Vocabulary ID'),occurrence_id:id(value.occurrenceId,'Occurrence ID')};

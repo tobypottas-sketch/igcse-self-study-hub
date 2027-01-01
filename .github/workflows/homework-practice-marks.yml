@@ -6,6 +6,7 @@ on:
       - 'src/vocabulary/**'
       - 'supabase/functions/vocabulary-attempt-action/**'
       - 'tests/vocabulary-match-set-browser.test.js'
+      - 'tests/helpers/question-latency-harness.mjs'
       - 'homework.css'
       - 'supabase/migrations/*_homework_practice_marks.sql'
       - 'tests/homework-practice-marks*'

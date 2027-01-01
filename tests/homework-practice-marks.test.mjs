@@ -19,7 +19,8 @@ test('invalid, missing, mismatched and unavailable evidence cannot turn into zer
 });
 test('class average excludes unverified marks, but includes genuine zero',()=>{
  const s=practiceSummary([practiceResult(row('a',3,26),3),practiceResult(row('b',3,0),3),practiceResult(row('c',2,15,'in_progress','provisional'),3)],30);
- assert.deepEqual(s,{verified:2,unverified:1,average:13,percentage:43});
+ assert.deepEqual(s,{verified:2,unverified:1,average:13,averageLabel:'13',percentage:43});
+ const repeating=practiceSummary([practiceResult(row('a',3,26),3),practiceResult(row('b',3,18),3),practiceResult(row('c',3,0),3)],30);assert.equal(repeating.average,44/3);assert.equal(repeating.averageLabel,'14.66…');
 });
 test('CSV preserves quotes, unicode, zero, provisional blank, formula safety and timestamp',()=>{
  const a=row('a',3,0);a.display_name='=Formula "测试"';
@@ -33,5 +34,5 @@ test('explicit same-class pair totals /40, excludes overlapping and incomplete e
  const b={id:'b',class_id:'c',module:'vocabulary',mission_target:1,students:[{...row('x',1,8),evidence_ids:['b:x:1']},row('y',1,10)]};
  const results=combinedPractice([a,b]);assert.equal(results[0].result.maximum,40);assert.equal(results[0].result.final,34);assert.equal(results[0].result.accuracy,85);assert.equal(results[1].result.status,'insufficient');assert.equal(results[2].result.status,'not_assigned');assert.equal(results[2].result.final,null);
  assert.throws(()=>combinedPractice([a,a]));assert.throws(()=>combinedPractice([a,{...b,class_id:'other'}]));
- const altered=combinedPractice([a,{...b,students:[{...b.students[0],current_eligible:false}]}]);assert.equal(altered[0].result.final,null);
+ const altered=combinedPractice([a,{...b,students:[{...b.students[0],current_eligible:false}]}]);assert.equal(altered[0].result.final,34);assert.equal(altered[0].eligible,false);
 });

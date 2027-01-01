@@ -3,7 +3,7 @@ import { applyEvidence, markCuratedAnswer, spotMeaningChangeMarking, successClea
 import { completeParaphraseBlank } from '../_shared/vocabulary-phrase-blank.js';
 import { glossInContextMarking, typeInPassageMarking, upgradePassageMarking, itemStageMarking } from '../_shared/vocabulary-stage-marking.js';
 import { applyPathwayAttempt, freshPathwayProgress, currentPathwayStage } from '../_shared/vocabulary-pathway-progress.js';
-import { authoritativeSupportLevel, assertContextQuestionMatchesContextType, assertUnitActivityQuestionMatchesContentType, assertWritingTaskMatchesQuestionType, buildStoredAttemptMetadata, strandForQuestionType, validateVocabularyAttempt } from './validation.js';
+import { authoritativeSupportLevel, assertContextQuestionMatchesContextType, assertUnitActivityQuestionMatchesContentType, assertWritingTaskMatchesQuestionType, buildStoredAttemptMetadata, markFirstMatchingCheck, strandForQuestionType, validateVocabularyAttempt } from './validation.js';
 
 const CORS = {
   'Access-Control-Allow-Origin':'*',
@@ -364,7 +364,7 @@ Deno.serve(async (req: Request) => {
       unitNumber:occurrence.unit_number, strand, questionType:input.questionType,
       firstAttempt:input.firstAttempt, retryUsed:input.retryUsed, recoveredLater:input.recoveredLater,
       correct:marked.correct, misconceptionCategory:marked.misconceptionCategory,
-      matchFirstCheckCorrect:input.matchFirstCheckRawAnswer===null?null:markCuratedAnswer({item:{vocabularyId:item.vocabulary_id},sense,context:markingContext,questionType:input.questionType,rawAnswer:input.matchFirstCheckRawAnswer}).correct,
+      matchFirstCheckCorrect:markFirstMatchingCheck(input,{item:{vocabularyId:item.vocabulary_id},sense,context:markingContext}),
       evidenceStrength:contract.evidenceStrength, supportLevel,
       vocabularyId:occurrence.vocabulary_id, occurrenceId:occurrence.occurrence_id,
       pathwayId:input.pathwayId, pathwayStage:input.pathwayStage, servedPathwayStage:input.servedPathwayStage,

@@ -74,8 +74,16 @@ async function invoke(name, { body }) {
   tl('net:response', { id:body.attemptId, duplicate });
   return { data:result, error:null };
 }
+async function rpc(name,args={}) {
+  if(name==='start_vocabulary_mission'){
+    const mission_id='00000000-0000-4000-8000-000000000555';
+    return {data:{mission_id,mission_seed:'synthetic-homework-matching-first-check',resumed:false,pathway_stage:window.__fakeStage?.stage??'match',set_number:1,set_phase:'stage',weak_target_ids:[],started_at:new Date().toISOString()},error:null};
+  }
+  if(name==='record_vocabulary_mission_with_sets'||name==='record_vocabulary_mission')return {data:{mission_id:args.p_mission_id,mission_size:10,score:10},error:null};
+  return {data:null,error:null};
+}
 export async function getSupabaseClient() {
-  return { auth:{ getUser:async () => ({ data:{ user:{ id:'u1' } }, error:null }), getSession:async()=>({data:{session:{user:{id:'u1'},access_token:'synthetic-fixture-token'}},error:null}) }, from:builder, functions:{ invoke } };
+  return { get rpc(){return server.missionEnabled?rpc:undefined;}, auth:{ getUser:async () => ({ data:{ user:{ id:'u1' } }, error:null }), getSession:async()=>({data:{session:{user:{id:'u1'},access_token:'synthetic-fixture-token'}},error:null}) }, from:builder, functions:{ invoke } };
 }
 `;
 
@@ -89,7 +97,7 @@ export function installRoutes(page, root) {
     page.route('**/src/supabase.js', route => route.fulfill({ body:FAKE_SUPABASE, contentType:'text/javascript' })),
     page.route('**/src/vocabulary/router.js*', route => route.fulfill({ body:"import './app.js';", contentType:'text/javascript' })),
     // Timeline: wrap the persistence controller (enqueue/settled/retry/...), local marking and question rendering.
-    page.route('**/src/vocabulary/attempt-persistence.js', async route => route.fulfill({ contentType:'text/javascript', body:await wrapped(at('src/vocabulary/attempt-persistence.js'), src => SEAM_HEAD + src.replace('export function createAttemptPersistence(', 'function __createAttemptPersistence(') + `
+    page.route('**/src/vocabulary/attempt-persistence.js*', async route => route.fulfill({ contentType:'text/javascript', body:await wrapped(at('src/vocabulary/attempt-persistence.js'), src => SEAM_HEAD + src.replace('export function createAttemptPersistence(', 'function __createAttemptPersistence(') + `
 export function createAttemptPersistence(options) {
   const controller = __createAttemptPersistence(options);
   return new Proxy(controller, { get(target, prop) {
@@ -113,7 +121,7 @@ export function markCuratedAnswer(args) {
   return result;
 }
 `) })),
-    page.route('**/src/vocabulary/views.js', async route => route.fulfill({ contentType:'text/javascript', body:await wrapped(at('src/vocabulary/views.js'), src => SEAM_HEAD + src
+    page.route('**/src/vocabulary/views.js*', async route => route.fulfill({ contentType:'text/javascript', body:await wrapped(at('src/vocabulary/views.js'), src => SEAM_HEAD + src
       .replace('export function renderVocabularyQuestion(', 'function __renderVocabularyQuestion(')
       .replace('export function renderSessionSummary(', 'function __renderSessionSummary(') + `
 export function renderVocabularyQuestion(rootEl, options = {}) {
@@ -196,7 +204,7 @@ export async function openMission({ root, width = 1280, pathway = 'meaning', ser
     errors:() => page.__errors ?? [],
     close:async () => { await browser.close(); http.close(); },
     setServer:config => page.evaluate(cfg => Object.assign(window.__server, cfg), config),
-    start:() => page.evaluate(() => { window.__tl.length = 0; }).then(() => page.click(`.vocab-pathway-card[data-pathway="${pathway}"]`)).then(() => page.click(`[data-action="start-recommended"][data-pathway="${pathway}"]`)).then(() => page.waitForFunction(() => window.__currentQuestion)),
+    start:() => page.evaluate(() => { window.__tl.length = 0; }).then(() => page.click(`.vocab-pathway-card[data-pathway="${pathway}"]`)).then(() => page.click(`[data-action="start-recommended"][data-pathway="${pathway}"]`)).then(() => page.waitForFunction(() => window.__currentQuestion,null,{timeout:10000})).catch(async error=>{const rendered=await page.locator('#vocabularyApp').innerText().catch(()=>'(unavailable)');const errors=(page.__errors??[]).join('; ');await api.close();throw new Error('Browser mission did not start: '+rendered.slice(0,600)+'; '+errors,{cause:error});}),
     // Answers the current question and returns the in-page timestamps.
     answer:wantCorrect => page.evaluate(want => window.__driver.answer(want), wantCorrect),
     state:() => page.evaluate(() => window.__driver.state()),

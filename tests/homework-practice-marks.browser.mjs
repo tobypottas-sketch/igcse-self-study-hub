@@ -11,7 +11,7 @@ try{
  await page.goto(base+'marks-test');
  await page.evaluate(async()=>{
   const {openHomework}=await import(new URL('src/homework/centre.js',location.href).href);
-  const row=(id,name,missions,earned,status,evidence_status)=>({student_id:id,student_number:'S'+id,display_name:name,mission_count:missions,selected_count:missions,verified_count:evidence_status==='insufficient'?0:missions,earned,status,evidence_status,active:true,current_eligible:true,completed_at:status.startsWith('completed')?'2026-12-30T12:00:00Z':null,evidence_ids:Array.from({length:missions},(_,i)=>'a:'+id+':'+i)});
+  const row=(id,name,missions,earned,status,evidence_status)=>({student_id:id,student_number:'S'+id,display_name:name,mission_count:missions,selected_count:missions,verified_count:evidence_status==='insufficient'?0:missions,earned,status,evidence_status,active:true,current_eligible:true,completed_at:status==='completed_late'?'2026-12-30T12:00:00Z':status==='completed'?'2026-12-30T08:00:00Z':null,evidence_ids:Array.from({length:missions},(_,i)=>'a:'+id+':'+i)});
   const people=[
    row('1','Synthetic Learner A',3,26,'completed','final'),
    row('2','Synthetic Learner B',3,18,'completed_late','final'),
@@ -20,7 +20,7 @@ try{
    row('5','Synthetic Learner E',3,0,'completed','final'),
    row('6','Synthetic Learner F',0,null,'not_started','not_started'),
   ];
-  const A={id:'assignment-a',class_id:'class-1',class_name:'Synthetic ESL Class',module:'vocabulary',title:'Weekend revision — Transport Meaning',unit_number:4,pathway_id:'meaning',mission_target:3,assigned_at:'2026-12-28T00:00:00Z',due_at:'2027-01-03T12:00:00Z',summary:{assigned:6,completed:3,completed_late:1,in_progress:1,not_started:1,overdue:0},students:people};
+  const A={id:'assignment-a',class_id:'class-1',class_name:'Synthetic ESL Class',module:'vocabulary',title:'Weekend revision — Transport Meaning',unit_number:4,pathway_id:'meaning',mission_target:3,assigned_at:'2026-12-28T00:00:00Z',due_at:'2026-12-30T10:00:00Z',summary:{assigned:6,completed:3,completed_late:1,in_progress:1,not_started:1,overdue:0},students:people};
   const B={...A,id:'assignment-b',title:'Weekend revision — Holidays Context',unit_number:5,pathway_id:'context',mission_target:1,summary:{assigned:6,completed:5,not_started:1},students:people.map((p,i)=>({...p,mission_count:i===5?0:1,selected_count:i===5?0:1,verified_count:i===5?0:1,earned:i===5?null:8,status:i===5?'not_started':'completed',evidence_status:i===5?'not_started':'final',evidence_ids:i===5?[]:['b:'+p.student_id+':0']}))};
   window.calls=[];
   await openHomework({mount:document.querySelector('#mount'),staff:true,focusAssignmentId:A.id,onBack(){},client:{async rpc(name,args={}){

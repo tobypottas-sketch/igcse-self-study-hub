@@ -11,11 +11,12 @@ export function practiceResult(row,required){
  return {maximum,required,completed,verified:hasInteger(verified)?verified:0,status,score,final:status==='final'?score:null,
  accuracy:score===null?null:Math.round(100*score/(10*completed)),evidenceIds:Array.isArray(row?.evidence_ids)?row.evidence_ids:[]};
 }
+// Preserve exact integer inputs. Never round earned marks or the mean; show an ellipsis if the decimal continues.
+function meanLabel(total,count){let whole=Math.floor(total/count),r=total%count,digits='';for(let i=0;i<2&&r;i++){r*=10;digits+=Math.floor(r/count);r%=count;}return String(whole)+(digits?'.'+digits:'')+(r?'…':'');}
 export function practiceSummary(rows, maximum){
- const finals=rows.filter(r=>r.status==='final');
- return {verified:finals.length,unverified:rows.length-finals.length,
- average:finals.length?Math.round(10*finals.reduce((n,r)=>n+r.final,0)/finals.length)/10:null,
- percentage:finals.length?Math.round(100*finals.reduce((n,r)=>n+r.final,0)/(finals.length*maximum)):null};
+ const finals=rows.filter(r=>r.status==='final'), count=finals.length,total=finals.reduce((n,r)=>n+r.final,0);
+ return {verified:count,unverified:rows.length-count,average:count?total/count:null,
+ averageLabel:count?meanLabel(total,count):null,percentage:count?Math.round(100*total/(count*maximum)):null};
 }
 export const evidenceLabels={final:'Verified final',provisional:'Provisional',insufficient:'Insufficient evidence',not_started:'No completed missions',unavailable:'Marks unavailable',not_assigned:'Not assigned both'};
 export const completionLabels={completed:'Complete (on time)',completed_late:'Complete (late)',in_progress:'Incomplete',not_started:'Not started',overdue:'Overdue',not_assigned:'Not assigned both'};
@@ -37,8 +38,8 @@ export function combinedPractice(assignments){
   const completed=scores.reduce((n,s)=>n+s.completed,0);
   const evidenceComplete=scores.every(s=>s.completed===s.verified&&s.evidenceIds.length===s.completed&&['final','provisional','not_started'].includes(s.status));
   const score=both&&noOverlap&&evidenceComplete&&completed? scores.reduce((n,s)=>n+(s.score??0),0):null;
-  const final=eligible&&complete&&scores.every(s=>s.status==='final')&&score!==null?score:null;
-  const status=!both?'not_assigned':!noOverlap||!evidenceComplete||!eligible?'insufficient':final!==null?'final':score!==null?'provisional':'not_started';
+  const final=complete&&scores.every(s=>s.status==='final')&&score!==null?score:null;
+  const status=!both?'not_assigned':!noOverlap||!evidenceComplete?'insufficient':final!==null?'final':score!==null?'provisional':'not_started';
   const completion= !both?'not_assigned':complete?(parts.some(s=>s.status==='completed_late')?'completed_late':'completed'):parts.some(s=>s.status==='overdue')?'overdue':completed?'in_progress':'not_started';
   const timestamp=complete?parts.map(s=>s.completed_at).filter(Boolean).sort().at(-1)??null:null;
   return {student:{...student,status:completion,completed_at:timestamp},eligible,parts:scores,result:{required,maximum,completed,status,score:status==='insufficient'?null:score,final,accuracy:score!==null&&status!=='insufficient'?Math.round(100*score/(completed*10)):null}};
@@ -63,6 +64,6 @@ export function downloadPracticeCSV(title,rows,doc=document){
 }
 export function combinedMarkup(assignments,rows){
  const maximum=assignments.reduce((n,a)=>n+a.mission_target*10,0),sum=practiceSummary(rows.filter(r=>r.eligible).map(r=>r.result),maximum);
- return '<div class="hw-page-tools"><div><h3>Combined formative practice marks /'+maximum+'</h3><p>'+assignments.map(a=>h(a.title)).join(' + ')+'</p><p>'+sum.verified+' verified final marks · '+sum.unverified+' not final'+(sum.average===null?'':' · Average '+sum.average+'/'+maximum+' ('+sum.percentage+'%)')+'</p></div><button type="button" class="button" data-hw-combined-export>Export combined marks (CSV)</button></div>'+
+ return '<div class="hw-page-tools"><div><h3>Combined formative practice marks /'+maximum+'</h3><p>'+assignments.map(a=>h(a.title)).join(' + ')+'</p><p>'+sum.verified+' verified final marks · '+sum.unverified+' not final'+(rows.some(r=>!r.eligible)?' · '+rows.filter(r=>!r.eligible).length+' historical/excluded':'')+(sum.average===null?'':' · Average '+sum.averageLabel+'/'+maximum+' ('+sum.percentage+'%)')+'</p></div><button type="button" class="button" data-hw-combined-export>Export combined marks (CSV)</button></div>'+
  '<div class="hw-mark-table-wrap"><table class="hw-table hw-combined-table"><thead><tr><th scope="col">Student</th>'+assignments.map(a=>'<th scope="col">'+h(a.title)+' (/'+a.mission_target*10+')</th>').join('')+'<th scope="col">Combined /'+maximum+'</th><th scope="col">Accuracy</th><th scope="col">Completion</th></tr></thead><tbody>'+rows.map(({student,parts,result,eligible})=>'<tr><th scope="row">'+h(student.display_name)+(!eligible?'<small>Outside combined recipient scope</small>':'')+'</th>'+parts.map(p=>'<td>'+markCell(p)+'</td>').join('')+'<td>'+markCell(result)+'</td><td>'+(result.accuracy===null?'—':result.accuracy+'%')+'</td><td>'+h(completionLabels[student.status]??student.status)+'</td></tr>').join('')+'</tbody></table></div>';
 }

@@ -33,7 +33,7 @@ try {
  const A=uid(100),B=uid(101),C=uid(102),D=uid(103);
  await assignment(A,4,'meaning',3);await assignment(B,5,'context',1);await assignment(C,6,'paraphrasing',2);await assignment(D,7,'paraphrasing',4);
  const plans=new Set();
- async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false,historical=false,firstCheck=null,matchingEvents=null,matrixTypes=null}={}){
+ async function mission(student,unit,path,set,day,correct,{missing=false,assisted=false,retry=false,revision=null,unrelated=false,duplicate=false,historical=false,firstCheck=null,matchingEvents=null,matrixTypes=null,fullMissionEvents=null}={}){
   const id=newId(),start=date(day,1),complete=date(day,4),targets=Array.from({length:10},(_,i)=>'u'+unit+'_'+(10*set+i));
   if(!revision&&!plans.has(unit+'-'+path+'-'+set)){
    plans.add(unit+'-'+path+'-'+set);
@@ -43,6 +43,8 @@ try {
   await insert('vocabulary_missions','mission_id,student_id,unit_number,pathway_id,mission_kind,mission_size,set_number,completed_at',[values(id,student,unit,path,unrelated?'free':'pathway',10,revision?null:set,complete)]);
   if(revision)await db.exec('insert into homework_revision_missions values '+values(id,revision,student,unit,path,'{'+targets.join(',')+'}',start));
   const events=[];
+  const fullTargets=fullMissionEvents?[...new Set(fullMissionEvents.filter(e=>e.attempt_number===1&&!e.recovery&&!e.retry_used).map(e=>e.occurrence_id))]:null;
+  if(fullTargets)assert.equal(fullTargets.length,10);
   for(let i=0;i<(missing?9:10);i++){
    const meta={mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path,attempt_number:1,recovery:false,retry_used:false,support_level:assisted&&i===0?'light':'none',outcome:i<correct?'correct':'try_again',question_type:i===0?'word_definition_match':'type_missing_word'};
    if(i===0&&!historical)meta.match_first_check_correct=firstCheck??i<correct;
@@ -54,9 +56,11 @@ try {
     assert.equal(result.correct,wantCorrect);
     Object.assign(meta,buildStoredAttemptMetadata({questionType:type,unitNumber:unit,strand:'meaning',correct:result.correct,firstAttempt:true,retryUsed:false,recoveredLater:false,supportLevel:supported?'light':'none',vocabularyId:'synthetic',occurrenceId:targets[i],pathwayId:path,pathwayStage:'match',servedPathwayStage:supported?'recognise':'match',matchFirstCheckCorrect:type==='word_definition_match'?result.correct:null}));
    }
+   if(fullMissionEvents){const first=fullMissionEvents.find(e=>e.occurrence_id===fullTargets[i]&&e.attempt_number===1&&!e.recovery&&!e.retry_used);Object.assign(meta,first,{mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path});}
    if(i===0&&matchingEvents){const first=matchingEvents[0];Object.assign(meta,first,{mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path});if(assisted)meta.support_level='light';if(historical)delete meta.match_first_check_correct;}
    const row=(meta,score,when)=>'('+[quote(newId()),quote(newId()),quote(student),quote(classId),quote('vocabulary_paraphrase'),quote('question_attempt'),quote(when),escJSON(meta),score,1].join(',')+')';
    events.push(row(meta,meta.outcome==='correct'?1:0,date(day,2)));
+   if(fullMissionEvents)for(const subsequent of fullMissionEvents.filter(e=>e.occurrence_id===fullTargets[i]&&(e.attempt_number!==1||e.recovery||e.retry_used)))events.push(row({...meta,...subsequent,mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path},subsequent.outcome==='correct'?1:0,date(day,3)));
    if(i===0&&matchingEvents)for(const subsequent of matchingEvents.slice(1))events.push(row({...meta,...subsequent,mission_id:id,occurrence_id:targets[i],unit_number:unit,pathway_id:path},subsequent.outcome==='correct'?1:0,date(day,3)));
    if(retry&&i>=correct)events.push(row({...meta,attempt_number:2,retry_used:true,support_level:'light',outcome:'correct'},1,date(day,3)),row({...meta,recovery:true,outcome:'correct'},1,date(day,3)));
    if(duplicate&&i===0)events.push(row(meta,i<correct?1:0,date(day,3)));
@@ -106,8 +110,13 @@ try {
  await mission(students[2],13,'meaning',1,16,10,{firstCheck:false,matchingEvents:eventCase('wrong_twice')});
  await mission(students[3],13,'meaning',1,16,10,{assisted:true,matchingEvents:eventCase('correct')});
  await mission(students[4],13,'meaning',1,16,10,{historical:true,matchingEvents:eventCase('secondary_retry')});
+ const N=uid(205);await assignment(N,14,'meaning',1,{roster:[students[0]]});
+ const full=capture?.find(x=>x.kind==='wrong_twice')?.missionEvents;
+ if(capture)assert.ok(full?.some(e=>e.recovery&&e.outcome==='correct'));
+ await mission(students[0],14,'meaning',1,16,9,{firstCheck:false,fullMissionEvents:full});
  await actor(teacher);[data]=await rpc([M]);assertStatus(data,students[0],'final',10);assertStatus(data,students[1],'final',9);assertStatus(data,students[2],'final',9);assertStatus(data,students[3],'final',9);assertStatus(data,students[4],'insufficient',null);
  await mkdir('homework-marks-evidence',{recursive:true});await writeFile('homework-marks-evidence/matching-sql-results.json',JSON.stringify(data,null,2));
+ const [fullResult]=await rpc([N]);assertStatus(fullResult,students[0],'final',capture?9:8);
  await db.exec('reset role');await mission(students[0],13,'meaning',2,17,0);await db.exec("update homework_assignments set due_at='2026-12-25',title='Edited title',archived_at='2026-12-24' where id='"+M+"';");
  await actor(teacher);[data]=await rpc([M]);assertStatus(data,students[0],'final',10);
  // Representative authoritative-answer matrix across all 52 accepted activity types.
