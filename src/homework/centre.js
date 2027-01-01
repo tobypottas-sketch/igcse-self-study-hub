@@ -112,6 +112,22 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
   let classes;
   let catalogue;
   let writingEnabled=false;
+  // List context belongs to this openHomework invocation (one authenticated session), not to a fetch or DOM render.
+  const listState = { classId:'', search:'', status:'', sort:'due', view:'current', scroll:[] };
+  let refreshList = null;
+  const rememberListScroll = () => {
+    if (!staff || !content.querySelector('.hw-board')) return;
+    const nodes = new Set([content.ownerDocument.scrollingElement]);
+    for (let node=content; node; node=node.parentElement) {
+      if (node.scrollHeight>node.clientHeight || node.scrollTop) nodes.add(node);
+    }
+    listState.scroll = [...nodes].filter(Boolean).map(node=>({node,top:node.scrollTop,left:node.scrollLeft}));
+  };
+  const restoreListScroll = () => {
+    for (const {node,top,left} of listState.scroll) if (node.isConnected) {
+      node.scrollTo({top,left,behavior:'instant'});
+    }
+  };
   const requirements = (assignment, compact = false) => {
     if(isWritingHomework(assignment))return `${writingAppLabel(assignment)} · 1 written response`;
     const unit = catalogue.find(unit => unit.unit_number === assignment.unit_number);
@@ -209,8 +225,8 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     });
     dialog.addEventListener('close', () => {
       dialog.remove();
-      if (trigger?.isConnected && !trigger.closest('[hidden]')) trigger.focus();
-      else if (centre.isConnected) centre.querySelector('.hw-hero h1')?.focus();
+      if (trigger?.isConnected && !trigger.closest('[hidden]')) trigger.focus({preventScroll:true});
+      else if (centre.isConnected) centre.querySelector('.hw-hero h1')?.focus({preventScroll:true});
     }, {once:true});
     dialog.showModal();
     cancelButton.focus();
@@ -225,6 +241,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     `<label class="hw-check"><input type="checkbox" name="student" value="${h(student.id)}"> ${h(student.name)}</label>`).join('');
   const create = (source = null, targeted = null) => {
     if(isWritingHomework(source)&&!writingEnabled){showError(new Error('Writing homework is not available.'));return;}
+    rememberListScroll();
     const groups = new Map();
     for(const c of classes){const grade=/^G(\d+)(?:\s|$)/i.exec(c.name)?.[1];const key=grade?'Grade '+grade:'Other classes';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(c);}
     const grouped=[...groups].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true}));
@@ -680,7 +697,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     dialog.querySelector('.hw-edit-close').onclick=close;
     dialog.querySelector('[data-hw-editor-cancel]').onclick=close;
     dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
-    dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus();},{once:true});
+    dialog.addEventListener('close',()=>{dialog.remove();if(trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
     form.onsubmit=async event=>{
       event.preventDefault();
       if(saving)return;
@@ -719,7 +736,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       }
     });
   };
-  const detail = id => load(async () => {
+  const detail = id => {
+    rememberListScroll();
+    return load(async () => {
     const [[assignment],intervention] = await Promise.all([
       homeworkRpc(client, 'homework_read', { p_assignment: id }),
       staff?homeworkRpc(client,'homework_intervention_read',{p_assignment:id}).catch(()=>null):Promise.resolve(null)
@@ -928,9 +947,13 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       };
       submit(form, data => manage('add_recipients', { p_students: data.getAll('student') }));
     }
-  });
-  const overview = () => load(async () => {
-    const assignments = await homeworkRpc(client, 'homework_read');
+    });
+  };
+  const overview = () => {
+    // When the list is open, refresh only its data. Do not replace controls, focus or view state.
+    if (staff && content.querySelector('.hw-board') && refreshList) return refreshList();
+    return load(async () => {
+    let assignments = await homeworkRpc(client, 'homework_read');
     if (!staff) {
       const groups = { overdue: [], upcoming: [], completed: [] };
       let finished=0;
@@ -993,31 +1016,37 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     const statusFilter = content.querySelector('[data-hw-filter]');
     const sort = content.querySelector('[data-hw-sort]');
     const results = content.querySelector('[data-hw-results]');
-    let view = 'current';
+    // Class options always come from homework_classes, even when a class has no assignments.
+    if (listState.classId && !classes.some(c=>String(c.id)===listState.classId)) listState.classId='';
+    classFilter.value=listState.classId;
+    search.value=listState.search;
+    sort.value=listState.sort;
     const tabs = [...content.querySelectorAll('[data-hw-view]')];
     const draw = () => {
       dismissOpenMenu();
-      const selectedStatus = statusFilter.value;
+      const {classId, search:query, status:requestedStatus, sort:order, view} = listState;
       const availableStatuses = view === 'history' ? ['Cancelled','Archived'] : ['Upcoming','Overdue','Completed'];
       statusFilter.innerHTML = option('', 'All statuses') + availableStatuses.map(s => option(s,s)).join('');
-      statusFilter.value = availableStatuses.includes(selectedStatus) ? selectedStatus : '';
-      const scoped = assignments.filter(a=>!classFilter.value || a.class_id===classFilter.value);
+      const statusSelection = availableStatuses.includes(requestedStatus) ? requestedStatus : '';
+      listState.status = statusSelection;
+      statusFilter.value = statusSelection;
+      const scoped = assignments.filter(a=>!classId || a.class_id===classId);
       const current = scoped.filter(isCurrent);
       const total = current.reduce((n,a)=>n+countOf(a.summary,'assigned'),0);
       const done = current.reduce((n,a)=>n+completedOf(a.summary),0);
       const overdue = current.reduce((n,a)=>n+countOf(a.summary,'overdue'),0);
       const active = current.filter(a=>assignmentStatus(a)!=='Completed');
-      content.querySelector('[data-hw-overview-metrics]').innerHTML = `<p class="hw-scope-label">Current assignments · ${classFilter.value ? 'Selected class' : 'All your classes'} · archived and cancelled excluded</p><section class="hw-dashboard-metrics" aria-label="Current homework overview">
+      content.querySelector('[data-hw-overview-metrics]').innerHTML = `<p class="hw-scope-label">Current assignments · ${classId ? 'Selected class' : 'All your classes'} · archived and cancelled excluded</p><section class="hw-dashboard-metrics" aria-label="Current homework overview">
         ${metric('Active assignments',active.length,'', 'Open and overdue')}
         ${metric('Completion rate',total ? Math.round(100*done/total)+'%' : '—','good', `${done} of ${total} student assignments`)}
         ${metric('Outstanding',Math.max(0,total-done),'attention','Student assignments')}
         ${metric('Overdue',overdue,'danger','Student assignments')}
         </section>`;
-      const sorted = [...assignments].sort((a,b) => sort.value === 'overdue' ? countOf(b.summary,'overdue')-countOf(a.summary,'overdue')
-        : sort.value === 'lowest' ? rateOf(a.summary)-rateOf(b.summary)
-        : sort.value === 'highest' ? rateOf(b.summary)-rateOf(a.summary)
-        : sort.value === 'title' ? a.title.localeCompare(b.title)
-        : sort.value === 'new' ? Date.parse(b.assigned_at) - Date.parse(a.assigned_at) : Date.parse(a.due_at) - Date.parse(b.due_at));
+      const sorted = [...assignments].sort((a,b) => order === 'overdue' ? countOf(b.summary,'overdue')-countOf(a.summary,'overdue')
+        : order === 'lowest' ? rateOf(a.summary)-rateOf(b.summary)
+        : order === 'highest' ? rateOf(b.summary)-rateOf(a.summary)
+        : order === 'title' ? a.title.localeCompare(b.title)
+        : order === 'new' ? Date.parse(b.assigned_at) - Date.parse(a.assigned_at) : Date.parse(a.due_at) - Date.parse(b.due_at));
       let visibleCount = 0;
       results.innerHTML = sorted.map(a => {
         const summary = a.summary ?? {};
@@ -1027,9 +1056,9 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
         const status = a.archived_at ? 'Archived' : a.cancelled_at ? 'Cancelled'
           : assigned && !remaining ? 'Completed' : Date.parse(a.due_at) < Date.now() ? 'Overdue' : 'Upcoming';
         if ((view === 'current' && !isCurrent(a)) || (view === 'history' && isCurrent(a)) ||
-            (classFilter.value && a.class_id !== classFilter.value) ||
-            (statusFilter.value && status !== statusFilter.value) ||
-            !`${a.title} ${a.class_name}`.toLowerCase().includes(search.value.trim().toLowerCase())) return '';
+            (classId && a.class_id !== classId) ||
+            (statusSelection && status !== statusSelection) ||
+            !`${a.title} ${a.class_name}`.toLowerCase().includes(query.trim().toLowerCase())) return '';
         visibleCount++;
         const [cardTitle, cardDate] = compactTitle(a.title);
         const eligibilityNote = compactPopulationNote(summary);
@@ -1043,7 +1072,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
           ${miniStat('Overdue',countOf(summary,'overdue'),'calendar','danger')}
           </div>${secondary.length?`<div class="hw-card-secondary">${secondary.map(([key,label])=>`<span>${countOf(summary,key)} ${label}</span>`).join('')}</div>`:''}</div></div>
           ${eligibilityNote?`<button type="button" class="hw-eligibility-note" data-hw-id="${h(a.id)}" aria-label="View eligibility details for ${h(a.title)}">${h(eligibilityNote)} <span aria-hidden="true">›</span></button>`:''}<div class="hw-card-footer"><span class="hw-deadline">${icon('calendar')} Due ${h(dateLabel(a.due_at))}</span><span class="hw-open-hint">${a.archived_at ? 'Closed '+h(dateLabel(a.archived_at))+' · China time' : 'China time'}</span></div></article>`;
-      }).join('') || (assignments.length
+      }).join('') || (assignments.length || classId || query || statusSelection || view==='history'
         ? '<div class="hw-empty"><h3>No matching assignments</h3><p>Try changing the class, search or status.</p><button class="button" data-hw-reset>Clear filters</button></div>'
         : `<div class="hw-empty hw-empty--first">${artwork('empty')}<div><h3>No homework assigned yet</h3><p>Create a vocabulary assignment for a whole class or selected students.</p><button class="button button--primary" data-hw-first>${icon('plus')} Create your first assignment</button></div></div>`);
       content.querySelector('[data-hw-result-title]').textContent = view === 'history' ? 'Assignment history' : 'Active assignments';
@@ -1054,7 +1083,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       if (first) first.onclick = () => create();
       const reset = results.querySelector('[data-hw-reset]');
       if (reset) reset.onclick = () => {
-        view = 'current';
+        Object.assign(listState,{view:'current',classId:'',search:'',status:''});
         classFilter.value = search.value = statusFilter.value = '';
         draw();
         search.focus();
@@ -1094,19 +1123,41 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
       }
     };
     for (const tab of tabs) tab.onclick = () => {
-      if (view === tab.dataset.hwView) return;
+      if (listState.view === tab.dataset.hwView) return;
       // Keep the results footprint when the next tab has fewer cards, so
       // the browser cannot clamp the page (or enclosing scroller) upward.
       results.style.minHeight = Math.ceil(results.getBoundingClientRect().height) + 'px';
       results.style.alignContent = 'start';
-      view = tab.dataset.hwView;
-      statusFilter.value = '';
+      listState.view = tab.dataset.hwView;
+      listState.status = '';
       draw();
     };
-    search.oninput = draw;
-    classFilter.onchange = statusFilter.onchange = sort.onchange = draw;
+    search.oninput = () => { listState.search=search.value; draw(); };
+    classFilter.onchange = () => { listState.classId=classFilter.value; draw(); };
+    statusFilter.onchange = () => { listState.status=statusFilter.value; draw(); };
+    sort.onchange = () => { listState.sort=sort.value; draw(); };
+    const board=content.querySelector('.hw-board');
+    let refreshVersion=0;
+    refreshList=async()=>{
+      const version=++refreshVersion;
+      errorBox.hidden=true;
+      try {
+        const updated=await homeworkRpc(client,'homework_read');
+        if (!board.isConnected || version!==refreshVersion) return;
+        rememberListScroll();
+        // A refresh replaces the previous action feedback just as a fresh list did.
+        content.querySelectorAll(':scope > .hw-copy-feedback, :scope > .hw-message').forEach(note=>note.remove());
+        assignments=updated;
+        draw();
+        restoreListScroll();
+      } catch (error) {
+        if (board.isConnected && version===refreshVersion) showError(error);
+      }
+    };
     draw();
-  });
+    restoreListScroll();
+    });
+  };
   await load(async () => {
     [catalogue, classes] = await Promise.all([
       homeworkRpc(client, 'homework_catalogue'),
