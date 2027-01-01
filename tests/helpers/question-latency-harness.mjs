@@ -47,21 +47,23 @@ function run(q) {
   if (q.table === 'profiles') return { data:{ id:'u1', role:'student', display_name:'Sam', active:true }, error:null };
   return { data:TABLES[q.table] ?? [], error:null };
 }
-const server = window.__server = { latency:0, failures:[], committed:new Map(), order:[], progress:new Map(), forceCorrect:null };
+const server = window.__server = { latency:0, failures:[], committed:new Map(), attemptResults:new Map(), order:[], progress:new Map(), forceCorrect:null };
 window.__net = [];
 async function invoke(name, { body }) {
   if (name !== 'vocabulary-attempt-action') return { data:{ ok:true }, error:null };
   const call = { attemptId:body.attemptId, type:body.questionType, start:performance.now(), end:null, ok:null };
   window.__net.push(call);
   tl('net:request', { id:body.attemptId });
+  // Snapshot by attempt identity when the request arrives: identical answer text may be correct for a different later target.
+  const local = window.__localMarks?.get(body.questionType + '|' + body.rawAnswer);
+  const firstMatchCorrect=typeof body.matchFirstCheckRawAnswer==='string'?window.__localMarks?.get(body.questionType+'|'+body.matchFirstCheckRawAnswer):null;
   const latency = typeof server.latency === 'function' ? server.latency(call, window.__net.length) : server.latency;
   await new Promise(done => setTimeout(done, latency));
   const plan = server.failures.shift();
   if (plan === 'network') { call.end = performance.now(); call.ok = false; tl('net:error', { id:body.attemptId }); return { data:null, error:{ message:'Failed to fetch' } }; }
   const duplicate = server.committed.has(body.attemptId);
-  if (!duplicate) { server.committed.set(body.attemptId, body); server.order.push(body.attemptId); }
-  const local = window.__localMarks?.get(body.questionType + '|' + body.rawAnswer);
-  const correct = server.forceCorrect ?? local ?? true;
+  const correct = duplicate?server.attemptResults.get(body.attemptId).correct:(server.forceCorrect ?? local ?? true);
+  if (!duplicate) { server.committed.set(body.attemptId, body);server.attemptResults.set(body.attemptId,{correct,firstMatchCorrect}); server.order.push(body.attemptId); }
   const result = { ok:true, duplicate, correct };
   if (body.pathwayId) {
     const key = body.occurrenceId + ':' + body.pathwayId;

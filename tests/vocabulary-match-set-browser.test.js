@@ -221,6 +221,7 @@ browserTest('a wrong set: correct pairs tick and stay locked, wrong pairs shake 
     const net = await api.net();
     assert.equal(net.length, 2, 'first attempt + supported retry, never one per pair');
     assert.equal(new Set(net.map(call => call.attemptId)).size, 2);
+    await api.page.waitForFunction(()=>window.__server.committed.size===2,null,{timeout:4000});
     const payloads = await api.page.evaluate(() => [...window.__server.committed.values()].map(b => ({ f:b.firstAttempt, r:b.retryUsed, t:b.questionType })));
     assert.deepEqual(payloads.map(p => [p.f, p.r]), [[true, false], [false, true]]);
   } finally { await api.close(); }
@@ -488,7 +489,7 @@ browserTest('homework matching evidence: actual first Check, secondary correctio
           if(recovered)break;
         }
         await api.page.waitForFunction(id=>[...window.__server.committed.values()].some(p=>p.occurrenceId===id&&p.recoveredLater),payloads[0].occurrenceId,{timeout:6000});
-        const captured=await evalIn(api,()=>[...window.__server.committed.values()].map(p=>({payload:p,correct:window.__localMarks?.get(p.questionType+'|'+p.rawAnswer),firstMatchCorrect:typeof p.matchFirstCheckRawAnswer==='string'?window.__localMarks?.get(p.questionType+'|'+p.matchFirstCheckRawAnswer):null})));
+        const captured=await evalIn(api,()=>[...window.__server.committed.values()].map(p=>({payload:p,...window.__server.attemptResults.get(p.attemptId)})));
         const recovered=captured.find(x=>x.payload.occurrenceId===payloads[0].occurrenceId&&x.payload.recoveredLater);
         assert.equal(recovered.correct,true);
         missionEvents=captured.map(({payload:p,correct,firstMatchCorrect})=>buildStoredAttemptMetadata({unitNumber:13,strand:'meaning',questionType:p.questionType,firstAttempt:p.firstAttempt,retryUsed:p.retryUsed,recoveredLater:p.recoveredLater,correct,
