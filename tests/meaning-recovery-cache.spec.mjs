@@ -316,9 +316,6 @@ for (const [label, previousRelease, priorHubVersion] of [
         assert.deepEqual([...new Set(featureHits.filter(url => url.split('?')[0] === '/' + path))], ['/' + path], path + ' loads with its feature');
       }
       await features.close();
-      await exerciseMeritPopup(warm, origin);
-      await exerciseMeritPopup(warm, origin, true);
-      await exerciseAdaptiveStudent(warm, origin);
       // Reproduce against the production source immediately preceding PR #998.
       // Same loader, actual browser, unchanged lazy owners; no real accounts.
       deployedBaseline = releaseFiles('b1f2d7814a6b762e1cfce9c3ef65cd97cc663ef5').previous;
@@ -328,6 +325,11 @@ for (const [label, previousRelease, priorHubVersion] of [
         assert.ok(!productionHits.some(url => url.split('?')[0] === '/' + path), 'Deployed baseline also defers ' + path);
       }
       await production.close();
+      deployedBaseline = null;
+      console.log('Verified deployed baseline and candidate both defer all four feature modules');
+      await exerciseMeritPopup(warm, origin);
+      await exerciseMeritPopup(warm, origin, true);
+      await exerciseAdaptiveStudent(warm, origin);
     }
   });
 }
@@ -414,7 +416,8 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
           resolve({error,data:{ok:!error,recordedCount:body.entries.length}});
         };
       })},
-      rpc:async name => {
+      rpc:name => {
+        if (name==='pending_writing_for_staff') return {range:async()=>({data:[]})};
         if (numbered && name==='read_conditional_merit_inputs') return {data:{state:'numbered',
           numbered:{assignedClassCount:2,students:students.map(s=>({studentId:s.id,displayName:s.display_name,
             className:s.class_name,pendingNumbers:pending.get(s.id).filter(number=>
@@ -443,7 +446,10 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
-  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
+  // The deployed notification dialog separates the title, merits heading and count.
+  assert.equal(await dialog.getByRole('heading',{level:2}).innerText(),'Notifications');
+  assert.equal(await dialog.locator('[data-merit-notification-section] h3').innerText(),'Merits awaiting award');
+  assert.equal(await dialog.locator('.merit-dialog__summary').innerText(),'3 merits ready to award');
   const desktopBounds = await dialog.boundingBox();
   assert.ok(desktopBounds.width <= 460);
   await page.setViewportSize({width:768,height:600});
