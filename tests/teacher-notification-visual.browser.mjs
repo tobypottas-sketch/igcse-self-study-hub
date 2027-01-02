@@ -172,6 +172,36 @@ try {
    await render(false,rows,'ready',true);
    assert.equal(await queue.locator('.hw-pending-row').count(),7);
    assert.equal(await queue.locator('[data-action="pending-writing-more"]').getAttribute('aria-expanded'),'true');
+   if(version==='after'){
+    // A large writing queue is a preview, not an expanded marking dashboard.
+    const large=Array.from({length:30},(_,i)=>row(i+1,i===1));
+    await render(true,large,'ready',true);
+    await bell.click();
+    const writing=dialog.locator('[data-pending-writing-notifications]');
+    const all=writing.locator('[data-pending-writing-view-all]');
+    assert.equal(await writing.locator('.hw-pending-row').count(),3);
+    assert.equal(await writing.locator('.hw-mark-status').count(),0);
+    assert.match(await writing.innerText(),/Draft saved/);
+    assert.equal(await all.innerText(),'View all 30 submissions →');
+    assert.equal(await bell.locator('.home-merit-bell__count').innerText(),'32');
+    assert.equal(await writing.locator('[data-action="mark-writing"]').first().getAttribute('data-submission-id'),'synthetic-writing-1');
+    assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().height<=innerHeight*.65+1));
+    assert.ok(await dialog.evaluate(el=>el.scrollTop<=1));
+    assert.ok(await dialog.locator('[data-merit-notification-section] h3').evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('dialog').getBoundingClientRect().bottom));
+    await noOverflow(dialog);
+    await screenshot('05-popup-large-queue-with-merits');
+    await all.click();
+    assert.equal(await dialog.isVisible(),false);
+    assert.equal(await queue.locator('.hw-pending-row').count(),30);
+    assert.equal(await queue.locator('h2').evaluate(el=>document.activeElement===el),true);
+    await bell.click();
+    assert.equal(await writing.locator('.hw-pending-row').count(),3);
+    await page.keyboard.press('Escape');
+    await render(false,rows.slice(0,3));
+    await bell.click();
+    assert.equal(await dialog.locator('[data-pending-writing-view-all]').count(),0);
+    assert.equal(await dialog.locator('[data-pending-writing-notifications] .hw-pending-row').count(),3);
+   }
    await render(true,[]);
    assert.equal(await queue.isVisible(),false);
    await bell.click();assert.equal(await dialog.locator('[data-pending-writing-notifications]').count(),0);await visible(dialog.locator('[data-action="merit-popup-clear"]'));
