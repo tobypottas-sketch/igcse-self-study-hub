@@ -17,6 +17,6 @@ const enabled=Deno.env.get('VOCABULARY_RETENTION_PILOT_ENABLED')==='true';
 const origin='https://tobypottas-sketch.github.io';
 const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 const handler=enabled&&url&&publishable&&secret?createRetentionHttpHandler({
- enabled:true,allowedOrigin:origin,authClient:createClient(url,publishable,options),adminClient:createClient(url,secret,options)
+ enabled:true,genuine:true,allowedOrigin:origin,authClient:createClient(url,publishable,options),adminClient:createClient(url,secret,options)
 }):createRetentionHttpHandler({enabled:false,allowedOrigin:origin});
 Deno.serve(handler);

@@ -1,4 +1,4 @@
-// Administrator-only fictional retention intelligence. Never accepts real IDs.
+// Shared rendering and analytical model. Genuine evidence enters via the separate strict adapter.
 const DAY=86400;
 const bands=[DAY,3*DAY,7*DAY,14*DAY,28*DAY,56*DAY,Infinity];
 const key=(s,t)=>s+':'+t;
@@ -88,7 +88,7 @@ export function retentionIntelligence(d,rows,days=90){
   return {accuracy:score(done),allocated:subset.length,comparison,points,chartMatched:chart.sufficient,chartN:chart.n,recent:score(done.filter(r=>r.day>=half[1].start))};
  };
  const students=d.students.map(s=>{
-  const id=s.learner,p=d.targets.map(t=>({target:t.target,...(evidence.get(key(id,t.target))??{known:0,comparison:{sufficient:false,change:null},recent:{n:0,correct:0},status:statuses[3]})}));
+  const id=s.learner,p=d.targets.map(t=>({target:t.target,...(evidence.get(key(id,t.target))??{known:0,completed:[],comparison:{sufficient:false,change:null,n:0},recent:{n:0,correct:0},status:statuses[3]})}));
   const summary=summarise(selected.filter(r=>r.learner===id));
   const recurring=p.filter(r=>r.recurring).length,secure=p.filter(r=>r.secure).length,improving=p.filter(r=>r.improving).length;
   const delta=summary.comparison.change;
@@ -125,7 +125,7 @@ const studentLink=id=>link(name(id),'data-student',id);
 const allBtn=(label,kind)=>link(label+' →','data-browse',kind,'ri-outline');
 const sectionHead=(title,action='')=>'<div class="ri-section-head">'+heading(title)+action+'</div>';
 const generalInfo='Completed independent first recalls only. Missed reviews are not failed recalls.';
-const comparisonInfo='Equal-length periods, same fictional learner, word and elapsed interval band, balanced first recalls. At least 20 matched recalls per period (2 for an individual learner/word). Change is a review signal, not causal impact.';
+const comparisonInfo='Equal-length periods, same learner, exact versioned word and elapsed interval band, balanced first recalls. At least 20 matched recalls per period (2 for an individual learner/word). Change is a review signal, not causal impact.';
 const secureInfo='Secure requires the two latest independent successful recalls, each following at least seven days. For class targets, at least 80% of sufficiently evidenced learners, at least 75% coverage and five secure learners; shared recurring difficulty takes priority.';
 const recurringInfo='At least two unsuccessful known-interval recalls and the latest unsuccessful. Insufficient evidence is not a weakness.';
 function comparison(s,d,half){
@@ -174,7 +174,8 @@ function pairPreview(p,label,extra='',showStatus=true){
 function detailsFor(p){
  return '<div class="ri-evidence"><p>'+p.accuracy.n+' of '+p.allocated+' opportunities completed. Missing reviews are not failed recalls.</p><p>'+p.comparison.n+' matched recalls per period. '+esc(comparisonInfo)+'</p></div>';
 }
-function evidenceRecords(rows,kind,a,scope){
+function evidenceRecords(rows,kind,a,scope,nameFor=name){
+ const studentLink=id=>link(nameFor(id),'data-student',id);
  const isWord=kind==='words'||kind==='studentWords';
  if(!rows.length)return '<p class="ri-empty">No matching evidence.</p>';
  return '<div class="ri-record-list" role="region" aria-label="'+(isWord?'Vocabulary records':'Student records')+'">'+rows.map(r=>{
@@ -187,12 +188,14 @@ function evidenceRecords(rows,kind,a,scope){
 function exactPairList(pairs,label,next){
  return '<div class="ri-record-list" role="region" aria-label="'+esc(label)+'">'+pairs.map(p=>'<div class="ri-record">'+next(p)+'<span>'+frac(score(p.completed))+'<small>all completed</small></span><span>'+p.known+'<small>known intervals</small></span><span>'+(p.latest?p.latest.correct?'Correct':'Unsuccessful':'No evidence')+'<small>latest</small></span></div>').join('')+'</div>';
 }
-export function renderRetentionIntelligence(root,d,rows,{onBack,renderPreview,renderIntervals}){
- let view='class',days=90,student=d.students[0].learner,target=d.targets[0].target,browse='words',filter='all',search='',returnView='class';
+export function renderRetentionIntelligence(root,d,rows,{onBack,renderPreview,renderIntervals,embedded=false}){
+ const name=id=>d.genuine?(d.students.find(s=>s.learner===id)?.name??'Learner'):('Student '+String(id).padStart(2,'0'));
+ const studentLink=id=>link(name(id),'data-student',id);
+ let view='class',days=90,student=d.students[0]?.learner,target=d.targets[0]?.target,browse='words',filter='all',search='',returnView='class';
  const listView=()=>view==='browse';
  function draw(focus){
  const a=retentionIntelligence(d,rows,days),s=a.students.find(x=>x.id===student),t=a.targets.find(x=>x.target===target);
- const nav='<nav class="retention-nav" aria-label="Retention report views">'+[['class','Class overview'],['student','Student evidence'],['target','Vocabulary evidence'],['preview','Daily Review preview']].map(([id,label])=>'<button type="button" data-view="'+id+'" aria-pressed="'+(view===id||listView()&&(id==='student'&&['students','studentWords'].includes(browse)||id==='target'&&['words','wordStudents'].includes(browse)))+'">'+label+'</button>').join('')+'</nav>';
+ const nav='<nav class="retention-nav" aria-label="Retention report views">'+[['class','Class overview'],['student','Student evidence'],['target','Vocabulary evidence'],['preview','Daily Review preview']].filter(([id])=>!d.genuine||id!=='preview').filter(([id])=>id!=='student'||d.students.length).filter(([id])=>id!=='target'||d.targets.length).map(([id,label])=>'<button type="button" data-view="'+id+'" aria-pressed="'+(view===id||listView()&&(id==='student'&&['students','studentWords'].includes(browse)||id==='target'&&['words','wordStudents'].includes(browse)))+'">'+label+'</button>').join('')+'</nav>';
  const select=(attr,label,items,current)=>'<label class="ri-control">'+esc(label)+' <select '+attr+' aria-label="'+esc(label)+'">'+items.map(([id,label])=>'<option value="'+esc(id)+'" '+(String(id)===String(current)?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>';
  const range=select('data-range','Report period',[90,60,30].map(n=>[n,'Last '+n+' days']),days);
  const studentSelect=select('data-student-select','Student',a.students.map(x=>[x.id,name(x.id)]),student);
@@ -201,8 +204,8 @@ export function renderRetentionIntelligence(root,d,rows,{onBack,renderPreview,re
  if(view==='class'){
   content=metricsClass(a)+'<div class="ri-top">'+chronologyChart(a,d,a.half)+actionPanel(a)+'</div><div class="ri-bottom">'+box(sectionHead('Vocabulary development',allBtn('View all vocabulary','words'))+statusSummary(a.targets,'words')+'<div class="ri-subhead">Recurring difficulty <span>Students</span></div>'+priorityWords(a.priority.slice(0,5)),'ri-vocabulary')+box(sectionHead('Student learning priorities',help('Student groups','Groups may overlap; insufficient evidence is not a weakness.'))+studentGroups(a)+'<p class="ri-note">Groups may overlap.</p>','ri-students')+'</div>';
  }else if(view==='student'){
-  const priority=s.pairs.filter(pairPriority).slice(0,5);
-  content='<div class="ri-profile-head"><h2>'+name(student)+'</h2><div>'+studentSelect+allBtn('Find students','students')+'</div></div><div class="retention-metrics">'+metric('Independent recall accuracy',acc(s.accuracy),'','green',generalInfo+' '+frac(s.accuracy)+' first recalls.')+metric('Comparable progress',pp(s.comparison.change),s.comparison.sufficient?'':'Insufficient evidence',changeTone(s.comparison),comparisonInfo)+metric('Secure vocabulary',s.secure,'of '+s.pairs.length+' targets','green',secureInfo)+metric('Persistent difficulty',s.recurring,'targets','amber',recurringInfo)+'</div><div class="ri-top">'+chronologyChart(s,d,a.half)+box(heading('Practice priorities')+(priority.length?'<div class="ri-preview-list">'+priority.map(p=>pairPreview(p,'<div>'+wordLink(a.targets.find(t=>t.target===p.target))+'<small>Unit '+a.targets.find(t=>t.target===p.target).unit+'</small></div>','',false)).join('')+'</div>': '<p class="ri-empty">'+(s.accuracy.n?'No repeated difficulty identified.':empty)+'</p>')+'<p class="ri-note">Reassess independently after practice. No linked intervention evidence.'+(s.comparison.sufficient?'':' Comparable evidence is limited.')+'</p>','ri-teaching')+'</div>'+box(sectionHead('Vocabulary development',allBtn('View all vocabulary','studentWords'))+statusSummary(s.pairs,'studentWords'),'ri-vocabulary')+detail('Detailed student recall evidence',detailsFor(s)+(s.accuracy.n?exactPairList(s.pairs,'Student detailed recall',p=>wordLink(a.targets.find(t=>t.target===p.target))):'<p>No completed recall evidence to inspect.</p>'));
+  const priority=s.pairs.filter(p=>pairPriority(p)||d.genuine&&p.latest?.correct===false).slice(0,5);
+  content='<div class="ri-profile-head"><h2>'+esc(name(student))+'</h2><div>'+studentSelect+allBtn('Find students','students')+'</div></div><div class="retention-metrics">'+metric('Independent recall accuracy',acc(s.accuracy),'','green',generalInfo+' '+frac(s.accuracy)+' first recalls.')+metric('Comparable progress',pp(s.comparison.change),s.comparison.sufficient?'':'Insufficient evidence',changeTone(s.comparison),comparisonInfo)+metric('Secure vocabulary',s.secure,'of '+s.pairs.length+' targets','green',secureInfo)+metric('Persistent difficulty',s.recurring,'targets','amber',recurringInfo)+'</div><div class="ri-top">'+chronologyChart(s,d,a.half)+box(heading('Practice priorities')+(priority.length?'<div class="ri-preview-list">'+priority.map(p=>pairPreview(p,'<div>'+wordLink(a.targets.find(t=>t.target===p.target))+'<small>Unit '+a.targets.find(t=>t.target===p.target).unit+'</small></div>','',false)).join('')+'</div>': '<p class="ri-empty">'+(s.accuracy.n?'No repeated difficulty identified.':empty)+'</p>')+'<p class="ri-note">Reassess independently after practice. No linked intervention evidence.'+(s.comparison.sufficient?'':' Comparable evidence is limited.')+'</p>','ri-teaching')+'</div>'+box(sectionHead('Vocabulary development',allBtn('View all vocabulary','studentWords'))+statusSummary(s.pairs,'studentWords'),'ri-vocabulary')+detail('Detailed student recall evidence',detailsFor(s)+(s.accuracy.n?exactPairList(s.pairs,'Student detailed recall',p=>wordLink(a.targets.find(t=>t.target===p.target))):'<p>No completed recall evidence to inspect.</p>'));
  }else if(view==='target'){
   const priority=[...t.pairs].filter(pairPriority).slice(0,5);
   const consideration=t.status===statuses[2]?'Revisit the word with learners showing recurring difficulty.':t.status===statuses[0]?'Maintain spaced independent recall.':t.status===statuses[1]?'Continue independent follow-up to check sustained progress.':t.status===statuses[3]?'Gather further independent recall evidence.':'Monitor recall before deciding on reinforcement.';
@@ -217,17 +220,25 @@ export function renderRetentionIntelligence(root,d,rows,{onBack,renderPreview,re
   const q=search.trim().toLowerCase();if(q)list=list.filter(x=>term(x).toLowerCase().includes(q));
   if(!isStudent&&!isWords)list=[...list].sort(pairOrder);
   const choices=isStudent?[['all','All students'],['support','Students to support'],...groups.map(([id,label])=>[id,label])]:[['all','All learning statuses'],...statuses.map(st=>[st,st])];
-  content=box('<div class="ri-profile-head"><h2>'+esc(title)+'</h2>'+link('← Back to summary','data-return','1','ri-outline')+'</div><div class="ri-filter-bar"><label class="ri-control">Search <input type="search" data-search aria-label="Search evidence" placeholder="'+(isStudent||browse==='wordStudents'?'Find student':'Find vocabulary')+'" value="'+esc(search)+'"></label>'+select('data-filter','Filter',choices,filter)+'<span class="ri-note" role="status">'+list.length+' records</span></div>'+evidenceRecords(list,browse,a),'ri-browser');
+  content=box('<div class="ri-profile-head"><h2>'+esc(title)+'</h2>'+link('← Back to summary','data-return','1','ri-outline')+'</div><div class="ri-filter-bar"><label class="ri-control">Search <input type="search" data-search aria-label="Search evidence" placeholder="'+(isStudent||browse==='wordStudents'?'Find student':'Find vocabulary')+'" value="'+esc(search)+'"></label>'+select('data-filter','Filter',choices,filter)+'<span class="ri-note" role="status">'+list.length+' records</span></div>'+evidenceRecords(list,browse,a,undefined,name),'ri-browser');
  }else content=box(heading('My interactive Daily Review preview')+'<p>'+d.preview.allocated+' review opportunities · '+d.preview.failures+' failed · '+d.preview.unknownIntervals+' unknown intervals. '+d.preview.open+' open · '+d.preview.missed+' missed.</p><div data-retention-preview-report></div>','retention-preview');
  if(view!=='preview'&&view!=='browse'){
  const filtered=rows.filter(r=>r.day>=1-days&&(view==='student'?r.learner===student:view==='target'?r.target===target:true)&&r.correct!==null);
  const intervalData={unknownIntervals:filtered.filter(r=>r.bucket===null).length,intervals:bands.map((_,i)=>{const records=filtered.filter(r=>r.bucket===i),sc=score(records);return {bucket:i,attempts:sc.n,correct:sc.correct,failures:sc.n-sc.correct,min_seconds:records.length?Math.min(...records.map(r=>r.gap)):null,max_seconds:records.length?Math.max(...records.map(r=>r.gap)):null};})};
  const scope=view==='student'?s:view==='target'?t:a;
+ const relevant=rows.filter(r=>r.day>=1-days&&(view==='student'?r.learner===student:view==='target'?r.target===target:true));
+ if(d.genuine&&view==='class'){
+ const reinforce=a.targets.filter(t=>t.pairs.some(p=>p.latest?.correct===false));
+ content+=box(heading('Vocabulary for reinforcement')+(reinforce.length?'<div class="ri-preview-list">'+reinforce.slice(0,10).map(t=>'<div class="ri-record">'+wordLink(t)+'<span>'+t.pairs.filter(p=>p.latest?.correct===false).length+' learner(s)<small>latest recall unsuccessful</small></span></div>').join('')+'</div>':'<p>No unsuccessful latest recall observed.</p>'),'ri-vocabulary');
+ }
+ if(d.genuine)content+='<p class="retention-missing">'+relevant.filter(r=>r.state==='open').length+' open · '+relevant.filter(r=>r.state==='missed').length+' missed · '+relevant.filter(r=>r.state==='invalidated').length+' invalidated — not failed recall. '+filtered.filter(r=>r.bucket===null).length+' unknown intervals.</p>';
  content+='<div class="ri-footer"><span>Participation: <strong>'+scope.accuracy.n+' / '+scope.allocated+'</strong> completed '+help('Participation','Completion is not evidence of learning.')+'</span>'+detail('Recall by elapsed interval · secondary evidence',filtered.some(r=>r.bucket!==null)?renderIntervals(intervalData):'<p>No comparable elapsed-interval evidence in this range.</p>')+'</div>';
  }
- root.innerHTML='<section class="sandbox-hub retention-report retention-dashboard retention-intelligence ri-simplified"><header class="retention-header"><div><button type="button" class="ri-back" data-retention-back>← Back to Student Sandbox</button><h1>Vocabulary retention</h1><p>Fictional class · '+d.students.length+' students · '+esc(evidenceWindow(d,{start:1-days,end:0}))+'</p></div><span class="retention-chip">Sandbox only</span></header><div class="ri-nav">'+nav+(view==='preview'?'':range)+'</div>'+content+'</section>';
+ const header='<header class="retention-header"><div>'+(embedded?'':'<button type="button" class="ri-back" data-retention-back>← Back to '+(d.genuine?'Hub':'Student Sandbox')+'</button><h1>Vocabulary retention</h1>')+'<p>'+esc(d.genuine?d.className:'Fictional class')+' · '+d.students.length+' students · '+esc(evidenceWindow(d,{start:1-days,end:0}))+'</p></div><span class="retention-chip">'+(d.genuine?'Genuine pilot':'Sandbox only')+'</span></header>';
+ const coverage=d.genuine&&view==='class'?'<p class="retention-missing"><strong>'+d.students.filter(s=>s.eligible).length+' currently eligible · '+a.students.filter(s=>s.accuracy.n>0).length+' participating · '+a.accuracy.n+' / '+a.allocated+' allocated reviews completed</strong> · '+a.accuracy.correct+' / '+a.accuracy.n+' correct first recalls. '+(a.accuracy.n?'Observed evidence, not proof of learning gains.':'Insufficient evidence: no completed independent recalls.')+'</p>':'';
+ root.innerHTML='<section class="sandbox-hub retention-report retention-dashboard retention-intelligence ri-simplified">'+header+'<div class="ri-nav">'+nav+(view==='preview'?'':range)+'</div>'+coverage+content+'</section>';
  const openList=(kind,value='all')=>{if(view!=='browse')returnView=view;browse=kind;filter=value;search='';view='browse';draw('[data-filter]');};
- root.querySelector('[data-retention-back]').onclick=onBack;
+ const back=root.querySelector('[data-retention-back]');if(back)back.onclick=onBack;
  if(view==='preview')renderPreview(root.querySelector('[data-retention-preview-report]'),d.preview);
  for(const b of root.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;draw('[data-view="'+view+'"]');};
  for(const b of root.querySelectorAll('[data-student]'))b.onclick=()=>{student=Number(b.dataset.student);view='student';draw('[data-student-select]');};

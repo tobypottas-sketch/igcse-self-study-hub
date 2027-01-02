@@ -66,6 +66,7 @@ export async function bootApp(clientOverride = null) {
   }
 
   let currentState = { view:'login' };
+  let retentionAccess=null,retentionCleanup=null,retentionJournal=null,retentionActor=null,retentionAccessGeneration=0;
   let stopBattleInvitations=()=>{};
   let stopStudentNotifications=()=>{};
   let notificationGeneration=0;
@@ -610,6 +611,10 @@ export async function bootApp(clientOverride = null) {
   }
   client.auth.onAuthStateChange?.((event, session) => {
     if (event === 'SIGNED_OUT' || (session?.user?.id && currentState.profile?.id && session.user.id !== currentState.profile.id)) {
+      const retentionOpen=['daily-review','retention-intelligence'].includes(currentState.view);
+      retentionAccessGeneration++;retentionAccess=null;retentionCleanup?.();retentionCleanup=null;
+      try{retentionJournal?.clear();}catch{} retentionJournal=null;retentionActor=null;
+      const entry=root.querySelector('[data-retention-entry]');if(entry){entry.hidden=true;entry.style.display='none';}
       closeSandbox();
       disposeAssessment();
       clearStudentNotifications();
@@ -619,7 +624,7 @@ export async function bootApp(clientOverride = null) {
       activityLoadPromise = null;
       stopMerits();
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
-      if (currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
+      if (retentionOpen || currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
         currentState = { view:'login' };
         root.replaceChildren();
         setTimeout(() => { void renderCurrentState(); },0);
@@ -741,6 +746,18 @@ export async function bootApp(clientOverride = null) {
       }).catch(() => {});
   };
 
+  const refreshRetentionAccess=()=>{
+    const entry=root.querySelector('[data-retention-entry]'),actor=currentState.profile?.id,generation=++retentionAccessGeneration;
+    retentionAccess=null;
+    if(!entry||!actor)return;
+    void Promise.resolve().then(()=>client.rpc('retention_genuine_access')).then(({data:access,error})=>{
+      if(error||typeof access?.student!=='boolean'||!Array.isArray(access.classes)||!access.classes.every(c=>typeof c.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id)&&typeof c.name==='string'))return;
+      if(generation!==retentionAccessGeneration||!entry.isConnected||currentState.view!=='home'||currentState.profile?.id!==actor)return;
+      if(currentState.profile.role==='student'?access.student:staffProgress()&&access.classes.length){
+        retentionAccess={actor,access};entry.hidden=false;entry.style.removeProperty('display');
+      }
+    }).catch(()=>{});
+  };
   let markingQueueRequest=0,markingQueueLoadedAt=0,markingQueueMount=null;
   const refreshPendingWriting=async({quiet=false}={})=>{
     if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
@@ -758,6 +775,7 @@ export async function bootApp(clientOverride = null) {
   globalThis.window?.addEventListener('focus',refreshPendingIfStale);
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
   const renderCurrentState = async () => {
+    retentionCleanup?.();retentionCleanup=null;retentionAccess=null;retentionAccessGeneration++;
     activityGeneration++;
     progressGeneration++; progressState=null; progressReturn=false;clearRenderedReports();
     assessorController?.dispose(); assessorController = null;
@@ -765,6 +783,7 @@ export async function bootApp(clientOverride = null) {
     stopBattleInvitations();
     clearStudentNotifications();
     currentState = await loadAppState(client);
+    if(retentionActor && retentionActor!==currentState.profile?.id){try{retentionJournal?.clear();}catch{}retentionJournal=null;retentionActor=null;}
     if(currentState.view==='home'&&currentState.profile?.role==='student')stopBattleInvitations=startBattleInvitations(client,currentState.profile);
     if(!staffProgress())clearReportingData();
     if (currentState.view === 'login') { stopMerits(); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; renderLogin(root); return; }
@@ -774,7 +793,7 @@ export async function bootApp(clientOverride = null) {
       cachedHomeState = { ...currentState };
       const retained = meritAccount === currentState.profile.id ? meritSnapshot : null;
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
-      refreshHomeworkCount();
+      refreshHomeworkCount();refreshRetentionAccess();
       void refreshPendingWriting();
       if(ASSESSMENT_CENTRE_ENABLED&&currentState.profile?.role==='student'){
         const notice=root.querySelector('[data-assessment-notice]'),actor=currentState.profile.id;
@@ -963,6 +982,29 @@ export async function bootApp(clientOverride = null) {
     if ((action === 'admin' || (action?.startsWith?.('admin-') && action !== 'admin-back' && action !== 'admin-section-activity')) && currentState.profile?.role !== 'admin') return;
     if (action && action !== 'writing-assessor' && assessorController) { assessorController.dispose(); assessorController = null; }
     if(action==='admin-student-sandbox'){event.preventDefault();if(currentState.profile?.role==='admin'&&currentState.profile.active===true&&currentState.profile.must_change_password===false)openSandbox(target);return;}
+    if(action==='daily-review'||action==='retention-intelligence'){
+      const profile=currentState.profile,actor=profile?.id,access=retentionAccess?.actor===actor?retentionAccess.access:null;
+      if(currentState.view!=='home'||!access||profile.active!==true||profile.must_change_password||
+       (action==='daily-review'?(profile.role!=='student'||!access.student):(!staffProgress()||!access.classes.length)))return;
+      stopMerits();clearStudentNotifications();stopBattleInvitations();
+      currentState={...currentState,view:action};
+      const mount=document.createElement('div');mount.textContent='Loading…';root.replaceChildren(mount);
+      const isCurrent=()=>mount.isConnected&&currentState.profile?.id===actor&&currentState.view===action;
+      const onBack=()=>{if(isCurrent())void renderCurrentState();};
+      try{
+        if(action==='daily-review'){
+          const [{createGenuineDailyReviewSession,createDailyReviewTransport,createDailyReviewJournal},{mountDailyReview}]=await Promise.all([import('./vocabulary/daily-review-session.js'),import('./vocabulary/daily-review-view.js')]);
+          if(!isCurrent())return;
+          retentionActor=actor;
+          const storage=getSessionStorage();retentionJournal=storage?createDailyReviewJournal(storage,'genuine:'+actor):null;
+          retentionCleanup=mountDailyReview(mount,{session:createGenuineDailyReviewSession({invoke:createDailyReviewTransport(client),journal:retentionJournal}),onBack});
+        }else{
+          const {mountGenuineRetention}=await import('./reporting/genuine-retention.js');
+          if(isCurrent())retentionCleanup=mountGenuineRetention(mount,{client,classes:access.classes,isCurrent,onBack});
+        }
+      }catch{if(isCurrent()){mount.textContent='Retention is unavailable.';const back=document.createElement('button');back.textContent='Back to Hub';back.onclick=onBack;mount.append(back);}}
+      return;
+    }
     if(action==='staff-assessment-centre'){
       if(currentState.view!=='home'||!staffProgress())return;
       stopMerits();clearStudentNotifications();
@@ -1196,7 +1238,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { closeSandbox(); clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { try{retentionJournal?.clear();}catch{} retentionJournal=null;retentionActor=null; closeSandbox(); clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
@@ -1217,7 +1259,7 @@ export async function bootApp(clientOverride = null) {
         currentState = { ...cachedHomeState };
         renderHome(root,currentState.profile,currentState.apps,meritSnapshot,{autoOpenMerits:false});
         showMeritReadNotice();
-        refreshHomeworkCount();
+        refreshHomeworkCount();refreshRetentionAccess();
         void refreshPendingWriting();
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
