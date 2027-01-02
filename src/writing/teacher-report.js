@@ -3,13 +3,36 @@ import { reportingPeriod, timestampOf } from '../reporting/periods.js';
 import { WRITING_APPS, chinaDate, buildWritingRows } from './submissions.js';
 import { escapeHtml as e } from '../views/html.js';
 import { countAssessorWords } from '../assessor/view.js';
+import {fetchPendingWriting,openPendingWriting} from './pending-writing.js?v=adaptive-v3-2c-v1';
 async function allPages(query) {
   const rows=[];for(let offset=0;;offset+=500){const {data,error}=await query().range(offset,offset+499);if(error)throw error;rows.push(...(data??[]));if((data??[]).length<500)return rows;}
 }
 const options=(items)=>items.map(([value,label])=>'<option value="'+e(value)+'">'+e(label)+'</option>').join('');
-export async function openWritingActivity(root,client,{onBack,initialId=null,canDelete=false,context=null,syntheticAssessment=null}) {
+export async function openWritingActivity(root,client,{onBack,initialId=null,canDelete=false,context=null,syntheticAssessment=null,awaitingMarking=false}) {
   root.innerHTML='<section class="shell wa-page wa-classroom"><header class="wa-hero"><div class="wa-hero-icon" aria-hidden="true">✎</div><div><p class="wa-kicker">TEACHER DASHBOARD · WRITING</p><h1>Writing Activity</h1><p>Review writing submitted through the Hub.</p></div><button class="wa-back" data-writing-back>← Back</button></header><p class="wa-message" role="status">Loading your classes…</p></section>';
   const page=root.firstElementChild;page.querySelector('[data-writing-back]').onclick=onBack;
+  if(awaitingMarking){
+    // Use exactly the same permission-scoped RPC and exact-submission workspace as the homepage.
+    const status=page.querySelector('[role=status]');
+    const show=()=>openWritingActivity(root,client,{onBack,canDelete,awaitingMarking:true});
+    status.textContent='Loading outstanding submissions…';
+    try{
+      const rows=await fetchPendingWriting(client);
+      if(!page.isConnected)return;
+      status.remove();
+      const count=rows.length;
+      page.insertAdjacentHTML('beforeend',`<section class="wa-panel wa-roster" data-writing-pending-list><div class="wa-panel-heading"><div><h2>Awaiting marking</h2><p>${count} outstanding submission${count===1?'':'s'} · All assigned classes · All writing types</p></div><button type="button" class="wa-secondary" data-writing-browse>Browse all writing</button></div><div class="wa-list">${rows.map(r=>`<article class="wa-student-row"><div><strong>${e(r.display_name)}</strong><p>${e(r.class_name)} · ${e(WRITING_APPS[r.app_key])}</p></div><div class="wa-submission-item"><span>${e(new Date(r.submitted_at).toLocaleString('en-GB',{timeZone:'Asia/Shanghai'}))} · ${e(r.word_count)} words${r.draft_saved?' · Draft saved':''}</span><button type="button" class="wa-primary" data-submission-id="${e(r.submission_id)}">Mark writing</button></div></article>`).join('')||'<p class="wa-empty">No outstanding submissions.</p>'}</div></section>`);
+      page.querySelector('[data-writing-browse]').onclick=()=>openWritingActivity(root,client,{onBack,canDelete});
+      for(const button of page.querySelectorAll('[data-submission-id]'))button.onclick=()=>{
+        if(!page.isConnected||!rows.some(r=>r.submission_id===button.dataset.submissionId))return;
+        void openPendingWriting(root,client,button.dataset.submissionId,{onBack:show,backLabel:'Awaiting marking'});
+      };
+      const heading=page.querySelector('[data-writing-pending-list] h2');heading.tabIndex=-1;heading.focus({preventScroll:true});
+    }catch{
+      if(page.isConnected){status.textContent='Could not load outstanding writing submissions.';const retry=page.ownerDocument.createElement('button');retry.type='button';retry.className='wa-secondary';retry.textContent='Try again';retry.onclick=show;status.after(retry);}
+    }
+    return;
+  }
   try{
     const [classes,members,profiles]=await Promise.all([
       allPages(()=>client.from('classes').select('id,class_name').eq('active',true).order('id')),

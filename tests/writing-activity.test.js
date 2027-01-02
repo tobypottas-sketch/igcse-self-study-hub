@@ -26,3 +26,15 @@ test('independent writing evidence separates a draft, comparison, revision and s
  run.checks.add(0);
  assert.equal(writingEvidence(run,task),'self-reviewed');
 });
+
+
+test('both pending writing links route to the existing staff Writing Activity awaiting-marking mode',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const [view,app,report]=await Promise.all(['src/views/pending-writing.js','src/app.js','src/writing/teacher-report.js'].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
+ assert.equal((view.match(/data-action="writing-activity" data-writing-filter="awaiting-marking"/g)||[]).length,2);
+ assert.match(app,/const awaitingMarking=target\.dataset\.writingFilter==='awaiting-marking'/);
+ assert.match(app,/await openWritingActivity\(root, client, \{context,initialId,awaitingMarking,/);
+ assert.match(report,/if\(awaitingMarking\)\{/);
+ assert.match(report,/const rows=await fetchPendingWriting\(client\)/);
+ assert.match(report,/openPendingWriting\(root,client,button\.dataset\.submissionId/);
+});

@@ -747,11 +747,10 @@ export async function bootApp(clientOverride = null) {
     const actor=currentState.profile.id,mount=root.querySelector('[data-pending-writing]');
     if(!mount||markingQueueMount===mount)return;
     markingQueueMount=mount;const token=++markingQueueRequest;
-    const current=getPendingWriting(root);
-    if(!quiet)setPendingWriting(root,{status:'loading',rows:[],expanded:current?.expanded??false});
+    if(!quiet)setPendingWriting(root,{status:'loading',rows:[]});
     const valid=()=>mount.isConnected&&token===markingQueueRequest&&currentState.view==='home'&&currentState.profile?.id===actor;
-    try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();setPendingWriting(root,{status:'ready',rows,expanded:current?.expanded??false});}}
-    catch{if(valid())setPendingWriting(root,{status:'error',rows:[],expanded:false});}
+    try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();setPendingWriting(root,{status:'ready',rows});}}
+    catch{if(valid())setPendingWriting(root,{status:'error',rows:[]});}
     finally{if(markingQueueMount===mount)markingQueueMount=null;}
   };
   const refreshPendingIfStale=()=>{if(currentState?.view==='home'&&staffProgress()&&Date.now()-markingQueueLoadedAt>30000)void refreshPendingWriting({quiet:true});};
@@ -937,9 +936,6 @@ export async function bootApp(clientOverride = null) {
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
     if(action==='pending-writing-retry'){void refreshPendingWriting();return;}
-    if(action==='pending-writing-more'){
-      const state=getPendingWriting(root);if(state?.status==='ready')setPendingWriting(root,{...state,expanded:!state.expanded});return;
-    }
     if(action==='mark-writing'){
       if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
       const id=target.dataset.submissionId;
@@ -1174,6 +1170,9 @@ export async function bootApp(clientOverride = null) {
     }
     if (action === 'writing-activity') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
+      const awaitingMarking=target.dataset.writingFilter==='awaiting-marking';
+      if(awaitingMarking&&(currentState.view!=='home'||!staffProgress()))return;
+      if(awaitingMarking){root.querySelector('[data-merit-dialog]')?.close();markingQueueRequest++;}
       activityGeneration++;
       const actor=currentState.profile.id;
       const origin=currentState.view==='student-progress' && progressState?.classId && progressState?.period && ['email_writing','review_writing','essay_writing'].includes(target.dataset.writingApp)
@@ -1183,7 +1182,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'writing-activity' };
       const initialId=WRITING_RETENTION_UI_ENABLED?target.dataset.writingVersion??null:null;
       if(initialId)await client.rpc('writing_ack_notification',{p_submission:initialId});
-      await openWritingActivity(root, client, {context,initialId,canDelete:currentState.profile.role==='admin',onBack:()=>{
+      await openWritingActivity(root, client, {context,initialId,awaitingMarking,canDelete:currentState.profile.role==='admin',onBack:()=>{
         if(origin && currentState.view==='writing-activity' && currentState.profile?.id===actor && staffProgress()){
           currentState={...currentState,view:'student-progress'};progressState=origin;drawProgress();return;
         }

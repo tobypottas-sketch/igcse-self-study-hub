@@ -10,9 +10,9 @@ export async function fetchPendingWriting(client,submissionId=null){
  }
  return [...rows.values()].sort((a,b)=>Date.parse(b.submitted_at)-Date.parse(a.submitted_at)||a.submission_id.localeCompare(b.submission_id));
 }
-export async function openPendingWriting(root,client,submissionId,{onBack}){
- root.innerHTML='<section class="shell wa-page"><button type="button" class="wa-back">← Homepage</button><p role="status">Loading writing…</p></section>';
- const page=root.firstElementChild;page.querySelector('button').onclick=onBack;
+export async function openPendingWriting(root,client,submissionId,{onBack,backLabel='Homepage'}){
+ root.innerHTML='<section class="shell wa-page"><button type="button" class="wa-back"></button><p role="status">Loading writing…</p></section>';
+ const page=root.firstElementChild;page.querySelector('button').textContent='← '+backLabel;page.querySelector('button').onclick=onBack;
  try{
   const [meta]=await fetchPendingWriting(client,submissionId);
   if(!meta||meta.submission_id!==submissionId)throw Error('Unavailable');
@@ -22,5 +22,5 @@ export async function openPendingWriting(root,client,submissionId,{onBack}){
   if(!page.isConnected)return;
   const row={studentId:meta.student_id,classId:meta.class_id,displayName:meta.display_name,submissions:[submission]};
   await openTeacherWorkspace(page,{row,submission,className:meta.class_name,assessment:createFormativeAssessment(client),onBack,onSelect:()=>{}});
- }catch{if(page.isConnected)page.querySelector('[role=status]').textContent='This pending submission is no longer available. Return to the homepage and refresh.';}
+ }catch{if(page.isConnected)page.querySelector('[role=status]').textContent='This pending submission is no longer available. Go back and refresh.';}
 }

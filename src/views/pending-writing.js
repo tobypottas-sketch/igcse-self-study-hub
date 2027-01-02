@@ -38,6 +38,20 @@ const css=`
 .hw-marking-notifications .hw-mark-action{grid-column:2;grid-row:1/3;padding:7px 10px}
 .hw-marking-notifications .hw-mark-more{display:block;width:100%;border-top:1px solid #EADBC3;margin-top:5px;padding:8px 0 2px;text-align:center;font-size:.84rem}
 .hw-marking-notifications .hw-pending-draft{font-weight:700;color:#45616E}
+/* Homepage preview only: retain the approved notification popup styles above. */
+.hw-marking-queue{padding:10px 16px}
+.hw-marking-queue .hw-marking-heading{gap:10px;padding-bottom:8px}
+.hw-marking-queue .hw-marking-icon{flex-basis:36px;height:36px;border-radius:10px}
+.hw-marking-queue .hw-marking-icon svg{width:21px;height:21px}
+.hw-marking-queue .hw-marking-count{min-width:34px;height:34px;font-size:1.1rem}
+.hw-marking-queue .hw-pending-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;padding:5px 0}
+.hw-marking-queue .hw-pending-row:last-child{padding-bottom:0}
+.hw-marking-queue .hw-mark-action{padding:7px 11px}
+.hw-marking-queue .hw-pending-draft{font-weight:700;color:#45616E}
+.hw-marking-queue .hw-marking-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #EADBC3;margin-top:2px;padding-top:4px}
+.hw-marking-queue .hw-marking-footer small{font-size:.78rem;color:#45616E}
+.hw-marking-queue .hw-marking-footer .hw-mark-more{margin-left:auto;padding:6px 0;font-size:.84rem}
+@media(max-width:720px){.hw-marking-queue .hw-pending-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.hw-marking-queue .hw-mark-action{grid-column:2;grid-row:1/3}.hw-marking-queue .hw-pending-meta{grid-column:1}}
 .hw-marking-error,.hw-marking-notifications>p{font-size:.86rem;color:#45616E;margin:0}
 .hw-marking-error button{margin-left:8px}
 @media(max-width:720px){.hw-pending-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}.hw-mark-status{grid-column:1}.hw-mark-action{grid-column:2;grid-row:1/4}.hw-pending-meta{grid-column:1}.hw-marking-queue{padding:12px}}
@@ -49,7 +63,7 @@ function heading(n,notification=false){
 }
 function install(doc){if(doc.querySelector('#hw-marking-style'))return;const style=doc.createElement('style');style.id='hw-marking-style';style.textContent=css;doc.head.append(style);}
 const row=(r,compact=false)=>'<li class="hw-pending-row"><div><strong>'+e(r.display_name)+'</strong><small>'+e(r.class_name)+' · '+e(WRITING_APPS[r.app_key])+'</small></div><span class="hw-pending-meta">'+e(date(r.submitted_at))+' · '+e(r.word_count)+' words'+(compact&&r.draft_saved?' · <span class="hw-pending-draft">Draft saved</span>':'')+'</span>'+(compact?'':'<span class="hw-mark-status'+(r.draft_saved?' draft':'')+'">'+(r.draft_saved?'Draft saved':'Awaiting marking')+'</span>')+'<button class="hw-mark-action" type="button" data-action="mark-writing" data-submission-id="'+e(r.submission_id)+'">Mark writing →</button></li>';
-function more(rows,expanded){return rows.length>5?'<button type="button" class="hw-mark-more" data-action="pending-writing-more" aria-expanded="'+expanded+'">'+(expanded?'Show fewer':'View all pending writing ('+rows.length+')')+'</button>':'';}
+function more(n){return `<div class="hw-marking-footer">${n>3?`<small>Showing 3 of ${n} submissions</small>`:''}<button type="button" class="hw-mark-more" data-action="writing-activity" data-writing-filter="awaiting-marking">View all ${n} submission${n===1?'':'s'} →</button></div>`;}
 export function setPendingWriting(root,state){
  pendingState.set(root,state);paintPendingWriting(root);
 }
@@ -57,9 +71,9 @@ export function getPendingWriting(root){return pendingState.get(root)??null;}
 export function paintPendingWriting(root){
  const state=pendingState.get(root),panel=root.querySelector('[data-pending-writing]');if(!panel||!state)return;
  install(root.ownerDocument);
- const {rows=[],status,expanded=false}=state,ready=status==='ready',n=rows.length;
+ const {rows=[],status}=state,ready=status==='ready',n=rows.length;
  panel.hidden=ready&&!n;
- panel.innerHTML=ready?(n?heading(n)+'<ul class="hw-pending-list">'+rows.slice(0,expanded?rows.length:5).map(r=>row(r)).join('')+'</ul>'+more(rows,expanded):''):status==='loading'?'<p class="hw-marking-error" role="status">Checking pending writing…</p>':'<p class="hw-marking-error" role="alert">Pending writing could not be loaded. <button class="button" type="button" data-action="pending-writing-retry">Try again</button></p>';
+ panel.innerHTML=ready?(n?heading(n)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+more(n):''):status==='loading'?'<p class="hw-marking-error" role="status">Checking pending writing…</p>':'<p class="hw-marking-error" role="alert">Pending writing could not be loaded. <button class="button" type="button" data-action="pending-writing-retry">Try again</button></p>';
  const tile=root.querySelector('[data-pending-writing-tile]');
  if(tile){tile.hidden=!ready||!n;tile.textContent=n+' awaiting marking';}
  const bell=root.querySelector('[data-merit-bell]'),dialog=root.querySelector('[data-merit-dialog]');
@@ -77,15 +91,8 @@ export function paintPendingWriting(root){
  if(hasWriting){title?.setAttribute('tabindex','-1');title?.setAttribute('autofocus','');dismiss?.removeAttribute('autofocus');}
  else{title?.removeAttribute('tabindex');title?.removeAttribute('autofocus');dismiss?.setAttribute('autofocus','');}
  if(hasWriting){
-   section.innerHTML=heading(n,true)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+(n>3?'<button type="button" class="hw-mark-more" data-pending-writing-view-all>View all '+n+' submissions →</button>':'');
-   section.querySelector('[data-pending-writing-view-all]')?.addEventListener('click',()=>{
-     const current=getPendingWriting(root);
-     if(current?.status!=='ready')return;
-     if(dialog.open)dialog.close();
-     setPendingWriting(root,{...current,expanded:true});
-     const heading=panel.querySelector('h2');
-     heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});panel.scrollIntoView({block:'start'});
-   });
+   section.innerHTML=heading(n,true)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+(n>3?'<button type="button" class="hw-mark-more" data-pending-writing-view-all data-action="writing-activity" data-writing-filter="awaiting-marking">View all '+n+' submissions →</button>':'');
+
  }
  else if(!ready)section.innerHTML='<p role="status">'+(status==='loading'?'Checking pending writing…':'Writing status unavailable. Reopen the homepage or retry.')+'</p>';
  if(section.childNodes.length){

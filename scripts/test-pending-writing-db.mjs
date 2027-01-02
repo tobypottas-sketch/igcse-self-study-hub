@@ -37,6 +37,11 @@ try{
  let q=await rows('select * from public.pending_writing_for_staff()');
  assert.equal(q.length,3);assert.ok(q.every(x=>x.word_count===3&&!x.draft_saved&&x.class_id===id(21)));assert.deepEqual(Object.keys(q[0]).sort(),['submission_id','student_id','class_id','class_name','display_name','app_key','submitted_at','word_count','draft_saved'].sort());
  assert.equal((await rows('select * from public.pending_writing_for_staff($1)',[otherSubmission])).length,0);
+ // An assigned second class must appear in the same queue, across all genres, without changing RPC scope.
+ await db.exec('reset role');await db.query('insert into public.teacher_classes values($1,$2)',[teacher,id(22)]);
+ await actor(teacher);q=await rows('select * from public.pending_writing_for_staff()');assert.equal(q.length,4);assert.equal(new Set(q.map(x=>x.class_id)).size,2);assert.equal(new Set(q.map(x=>x.app_key)).size,3);
+ await db.exec('reset role');await db.query('delete from public.teacher_classes where teacher_id=$1 and class_id=$2',[teacher,id(22)]);
+ await actor(teacher);assert.equal((await rows('select * from public.pending_writing_for_staff($1)',[otherSubmission])).length,0);
  await db.query("insert into public.writing_formative_feedback(submission_id,content,language,strengths,priorities,next_steps) values($1,5,7,'Good coverage','Be precise','Revise one sentence')",[submission]);
  assert.equal((await rows('select * from public.pending_writing_for_staff($1)',[submission]))[0].draft_saved,true);
  await db.query('update public.writing_formative_feedback set released=true where submission_id=$1',[submission]);

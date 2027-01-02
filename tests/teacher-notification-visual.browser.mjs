@@ -118,7 +118,7 @@ try {
    assert.match(await queue.innerText(),/Draft saved/);
    if(version==='after'){
     assert.match(await queue.innerText(),/3 writing submissions require your attention/);
-    for(const selector of ['.hw-pending-meta','.hw-mark-status','.hw-mark-action']){
+    for(const selector of ['.hw-pending-meta','.hw-mark-action']){
       const xs=await queue.locator(selector).evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().x));
       assert.ok(Math.max(...xs)-Math.min(...xs)<1,selector+' columns must align');
     }
@@ -135,12 +135,11 @@ try {
    if(version==='before')baselineHeader=header;
    else {
     const heightReduction=1-header.height/baselineHeader.height, fontReduction=1-header.font/baselineHeader.font;
-    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth}));
-    assert.ok(heightReduction>=.24&&heightReduction<=.32,'Staff banner should be approximately 25–30% shorter');
-    assert.ok(fontReduction>=.15&&fontReduction<=.20,'Welcome font should be 15–20% smaller');
-    assert.ok(header.cardHeight<baselineHeader.cardHeight&&header.cardWidth<baselineHeader.cardWidth,'Classroom card should be smaller');
-    assert.equal(header.queueMarkup,baselineHeader.queueMarkup,'Awaiting marking markup unchanged');
-    assert.equal(header.queueHeight,baselineHeader.queueHeight,'Awaiting marking height unchanged');
+    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth,queueBefore:baselineHeader.queueHeight,queueAfter:header.queueHeight}));
+    // The compact banner is already live: its geometry must remain unchanged by the marking preview.
+    for(const key of ['height','font','cardHeight','cardWidth'])assert.equal(header[key],baselineHeader[key],'Approved banner '+key+' unchanged');
+    assert.ok(header.queueHeight<=baselineHeader.queueHeight,'Compact marking preview must not grow');
+    assert.equal(await queue.locator('.hw-mark-status').count(),0,'No repeated status badges');
     assert.equal(await page.locator('[data-merit-state="clear"] strong').innerText(),'0');
     assert.equal(await page.locator('.home-classroom-summary__action').getAttribute('data-review-mode'),'classes');
     assert.match(await page.locator('.home-classroom-summary__action').innerText(),/View my classes/);
@@ -167,11 +166,15 @@ try {
     await page.setViewportSize({width:1440,height:900});
    }
    await render(false,rows);
-   assert.equal(await queue.locator('.hw-pending-row').count(),5);
-   assert.equal(await queue.locator('[data-action="pending-writing-more"]').getAttribute('aria-expanded'),'false');
-   await render(false,rows,'ready',true);
-   assert.equal(await queue.locator('.hw-pending-row').count(),7);
-   assert.equal(await queue.locator('[data-action="pending-writing-more"]').getAttribute('aria-expanded'),'true');
+   if(version==='after'){
+    assert.equal(await queue.locator('.hw-pending-row').count(),3);
+    assert.equal(await queue.locator('[data-writing-filter="awaiting-marking"]').innerText(),'View all 7 submissions →');
+    assert.match(await queue.innerText(),/Showing 3 of 7 submissions/);
+    await render(false,rows,'ready',true);
+    assert.equal(await queue.locator('.hw-pending-row').count(),3);
+   }else{
+    assert.ok(await queue.locator('.hw-pending-row').count()>=3);
+   }
    if(version==='after'){
     // A large writing queue is a preview, not an expanded marking dashboard.
     const large=Array.from({length:30},(_,i)=>row(i+1,i===1));
@@ -190,12 +193,10 @@ try {
     assert.ok(await dialog.locator('[data-merit-notification-section] h3').evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('dialog').getBoundingClientRect().bottom));
     await noOverflow(dialog);
     await screenshot('05-popup-large-queue-with-merits');
-    await all.click();
-    assert.equal(await dialog.isVisible(),false);
-    assert.equal(await queue.locator('.hw-pending-row').count(),30);
-    assert.equal(await queue.locator('h2').evaluate(el=>document.activeElement===el),true);
-    await bell.click();
-    assert.equal(await writing.locator('.hw-pending-row').count(),3);
+    assert.equal(await all.getAttribute('data-action'),'writing-activity');
+    assert.equal(await all.getAttribute('data-writing-filter'),'awaiting-marking');
+    assert.equal(await queue.locator('.hw-pending-row').count(),3);
+    assert.equal(await queue.locator('.hw-marking-count').innerText(),'30');
     await page.keyboard.press('Escape');
     await render(false,rows.slice(0,3));
     await bell.click();

@@ -110,12 +110,13 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 // These feature-specific dependencies must remain absent until the user opens their workspace.
 const assessmentAndReviewOffStartup = [
   'src/assessor/email-feedback.js', 'src/assessor/essay-feedback.js', 'src/assessor/review-feedback.js',
-  'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js',
+  'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/student-privacy-notice.js', 'src/assessor/writing-app-adapters.js',
   'src/writing/teacher-workspace.js', 'src/writing/annotations.js', 'src/writing/formative-feedback.js', 'src/admin/writing-workflow-sandbox.js', 'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   // These are reached only from the lazy assessment/homework workspace or standalone studio entry.
   'src/assessment/impact-evidence.js', 'src/email-writing/router.js', 'src/homework/studio-assignment.js',
+  'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js',
   'src/homework/writing.js', 'src/tracking/essay-writing-wrapper.js', 'src/writing/first-draft-evidence.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js', 'src/assessment/writing-sandbox.js',
   'src/reporting/vocabulary-retention-report.js', 'src/reporting/retention-intelligence.js', 'src/vocabulary/daily-review-session.js',
@@ -158,6 +159,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     const { changed, previous } = releaseFiles(previousRelease);
 
     let oldRelease = true;
+    let deployedBaseline = null;
     const requests = [];
     const server = createServer((req, res) => {
       const url = new URL(req.url, 'http://localhost');
@@ -170,7 +172,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       try {
         const file = resolve(root, path);
         if (!file.startsWith(root + sep)) return res.writeHead(404).end();
-        const body = (oldRelease && previous.get(path)) || readFileSync(file);
+        const body = (oldRelease && previous.get(path)) || deployedBaseline?.get(path) || readFileSync(file);
         const script = path.endsWith('.js');
         res.writeHead(200, {
           'content-type': script ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',
@@ -295,7 +297,39 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
     if (previousRelease === currentProduction) {
-      await exerciseMeritPopup(warm, origin);
+      // These dependencies are intentionally absent from the common startup graph.
+      // Verify their actual unversioned imports on feature entry, not a fabricated adaptive alias.
+      const features = await browser.newPage();
+      await features.goto(origin + '/fixture.html');
+      const featureHits = await features.evaluate(async () => {
+        await Promise.all([
+          import('/src/assessor/student-feedback.js'),
+          import('/src/homework/centre.js'),
+          import('/src/writing/task-presentation.js')
+        ]);
+        return performance.getEntriesByType('resource').map(entry => {
+          const url = new URL(entry.name);
+          return url.pathname + url.search;
+        });
+      });
+      for (const path of ['src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js']) {
+        assert.deepEqual([...new Set(featureHits.filter(url => url.split('?')[0] === '/' + path))], ['/' + path], path + ' loads with its feature');
+      }
+      await features.close();
+      // Reproduce against the production source immediately preceding PR #998.
+      // Same loader, actual browser, unchanged lazy owners; no real accounts.
+      deployedBaseline = releaseFiles('b1f2d7814a6b762e1cfce9c3ef65cd97cc663ef5').previous;
+      const production = await browser.newPage();
+      const productionHits = await load(production);
+      for (const path of ['src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js']) {
+        assert.ok(!productionHits.some(url => url.split('?')[0] === '/' + path), 'Deployed baseline also defers ' + path);
+      }
+      console.log('Verified deployed baseline and candidate both defer all four feature modules');
+      const baselineGeometry = await exerciseMeritPopup(production, origin, false, true);
+      await production.close();
+      deployedBaseline = null;
+      const candidateGeometry = await exerciseMeritPopup(warm, origin);
+      assert.deepEqual(candidateGeometry, baselineGeometry, 'Merit busy-state geometry matches deployed production');
       await exerciseMeritPopup(warm, origin, true);
       await exerciseAdaptiveStudent(warm, origin);
     }
@@ -339,7 +373,7 @@ test('staff stylesheet templates are inert until restored', async t => {
   for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
 });
 
-async function exerciseMeritPopup(page, origin, numbered = false) {
+async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly = false) {
   await page.goto(origin + '/fixture.html');
   await page.evaluate(async ({url,numbered}) => {
     const {bootApp} = await import(url);
@@ -384,7 +418,8 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
           resolve({error,data:{ok:!error,recordedCount:body.entries.length}});
         };
       })},
-      rpc:async name => {
+      rpc:name => {
+        if (name==='pending_writing_for_staff') return {range:async()=>({data:[]})};
         if (numbered && name==='read_conditional_merit_inputs') return {data:{state:'numbered',
           numbered:{assignedClassCount:2,students:students.map(s=>({studentId:s.id,displayName:s.display_name,
             className:s.class_name,pendingNumbers:pending.get(s.id).filter(number=>
@@ -413,7 +448,10 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
     return row && getComputedStyle(row).gridTemplateColumns.split(' ').length === 3;
   });
   await count(3);
-  assert.equal(await dialog.getByRole('heading').innerText(),'3 merits ready to award');
+  // The deployed notification dialog separates the title, merits heading and count.
+  assert.equal(await dialog.getByRole('heading',{level:2}).innerText(),'Notifications');
+  assert.equal(await dialog.locator('[data-merit-notification-section] h3').innerText(),'Merits awaiting award');
+  assert.equal(await dialog.locator('.merit-dialog__summary').innerText(),'3 merits ready to award');
   const desktopBounds = await dialog.boundingBox();
   assert.ok(desktopBounds.width <= 460);
   await page.setViewportSize({width:768,height:600});
@@ -421,14 +459,34 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
   assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
   const initial = await calls();
   const clearBounds = await clear.boundingBox();
+  const dialogBefore = await dialog.boundingBox();
   await clear.click();
   await awaitWrites(1);
   assert.equal(await clear.getAttribute('aria-busy'),'true');
   assert.equal(await clear.innerText(),'Clear');
-  assert.deepEqual(await clear.boundingBox(),clearBounds);
+  const busyBounds = await clear.boundingBox();
+  const dialogBusy = await dialog.boundingBox();
+  // The visible confirmation status expands the already-deployed centred dialog.
+  // Its absolute Y changes by design, but the spinner must not resize or move the
+  // button within the dialog. Compare the exact displacement to production too.
+  assert.equal(await dialog.locator('[data-merit-clear-status]').innerText(),'Confirming merits…');
+  assert.deepEqual({width:busyBounds.width,height:busyBounds.height},{width:clearBounds.width,height:clearBounds.height});
+  const geometry = {buttonX:busyBounds.x-clearBounds.x,buttonY:busyBounds.y-clearBounds.y,
+    dialogX:dialogBusy.x-dialogBefore.x,dialogY:dialogBusy.y-dialogBefore.y,
+    dialogWidth:dialogBusy.width-dialogBefore.width,dialogHeight:dialogBusy.height-dialogBefore.height};
+  assert.equal(geometry.buttonX,geometry.dialogX,'Busy button horizontal position within dialog unchanged');
+  assert.equal(geometry.buttonY,geometry.dialogY,'Busy button vertical position within dialog unchanged');
+  assert.equal(geometry.dialogWidth,0,'Dialog width unchanged');
+  assert.ok(geometry.dialogHeight>0,'Visible confirmation message takes space');
+  console.log('MERIT_BUSY_GEOMETRY '+JSON.stringify({baseline:geometryOnly,numbered,...geometry}));
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',numbered?17:1)]]});
+  if (geometryOnly) {
+    await page.evaluate(() => window.meritBatch.complete(null));
+    await count(2);
+    return geometry;
+  }
   await page.evaluate(() => {window.meritBatch.addNewMerit();window.meritBatch.complete(null);});
   await count(2);
   assert.equal(await clear.count(),0);
@@ -459,6 +517,7 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
   await page.waitForFunction(() => !document.querySelector('#app .home-merit-bell__count'));
   assert.equal(await dialog.locator('.merit-dialog__class-heading').count(),0);
   page.off('dialog', acceptDialog);
+  return geometry;
 }
 
 async function exerciseAdaptiveStudent(page, origin) {
