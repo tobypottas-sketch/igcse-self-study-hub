@@ -26,7 +26,7 @@ async function post(route,actor,body){
 }
 test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and separated retention evidence',{timeout:120000},async()=>{
  const learner=await profile('learner','student'),other=await profile('other','student'),administrator=await profile('administrator','admin'),teacher=await profile('teacher','teacher');
- const klass=await checked(admin.from('classes').insert({class_name:'Isolated Daily Review class'}).select('id').single());
+ const klass=await checked(admin.from('classes').insert({class_name:'G11 ESL2'}).select('id').single());
  await checked(admin.from('student_class_memberships').insert([{student_id:learner.id,class_id:klass.id},{student_id:other.id,class_id:klass.id}]));
  await checked(admin.from('teacher_classes').insert({teacher_id:teacher.id,class_id:klass.id}));
  const rows=await checked(admin.from('vocabulary_unit_occurrences').select('occurrence_id,vocabulary_id,sense_id,active,status,vocabulary_items(vocabulary_id,term,senses)').eq('unit_number',4));
@@ -76,8 +76,12 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
  values(${literal(learner.id)},${literal(klass.id)},'vocabulary_paraphrase','question_attempt',${literal(prior)},now()-interval '3 days',
  jsonb_build_object('occurrence_id',${literal(target.occurrence_id)},'target_id',${literal(target.vocabulary_id)},'question_type','type_word_from_definition','outcome','correct','attempt_number',1,'support_level','none','retry_used',false,'recovery',false));
  set local session_replication_role=origin;
- update private.retention_genuine_control set enabled=true;
+ update private.retention_genuine_control set enabled=true,activate_at=clock_timestamp()+interval '1 day';
  commit;`);
+ assert.deepEqual(await checked(learner.client.rpc('retention_genuine_access')),{student:false,classes:[]});
+ assert.deepEqual(await checked(teacher.client.rpc('retention_genuine_access')),{student:false,classes:[]});
+ assert.equal((await post(action,learner,{action:'queue'})).status,403);
+ sql("update private.retention_genuine_control set activate_at=clock_timestamp()-interval '1 day'");
  assert.deepEqual(await checked(learner.client.rpc('retention_genuine_access')),{student:true,classes:[]});
  assert.equal((await checked(teacher.client.rpc('retention_genuine_access'))).classes[0].id,klass.id);
  assert.equal((await post(action,other,{action:'queue'})).status,403);
@@ -125,6 +129,28 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
  assert.ok(report.records.every(r=>!('response' in r)&&!('accepted' in r)));
  assert.ok((await learner.client.rpc('retention_genuine_class_report',{p_class:klass.id})).error);
  assert.ok((await other.client.rpc('retention_genuine_class_report',{p_class:klass.id})).error);
+ // Actual Auth/PostgREST scope: administrator sees four enabled pilot classes,
+ // assigned teacher sees only their authorised subset; an outsider stays hidden.
+ const additional=await checked(admin.from('classes').insert([{class_name:'G9 ESL 2'},{class_name:'G9 ESL 4'},{class_name:'G10 ESL 5'},{class_name:'Retention outside'}]).select('id,class_name'));
+ const extra=additional.map(c=>'('+literal(c.id)+",true,(now() at time zone 'Asia/Shanghai')::date,(now() at time zone 'Asia/Shanghai')::date,array[(now() at time zone 'Asia/Shanghai')::date])").join(',');
+ sql('insert into private.retention_genuine_classes(class_id,enabled,start_day,end_day,school_days) values '+extra);
+ assert.ok((await teacher.client.rpc('retention_genuine_cohort_report')).error);
+ const all=await checked(administrator.client.rpc('retention_genuine_cohort_report'));
+ assert.equal(all.classIds.length,4);assert.equal(all.records.length,2);
+ assert.ok(!all.classIds.includes(additional.find(c=>c.class_name==='Retention outside').id));
+ const second=additional.find(c=>c.class_name==='G9 ESL 2').id;
+ await checked(admin.from('teacher_classes').insert({teacher_id:teacher.id,class_id:second}));
+ const subset=await checked(teacher.client.rpc('retention_genuine_cohort_report'));
+ assert.deepEqual([...subset.classIds].sort(),[klass.id,second].sort());
+ assert.equal(subset.records.length,2);
+ assert.ok((await learner.client.rpc('retention_genuine_cohort_report')).error);
+ sql(`update private.retention_genuine_classes set enabled=false where class_id=${literal(second)}`);
+ assert.ok((await teacher.client.rpc('retention_genuine_cohort_report')).error);
+ sql("update private.retention_genuine_control set enabled=false");
+ assert.equal((await post(action,learner,{action:'queue'})).status,403);
+ assert.deepEqual(await checked(administrator.client.rpc('retention_genuine_access')),{student:false,classes:[]});
+ sql("update private.retention_genuine_control set enabled=true");
+
  sql(`update private.retention_genuine_enrolments set enabled=false where student_id=${literal(learner.id)}`);
  assert.equal((await post(action,learner,{action:'queue'})).status,403);
 });

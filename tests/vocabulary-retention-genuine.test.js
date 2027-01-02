@@ -38,3 +38,14 @@ test('Genuine HTTP binds verified identity and rejects client score/actor',async
  assert.equal((await handler(req({action:'queue'}))).status,200);assert.deepEqual(call,['retention_genuine_queue',{p_student:id(11)}]);
  assert.equal((await handler(req({action:'respond',reviewId:id(1),attemptId:id(2),answer:'test',correct:true}))).status,400);
 });
+
+test('Cohort reconciles authorised class data and rejects stale, duplicate or unauthorised scope',()=>{
+ const classIds=[id(10),id(13),id(14),id(15)];
+ const raw={...data,scope:'genuine-cohort',classIds,className:'Authorised cohort (4 classes)',records:[row,{...row,id:id(21),learner:id(12),correct:true}]};
+ const {d,rows}=adaptGenuineRetention(raw,'cohort',classIds);
+ assert.equal(d.scope,'genuine-cohort');assert.deepEqual(retentionIntelligence(d,rows).accuracy,{correct:1,n:2});
+ assert.throws(()=>adaptGenuineRetention(raw,'cohort',classIds.slice(0,3)));
+ assert.throws(()=>adaptGenuineRetention({...raw,classIds:[...classIds.slice(0,3),id(99)]},'cohort',classIds));
+ assert.throws(()=>adaptGenuineRetention({...raw,learners:[...raw.learners,raw.learners[0]]},'cohort',classIds));
+ assert.throws(()=>adaptGenuineRetention({...raw,records:[row,row]},'cohort',classIds));
+});

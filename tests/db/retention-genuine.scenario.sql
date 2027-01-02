@@ -19,11 +19,12 @@ create table public.vocabulary_adaptive_assignments(challenge_id uuid,question_i
 create table public.vocabulary_adaptive_attempts(challenge_id uuid,question_id text,attempt_id uuid primary key,student_id uuid,sequence integer,correct boolean,typed boolean,assisted boolean,recorded_at timestamptz);
 \ir ../../supabase/migrations/20270101142614_vocabulary_retention_genuine_pilot_reconciled.sql
 -- IDs are synthetic, no production connections.
-insert into public.classes values ('00000000-0000-4000-8000-000000000101','G11 ESL2',true),('00000000-0000-4000-8000-000000000102','G9 ESL4',true);
-insert into public.profiles select ('00000000-0000-4000-8000-0000000000'||n)::uuid,'student',true,false,'Synthetic learner '||n from generate_series(11,14)n;
+insert into public.classes values ('00000000-0000-4000-8000-000000000101','G11 ESL2',true),('00000000-0000-4000-8000-000000000102','Outside pilot',true),('00000000-0000-4000-8000-000000000103','G10 ESL 5',true),('00000000-0000-4000-8000-000000000104','G9 ESL 2',true),('00000000-0000-4000-8000-000000000105','G9 ESL 4',true);
+insert into public.profiles select ('00000000-0000-4000-8000-0000000000'||n)::uuid,'student',true,false,'Synthetic learner '||n from generate_series(11,17)n;
 insert into public.profiles values ('00000000-0000-4000-8000-000000000021','teacher',true,false,'Synthetic teacher'),('00000000-0000-4000-8000-000000000022','teacher',true,false,'Other teacher');
-insert into public.teacher_classes values('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000101');
-insert into public.student_class_memberships select gen_random_uuid(),id,case when display_name like '%14' then '00000000-0000-4000-8000-000000000102'::uuid else '00000000-0000-4000-8000-000000000101'::uuid end,now()-interval '30 days',null from public.profiles where role='student';
+insert into public.teacher_classes select '00000000-0000-4000-8000-000000000021',id from public.classes;
+insert into public.teacher_classes values('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000104');
+insert into public.student_class_memberships select gen_random_uuid(),id,case right(display_name,2) when '14' then '00000000-0000-4000-8000-000000000102'::uuid when '15' then '00000000-0000-4000-8000-000000000103'::uuid when '16' then '00000000-0000-4000-8000-000000000104'::uuid when '17' then '00000000-0000-4000-8000-000000000105'::uuid else '00000000-0000-4000-8000-000000000101'::uuid end,now()-interval '30 days',null from public.profiles where role='student';
 insert into private.retention_genuine_classes select id,true,(now() at time zone 'Asia/Shanghai')::date-3,(now() at time zone 'Asia/Shanghai')::date+3,array[(now() at time zone 'Asia/Shanghai')::date] from public.classes;
 insert into private.retention_genuine_enrolments(student_id,class_id,membership_id,enabled) select student_id,class_id,id,true from public.student_class_memberships;
 insert into public.vocabulary_items select 'v'||n,'word'||n,jsonb_build_array(jsonb_build_object('senseId','s','meaning','Definition number '||n)),'live',now()-interval '15 days' from generate_series(1,13)n;
@@ -37,8 +38,20 @@ insert into public.activity_events select a.attempt_id,a.student_id,m.class_id,'
 do $$declare s uuid:='00000000-0000-4000-8000-000000000011'; other uuid:='00000000-0000-4000-8000-000000000012'; teacher uuid:='00000000-0000-4000-8000-000000000021'; c uuid:='00000000-0000-4000-8000-000000000101'; r jsonb; receipt jsonb; rid uuid; aid uuid:=gen_random_uuid(); variant text; oid text;
 begin
  if private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Default enabled';end if;
+ -- Test the exact fixed scheduled boundary on the unmodified default.
+ if (select activate_at from private.retention_genuine_control)<>timestamptz '2027-01-10 16:00:00+00' then raise exception 'Wrong scheduled instant';end if;
+ if private.retention_genuine_schedule_open(timestamptz '2027-01-11 00:00:00+08') then raise exception 'Unarmed schedule opened';end if;
  update private.retention_genuine_control set enabled=true;
- if private.retention_genuine_eligible('00000000-0000-4000-8000-000000000014',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Study class enrolled';end if;
+ if private.retention_genuine_schedule_open(timestamptz '2027-01-10 15:59:59.999999+00') or not private.retention_genuine_schedule_open(timestamptz '2027-01-10 16:00:00+00') then raise exception 'Activation boundary failed';end if;
+ update private.retention_genuine_control set activate_at=clock_timestamp()+interval '1 day';
+ if private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Early runtime eligibility';end if;
+ begin perform public.retention_genuine_queue(s);raise exception 'Early allocation';exception when insufficient_privilege then null;end;
+ perform set_config('app.test_actor',teacher::text,true);
+ if jsonb_array_length(public.retention_genuine_access()->'classes')<>0 then raise exception 'Early teacher access';end if;
+ -- Disposable synthetic runtime only: backdate the private configured schedule
+ -- so CI can exercise the unchanged runtime before or after the real date.
+ update private.retention_genuine_control set activate_at=clock_timestamp()-interval '1 day';
+ if private.retention_genuine_eligible('00000000-0000-4000-8000-000000000014',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Outside class enrolled';end if;
  r:=public.retention_genuine_queue(s);
  if (r->>'day')::date<>(now() at time zone 'Asia/Shanghai')::date or private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date+1) then raise exception 'China school calendar boundary';end if;
  if (r->>'allocated')::int<>10 or jsonb_array_length(r->'questions')<>10 then raise exception 'Cap failure %',r;end if;
@@ -71,3 +84,32 @@ begin
  -- restore isolated fixture for browser/load checks
  update public.student_class_memberships set ended_at=null where student_id=other;
 end$$;
+
+-- Four simultaneously authorised synthetic classes, private snapshot aggregation.
+do $$declare t uuid:='00000000-0000-4000-8000-000000000021'; limited uuid:='00000000-0000-4000-8000-000000000022';
+ s uuid; q jsonb; r jsonb; rid uuid; total int; c uuid;
+begin
+ for s in select student_id from private.retention_genuine_enrolments where class_id in ('00000000-0000-4000-8000-000000000103','00000000-0000-4000-8000-000000000104','00000000-0000-4000-8000-000000000105') loop
+  q:=public.retention_genuine_queue(s);
+  if (q->>'allocated')::int<>10 then raise exception 'Four-class allocation failed';end if;
+  rid:=(q->'questions'->0->>'reviewId')::uuid;
+  if (public.retention_genuine_respond(s,rid,gen_random_uuid(),'wrong')->>'correct')::boolean then raise exception 'False recall credited';end if;
+ end loop;
+ perform set_config('app.test_actor',t::text,true);
+ r:=public.retention_genuine_cohort_report();
+ if jsonb_array_length(r->'classIds')<>4 or jsonb_array_length(r->'learners')<>6 or jsonb_array_length(r->'records')<>40 or
+ (select count(*) from jsonb_array_elements(r->'records') v where v->>'state'='completed')<>5 or
+ (select count(*) from jsonb_array_elements(r->'records') v where v->>'correct'='true')<>1 then raise exception 'Cohort reconciliation failed %',r;end if;
+ if jsonb_array_length(public.retention_genuine_access()->'classes')<>4 then raise exception 'Outside class visible';end if;
+ begin perform public.retention_genuine_class_report('00000000-0000-4000-8000-000000000102');raise exception 'Outside report exposed';exception when insufficient_privilege then null;end;
+ perform set_config('app.test_actor',limited::text,true);
+ if jsonb_array_length(public.retention_genuine_access()->'classes')<>1 then raise exception 'Teacher scope leak';end if;
+ begin perform public.retention_genuine_cohort_report();raise exception 'Unauthorised cohort';exception when insufficient_privilege then null;end;
+ perform set_config('app.test_actor',t::text,true);
+ update private.retention_genuine_classes set enabled=false where class_id='00000000-0000-4000-8000-000000000105';
+ if jsonb_array_length(public.retention_genuine_cohort_report()->'classIds')<>3 or private.retention_genuine_eligible('00000000-0000-4000-8000-000000000017',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Class override failed';end if;
+ update private.retention_genuine_classes set enabled=true where class_id='00000000-0000-4000-8000-000000000105';
+ update private.retention_genuine_control set enabled=false;
+ if jsonb_array_length(public.retention_genuine_access()->'classes')<>0 or private.retention_genuine_eligible('00000000-0000-4000-8000-000000000015',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Global override failed';end if;
+ update private.retention_genuine_control set enabled=true;
+end $$;

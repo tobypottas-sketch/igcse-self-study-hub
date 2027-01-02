@@ -5,7 +5,8 @@
 begin;
 create table private.retention_genuine_control (
  singleton boolean primary key default true check(singleton),
- enabled boolean not null default false
+ enabled boolean not null default false,
+ activate_at timestamptz not null default timestamptz '2027-01-11 00:00:00+08'
 );
 insert into private.retention_genuine_control default values;
 create table private.retention_genuine_classes (
@@ -85,7 +86,17 @@ alter table private.retention_genuine_reviews enable row level security;
 revoke all on private.retention_genuine_control,private.retention_genuine_classes,private.retention_genuine_enrolments,private.retention_genuine_prompts,private.retention_genuine_reviews from public,anon,authenticated,service_role;
 
 -- Authenticated actor scope; exact membership, active profile, approved dates.
--- Explicitly protect the three study classes even if mistakenly entered by name.
+-- Only the four authorised classes; explicit class/learner rows still required.
+create function private.retention_genuine_class_allowed(p_name text)
+returns boolean language sql immutable set search_path='' as $$
+ select regexp_replace(lower(p_name),'[^a-z0-9]','','g') in ('g9esl2','g9esl4','g10esl5','g11esl2')
+$$;
+-- Release/school approval gate remains false until an authorised operator arms it.
+-- Private schedule uses server time only; no teacher action, cron or client clock.
+create function private.retention_genuine_schedule_open(p_at timestamptz)
+returns boolean language sql stable security invoker set search_path='' as $$
+ select exists(select 1 from private.retention_genuine_control where singleton and enabled and p_at>=activate_at)
+$$;
 create function private.retention_genuine_eligible(p_student uuid,p_day date)
 returns boolean language sql stable security invoker set search_path='' as $$
  select exists(select 1 from private.retention_genuine_control g
@@ -95,16 +106,19 @@ returns boolean language sql stable security invoker set search_path='' as $$
  join public.profiles p on p.id=e.student_id and p.active and not p.must_change_password and p.role::text='student'
  join public.student_class_memberships m on m.id=e.membership_id and m.student_id=e.student_id
   and m.class_id=e.class_id and m.ended_at is null and m.started_at<=statement_timestamp()
- where g.enabled and p_day between pc.start_day and pc.end_day
+ where private.retention_genuine_schedule_open(statement_timestamp()) and p_day between pc.start_day and pc.end_day
  and p_day=any(pc.school_days)
 
- and regexp_replace(lower(c.class_name),'[^a-z0-9]','','g') not in ('g9esl2','g9esl4','g10esl5'))
+ and private.retention_genuine_class_allowed(c.class_name))
 $$;
 create function private.retention_genuine_staff_class(p_actor uuid,p_class uuid)
 returns boolean language sql stable security invoker set search_path='' as $$
  select exists(select 1 from public.profiles p join public.classes c on c.id=p_class and c.active
  join private.retention_genuine_classes pc on pc.class_id=c.id
- where p.id=p_actor and p.active and not p.must_change_password
+ where p.id=p_actor and p.active and not p.must_change_password and pc.enabled
+ and private.retention_genuine_class_allowed(c.class_name)
+ and private.retention_genuine_schedule_open(statement_timestamp())
+ and (statement_timestamp() at time zone 'Asia/Shanghai')::date>=pc.start_day
  and (p.role::text='admin' or (p.role::text='teacher' and exists(
  select 1 from public.teacher_classes t where t.teacher_id=p.id and t.class_id=c.id))))
 $$;
@@ -272,7 +286,7 @@ declare today date:=(statement_timestamp() at time zone 'Asia/Shanghai')::date; 
 begin
  if not private.retention_genuine_staff_class(auth.uid(),p_class) then raise exception 'RETENTION_CLASS_UNAVAILABLE' using errcode='42501'; end if;
  with learners as materialized (
-  select p.id,p.display_name,(e.enabled and pc.enabled and g.enabled and today between pc.start_day and pc.end_day and not p.must_change_password and m.started_at<=statement_timestamp() and regexp_replace(lower((select class_name from public.classes where id=e.class_id)),'[^a-z0-9]','','g') not in ('g9esl2','g9esl4','g10esl5')) eligible,e.membership_id
+  select p.id,p.display_name,(e.enabled and pc.enabled and g.enabled and today between pc.start_day and pc.end_day and not p.must_change_password and m.started_at<=statement_timestamp() and private.retention_genuine_class_allowed((select class_name from public.classes where id=e.class_id))) eligible,e.membership_id
   from private.retention_genuine_enrolments e join private.retention_genuine_classes pc on pc.class_id=e.class_id cross join private.retention_genuine_control g join public.profiles p on p.id=e.student_id and p.active and p.role::text='student'
   join public.student_class_memberships m on m.id=e.membership_id and m.student_id=e.student_id and m.class_id=e.class_id and m.ended_at is null
   where e.class_id=p_class
@@ -288,8 +302,27 @@ begin
  into result;
  return result;
 end $$;
+-- One server snapshot, same per-class auth checks and underlying report rows.
+-- Never grant access to classes outside the authenticated teacher's scope.
+create function public.retention_genuine_cohort_report()
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare reports jsonb; result jsonb;
+begin
+ select coalesce(jsonb_agg(public.retention_genuine_class_report(c.id) order by c.id),'[]') into reports
+ from private.retention_genuine_classes pc join public.classes c on c.id=pc.class_id
+ where private.retention_genuine_staff_class(auth.uid(),c.id);
+ if jsonb_array_length(reports)<2 then raise exception 'RETENTION_COHORT_UNAVAILABLE' using errcode='42501'; end if;
+ select jsonb_build_object('schema','retention-genuine-v1','scope','genuine-cohort',
+ 'classIds',(select jsonb_agg(r->>'classId' order by r->>'classId') from jsonb_array_elements(reports) r),
+ 'className','Authorised pilot cohort ('||jsonb_array_length(reports)||' classes)',
+ 'asOfDay',(statement_timestamp() at time zone 'Asia/Shanghai')::date,
+ 'learners',coalesce((select jsonb_agg(l||jsonb_build_object('name',(l->>'name')||' · '||(r->>'className')) order by l->>'name',l->>'id') from jsonb_array_elements(reports) r cross join lateral jsonb_array_elements(r->'learners') l),'[]'),
+ 'records',coalesce((select jsonb_agg(v order by v->>'schoolDay',v->>'id') from jsonb_array_elements(reports) r cross join lateral jsonb_array_elements(r->'records') v),'[]')) into result;
+ return result;
+end $$;
+revoke all on function private.retention_genuine_class_allowed(text),private.retention_genuine_schedule_open(timestamptz) from public,anon,authenticated,service_role;
 revoke all on function private.retention_genuine_eligible(uuid,date),private.retention_genuine_staff_class(uuid,uuid),private.retention_genuine_normalize(text),private.retention_genuine_material(),private.retention_genuine_seeds(uuid,uuid,uuid,timestamptz),private.retention_genuine_exposure(uuid,text,text,timestamptz,timestamptz),private.retention_genuine_lock(uuid,date) from public,anon,authenticated,service_role;
-revoke all on function public.retention_genuine_queue(uuid),public.retention_genuine_respond(uuid,uuid,uuid,text),public.retention_genuine_access(),public.retention_genuine_class_report(uuid) from public,anon,authenticated,service_role;
+revoke all on function public.retention_genuine_queue(uuid),public.retention_genuine_respond(uuid,uuid,uuid,text),public.retention_genuine_access(),public.retention_genuine_class_report(uuid),public.retention_genuine_cohort_report() from public,anon,authenticated,service_role;
 grant execute on function public.retention_genuine_queue(uuid),public.retention_genuine_respond(uuid,uuid,uuid,text) to service_role;
-grant execute on function public.retention_genuine_access(),public.retention_genuine_class_report(uuid) to authenticated;
+grant execute on function public.retention_genuine_access(),public.retention_genuine_class_report(uuid),public.retention_genuine_cohort_report() to authenticated;
 commit;

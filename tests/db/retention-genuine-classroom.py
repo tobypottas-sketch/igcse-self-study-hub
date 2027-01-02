@@ -29,8 +29,14 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
     report('Concurrent first response plus exact replay',[v for v in pool.map(respond,queues)])
 t=time.monotonic()
 r=json.loads(sql("select set_config('app.test_actor','00000000-0000-4000-8000-000000000021',false);set role authenticated;select public.retention_genuine_class_report('00000000-0000-4000-8000-000000000103')"))
-assert len(r['learners'])==24 and len(r['records'])==240
-assert sum(x['state']=='completed' for x in r['records'])==24
+assert len(r['learners'])==25 and len(r['records'])==250
+assert sum(x['state']=='completed' for x in r['records'])==25
 assert sum(x['correct'] is True for x in r['records'])==0
-assert sum(x['state']=='open' for x in r['records'])==216
-print(f"Class report reconciled 24/240 completed, 0/24 correct, 216 open in {1000*(time.monotonic()-t):.1f}ms")
+assert sum(x['state']=='open' for x in r['records'])==225
+print(f"Class report reconciled 25/250 completed, 0/25 correct, 225 open in {1000*(time.monotonic()-t):.1f}ms")
+
+cohort=json.loads(sql("select set_config('app.test_actor','00000000-0000-4000-8000-000000000021',false);set role authenticated;select public.retention_genuine_cohort_report()"))
+assert len(cohort['classIds'])==4 and len(cohort['learners'])==30 and len(cohort['records'])==290
+assert sum(x['state']=='completed' for x in cohort['records'])==30
+assert sum(x['correct'] is True for x in cohort['records'])==1
+print('Four-class cohort reconciled: 30 learners, 30/290 completed, 1/30 correct')

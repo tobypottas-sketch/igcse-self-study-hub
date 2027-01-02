@@ -32,7 +32,7 @@ const server=createServer(async(req,res)=>{try{
   const actor=req.headers.authorization?.slice(7);
   if(![id(12),id(21)].includes(actor))throw Error('Unknown test identity');
   const {name,args}=JSON.parse(body);
-  const q=name==='retention_genuine_access'?'select public.retention_genuine_access() as value':name==='retention_genuine_class_report'?'select public.retention_genuine_class_report('+lit(args.p_class)+') as value':null;
+  const q=name==='retention_genuine_access'?'select public.retention_genuine_access() as value':name==='retention_genuine_cohort_report'?'select public.retention_genuine_cohort_report() as value':name==='retention_genuine_class_report'?'select public.retention_genuine_class_report('+lit(args.p_class)+') as value':null;
   if(!q)throw Error('Unexpected RPC');res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify(await sql(q,'authenticated',actor)));return;
  }
  const path=resolve('.','.'+url.pathname);if(!path.startsWith(process.cwd()+'/'))throw Error('Path');
@@ -51,8 +51,9 @@ try{
  await page.getByLabel('Type the word').fill('wrong answer');await page.getByRole('button',{name:'Check answer'}).click();await page.getByText(/Not quite/).waitFor();await shot('04-review-feedback');
  await page.getByRole('button',{name:'Continue'}).click();await page.reload();await page.getByRole('button',{name:/Daily Review/}).click();await page.getByRole('button',{name:'Start Daily Review'}).click();await page.getByText('Question 2 of 10').waitFor();
  await page.goto(url+'?teacher&before');await page.getByRole('heading',{name:/Welcome/i}).waitFor();assert.equal(await page.getByRole('button',{name:'Vocabulary retention'}).count(),0);await shot('05-teacher-before');
- await page.goto(url+'?teacher');await page.getByRole('button',{name:'Vocabulary retention'}).click();await page.getByText(/1 \/ 3 correct first recalls/).waitFor();await shot('06-teacher-dashboard');
+ await page.goto(url+'?teacher');await page.getByRole('button',{name:'Vocabulary retention'}).click();await page.getByRole('combobox',{name:'Class'}).selectOption('00000000-0000-4000-8000-000000000101');await page.getByText(/1 \/ 3 correct first recalls/).waitFor();await shot('06-teacher-dashboard');
  await page.getByRole('button',{name:'Student evidence'}).click();await page.getByRole('combobox',{name:'Student'}).waitFor();await shot('07-learner-evidence');
  await page.getByRole('button',{name:'Vocabulary evidence'}).click();await page.getByRole('combobox',{name:'Vocabulary'}).waitFor();await shot('08-vocabulary-evidence');
+ await page.getByRole('combobox',{name:'Class'}).selectOption('cohort');await page.getByText(/1 \/ 6 correct first recalls/).waitFor();await shot('09-four-class-cohort');
  console.log('Isolated genuine student and teacher browser journey passed');
 }finally{await browser?.close();await new Promise(r=>server.close(r));await db?.close();}
