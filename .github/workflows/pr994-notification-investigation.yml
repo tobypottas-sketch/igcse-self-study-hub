@@ -1,0 +1,46 @@
+name: PR994 isolated notification baseline investigation
+on:
+  push:
+    branches: [investigation/pr994-notification-baseline]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install chromium
+      - name: Compare identical notification interactions
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const s=readFileSync('tests/meaning-recovery-cache.spec.mjs','utf8');
+          const version=s.match(/^const hubVersion = .*$/m)[0];
+          const fn=s.slice(s.indexOf('async function exerciseMeritPopup'),s.indexOf('async function exerciseAdaptiveStudent'));
+          const geometry="assert.deepEqual(await clear.boundingBox(),clearBounds);";
+          if(!fn.includes(geometry))throw Error('missing original assertion');
+          const modified=fn.replace(geometry,`const after=await clear.boundingBox();console.log(JSON.stringify({label:process.env.LABEL,numbered,before:clearBounds,after,delta:after.y-clearBounds.y}));if(process.env.LABEL==='corrected')assert.deepEqual(after,clearBounds);`);
+          writeFileSync('pr994-popup-probe.mjs',`import assert from 'node:assert/strict';import {createServer} from 'node:http';import {readFileSync} from 'node:fs';import {chromium} from 'playwright';${version}
+          const server=createServer((req,res)=>{let path=new URL(req.url,'http://localhost').pathname.slice(1);if(path==='fixture.html'){res.writeHead(200,{'content-type':'text/html','cache-control':'no-store'});return res.end('<!doctype html><title>Cache verification without app roots</title>')}try{res.writeHead(200,{'content-type':path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'});res.end(readFileSync(path))}catch{res.writeHead(404).end()}});
+          await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch();try{for(const numbered of [false,true]){const page=await browser.newPage({viewport:{width:1280,height:720}});try{await exerciseMeritPopup(page,'http://127.0.0.1:'+server.address().port,numbered)}finally{await page.close()}}}finally{await browser.close();server.close()}
+          ${modified}`);
+          NODE
+          git checkout --detach 4881471c0254bbc4113c94327382f5688f034b7f
+          LABEL=baseline node pr994-popup-probe.mjs
+          git checkout --detach 75b862ca36a1241dbdba191b3c03b7020e4dde4d
+          LABEL=candidate node pr994-popup-probe.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('home-skills.css')
+          s=p.read_text()
+          assert s.count('.merit-dialog [data-merit-clear-status]:empty{min-height:0;margin:0}')==1
+          p.write_text(s.replace('.merit-dialog [data-merit-clear-status]:empty{min-height:0;margin:0}', '.merit-dialog:not(:has(.merit-dialog__list)) [data-merit-clear-status]:empty{min-height:0;margin:0}'))
+          PY
+          LABEL=corrected node pr994-popup-probe.mjs
