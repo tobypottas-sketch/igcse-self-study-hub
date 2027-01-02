@@ -194,14 +194,14 @@ try {
   await marker.page.locator('input[name=content][value="5"]').check();await marker.page.locator('input[name=language][value="7"]').check();
   await marker.page.locator('textarea[name=strengths]').fill('Clear purpose.');await marker.page.locator('textarea[name=priorities]').fill('Add detail.');await marker.page.locator('textarea[name=nextSteps]').fill('Give an example.');
   await marker.page.getByRole('button',{name:'Save draft'}).click();await marker.page.getByText('Draft saved. Not yet visible to the student.').waitFor();
-  await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('No returned teacher feedback for this writing category.').waitFor();
   const otherWriter=await device(other,studentPath);
-  await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No returned teacher feedback for this writing category.').waitFor();
   const wrongTeacher=await request('writing_formative_feedback?select=submission_id,content,language,released',{user:otherTeacher});assert.equal(wrongTeacher.status,200);assert.deepEqual(wrongTeacher.data,[]);
   await marker.page.reload();await pendingPanel.getByText('Draft saved',{exact:true}).waitFor();await pendingPanel.getByRole('button',{name:'Mark writing'}).click();await marker.page.getByText('Draft',{exact:true}).waitFor();
   await marker.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
   assert.equal(await marker.page.locator('[data-total]').innerText(),'12 / 15');assert.equal(await marker.page.locator('textarea[name=strengths]').inputValue(),'Clear purpose.');
-  marker.page.once('dialog',d=>d.accept());await marker.page.getByRole('button',{name:'Release feedback'}).click();await marker.page.getByText('Feedback released to the student.').waitFor();
+  marker.page.once('dialog',d=>d.accept());await marker.page.getByRole('button',{name:'Return marked work'}).click();await marker.page.getByText('Marked work returned successfully.').waitFor();
   await marker.page.getByRole('button',{name:'Submissions'}).click();
   await marker.page.waitForFunction(()=>document.querySelector('[data-pending-writing]')?.hidden===true);
   assert.deepEqual((await request(queuePath,{user:teacher,payload:{p_submission_id:null}})).data,[]);
@@ -210,7 +210,7 @@ try {
   await writer.page.getByRole('button',{name:'Hide teacher feedback'}).click();await writer.page.getByRole('button',{name:'My teacher feedback'}).click();await writer.page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();
   await writer.page.locator('.wa-code-label').filter({hasText:'Cap'}).waitFor();
   assert.equal(await writer.page.locator('.wa-annotation-text').textContent(),original[0].response);
-  await otherWriter.page.getByRole('button',{name:'Hide teacher feedback'}).click();await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No released teacher feedback for this writing category.').waitFor();
+  await otherWriter.page.getByRole('button',{name:'Hide teacher feedback'}).click();await otherWriter.page.getByRole('button',{name:'My teacher feedback'}).click();await otherWriter.page.getByText('No returned teacher feedback for this writing category.').waitFor();
   const persisted=(await database.query('select submission_id,total,released,created_by,updated_by from public.writing_formative_feedback')).rows;assert.deepEqual(persisted,[{submission_id:original[0].id,total:12,released:true,created_by:teacher,updated_by:teacher}]);
   assert.equal((await database.query('select response from public.student_writing_submissions where id=$1',[original[0].id])).rows[0].response,original[0].response);
   console.log('PASS: full formative workflow in actual browser, Supabase client, PostgREST and isolated PostgreSQL with synthetic student/teacher accounts.');

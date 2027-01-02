@@ -171,7 +171,7 @@ if(${home}){const {renderHome}=await import('/src/views/home.js');const {setPend
     }
     assert.deepEqual(await checked(student.client.from('writing_formative_feedback').select('submission_id').eq('submission_id',mark.submission_id),'student private draft'),[]);
     assert.equal((await rpc(teacher,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'draft');
-    if(markingPage){markingPage.once('dialog',dialog=>dialog.accept());await markingPage.getByRole('button',{name:'Release feedback'}).click();await markingPage.getByText('Feedback released to the student.').waitFor();await markingPage.close();}else await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
+    if(markingPage){markingPage.once('dialog',dialog=>dialog.accept());await markingPage.getByRole('button',{name:'Return marked work'}).click();await markingPage.getByText('Marked work returned successfully.').waitFor();await markingPage.close();}else await checked(teacher.client.from('writing_formative_feedback').update({released:true}).eq('submission_id',mark.submission_id).select('submission_id'),'release');
     assert.equal((await rpc(student,'homework_formative_writing_results',{p_assignment:id}))[0].marking_status,'released');
     assert.equal((await checked(student.client.from('writing_formative_feedback').select('content,language,released').eq('submission_id',mark.submission_id),'released feedback'))[0].language,6);
     assert.deepEqual((await checked(student.client.from('writing_formative_feedback').select('annotations').eq('submission_id',mark.submission_id),'released annotations'))[0].annotations,annotations);
