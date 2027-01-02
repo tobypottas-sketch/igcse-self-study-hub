@@ -18,6 +18,7 @@ const homeVersion = 'admin-sandbox-v1-notifications-v1-design-v2-click-v1-homewo
 const hubVersion = 'battle-invitations-release-v1-homework-art-v1-merit-recovery-v1-invitation-recovery-v1-merit-revision-v2-homework-detail-v2-admin-sandbox-v1-poll-scheduling-v1-invitation-style-v1-merit-integrity-v1-classroom-v1-scope-v1-polish-v1-unified-reporting-v1-timeout-v1-tab-cache-v1-rendered-v1-window-v1-spotlight-v1-architecture-v1-cold-v1-reporting-visual-v2-thenable-v1-class-teacher-names-v1-numbered-merits-v2-homework-dashboard-v3-actions-v1-notifications-v1-student-polish-v1-experience-v2-sandbox-design-v2-artwork-v2-finish-v1-public-demo-v1-last-practice-v1-homework-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-homework-home-card-v1-homework-task-first-v1-individual-analytics-v2-design-v1-premium-ui-v1-uk-date-v1-merit-refresh-v1-declutter-v1-stable-filters-v1-mastery-design-v1-info-v1-usage-calendar-v1-homework-editor-v1-merit-dates-v1-startup-r1-homework-revision-p0-r1-phase3a-v1-individual-detail-v1-mastery-usage-v1-phase3b-v1-ux-v1-phase3c-v2-homework-ux-v1-targeted-composer-v2';
 const activeLearningRevision = 'active-learning-v2-r3';
 const releaseModules = new Map([
+  ['src/views/teacher-notifications.js',null],
   ['src/assessor/controller.js', null],
   ['src/assessor/view.js', null],
   ['src/writing/retention.js', null],
@@ -325,11 +326,9 @@ for (const [label, previousRelease, priorHubVersion] of [
         assert.ok(!productionHits.some(url => url.split('?')[0] === '/' + path), 'Deployed baseline also defers ' + path);
       }
       console.log('Verified deployed baseline and candidate both defer all four feature modules');
-      const baselineGeometry = await exerciseMeritPopup(production, origin, false, true);
       await production.close();
       deployedBaseline = null;
-      const candidateGeometry = await exerciseMeritPopup(warm, origin);
-      assert.deepEqual(candidateGeometry, baselineGeometry, 'Merit busy-state geometry matches deployed production');
+      await exerciseMeritPopup(warm, origin);
       await exerciseMeritPopup(warm, origin, true);
       await exerciseAdaptiveStudent(warm, origin);
     }
@@ -374,6 +373,7 @@ test('staff stylesheet templates are inert until restored', async t => {
 });
 
 async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly = false) {
+  await page.setViewportSize({width:1440,height:900});
   await page.goto(origin + '/fixture.html');
   await page.evaluate(async ({url,numbered}) => {
     const {bootApp} = await import(url);
@@ -419,6 +419,7 @@ async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly =
         };
       })},
       rpc:name => {
+        if (name==='teacher_homework_updates') return {data:{count:0,rows:[]}};
         if (name==='pending_writing_for_staff') return {range:async()=>({data:[]})};
         if (numbered && name==='read_conditional_merit_inputs') return {data:{state:'numbered',
           numbered:{assignedClassCount:2,students:students.map(s=>({studentId:s.id,displayName:s.display_name,
@@ -453,7 +454,7 @@ async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly =
   assert.equal(await dialog.locator('[data-merit-notification-section] h3').innerText(),'Merits awaiting award');
   assert.equal(await dialog.locator('.merit-dialog__summary').innerText(),'3 merits ready to award');
   const desktopBounds = await dialog.boundingBox();
-  assert.ok(desktopBounds.width <= 460);
+  assert.ok(desktopBounds.width <= 1000 && desktopBounds.width >= 700);
   await page.setViewportSize({width:768,height:600});
   const tabletBounds = await dialog.boundingBox();
   assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
@@ -463,7 +464,7 @@ async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly =
   await clear.click();
   await awaitWrites(1);
   assert.equal(await clear.getAttribute('aria-busy'),'true');
-  assert.equal(await clear.innerText(),'Clear');
+  assert.equal(await clear.innerText(),'Mark awarded');
   const busyBounds = await clear.boundingBox();
   const dialogBusy = await dialog.boundingBox();
   // The visible confirmation status expands the already-deployed centred dialog.
@@ -477,7 +478,7 @@ async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly =
   assert.equal(geometry.buttonX,geometry.dialogX,'Busy button horizontal position within dialog unchanged');
   assert.equal(geometry.buttonY,geometry.dialogY,'Busy button vertical position within dialog unchanged');
   assert.equal(geometry.dialogWidth,0,'Dialog width unchanged');
-  assert.ok(geometry.dialogHeight>0,'Visible confirmation message takes space');
+  assert.equal(geometry.dialogHeight,0,'Fixed centre stays stable when confirmation status appears');
   console.log('MERIT_BUSY_GEOMETRY '+JSON.stringify({baseline:geometryOnly,numbered,...geometry}));
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
@@ -503,7 +504,7 @@ async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly =
   await all.click();
   await awaitWrites(2);
   assert.equal(await all.getAttribute('aria-busy'),'true');
-  assert.match(await all.innerText(),/^Clear all/);
+  assert.match(await all.innerText(),/^Mark all awarded/);
   await all.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual((await calls()).writes[1],expectedBulk);
   await page.evaluate(() => window.meritBatch.complete({message:'Synthetic failure'}));

@@ -87,9 +87,10 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
       }
       if(url.pathname==='/src/config.js')return res.writeHead(200,{'content-type':'text/javascript'}).end('export const getSupabaseConfig=()=>({url:location.origin,publishableKey:'+JSON.stringify(anon)+'});');
       if(url.pathname==='/fixture.html')return res.writeHead(200,{'content-type':'text/html'}).end('<meta charset="utf-8"><main id="fixture"></main>');
+      if(url.pathname==='/notification-centre-fixture.html')return res.writeHead(200,{'content-type':'text/html'}).end('<meta charset="utf-8"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/home-skills.css"><link rel="stylesheet" href="/homework.css"><main id="app"></main><script type="module" src="/src/app.js"></script>');
       const file=resolve(root,'.'+url.pathname);
-      if(!file.startsWith(root+sep)||(!file.endsWith('.js')&&url.pathname!=='/vocabulary-battles.html'))return res.writeHead(404).end();
-      res.writeHead(200,{'content-type':file.endsWith('.html')?'text/html':'text/javascript'});
+      if(!file.startsWith(root+sep)||(!file.endsWith('.js')&&!file.endsWith('.css')&&url.pathname!=='/vocabulary-battles.html'))return res.writeHead(404).end();
+      res.writeHead(200,{'content-type':file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript'});
       res.end(await readFile(file));
     }catch(error){if(!res.headersSent)res.writeHead(502);res.end(String(error));}
   });
@@ -660,6 +661,35 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   const adaptiveFinishedAt = ownerSql(`select verified_at from public.vocabulary_adaptive_completions
     where student_id = '${profiles.interrupted.id}' and pathway_id = 'context' limit 1;`);
   assert.equal(Date.parse(adaptiveHomework.completed_at),Date.parse(adaptiveFinishedAt));
+  // PR #999: use the unmodified deployed-schema RPCs with real synthetic Auth
+  // and genuine completion records from this very journey, not a mocked helper.
+  const readUpdates = client => checked(client.rpc('teacher_homework_updates'), 'authenticated homework updates');
+  const acknowledgement = (client,rows) => checked(client.rpc('teacher_homework_acknowledge',{p_updates:rows}), 'authenticated acknowledgement');
+  const measureUpdates = async label => {
+    const start=performance.now(),data=await readUpdates(homeworkTeacher);
+    console.log('HOMEWORK_NOTIFICATION_API '+JSON.stringify({label,ms:performance.now()-start,count:data.count,bytes:Buffer.byteLength(JSON.stringify(data))}));
+    return data;
+  };
+  const initialUpdates=await measureUpdates('first authenticated read');
+  await measureUpdates('warm authenticated read');
+  const adaptiveUpdate=initialUpdates.rows.find(row=>row.assignment_id===homeworkId&&row.student_id===profiles.interrupted.id);
+  assert.ok(adaptiveUpdate,'Authoritative adaptive homework completion must notify exactly once');
+  assert.equal(Date.parse(adaptiveUpdate.completed_at),Date.parse(adaptiveHomework.completed_at));
+  assert.equal(initialUpdates.rows.filter(row=>row.assignment_id===homeworkId&&row.student_id===profiles.interrupted.id).length,1);
+  assert.ok((await anonymous.rpc('teacher_homework_updates')).error);
+  assert.equal((await readUpdates(homeworkOutside)).count,0);
+  assert.ok((await homeworkStudent.rpc('teacher_homework_acknowledge',{p_updates:[adaptiveUpdate]})).error);
+  // A real authenticated teacher with no authority over the class.
+  const outsideTeacherEmail='notification-outside-teacher@synthetic.invalid';
+  const {user:outsideTeacherUser}=await checked(admin.auth.admin.createUser({email:outsideTeacherEmail,password,email_confirm:true}),'notification outside teacher');
+  await checked(admin.from('profiles').upsert({id:outsideTeacherUser.id,school_email:outsideTeacherEmail,display_name:'Notification outside teacher',role:'teacher',active:true,must_change_password:false}),'notification outside profile');
+  await db('teacher_classes',{teacher_id:outsideTeacherUser.id,class_id:outside});
+  const outsideTeacherClient=createClient(origin,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+  await checked(outsideTeacherClient.auth.signInWithPassword({email:outsideTeacherEmail,password}),'outside teacher sign in');
+  assert.equal((await readUpdates(outsideTeacherClient)).count,0);
+  assert.equal(await acknowledgement(outsideTeacherClient,[adaptiveUpdate]),0);
+  assert.ok((await checked((await authenticated('administrator')).rpc('teacher_homework_updates'),'admin notifications')).rows.some(row=>row.assignment_id===homeworkId));
+
   // Move only a disposable assignment's deadline into the evidence window.
   // The authoritative completion and its timestamp remain as committed.
   ownerSql(`update public.homework_assignments set due_at = assigned_at + interval '1 microsecond'
@@ -679,6 +709,17 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.ok(studentHistory[0].archived_at);
   assert.equal(studentHistory[0].students.length,1,'Student History remains scoped to its recipient');
   assert.ok((await readHomework(homeworkTeacher,homeworkId))[0].archived_at);
+  // Unread completion survives archiving and duplicate acknowledgement is atomic.
+  assert.ok((await readUpdates(homeworkTeacher)).rows.some(row=>row.assignment_id===homeworkId&&row.student_id===profiles.interrupted.id));
+  const receipts=await Promise.all([acknowledgement(homeworkTeacher,[adaptiveUpdate]),acknowledgement(homeworkTeacher,[adaptiveUpdate])]);
+  assert.deepEqual(receipts.sort(),[0,1]);
+  assert.ok(!(await readUpdates(await authenticated('teacher'))).rows.some(row=>row.assignment_id===homeworkId));
+  assert.ok((await readUpdates(await authenticated('administrator'))).rows.some(row=>row.assignment_id===homeworkId),'Acknowledgement must be per actor');
+  const beforeStandard=await readUpdates(homeworkTeacher);
+  const classUnread=beforeStandard.rows.filter(row=>row.assignment_id===classHomeworkId);
+  assert.ok(classUnread.length>0,'Existing class assignment group needs an earlier completion');
+  assert.equal(await acknowledgement(homeworkTeacher,classUnread),classUnread.length);
+
 
   const learner = profiles.unenrolled.id;
   ownerSql(`select public.sync_verified_vocabulary_reward_wallet('${learner}',225);
@@ -715,6 +756,41 @@ test('real authenticated adaptive pilot',{timeout:240000},async t=>{
   assert.equal(standardHomework.status,'completed');
   assert.equal(standardHomework.mission_count,1);
   assert.equal(Date.parse(standardHomework.completed_at) <= Date.parse(recorded.completed_at),true);
+  // A later completed student reopens the group; browser navigation and read
+  // acknowledgement use the actual app and authenticated RPCs via the local proxy.
+  const standardUpdates=await readUpdates(homeworkTeacher);
+  const standardUpdate=standardUpdates.rows.find(row=>row.assignment_id===classHomeworkId&&row.student_id===learner);
+  assert.ok(standardUpdate,'New completion must reopen an acknowledged assignment group');
+  assert.equal(Date.parse(standardUpdate.completed_at),Date.parse(standardHomework.completed_at));
+  const beforeReceipt=await readHomework(homeworkTeacher,classHomeworkId);
+  const {page:notificationPage}=await session('teacher');
+  await notificationPage.goto(origin+'/notification-centre-fixture.html');
+  const bell=notificationPage.locator('#app [data-merit-bell]');
+  await bell.waitFor();
+  const dialog=notificationPage.locator('#app [data-merit-dialog]');
+  if(await dialog.isVisible())await dialog.locator('[data-merit-dismiss]').click();
+  await bell.click();
+  await dialog.locator('[data-tn-category="homework"]').click();
+  const group=dialog.locator('.tn-homework-row:has(button[data-notification-homework][data-homework-id="'+classHomeworkId+'"])');
+  await group.waitFor();
+  await group.getByRole('button',{name:'View assignment'}).click();
+  await notificationPage.locator('#hw-student-heading').waitFor();
+  assert.equal(await notificationPage.locator('#hw-student-heading').textContent(),'Student progress');
+  assert.match(await notificationPage.locator('#app').innerText(),/Standard pathway/);
+  await notificationPage.reload();
+  await bell.waitFor();
+  if(await dialog.isVisible())await dialog.locator('[data-merit-dismiss]').click();
+  await bell.click();
+  await dialog.locator('[data-tn-category="homework"]').click();
+  await group.waitFor();
+  await group.locator('summary').click();
+  await group.getByRole('button',{name:'Mark group read'}).click();
+  await group.waitFor({state:'hidden'});
+  assert.ok(!(await readUpdates(await authenticated('teacher'))).rows.some(row=>row.assignment_id===classHomeworkId));
+  assert.deepEqual(await readHomework(homeworkTeacher,classHomeworkId),beforeReceipt,'Acknowledgement must not change homework results');
+  await notificationPage.close();
+  console.log('Homework notification actual authenticated API: authoritative adaptive and standard completion, archive, duplicate receipt, cross-teacher denial, per-account persistence, exact assignment navigation, and browser acknowledgement verified.');
+
   const pending = JSON.parse(ownerSql(`select vocabulary_xp_private.wallet_entitlement('${learner}');`));
   assert.equal(pending.openingEarned, 225);
   assert.equal(pending.openingSpent, 35);

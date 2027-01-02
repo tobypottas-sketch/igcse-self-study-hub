@@ -133,10 +133,16 @@ for (const role of ['teacher','admin']) {
     await h.click('admin');
     for (const section of ['accounts','classes','import','activity']) {
       await h.click(`admin-section-${section}`);
-      if (role === 'admin' || section === 'activity') {
+      if (role === 'admin') {
         assert.match(h.root.innerHTML, new RegExp(`data-admin-section="${section}"`));
       } else {
         assert.doesNotMatch(h.root.innerHTML, /data-admin-section=/);
+        // Teachers' former Activity & merits route is intentionally consolidated;
+        // administrator monitoring and all teacher authorization checks stay intact.
+        if (section === 'activity') {
+          assert.match(h.root.innerHTML, /data-merit-dialog/);
+          assert.match(h.root.innerHTML, /data-tn-category="merits"/);
+        }
       }
     }
     await h.click('admin-back');

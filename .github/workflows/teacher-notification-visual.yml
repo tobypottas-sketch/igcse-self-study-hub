@@ -4,6 +4,9 @@ on:
     paths:
       - 'src/views/home.js'
       - 'src/views/pending-writing.js'
+      - 'src/views/teacher-notifications.js'
+      - 'supabase/migrations/20270102130000_teacher_homework_notifications.sql'
+      - 'scripts/test-teacher-homework-notifications-db.mjs'
       - 'home-skills.css'
       - 'tests/home-merit-alert.test.js'
       - 'tests/teacher-notification-visual.browser.mjs'
@@ -21,9 +24,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 @electric-sql/pglite@0.5.13
       - run: npx playwright install --with-deps chromium
       - run: node --test tests/home-merit-alert.test.js
+      - run: node scripts/test-teacher-homework-notifications-db.mjs
       - name: Render identical synthetic records before and after
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

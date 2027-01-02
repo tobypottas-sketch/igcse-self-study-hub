@@ -265,3 +265,42 @@
 .merit-dialog__check{display:inline-flex;color:#168047;flex-shrink:0}
 .merit-dialog__merits .merit-dialog__list{box-shadow:none}
 .merit-dialog [data-merit-clear-status]:empty{min-height:0;margin:0}
+
+/* Teacher notification centre: native modal; navigation never scrolls with the feed. */
+dialog.tn-centre{width:min(1000px,calc(100vw - 48px));height:min(700px,calc(100dvh - 64px));max-height:none;padding:0;background:#fff;border:1px solid #dce6e8;border-radius:18px;color:#103440;overflow:hidden;box-shadow:0 24px 80px #153b4833}
+.tn-centre[open]{display:flex;flex-direction:column}
+.tn-centre .tn-header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #dce6e8;flex:none}
+.tn-centre .tn-header h2{font-size:1.55rem;line-height:1.25;font-weight:800;color:#103440;background:none;margin:0;padding:0}
+.tn-centre .tn-layout{display:grid;grid-template-columns:215px minmax(0,1fr);flex:1;min-height:0}
+.tn-nav{padding:14px 10px;background:#f7f9fa;border-right:1px solid #dce6e8}
+.tn-nav button{display:grid;width:100%;grid-template-columns:26px 1fr auto;align-items:center;gap:8px;text-align:left;border:0;background:transparent;color:#45616e;font:650 .9rem system-ui;padding:12px 10px;border-radius:9px;cursor:pointer}
+.tn-nav button[aria-pressed=true]{background:#e0f1f1;color:#075c62}.tn-nav button:hover{background:#e9f2f4}
+.tn-nav strong{font-variant-numeric:tabular-nums;font-size:.84rem}
+.tn-nav-icon,.tn-row-icon{display:grid;place-items:center;width:26px;height:26px;border-radius:7px}
+.tn-writing{background:#fff0d2;color:#83550b}.tn-homework{background:#e2f2ff;color:#174861}.tn-merits{background:#def3e8;color:#17603f}.tn-all{background:#e5eaed;color:#45616e}
+.tn-feed{min-height:0;overflow:auto;padding:18px 22px;overscroll-behavior:contain}
+.tn-centre [hidden]{display:none!important}
+.tn-centre .hw-marking-notifications,.tn-centre .merit-dialog__merits{border:0;border-radius:0;background:#fff;padding:0;margin:0 0 18px}
+.tn-centre .hw-marking-heading,.tn-section-head,.tn-centre .merit-dialog__section-heading{display:flex;justify-content:space-between;align-items:center;padding:0 0 10px;gap:10px}
+.tn-centre .hw-marking-heading h3,.tn-section-head h3,.tn-centre .merit-dialog__section-heading h3{font-size:1.05rem;color:#103440;margin:0;font-weight:750}
+.tn-centre .hw-pending-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:12px;padding:10px 0;border-color:#dce6e8}
+.tn-centre .hw-pending-row .hw-mark-action{grid-column:3;grid-row:1}.tn-centre .hw-pending-meta{grid-column:2}
+.tn-centre .hw-mark-more{border:none;text-align:right;padding:10px 0}
+.tn-homework-row{display:grid;grid-template-columns:32px minmax(0,1fr) 10px auto;align-items:start;gap:10px;border-top:1px solid #dce6e8;padding:12px 0}
+.tn-row-body strong,.tn-row-body small{display:block}.tn-row-body strong{font-size:.93rem;color:#103440}.tn-row-body small,.tn-note,.tn-empty{color:#45616e;font-size:.83rem;line-height:1.45}
+.tn-unread{width:8px;height:8px;border-radius:50%;background:#177eb0;margin-top:7px}
+.tn-homework-row details{font-size:.84rem;margin-top:6px}.tn-homework-row summary{cursor:pointer;color:#087f83;font-weight:650}.tn-homework-row ul{padding:0;list-style:none}.tn-homework-row li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #edf1f2}
+.tn-centre .merit-dialog__list{max-height:none;overflow:visible}.tn-centre .merit-dialog__list li{grid-template-columns:minmax(0,1fr) auto auto}.tn-centre [data-action="merit-popup-clear"],.tn-centre [data-action="merit-popup-clear-all"]{width:auto;min-width:112px}.tn-merit-choice{display:flex;gap:6px;align-items:center;font-size:.78rem;color:#45616e}.tn-merit-choice input{accent-color:#087f83}
+.tn-centre [data-tn-merit-actions]{border-top:1px solid #dce6e8;padding-top:8px}
+@media(max-width:700px){dialog.tn-centre{width:calc(100vw - 16px);height:calc(100dvh - 16px)}.tn-centre .tn-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.tn-nav{display:flex;overflow:auto;padding:5px;border-right:0;border-bottom:1px solid #dce6e8}.tn-nav button{min-width:max-content;grid-template-columns:auto auto}.tn-nav-icon{display:none}.tn-feed{padding:12px}.tn-centre .hw-pending-row{grid-template-columns:1fr auto}.tn-centre .hw-pending-meta{grid-column:1}.tn-centre .hw-pending-row .hw-mark-action{grid-column:2;grid-row:1/3}.tn-homework-row{grid-template-columns:26px 1fr auto}.tn-homework-row>button{grid-column:2}}
+
+/* Notification Centre overrides inherited dashboard form and card styling. */
+.tn-centre .tn-header h2{box-shadow:none;border:0;border-radius:0}
+.tn-centre .merit-dialog__section-heading{justify-content:flex-start}
+.tn-centre .tn-layout{grid-template-columns:232px minmax(0,1fr)}
+.tn-centre .tn-nav button{font-size:.86rem;gap:7px;padding-inline:8px}
+.tn-centre .merit-dialog__list li:not(.merit-dialog__class-heading){padding:9px 10px}
+.tn-centre .tn-merit-choice{display:inline-flex;justify-content:flex-start;align-items:center;gap:5px;margin:5px 12px 0 0;white-space:nowrap}
+.tn-centre .tn-merit-choice input{width:15px;height:15px;min-width:15px;margin:0;padding:0;flex:0 0 15px}
+.tn-centre .merit-dialog__list li.merit-dialog__class-heading{background:#edf7f6}
+@media(max-width:700px){.tn-centre .tn-layout{grid-template-columns:1fr}}

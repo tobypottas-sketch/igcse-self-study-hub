@@ -1,3 +1,4 @@
+import {openTeacherNotifications, resetTeacherNotifications, notificationState, setHomeworkUpdates, homeworkAcknowledgementRows} from './views/teacher-notifications.js';
 import { classIntelligenceKey, renderClassIntelligence, handleClassIntelligenceControl } from './reporting/class-intelligence.js?v=phase3b-v1-ux-v1-phase3c-v1-homework-ux-v1';
 import { buildClassOverview } from './reporting/student-progress-overview.js?v=class-teacher-names-v1';
 import { WRITING_RETENTION_UI_ENABLED } from './writing/retention.js';
@@ -483,6 +484,8 @@ export async function bootApp(clientOverride = null) {
     if (!external) { meritMount.replaceChildren(); meritMount.hidden = true; return; }
     meritMount.hidden = false;
     renderExternalMerits(meritMount,currentState.profile,meritSnapshot);
+    const state=notificationState(root,currentState.profile.id);
+    setPendingWriting(meritMount,state.writing);setHomeworkUpdates(meritMount,currentState.profile.id,state.homework);
   };
   const stopMerits = () => {
     meritGeneration++;
@@ -498,7 +501,7 @@ export async function bootApp(clientOverride = null) {
     meritNextRead = 0;
     meritReadNotice = '';
     root.querySelector?.('[data-merit-read-notice]')?.remove();
-    if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; }
+    if (meritMount) { meritMount.replaceChildren(); meritMount.hidden = true; resetTeacherNotifications(meritMount); }
   };
   const clearMeritScope = () => {
     meritSnapshot = null;
@@ -618,6 +621,7 @@ export async function bootApp(clientOverride = null) {
       progressGeneration++; progressState=null; usageStudentReturn=null; progressReturn=false;clearRenderedReports();
       activityLoadPromise = null;
       stopMerits();
+      resetTeacherNotifications(root); markingQueueRequest++; markingQueueMount=null; markingQueueLoadedAt=0; homeworkUpdateLoadedAt=0; homeworkUpdateRequest=null;
       if (currentState.view === 'home') updateHomeMerits(root,currentState.profile,null);
       if (currentState.view === 'staff-assessment' || currentState.view === 'student-progress' || (currentState.view === 'admin' && currentState.section === 'activity')) {
         currentState = { view:'login' };
@@ -639,7 +643,8 @@ export async function bootApp(clientOverride = null) {
       let displayed;
       try { displayed = JSON.parse(button.dataset.meritNumbers); } catch { continue; }
       if (!Array.isArray(displayed)) continue;
-      for (const number of new Set(displayed)) {
+      const chosen=[...button.closest('li').querySelectorAll('[data-tn-merit-number]:checked')].map(input=>Number(input.value));
+      for (const number of new Set(bulk?displayed:chosen)) {
         if (Number.isInteger(number) && student?.pendingMeritNumbers?.includes(number)) entries.push({studentId,number});
       }
     }
@@ -679,16 +684,7 @@ export async function bootApp(clientOverride = null) {
       if (target.isConnected) { target.disabled = false; target.removeAttribute('aria-busy'); }
     }
   };
-  meritMount?.addEventListener('click',async event => {
-    const clear = event.target?.closest?.('[data-action="merit-popup-clear"],[data-action="merit-popup-clear-all"]');
-    if (clear) { await clearPopupMerits(clear,meritMount); return; }
-    if (!event.target?.closest?.('[data-action="activity"]') || !eligibleForMerits()) return;
-    meritMount.querySelector('[data-merit-dialog]')?.close();
-    assessorController?.dispose(); assessorController = null;
-    activityListState = newActivityListState();
-    activityListState.state='merits';
-    await renderActivitySection({selectedStudentId:null,notice:'',activityScope:'mine'},true);
-  });
+
 
   const invalidateAdminBackgroundRefreshes = () => { adminRefreshGeneration += 1; };
 
@@ -741,19 +737,40 @@ export async function bootApp(clientOverride = null) {
       }).catch(() => {});
   };
 
-  let markingQueueRequest=0,markingQueueLoadedAt=0,markingQueueMount=null;
+  let markingQueueRequest=0,markingQueueLoadedAt=0,markingQueueMount=null,markingQueueActor=null;
+  const notificationMount=()=>currentState.view==='home'?root:meritMount;
   const refreshPendingWriting=async({quiet=false}={})=>{
-    if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
-    const actor=currentState.profile.id,mount=root.querySelector('[data-pending-writing]');
-    if(!mount||markingQueueMount===mount)return;
+    if(!staffProgress()||!eligibleForMerits())return;
+    const actor=currentState.profile.id,mount=notificationMount();
+    if(!mount?.querySelector('[data-merit-dialog]'))return;
+    if(markingQueueActor!==actor){markingQueueActor=actor;markingQueueLoadedAt=0;markingQueueMount=null;}
+    if(markingQueueMount)return;
     markingQueueMount=mount;const token=++markingQueueRequest;
-    if(!quiet)setPendingWriting(root,{status:'loading',rows:[]});
-    const valid=()=>mount.isConnected&&token===markingQueueRequest&&currentState.view==='home'&&currentState.profile?.id===actor;
-    try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();setPendingWriting(root,{status:'ready',rows});}}
-    catch{if(valid())setPendingWriting(root,{status:'error',rows:[]});}
+    const apply=state=>{notificationState(root,actor);setPendingWriting(root,state);if(notificationMount()!==root&&meritMount)setPendingWriting(meritMount,state);};
+    if(!quiet)apply({status:'loading',rows:[]});
+    const valid=()=>token===markingQueueRequest&&eligibleForMerits()&&currentState.profile?.id===actor;
+    try{const rows=await fetchPendingWriting(client);if(valid()){markingQueueLoadedAt=Date.now();apply({status:'ready',rows});}}
+    catch{if(valid())apply({status:'error',rows:[]});}
     finally{if(markingQueueMount===mount)markingQueueMount=null;}
   };
-  const refreshPendingIfStale=()=>{if(currentState?.view==='home'&&staffProgress()&&Date.now()-markingQueueLoadedAt>30000)void refreshPendingWriting({quiet:true});};
+  let homeworkUpdateRequest=null,homeworkUpdateLoadedAt=0,homeworkUpdateActor=null;
+  const applyHomework=(actor,state)=>{setHomeworkUpdates(root,actor,state);if(notificationMount()!==root&&meritMount)setHomeworkUpdates(meritMount,actor,state);};
+  const refreshTeacherHomework=async(force=false)=>{
+    if(!staffProgress()||!eligibleForMerits())return;
+    if(!notificationMount()?.querySelector('[data-merit-dialog]'))return;
+    const actor=currentState.profile.id;
+    if(homeworkUpdateActor!==actor){homeworkUpdateActor=actor;homeworkUpdateLoadedAt=0;homeworkUpdateRequest=null;}
+    if(homeworkUpdateRequest)return homeworkUpdateRequest;
+    if(!force&&Date.now()-homeworkUpdateLoadedAt<30000)return;
+    const valid=()=>eligibleForMerits()&&currentState.profile?.id===actor;
+    const promise=(async()=>{try{
+      const {data,error}=await client.rpc('teacher_homework_updates');
+      if(error||!data||!Array.isArray(data.rows)||!Number.isInteger(data.count))throw Error('Unavailable');
+      if(valid()){homeworkUpdateLoadedAt=Date.now();applyHomework(actor,{status:'ready',rows:data.rows,count:data.count});}
+    }catch{if(valid())applyHomework(actor,{...notificationState(root,actor).homework,status:'error',busy:false});}})();
+    homeworkUpdateRequest=promise;try{await promise;}finally{if(homeworkUpdateRequest===promise)homeworkUpdateRequest=null;}
+  };
+  const refreshPendingIfStale=()=>{if(eligibleForMerits()&&staffProgress()&&(markingQueueActor!==currentState.profile.id||Date.now()-markingQueueLoadedAt>30000))void refreshPendingWriting({quiet:true});};
   globalThis.window?.addEventListener('focus',refreshPendingIfStale);
   globalThis.document?.addEventListener?.('visibilitychange',()=>{if(!document.hidden)refreshPendingIfStale();});
   const renderCurrentState = async () => {
@@ -775,6 +792,7 @@ export async function bootApp(clientOverride = null) {
       renderHome(root,currentState.profile,currentState.apps,retained,{autoOpenMerits:false});
       refreshHomeworkCount();
       void refreshPendingWriting();
+      void refreshTeacherHomework(true);
       if(ASSESSMENT_CENTRE_ENABLED&&currentState.profile?.role==='student'){
         const notice=root.querySelector('[data-assessment-notice]'),actor=currentState.profile.id;
         if(notice)void assessmentTransport(client)({action:'list'}).then(rows=>{
@@ -926,26 +944,42 @@ export async function bootApp(clientOverride = null) {
     if (menu && !menu.contains(event.target)) menu.open = false;
   }, { capture: true });
 
-  root.addEventListener('click', async (event) => {
+  const handleRootClick=async (event) => {
+    const notificationRoot=event.currentTarget===meritMount?meritMount:root;
     if(handleClassIntelligenceControl(event))return;
-    if(event.target?.closest?.('[data-merit-bell]'))refreshPendingIfStale();
+    if(event.target?.closest?.('[data-merit-bell]')){refreshPendingIfStale();void refreshTeacherHomework();}
     if(WRITING_RETENTION_UI_ENABLED&&event.target?.closest?.('[data-merit-bell]')&&['teacher','admin'].includes(currentState.profile?.role)){
       const dialog=root.querySelector('[data-merit-dialog]');
       void import('./writing/staff-notifications.js').then(({loadWritingNotifications})=>loadWritingNotifications(dialog,client)).catch(()=>{});
     }
     const target = event.target?.closest?.('[data-action]') ?? event.target;
     const action = target?.dataset?.action;
+    if(action==='teacher-notifications'){
+      if(!staffProgress()||!eligibleForMerits())return;
+      openTeacherNotifications(notificationRoot,target.dataset.notificationCategory??'all');void refreshTeacherHomework();refreshPendingIfStale();return;
+    }
+    if(action==='tn-refresh'){void refreshTeacherHomework(true);return;}
+    if(['tn-ack-one','tn-ack-group','tn-ack-all'].includes(action)){
+      if(!staffProgress()||!eligibleForMerits())return;
+      const actor=currentState.profile.id,state=notificationState(root,actor),rows=homeworkAcknowledgementRows(root,action,target);
+      if(state.homework.busy||state.homework.status!=='ready'||!rows.length)return;
+      applyHomework(actor,{...state.homework,busy:true,message:''});
+      try{const {error}=await client.rpc('teacher_homework_acknowledge',{p_updates:rows});if(error)throw error;
+        if(currentState.profile?.id===actor&&eligibleForMerits()){if(homeworkUpdateRequest)await homeworkUpdateRequest;await refreshTeacherHomework(true);}
+      }catch{if(currentState.profile?.id===actor&&eligibleForMerits())applyHomework(actor,{...state.homework,busy:false,message:'Could not mark updates as read. Please retry.'});}
+      return;
+    }
     if(action==='pending-writing-retry'){void refreshPendingWriting();return;}
     if(action==='mark-writing'){
-      if(currentState.view!=='home'||!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
+      if(!staffProgress()||currentState.profile.active!==true||currentState.profile.must_change_password)return;
       const id=target.dataset.submissionId;
       if(!getPendingWriting(root)?.rows?.some(row=>row.submission_id===id))return;
-      root.querySelector('[data-merit-dialog]')?.close();
+      notificationRoot.querySelector('[data-merit-dialog]')?.close();
       const actor=currentState.profile.id;currentState={...currentState,view:'writing-activity'};markingQueueRequest++;
       await openPendingWriting(root,client,id,{onBack:()=>{if(currentState.profile?.id===actor&&currentState.view==='writing-activity')return renderCurrentState();}});
       return;
     }
-    if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,root); return; }
+    if (action === 'merit-popup-clear' || action === 'merit-popup-clear-all') { await clearPopupMerits(target,notificationRoot); return; }
     if (action === 'toggle-login-password') {
       const field = root.querySelector('#hub-login-password');
       if (!field || !root.contains(target)) return;
@@ -984,10 +1018,13 @@ export async function bootApp(clientOverride = null) {
       return;
     }
     if (['homework-centre','sp-ci-homework','sp-intel-homework'].includes(action)) {
-      if (!['home','student-progress'].includes(currentState.view) || !currentState.profile?.active) return;
+      if ((!['home','student-progress'].includes(currentState.view)&&target.dataset.notificationHomework!=='true') || !currentState.profile?.active) return;
       const staff = staffProgress();
       if(currentState.view==='student-progress' && !staff)return;
-      const focusAssignmentId = staff && currentState.view==='student-progress' ? target.dataset.homeworkId : null;
+      const fromNotification=target.dataset.notificationHomework==='true';
+      if(fromNotification&&(!staff||!eligibleForMerits()||!notificationState(root,currentState.profile.id).homework.rows.some(r=>r.assignment_id===target.dataset.homeworkId)))return;
+      const focusAssignmentId = staff && (currentState.view==='student-progress'||fromNotification) ? target.dataset.homeworkId : null;
+      if(fromNotification)notificationRoot.querySelector('[data-merit-dialog]')?.close();
       let interventionDraft=null;
       if(action!=='homework-centre'){
         if(!staff||currentState.view!=='student-progress'||usageSection()||!progressState||!target.isConnected)return;
@@ -1017,7 +1054,7 @@ export async function bootApp(clientOverride = null) {
       root.replaceChildren(mount);
       try {
         const { openHomework } = await import('./homework/centre.js?v=homework-student-polish-v1-experience-v2-artwork-v2-finish-v1-multiclass-v1-recipient-picker-v1-picker-polish-v1-composer-layout-v1-task-first-v1-individual-analytics-v2-editor-v1-homework-revision-p0-r1-differentiated-v1-phase3c-v2-homework-ux-v1-targeted-composer-v2');
-        if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, interventionDraft, onBack: interventionDraft?()=>{currentState={...currentState,view:'student-progress'};drawProgress();}:renderCurrentState });
+        if (mount.isConnected) await openHomework({ mount, client, staff, focusAssignmentId, focusStudentProgress:fromNotification, interventionDraft, onBack: interventionDraft?()=>{currentState={...currentState,view:'student-progress'};drawProgress();}:renderCurrentState });
       } catch {
         if (mount.isConnected) renderError(root, 'Homework is unavailable. Please try again.');
       }
@@ -1171,8 +1208,8 @@ export async function bootApp(clientOverride = null) {
     if (action === 'writing-activity') {
       if (!['teacher','admin'].includes(currentState.profile?.role) || currentState.profile.active !== true || currentState.profile.must_change_password) return;
       const awaitingMarking=target.dataset.writingFilter==='awaiting-marking';
-      if(awaitingMarking&&(currentState.view!=='home'||!staffProgress()))return;
-      if(awaitingMarking){root.querySelector('[data-merit-dialog]')?.close();markingQueueRequest++;}
+      if(awaitingMarking&&!staffProgress())return;
+      if(awaitingMarking){notificationRoot.querySelector('[data-merit-dialog]')?.close();markingQueueRequest++;}
       activityGeneration++;
       const actor=currentState.profile.id;
       const origin=currentState.view==='student-progress' && progressState?.classId && progressState?.period && ['email_writing','review_writing','essay_writing'].includes(target.dataset.writingApp)
@@ -1195,7 +1232,7 @@ export async function bootApp(clientOverride = null) {
       currentState = { ...currentState, view:'assessor' };
       assessorController = openWritingAssessor(root, client, currentState.profile, { onBack:() => renderCurrentState() });
     }
-    else if (action === 'logout') { closeSandbox(); clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
+    else if (action === 'logout') { closeSandbox(); clearStudentNotifications(); stopBattleInvitations(); clearReportingData();clearRenderedReports(); stopMerits(); resetMeritPopup(); resetTeacherNotifications(root); await client.auth.signOut(); clearReturnTarget(getSessionStorage()); cachedHomeState = null; invalidateAdminBackgroundRefreshes(); adminLoadPromise = null; activityLoadPromise = null; await renderCurrentState(); }
     else if (action === 'retry') await renderCurrentState();
     else if (action === 'change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && currentState.profile.active !== false) {
@@ -1207,7 +1244,7 @@ export async function bootApp(clientOverride = null) {
     else if (action === 'cancel-change-password') {
       if (['teacher','admin'].includes(currentState.profile?.role) && !currentState.profile.must_change_password) await renderCurrentState();
     }
-    else if (action === 'activity') { activityListState=newActivityListState(); activityListState.state=target.dataset.reviewMode==='classes'?'all':'merits'; await renderActivitySection({ selectedStudentId:null, notice:'', activityScope:'mine' },true); }
+    else if (action === 'activity') { if(currentState.profile?.role==='teacher'){if(currentState.view==='home'){openTeacherNotifications(root,'merits');void refreshTeacherHomework();}else{openTeacherNotifications(meritMount,'merits');void refreshTeacherHomework();refreshPendingIfStale();}return;} activityListState=newActivityListState(); activityListState.state=target.dataset.reviewMode==='classes'?'all':'merits'; await renderActivitySection({ selectedStudentId:null, notice:'', activityScope:'mine' },true); }
     else if (action === 'activity-scope-mine' || action === 'activity-scope-all') { if(currentState.profile?.role!=='admin'||currentState.view!=='admin'||currentState.section!=='activity')return; activityListState=newActivityListState(); activityListState.state='merits'; await renderActivitySection({selectedStudentId:null,notice:'',activityScope:action==='activity-scope-all'?'all':'mine'},true); }
     else if (action === 'admin') await renderAdminSection('accounts', { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     else if (action === 'admin-back') {
@@ -1218,11 +1255,13 @@ export async function bootApp(clientOverride = null) {
         showMeritReadNotice();
         refreshHomeworkCount();
         void refreshPendingWriting();
+      void refreshTeacherHomework(true);
         void refreshMerits({immediate:true});
       } else await renderCurrentState();
     }
     else if (action?.startsWith?.('admin-section-')) {
       const section = action.slice('admin-section-'.length);
+      if (section === 'activity' && currentState.profile?.role==='teacher') {await renderCurrentState();openTeacherNotifications(root,'merits');return;}
       if (section === 'activity') { activityListState=newActivityListState(); await renderActivitySection({ selectedStudentId:null, notice:'',activityScope:'mine' },true); }
       else if (['accounts','classes','import'].includes(section)) await renderAdminSection(section, { credential:null, notice:'', importPreview:null, bulkResult:null, lastImportClassId:null });
     } else if (action === 'activity-student') {
@@ -1426,7 +1465,9 @@ export async function bootApp(clientOverride = null) {
     } else if (action === 'admin-print-credentials') {
       if (typeof globalThis.print === 'function') globalThis.print();
     }
-  });
+  };
+  root.addEventListener('click',handleRootClick);
+  meritMount?.addEventListener('click',handleRootClick);
 
   const applyAccountFilters = () => {
     const search = String(root.querySelector?.('[data-admin-filter="account-search"]')?.value ?? '').trim().toLowerCase();
