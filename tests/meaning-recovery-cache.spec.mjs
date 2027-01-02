@@ -324,10 +324,12 @@ for (const [label, previousRelease, priorHubVersion] of [
       for (const path of ['src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js']) {
         assert.ok(!productionHits.some(url => url.split('?')[0] === '/' + path), 'Deployed baseline also defers ' + path);
       }
+      console.log('Verified deployed baseline and candidate both defer all four feature modules');
+      const baselineGeometry = await exerciseMeritPopup(production, origin, false, true);
       await production.close();
       deployedBaseline = null;
-      console.log('Verified deployed baseline and candidate both defer all four feature modules');
-      await exerciseMeritPopup(warm, origin);
+      const candidateGeometry = await exerciseMeritPopup(warm, origin);
+      assert.deepEqual(candidateGeometry, baselineGeometry, 'Merit busy-state geometry matches deployed production');
       await exerciseMeritPopup(warm, origin, true);
       await exerciseAdaptiveStudent(warm, origin);
     }
@@ -371,7 +373,7 @@ test('staff stylesheet templates are inert until restored', async t => {
   for(const url of deferred)assert.ok(requests.includes('/'+url.split('?')[0]),url+' loaded for staff');
 });
 
-async function exerciseMeritPopup(page, origin, numbered = false) {
+async function exerciseMeritPopup(page, origin, numbered = false, geometryOnly = false) {
   await page.goto(origin + '/fixture.html');
   await page.evaluate(async ({url,numbered}) => {
     const {bootApp} = await import(url);
@@ -457,14 +459,34 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
   assert.ok(tabletBounds.x >= 0 && tabletBounds.x + tabletBounds.width <= 768);
   const initial = await calls();
   const clearBounds = await clear.boundingBox();
+  const dialogBefore = await dialog.boundingBox();
   await clear.click();
   await awaitWrites(1);
   assert.equal(await clear.getAttribute('aria-busy'),'true');
   assert.equal(await clear.innerText(),'Clear');
-  assert.deepEqual(await clear.boundingBox(),clearBounds);
+  const busyBounds = await clear.boundingBox();
+  const dialogBusy = await dialog.boundingBox();
+  // The visible confirmation status expands the already-deployed centred dialog.
+  // Its absolute Y changes by design, but the spinner must not resize or move the
+  // button within the dialog. Compare the exact displacement to production too.
+  assert.equal(await dialog.locator('[data-merit-clear-status]').innerText(),'Confirming merits…');
+  assert.deepEqual({width:busyBounds.width,height:busyBounds.height},{width:clearBounds.width,height:clearBounds.height});
+  const geometry = {buttonX:busyBounds.x-clearBounds.x,buttonY:busyBounds.y-clearBounds.y,
+    dialogX:dialogBusy.x-dialogBefore.x,dialogY:dialogBusy.y-dialogBefore.y,
+    dialogWidth:dialogBusy.width-dialogBefore.width,dialogHeight:dialogBusy.height-dialogBefore.height};
+  assert.equal(geometry.buttonX,geometry.dialogX,'Busy button horizontal position within dialog unchanged');
+  assert.equal(geometry.buttonY,geometry.dialogY,'Busy button vertical position within dialog unchanged');
+  assert.equal(geometry.dialogWidth,0,'Dialog width unchanged');
+  assert.ok(geometry.dialogHeight>0,'Visible confirmation message takes space');
+  console.log('MERIT_BUSY_GEOMETRY '+JSON.stringify({baseline:geometryOnly,numbered,...geometry}));
   assert.equal(await clear.isDisabled(),true);
   await clear.evaluate(button => button.dispatchEvent(new MouseEvent('click',{bubbles:true})));
   assert.deepEqual(await calls(),{auth:initial.auth,writes:[[row('student-a',numbered?17:1)]]});
+  if (geometryOnly) {
+    await page.evaluate(() => window.meritBatch.complete(null));
+    await count(2);
+    return geometry;
+  }
   await page.evaluate(() => {window.meritBatch.addNewMerit();window.meritBatch.complete(null);});
   await count(2);
   assert.equal(await clear.count(),0);
@@ -495,6 +517,7 @@ async function exerciseMeritPopup(page, origin, numbered = false) {
   await page.waitForFunction(() => !document.querySelector('#app .home-merit-bell__count'));
   assert.equal(await dialog.locator('.merit-dialog__class-heading').count(),0);
   page.off('dialog', acceptDialog);
+  return geometry;
 }
 
 async function exerciseAdaptiveStudent(page, origin) {
