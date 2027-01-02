@@ -30,6 +30,7 @@ const dashboard = merits => ({assignedClassCount:2, pendingMerits:merits?2:0,stu
 }]:[]});
 const mime={'.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.json':'application/json'};
 const browser=await chromium.launch({headless:true});
+let baselineHeader;
 try {
  for(const [version,source] of [['before',before],['after',after]]){
   const root=resolve(source);
@@ -70,6 +71,11 @@ try {
    const bell=page.locator('[data-merit-bell]'),dialog=page.locator('[data-merit-dialog]'),queue=page.locator('[data-pending-writing]');
    const screenshot=async name=>{
     await page.screenshot({path:join(evidence,version+'-'+name+'.png'),animations:'disabled'});
+    // Review thumbnails are the same real 1440 × 900 browser capture; PNGs remain in the artifact.
+    if(name==='04-home-multiple'||name==='00-home-merits'){
+      const jpeg=(await page.screenshot({type:'jpeg',quality:65,animations:'disabled'})).toString('base64');
+      for(let i=0;i<jpeg.length;i+=8000)console.log('WELCOME_VISUAL '+version+'-'+name+' '+i+' '+jpeg.slice(i,i+8000));
+    }
    };
    const visible=async locator=>assert.equal(await locator.isVisible(),true);
    const noOverflow=async locator=>assert.equal(await locator.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
@@ -90,6 +96,12 @@ try {
    await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
    await bell.click();await dialog.locator('[data-merit-dismiss]').click();assert.equal(await dialog.isVisible(),false);
    await render(true,rows.slice(0,1));
+   await screenshot('00-home-merits');
+   if(version==='after'){
+    const metric=page.locator('[data-merit-state="pending"]');
+    assert.equal(await metric.locator('strong').innerText(),'2');
+    assert.equal(await page.locator('.home-classroom-summary__action').getAttribute('data-review-mode'),'merits');
+   }
    await bell.click();await visible(dialog);await noOverflow(dialog);
    assert.equal(await bell.locator('.home-merit-bell__count').innerText(),'3');
    const clear=dialog.locator('[data-action="merit-popup-clear"]');
@@ -112,6 +124,48 @@ try {
     }
    }
    await noOverflow(queue);await screenshot('04-home-multiple');
+   const header=await page.locator('.home-hero').evaluate(el=>({
+    height:el.getBoundingClientRect().height,
+    font:parseFloat(getComputedStyle(el.querySelector('h1')).fontSize),
+    cardWidth:el.querySelector('.home-classroom-summary').getBoundingClientRect().width,
+    cardHeight:el.querySelector('.home-classroom-summary').getBoundingClientRect().height,
+    queueHeight:document.querySelector('[data-pending-writing]').getBoundingClientRect().height,
+    queueMarkup:document.querySelector('[data-pending-writing]').innerHTML
+   }));
+   if(version==='before')baselineHeader=header;
+   else {
+    const heightReduction=1-header.height/baselineHeader.height, fontReduction=1-header.font/baselineHeader.font;
+    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth}));
+    assert.ok(heightReduction>=.24&&heightReduction<=.32,'Staff banner should be approximately 25–30% shorter');
+    assert.ok(fontReduction>=.15&&fontReduction<=.20,'Welcome font should be 15–20% smaller');
+    assert.ok(header.cardHeight<baselineHeader.cardHeight&&header.cardWidth<baselineHeader.cardWidth,'Classroom card should be smaller');
+    assert.equal(header.queueMarkup,baselineHeader.queueMarkup,'Awaiting marking markup unchanged');
+    assert.equal(header.queueHeight,baselineHeader.queueHeight,'Awaiting marking height unchanged');
+    assert.equal(await page.locator('[data-merit-state="clear"] strong').innerText(),'0');
+    assert.equal(await page.locator('.home-classroom-summary__action').getAttribute('data-review-mode'),'classes');
+    assert.match(await page.locator('.home-classroom-summary__action').innerText(),/View my classes/);
+    const action=page.locator('.home-classroom-summary__action');
+    await action.focus();assert.equal(await action.evaluate(e=>document.activeElement===e),true);
+    await page.locator('.home-account-menu summary').click();assert.ok(await page.locator('.home-account-menu [data-action="logout"]').isVisible());
+    await page.locator('.home-account-menu summary').click();
+    // Long names and real credential labels must wrap, never be cut off, at intermediate and narrow widths.
+    for(const width of [1024,820,390,320]){
+      await page.setViewportSize({width,height:900});
+      await render(false,rows.slice(0,3));
+      const title=page.locator('.home-hero h1');
+      await title.evaluate(el=>el.textContent='Welcome, Professor Alexandra Montgomery-Wellington');
+      const result=await page.locator('.home-hero').evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return [...el.querySelectorAll('h1,.course-identity,.course-identity > *, .home-classroom-summary,.home-classroom-summary__metric,.home-classroom-summary__action,.home-brand__logo,.home-merit-bell,.home-account-menu summary')].map(n=>{
+          const b=n.getBoundingClientRect();return {name:n.className||n.tagName,ok:b.left>=r.left-1&&b.right<=r.right+1&&b.bottom<=r.bottom+1&&n.scrollWidth<=n.clientWidth+1};
+        });
+      });
+      assert.deepEqual(result.filter(x=>!x.ok),[], 'Header clipping at '+width+'px');
+      assert.equal(await page.locator('.course-identity').innerText().then(t=>t.includes('0511')),true);
+      await screenshot('responsive-'+width);
+    }
+    await page.setViewportSize({width:1440,height:900});
+   }
    await render(false,rows);
    assert.equal(await queue.locator('.hw-pending-row').count(),5);
    assert.equal(await queue.locator('[data-action="pending-writing-more"]').getAttribute('aria-expanded'),'false');
