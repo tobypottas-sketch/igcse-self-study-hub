@@ -250,4 +250,4 @@
 .merit-dialog__empty{display:flex;align-items:center;gap:7px}
 .merit-dialog__check{display:inline-flex;color:#168047;flex-shrink:0}
 .merit-dialog__merits .merit-dialog__list{box-shadow:none}
-.merit-dialog [data-merit-clear-status]:empty{min-height:0;margin:0}
+.merit-dialog:not(:has(.merit-dialog__list)) [data-merit-clear-status]:empty{min-height:0;margin:0}
