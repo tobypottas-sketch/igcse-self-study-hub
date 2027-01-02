@@ -1,3 +1,4 @@
+import {setWritingUpdates} from './teacher-notifications.js';
 import { escapeHtml as e } from './html.js';
 import { WRITING_APPS } from '../writing/submissions.js';
 const date=value=>new Date(value).toLocaleString('en-GB',{timeZone:'Asia/Shanghai',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',year:'numeric'});
@@ -67,6 +68,7 @@ function more(n){return `<div class="hw-marking-footer">${n>3?`<small>Showing 3 
 export function setPendingWriting(root,state){
  pendingState.set(root,state);paintPendingWriting(root);
 }
+export function resetPendingWriting(root){pendingState.delete(root);}
 export function getPendingWriting(root){return pendingState.get(root)??null;}
 export function paintPendingWriting(root){
  const state=pendingState.get(root),panel=root.querySelector('[data-pending-writing]');if(!panel||!state)return;
@@ -78,28 +80,9 @@ export function paintPendingWriting(root){
  if(tile){tile.hidden=!ready||!n;tile.textContent=n+' awaiting marking';}
  const bell=root.querySelector('[data-merit-bell]'),dialog=root.querySelector('[data-merit-dialog]');
  if(!bell||!dialog)return;
- const existing=bell.querySelector('.home-merit-bell__count');const old=Number(bell.dataset.meritCount??0),total=old+(ready?n:0);
- if(total){let count=existing;if(!count){count=root.ownerDocument.createElement('span');count.className='home-merit-bell__count';count.setAttribute('aria-hidden','true');bell.append(count);}count.textContent=total>99?'99+':String(total);}else existing?.remove();
- bell.setAttribute('aria-label','Notifications'+(total?' · '+total+' pending':'')+(!ready?' · writing status unavailable':''));
- bell.title='Notifications';
  dialog.querySelector('[data-pending-writing-notifications]')?.remove();
  const section=root.ownerDocument.createElement('section');section.dataset.pendingWritingNotifications='';section.className='hw-marking-notifications';
- const hasWriting=ready&&n>0,hadWriting=dialog.classList.contains('merit-dialog--writing');
- dialog.classList.toggle('merit-dialog--writing',hasWriting);
- // Start a capped writing dialog at its heading rather than auto-scrolling to the footer.
- const title=dialog.querySelector('#merit-dialog-title'),dismiss=dialog.querySelector('[data-merit-dismiss]');
- if(hasWriting){title?.setAttribute('tabindex','-1');title?.setAttribute('autofocus','');dismiss?.removeAttribute('autofocus');}
- else{title?.removeAttribute('tabindex');title?.removeAttribute('autofocus');dismiss?.setAttribute('autofocus','');}
- if(hasWriting){
-   section.innerHTML=heading(n,true)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+(n>3?'<button type="button" class="hw-mark-more" data-pending-writing-view-all data-action="writing-activity" data-writing-filter="awaiting-marking">View all '+n+' submissions →</button>':'');
-
- }
- else if(!ready)section.innerHTML='<p role="status">'+(status==='loading'?'Checking pending writing…':'Writing status unavailable. Reopen the homepage or retry.')+'</p>';
- if(section.childNodes.length){
-   const merits=dialog.querySelector('[data-merit-notification-section]');
-   if(ready&&n&&merits)merits.before(section);
-   else if(merits)merits.after(section);
-   else dialog.querySelector('.merit-dialog__actions')?.before(section);
-   if(hasWriting&&!hadWriting&&dialog.open){title?.focus({preventScroll:true});dialog.scrollTop=0;}
- }
+ section.innerHTML=ready?(n?heading(n,true)+'<ul class="hw-pending-list">'+rows.slice(0,100).map(r=>row(r,true)).join('')+'</ul><button type="button" class="hw-mark-more" data-pending-writing-view-all data-action="writing-activity" data-writing-filter="awaiting-marking">View all '+n+' submissions →</button>':'<h3>Writing awaiting marking</h3><p class="tn-empty">No outstanding writing.</p>'):'<p role="status">'+(status==='loading'?'Checking pending writing…':'Writing status unavailable. Reopen the homepage or retry.')+'</p>';
+ if(dialog.querySelector('[data-tn-homework]'))dialog.querySelector('[data-tn-homework]').before(section);
+ setWritingUpdates(root,state);
 }

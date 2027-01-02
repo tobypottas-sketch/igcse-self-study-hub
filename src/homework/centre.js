@@ -91,7 +91,7 @@ function progressBar(count, target, writing=false, targeted=false) {
   return `<div class="hw-progress"><progress value="${count}" max="${target}" aria-label="${targeted?'Practice rounds completed':'Missions completed'}"></progress><span>${count}/${target} ${targeted?'rounds':'missions'}</span></div>`;
 }
 
-export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, interventionDraft = null, writingPolicy, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
+export async function openHomework({ mount, client, staff, onBack, focusAssignmentId = null, focusStudentProgress = false, interventionDraft = null, writingPolicy, practiceHref = (unit, pathway, assignmentId) => `./vocabulary.html?unit=${encodeURIComponent(unit)}&pathway=${encodeURIComponent(pathway)}&homework=${encodeURIComponent(assignmentId)}` }) {
   const title = staff ? 'Homework Centre' : 'My Homework';
   mount.innerHTML = `<main class="hw-centre ${staff ? 'hw-centre--staff' : 'hw-centre--learner'}"><header class="hw-hero"><button type="button" class="button" data-hw-back>${interventionDraft?'← Learning priorities':'← Hub home'}</button><div class="hw-hero-copy"><h1 tabindex="-1">${icon('book')} ${title}</h1><p>${staff ? 'Set homework, track class completion and identify overdue work.' : 'See what’s due and continue your homework.'}</p></div>${staff?artwork('centre'):studentArt('homework-hero','hw-art hw-learner-hero-art')}</header><p class="hw-error" role="alert" hidden></p><div data-hw-content aria-live="polite"></div></main>`;
   let dismissOpenMenu = () => {};
@@ -1165,7 +1165,7 @@ export async function openHomework({ mount, client, staff, onBack, focusAssignme
     ]);
     writingEnabled=await writingHomeworkAvailable(client,writingPolicy);
     if (staff && interventionDraft) create(null,interventionDraft);
-    else if (staff && focusAssignmentId) await detail(focusAssignmentId);
+    else if (staff && focusAssignmentId) {await detail(focusAssignmentId);if(focusStudentProgress){const heading=content.querySelector('#hw-student-heading');heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});}}
     else await overview();
   });
 }

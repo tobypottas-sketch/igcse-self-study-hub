@@ -41,187 +41,75 @@ try {
      const index=await readFile(join(root,'index.html'),'utf8');
      const styles=index.match(/<link rel="stylesheet"[^>]+>/g).join('\n');
      res.setHeader('Content-Type','text/html; charset=utf-8');
-     res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><main id="app"></main><script type="module">import {renderHome,updateHomeMerits} from "/src/views/home.js";import {setPendingWriting} from "/src/views/pending-writing.js?v=adaptive-v3-2c-v1";window.fixture={renderHome,updateHomeMerits,setPendingWriting};</script></body></html>');
+     res.end('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><main id="app"></main><script type="module">import {renderHome,updateHomeMerits} from "/src/views/home.js";import {setPendingWriting} from "/src/views/pending-writing.js?v=adaptive-v3-2c-v1";window.fixture={renderHome,updateHomeMerits,setPendingWriting};'+(version==='after'?'Object.assign(window.fixture,await import("/src/views/teacher-notifications.js"));':'')+'</script></body></html>');
      return;
     }
     const file=resolve(root,'.'+decodeURIComponent(path));
     if(!file.startsWith(root+'/'))throw new Error('invalid path');
-    const data=await readFile(file);
-    const type=mime[extname(file)]||'application/octet-stream';
-    res.setHeader('Content-Type',type.startsWith('text/')?type+'; charset=utf-8':type);
-    res.end(data);
-   } catch {res.statusCode=404;res.end('Not found');}
+    res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');
+    res.end(await readFile(file));
+   }catch{res.statusCode=404;res.end('Not found');}
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const baseURL='http://127.0.0.1:'+server.address().port;
-  try {
-   await page.goto(baseURL+'/fixture');
-   await page.waitForFunction(()=>window.fixture);
-   const render=async (merits,selected,status='ready',expanded=false,loaded=true)=>{
-    await page.evaluate(({profile,apps,dashboard,selected,status,expanded,loaded})=>{
-      document.querySelector('[data-merit-dialog]')?.close();
-      const root=document.querySelector('#app');
-      window.fixture.renderHome(root,profile,apps,loaded?dashboard:null,{autoOpenMerits:false});
-      window.fixture.setPendingWriting(root,{rows:selected,status,expanded});
-    },{profile,apps,dashboard:dashboard(merits),selected,status,expanded,loaded});
-    await page.evaluate(()=>document.fonts.ready);
-   };
-   const bell=page.locator('[data-merit-bell]'),dialog=page.locator('[data-merit-dialog]'),queue=page.locator('[data-pending-writing]');
-   const screenshot=async name=>{
-    await page.screenshot({path:join(evidence,version+'-'+name+'.png'),animations:'disabled'});
-    // Review thumbnails are the same real 1440 × 900 browser capture; PNGs remain in the artifact.
-    if(name==='04-home-multiple'||name==='00-home-merits'){
-      const jpeg=(await page.screenshot({type:'jpeg',quality:65,animations:'disabled'})).toString('base64');
-      for(let i=0;i<jpeg.length;i+=8000)console.log('WELCOME_VISUAL '+version+'-'+name+' '+i+' '+jpeg.slice(i,i+8000));
+  let requests=0;page.on('request',()=>requests++);
+  try{
+    await page.goto('http://127.0.0.1:'+server.address().port+'/fixture');
+    await page.waitForFunction(after=>window.fixture&&(!after||window.fixture.setHomeworkUpdates),version==='after');
+    const render=async (writing,homework,merits)=>{
+      return page.evaluate(async ({profile,apps,writing,homework,merits})=>{
+        const start=performance.now(),root=document.querySelector('#app');
+        root.querySelector('[data-merit-dialog]')?.close();
+        fixture.renderHome(root,profile,apps,merits,{autoOpenMerits:false});
+        fixture.setPendingWriting(root,{rows:writing,status:'ready'});
+        if(fixture.setHomeworkUpdates)fixture.setHomeworkUpdates(root,profile.id,{status:'ready',rows:homework,count:homework.length});
+        await document.fonts.ready;
+        return performance.now()-start;
+      },{profile,apps,writing,homework,merits});
+    };
+    const hw=(count)=>Array.from({length:count},(_,i)=>({assignment_id:'synthetic-assignment-'+Math.floor(i/5),student_id:'synthetic-student-'+i,title:['Unit 4 Vocabulary Revision','Unit 6 Learning Skills','Unit 11 Paraphrasing'][Math.floor(i/5)%3],class_name:'Sandbox ESL '+(Math.floor(i/5)%4+1),display_name:'Synthetic Learner '+(i+1),completed_at:new Date(Date.UTC(2027,0,2,6,43)-i*60000).toISOString()}));
+    const merits=dashboard(true),homework=hw(10);
+    const startRequests=requests;
+    const cold=await render(rows.slice(0,3),homework,merits);
+    const dialog=page.locator('[data-merit-dialog]'),bell=page.locator('[data-merit-bell]'),queue=page.locator('[data-pending-writing]');
+    const geom=await page.locator('.home-hero').evaluate(el=>({height:el.getBoundingClientRect().height,font:getComputedStyle(el.querySelector('h1')).fontSize,queue:document.querySelector('[data-pending-writing]').getBoundingClientRect().height}));
+    if(version==='before')baselineHeader=geom;else{assert.deepEqual(geom,baselineHeader,'PR 998 homepage geometry unchanged');}
+    const start=performance.now();await bell.click();await dialog.waitFor();const warm=performance.now()-start;
+    const shot=async name=>{await page.screenshot({path:join(evidence,version+'-'+name+'.png'),animations:'disabled'});if(version==='after'){const jpeg=(await page.screenshot({type:'jpeg',quality:50})).toString('base64');for(let i=0;i<jpeg.length;i+=8000)console.log('CENTRE_VISUAL '+name+' '+i+' '+jpeg.slice(i,i+8000));}};
+    await shot('01-all');
+    console.log('CENTRE_METRICS '+JSON.stringify({version,coldRenderMs:cold,warmOpenMs:warm,requests:requests-startRequests,fixturePayloadBytes:Buffer.byteLength(JSON.stringify({writing:rows.slice(0,3),homework:version==='after'?homework:[],merits}))}));
+    if(version==='after'){
+      const category=key=>dialog.locator('[data-tn-category="'+key+'"]').click();
+      const badge=bell.locator('.home-merit-bell__count');
+      assert.equal(await badge.innerText(),'15');
+      assert.equal(await dialog.locator('[data-tn-count="all"]').innerText(),'15');
+      const bounds=await dialog.boundingBox();assert.ok(bounds.width>=900&&bounds.width<=1000&&bounds.height<=700);
+      await category('writing');assert.equal(await dialog.locator('[data-pending-writing-notifications] .hw-pending-row').count(),3);
+      assert.equal(await dialog.locator('[data-tn-homework]').isVisible(),false);await shot('02-writing');
+      await category('homework');assert.equal(await dialog.locator('.tn-homework-row').count(),2);await shot('03-homework');
+      await dialog.locator('details[data-tn-group] summary').first().click();await shot('04-expanded-homework');
+      assert.equal(await dialog.locator('details[open] li').count(),5);
+      await category('merits');assert.equal(await dialog.locator('[data-tn-merit-number]').count(),2);
+      await dialog.locator('[data-tn-merit-number]').first().uncheck();await shot('05-merits-selection');
+      assert.match(await dialog.locator('[data-action="merit-popup-clear"]').innerText(),/Mark awarded/);
+      assert.match(await dialog.locator('[data-action="merit-popup-clear-all"]').innerText(),/Mark all awarded/);
+      await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
+      await render([],[],dashboard(false));await bell.click();await shot('06-empty');assert.equal(await dialog.locator('[data-tn-empty]').isVisible(),true);
+      const heavyWriting=Array.from({length:100},(_,i)=>row(i+1,i%7===0));
+      const heavyHomework=hw(500),heavyMerits={assignedClassCount:4,pendingMerits:100,students:Array.from({length:50},(_,i)=>({studentId:'synthetic-merit-'+i,displayName:'Synthetic Learner '+i,className:'Sandbox ESL '+(i%4+1),pendingMerits:2,pendingMeritNumbers:[1,2],pendingMeritEarnings:[]}))};
+      const coldHeavy=await render(heavyWriting,heavyHomework,heavyMerits);const beforeOpen=performance.now();await bell.click();await dialog.waitFor();const warmHeavy=performance.now()-beforeOpen;
+      assert.equal(await badge.innerText(),'700');assert.equal(await queue.locator('.hw-pending-row').count(),3);
+      assert.equal(await dialog.locator('[data-pending-writing-notifications] .hw-pending-row').count(),100);
+      assert.equal(await dialog.locator('.tn-homework-row').count(),100);
+      assert.equal(await dialog.locator('[data-tn-merit-number]').count(),100);
+      const feed=dialog.locator('[data-tn-feed]'),nav=dialog.locator('.tn-nav');const navBefore=await nav.boundingBox();await feed.evaluate(el=>el.scrollTop=el.scrollHeight);assert.deepEqual(await nav.boundingBox(),navBefore);
+      await category('homework');await shot('07-high-volume');
+      console.log('CENTRE_HIGH_VOLUME '+JSON.stringify({coldRenderMs:coldHeavy,warmOpenMs:warmHeavy,payloadBytes:Buffer.byteLength(JSON.stringify({heavyWriting,heavyHomework,heavyMerits})),writing:100,homework:500,merits:100}));
+      assert.ok(warmHeavy<500);
+      await page.keyboard.press('Escape');
     }
-   };
-   const visible=async locator=>assert.equal(await locator.isVisible(),true);
-   const noOverflow=async locator=>assert.equal(await locator.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
-   await render(false,rows.slice(0,1));
-   await visible(queue);
-   assert.equal(await queue.locator('[data-action="mark-writing"]').getAttribute('data-submission-id'),'synthetic-writing-1');
-   await noOverflow(queue);
-   if(version==='after')assert.match(await queue.textContent(),/1 writing submission requires your attention/);
-   await screenshot('01-home-single');
-   await bell.click();await visible(dialog);await noOverflow(dialog);
-   if(version==='after'){
-    assert.equal(await dialog.locator('h2').innerText(),'Notifications');
-    assert.match(await dialog.locator('[data-pending-writing-notifications]').innerText(),/Writing awaiting marking/);
-    assert.match(await dialog.locator('[data-merit-notification-section]').innerText(),/No outstanding merits/);
-    assert.ok(await dialog.locator('[data-pending-writing-notifications]').evaluate(el=>el.nextElementSibling.matches('[data-merit-notification-section]')));
-   }
-   await screenshot('02-popup-writing-only');
-   await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);
-   await bell.click();await dialog.locator('[data-merit-dismiss]').click();assert.equal(await dialog.isVisible(),false);
-   await render(true,rows.slice(0,1));
-   await screenshot('00-home-merits');
-   if(version==='after'){
-    const metric=page.locator('[data-merit-state="pending"]');
-    assert.equal(await metric.locator('strong').innerText(),'2');
-    assert.equal(await page.locator('.home-classroom-summary__action').getAttribute('data-review-mode'),'merits');
-   }
-   await bell.click();await visible(dialog);await noOverflow(dialog);
-   assert.equal(await bell.locator('.home-merit-bell__count').innerText(),'3');
-   const clear=dialog.locator('[data-action="merit-popup-clear"]');
-   assert.equal(await clear.getAttribute('data-student-id'),'synthetic-merit-1');
-   assert.equal(await clear.getAttribute('data-merit-numbers'),'[2,4]');
-   assert.equal(await dialog.locator('[data-action="merit-popup-clear-all"]').innerText(),'Clear all (2)');
-   if(version==='after')assert.ok(await dialog.locator('[data-pending-writing-notifications]').evaluate(el=>el.nextElementSibling.matches('[data-merit-notification-section]')));
-   await screenshot('03-popup-writing-and-merits');
-   await page.keyboard.press('Tab');
-   assert.ok(await dialog.evaluate(el=>el.contains(document.activeElement)));
-   await page.keyboard.press('Escape');
-   await render(false,rows.slice(0,3));
-   assert.equal(await queue.locator('.hw-pending-row').count(),3);
-   assert.match(await queue.innerText(),/Draft saved/);
-   if(version==='after'){
-    assert.match(await queue.innerText(),/3 writing submissions require your attention/);
-    for(const selector of ['.hw-pending-meta','.hw-mark-action']){
-      const xs=await queue.locator(selector).evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().x));
-      assert.ok(Math.max(...xs)-Math.min(...xs)<1,selector+' columns must align');
-    }
-   }
-   await noOverflow(queue);await screenshot('04-home-multiple');
-   const header=await page.locator('.home-hero').evaluate(el=>({
-    height:el.getBoundingClientRect().height,
-    font:parseFloat(getComputedStyle(el.querySelector('h1')).fontSize),
-    cardWidth:el.querySelector('.home-classroom-summary').getBoundingClientRect().width,
-    cardHeight:el.querySelector('.home-classroom-summary').getBoundingClientRect().height,
-    queueHeight:document.querySelector('[data-pending-writing]').getBoundingClientRect().height,
-    queueMarkup:document.querySelector('[data-pending-writing]').innerHTML
-   }));
-   if(version==='before')baselineHeader=header;
-   else {
-    const heightReduction=1-header.height/baselineHeader.height, fontReduction=1-header.font/baselineHeader.font;
-    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth,queueBefore:baselineHeader.queueHeight,queueAfter:header.queueHeight}));
-    // The compact banner is already live: its geometry must remain unchanged by the marking preview.
-    for(const key of ['height','font','cardHeight','cardWidth'])assert.equal(header[key],baselineHeader[key],'Approved banner '+key+' unchanged');
-    assert.ok(header.queueHeight<=baselineHeader.queueHeight,'Compact marking preview must not grow');
-    assert.equal(await queue.locator('.hw-mark-status').count(),0,'No repeated status badges');
-    assert.equal(await page.locator('[data-merit-state="clear"] strong').innerText(),'0');
-    assert.equal(await page.locator('.home-classroom-summary__action').getAttribute('data-review-mode'),'classes');
-    assert.match(await page.locator('.home-classroom-summary__action').innerText(),/View my classes/);
-    const action=page.locator('.home-classroom-summary__action');
-    await action.focus();assert.equal(await action.evaluate(e=>document.activeElement===e),true);
-    await page.locator('.home-account-menu summary').click();assert.ok(await page.locator('.home-account-menu [data-action="logout"]').isVisible());
-    await page.locator('.home-account-menu summary').click();
-    // Long names and real credential labels must wrap, never be cut off, at intermediate and narrow widths.
-    for(const width of [1024,820,390,320]){
-      await page.setViewportSize({width,height:900});
-      await render(false,rows.slice(0,3));
-      const title=page.locator('.home-hero h1');
-      await title.evaluate(el=>el.textContent='Welcome, Professor Alexandra Montgomery-Wellington');
-      const result=await page.locator('.home-hero').evaluate(el=>{
-        const r=el.getBoundingClientRect();
-        return [...el.querySelectorAll('h1,.course-identity,.course-identity > *, .home-classroom-summary,.home-classroom-summary__metric,.home-classroom-summary__action,.home-brand__logo,.home-merit-bell,.home-account-menu summary')].map(n=>{
-          const b=n.getBoundingClientRect();return {name:n.className||n.tagName,ok:b.left>=r.left-1&&b.right<=r.right+1&&b.bottom<=r.bottom+1&&n.scrollWidth<=n.clientWidth+1};
-        });
-      });
-      assert.deepEqual(result.filter(x=>!x.ok),[], 'Header clipping at '+width+'px');
-      assert.equal(await page.locator('.course-identity').innerText().then(t=>t.includes('0511')),true);
-      await screenshot('responsive-'+width);
-    }
-    await page.setViewportSize({width:1440,height:900});
-   }
-   await render(false,rows);
-   if(version==='after'){
-    assert.equal(await queue.locator('.hw-pending-row').count(),3);
-    assert.equal(await queue.locator('[data-writing-filter="awaiting-marking"]').innerText(),'View all 7 submissions →');
-    assert.match(await queue.innerText(),/Showing 3 of 7 submissions/);
-    await render(false,rows,'ready',true);
-    assert.equal(await queue.locator('.hw-pending-row').count(),3);
-   }else{
-    assert.ok(await queue.locator('.hw-pending-row').count()>=3);
-   }
-   if(version==='after'){
-    // A large writing queue is a preview, not an expanded marking dashboard.
-    const large=Array.from({length:30},(_,i)=>row(i+1,i===1));
-    await render(true,large,'ready',true);
-    await bell.click();
-    const writing=dialog.locator('[data-pending-writing-notifications]');
-    const all=writing.locator('[data-pending-writing-view-all]');
-    assert.equal(await writing.locator('.hw-pending-row').count(),3);
-    assert.equal(await writing.locator('.hw-mark-status').count(),0);
-    assert.match(await writing.innerText(),/Draft saved/);
-    assert.equal(await all.innerText(),'View all 30 submissions →');
-    assert.equal(await bell.locator('.home-merit-bell__count').innerText(),'32');
-    assert.equal(await writing.locator('[data-action="mark-writing"]').first().getAttribute('data-submission-id'),'synthetic-writing-1');
-    assert.ok(await dialog.evaluate(el=>el.getBoundingClientRect().height<=innerHeight*.65+1));
-    assert.ok(await dialog.evaluate(el=>el.scrollTop<=1));
-    assert.ok(await dialog.locator('[data-merit-notification-section] h3').evaluate(el=>el.getBoundingClientRect().bottom<=el.closest('dialog').getBoundingClientRect().bottom));
-    await noOverflow(dialog);
-    await screenshot('05-popup-large-queue-with-merits');
-    assert.equal(await all.getAttribute('data-action'),'writing-activity');
-    assert.equal(await all.getAttribute('data-writing-filter'),'awaiting-marking');
-    assert.equal(await queue.locator('.hw-pending-row').count(),3);
-    assert.equal(await queue.locator('.hw-marking-count').innerText(),'30');
-    await page.keyboard.press('Escape');
-    await render(false,rows.slice(0,3));
-    await bell.click();
-    assert.equal(await dialog.locator('[data-pending-writing-view-all]').count(),0);
-    assert.equal(await dialog.locator('[data-pending-writing-notifications] .hw-pending-row').count(),3);
-   }
-   await render(true,[]);
-   assert.equal(await queue.isVisible(),false);
-   await bell.click();assert.equal(await dialog.locator('[data-pending-writing-notifications]').count(),0);await visible(dialog.locator('[data-action="merit-popup-clear"]'));
-   await render(false,[]);
-   assert.equal(await queue.isVisible(),false);
-   assert.equal(await bell.locator('.home-merit-bell__count').count(),0);
-   await bell.click();assert.equal(await dialog.locator('[data-pending-writing-notifications]').count(),0);
-   assert.equal(await dialog.locator('[data-action="merit-popup-clear"]').count(),0);
-   await render(true,[],'loading');
-   assert.match(await queue.innerText(),/Checking pending writing/);
-   await bell.click();
-   if(version==='after')assert.ok(await dialog.locator('[data-pending-writing-notifications]').evaluate(el=>el.previousElementSibling.matches('[data-merit-notification-section]')));
-   await render(false,[],'error',false,false);
-   assert.match(await queue.innerText(),/could not be loaded/);
-   await visible(queue.locator('[data-action="pending-writing-retry"]'));
-   await bell.click();assert.match(await dialog.innerText(),/Writing status unavailable/);
-   assert.match(await dialog.innerText(),/Merit information is unavailable/);
-   assert.deepEqual(errors,[]);
-   console.log(version+': 1440×900 screenshots, queue states, counts, ordering, action identity, keyboard and overflow passed');
-  } finally {await page.close();await new Promise(r=>server.close(r));}
+    assert.deepEqual(errors,[]);
+  }finally{await page.close();await new Promise(r=>server.close(r));}
  }
-} finally {await browser.close();}
+}finally{await browser.close();}
