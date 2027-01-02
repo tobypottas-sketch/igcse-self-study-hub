@@ -1189,3 +1189,59 @@
 
 /* Keep the short accuracy heading intact when membership notes widen the student column. */
 .hw-centre--staff .hw-detail-table:has(.hw-practice-cell) th:nth-child(4){white-space:nowrap;overflow-wrap:normal;min-width:5.5rem}
+
+/* Compact assignment progress toolbar. Cosmetic layout only; all controls and evidence remain visible. */
+.hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-practice-explanation {
+  max-width:none;
+  margin:.4rem 0 .2rem;
+  font-size:.82rem;
+  line-height:1.4;
+}
+.hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-detail-filters {
+  margin:.35rem 0;
+}
+@media (min-width:60rem) {
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(12rem,17rem) minmax(13rem,17rem);
+    align-items:center;
+    gap:.5rem .8rem;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-page-tools {
+    display:contents;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) .hw-page-tools > h3 {
+    grid-column:1;
+    grid-row:1;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) .hw-student-search {
+    grid-column:2;
+    grid-row:1;
+    min-width:0;
+  }
+  .hw-centre--staff .hw-student-panel > .hw-mark-sort {
+    grid-column:3;
+    grid-row:1;
+    min-width:0;
+    margin:0;
+  }
+  .hw-centre--staff .hw-student-panel > .hw-mark-sort select {
+    flex:1 1 0;
+    min-width:0;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > :is(.hw-practice-explanation,.hw-detail-filters,.hw-detail-table,[data-hw-none]) {
+    grid-column:1/-1;
+    min-width:0;
+    margin:0;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-practice-explanation {
+    grid-row:2;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-detail-filters {
+    grid-row:3;
+  }
+  .hw-centre--staff .hw-student-panel:has(> .hw-mark-sort) > .hw-detail-table {
+    grid-row:4;
+    width:100%;
+  }
+}
