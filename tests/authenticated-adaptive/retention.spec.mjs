@@ -260,7 +260,11 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
  // Genuine path still uses its original clock and rejects synthetic classes/
  // actors even once armed in the disposable environment.
  sql("update private.retention_genuine_control set enabled=true,activate_at=clock_timestamp()-interval '1 day'");
- assert.equal((await access(administrator)).classes.length,4);
+ const genuineIds=[klass.id,...additional.filter(c=>c.class_name!=='Retention outside').map(c=>c.id)].sort();
+ // The earlier emergency-disable scenario intentionally left 'second' off.
+ assert.deepEqual((await access(administrator)).classes.map(c=>c.id).sort(),genuineIds.filter(id=>id!==second));
+ sql(`update private.retention_genuine_classes set enabled=true where class_id=${literal(second)}`);
+ assert.deepEqual((await access(administrator)).classes.map(c=>c.id).sort(),genuineIds);
  assert.ok((await classReport(administrator,classA)).error);
  assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
  sql("update private.retention_genuine_control set enabled=false,activate_at=timestamptz '2027-01-10 16:00:00+00'");
