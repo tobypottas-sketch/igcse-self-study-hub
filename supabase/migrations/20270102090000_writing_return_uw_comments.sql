@@ -1,5 +1,5 @@
 -- Allow independently anchored overlap and UW; preserve all existing feedback RLS and immutability.
--- Derive one notification per confirmed returned submission; existing receipts deduplicate.
+-- Emit notifications only for returns after this migration; existing receipts remain untouched.
 -- Production application requires approval.
 begin;
 create or replace function private.formative_validate_annotations() returns trigger
@@ -39,6 +39,29 @@ begin
   return new;
 end;
 $$;
+-- Establish the deployment boundary by a transactionally installed trigger, not
+-- a timestamp comparison (an in-flight return may have an older transaction time).
+-- The empty private registry is never backfilled; a return rolls back with its marker.
+create table private.writing_return_notification_events (
+ submission_id uuid primary key references public.writing_formative_feedback(submission_id) on delete cascade
+);
+alter table private.writing_return_notification_events enable row level security;
+revoke all on private.writing_return_notification_events from public, anon, authenticated, service_role;
+create function private.record_writing_return_notification() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if old.released is false and new.released is true and new.released_at is not null then
+   insert into private.writing_return_notification_events(submission_id)
+   values(new.submission_id) on conflict do nothing;
+ end if;
+ return new;
+end;
+$$;
+revoke all on function private.record_writing_return_notification() from public, anon, authenticated, service_role;
+create trigger writing_return_notification after update of released on public.writing_formative_feedback
+for each row when (old.released is false and new.released is true)
+execute function private.record_writing_return_notification();
+
 CREATE OR REPLACE FUNCTION public.student_notifications_read()
  RETURNS jsonb
  LANGUAGE sql
@@ -75,6 +98,7 @@ AS $function$
    null::timestamptz,f.released_at
  from actor x join public.student_writing_submissions s on s.student_id=x.id
  join public.writing_formative_feedback f on f.submission_id=s.id and f.released and f.released_at is not null
+ join private.writing_return_notification_events n on n.submission_id=f.submission_id
  ), visible as (
  select e.*,r.read_at from events e cross join actor x
  left join private.student_notification_receipts r on r.student_id=x.id and r.notification_key=e.key
