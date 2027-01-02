@@ -397,5 +397,6 @@ export function renderExternalMerits(mount, profile, dashboard, {force = false} 
   const model = buildHomeModel(profile,[],dashboard);
   mount.innerHTML = meritBellMarkup(model,profile) + meritPopupMarkup(model,profile,true);
   renderMeritPopup(mount,model,profile,false);
-  if (reopen) openTeacherNotifications(mount,'merits');
+  paintPendingWriting(mount);
+  if (reopen) openTeacherNotifications(mount,notificationState(mount).category);
 }

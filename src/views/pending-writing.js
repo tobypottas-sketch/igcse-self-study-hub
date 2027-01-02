@@ -71,15 +71,15 @@ export function setPendingWriting(root,state){
 export function resetPendingWriting(root){pendingState.delete(root);}
 export function getPendingWriting(root){return pendingState.get(root)??null;}
 export function paintPendingWriting(root){
- const state=pendingState.get(root),panel=root.querySelector('[data-pending-writing]');if(!panel||!state)return;
+ const state=pendingState.get(root),panel=root.querySelector('[data-pending-writing]');if(!state)return;
  install(root.ownerDocument);
  const {rows=[],status}=state,ready=status==='ready',n=rows.length;
- panel.hidden=ready&&!n;
- panel.innerHTML=ready?(n?heading(n)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+more(n):''):status==='loading'?'<p class="hw-marking-error" role="status">Checking pending writing…</p>':'<p class="hw-marking-error" role="alert">Pending writing could not be loaded. <button class="button" type="button" data-action="pending-writing-retry">Try again</button></p>';
+ if(panel){panel.hidden=ready&&!n;
+ panel.innerHTML=ready?(n?heading(n)+'<ul class="hw-pending-list">'+rows.slice(0,3).map(r=>row(r,true)).join('')+'</ul>'+more(n):''):status==='loading'?'<p class="hw-marking-error" role="status">Checking pending writing…</p>':'<p class="hw-marking-error" role="alert">Pending writing could not be loaded. <button class="button" type="button" data-action="pending-writing-retry">Try again</button></p>';}
  const tile=root.querySelector('[data-pending-writing-tile]');
  if(tile){tile.hidden=!ready||!n;tile.textContent=n+' awaiting marking';}
  const bell=root.querySelector('[data-merit-bell]'),dialog=root.querySelector('[data-merit-dialog]');
- if(!bell||!dialog)return;
+ if(!bell||!dialog){setWritingUpdates(root,state);return;}
  dialog.querySelector('[data-pending-writing-notifications]')?.remove();
  const section=root.ownerDocument.createElement('section');section.dataset.pendingWritingNotifications='';section.className='hw-marking-notifications';
  section.innerHTML=ready?(n?heading(n,true)+'<ul class="hw-pending-list">'+rows.slice(0,100).map(r=>row(r,true)).join('')+'</ul><button type="button" class="hw-mark-more" data-pending-writing-view-all data-action="writing-activity" data-writing-filter="awaiting-marking">View all '+n+' submissions →</button>':'<h3>Writing awaiting marking</h3><p class="tn-empty">No outstanding writing.</p>'):'<p role="status">'+(status==='loading'?'Checking pending writing…':'Writing status unavailable. Reopen the homepage or retry.')+'</p>';

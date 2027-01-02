@@ -753,8 +753,9 @@ browserTest('clearing a merit keeps the selected student visible throughout a de
     });
     window.progressFixture.flashObserver.observe(root,{childList:true,subtree:true});
    });
-   await page.getByRole('button',{name:'Clear merits for Alex Fixture'}).click();
-   await page.locator('[data-merit-dialog][open]').waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'Mark merits awarded for Alex Fixture'}).click();
+   await page.locator('[data-merit-dialog][open]').getByText('No outstanding merits').waitFor();
+   await page.locator('[data-merit-dialog][open] [data-merit-dismiss]').click();
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.equal(await page.locator('.sp-workspace header h1').textContent(),'Alex Fixture');
    await page.evaluate(()=>window.progressFixture.release());
