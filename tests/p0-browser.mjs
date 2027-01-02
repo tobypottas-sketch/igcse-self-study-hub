@@ -30,7 +30,7 @@ try{
  assert.match(await page.locator('.wa-original-response').innerText(),/Hi Jamie,\n\nHow are you/);await shot('after-workspace');
  await page.getByRole('button',{name:'Save draft'}).click();assert.match(await page.locator('[data-save-status]').innerText(),/Select both marks/);
  await page.locator('input[name=content][value="5"]').check();await page.locator('input[name=language][value="7"]').check();assert.equal(await page.locator('[data-total]').innerText(),'12 / 15');
- await page.locator('textarea[name=strengths]').fill('Friendly tone and clear invitation.');await page.locator('textarea[name=priorities]').fill('Develop the explanation of why the club matters.');await page.locator('textarea[name=nextSteps]').fill('Add one more specific example.');await page.getByRole('button',{name:'Save draft'}).click();await page.getByText('Synthetic draft saved.').waitFor();await page.getByRole('button',{name:'Release feedback'}).click();await page.getByText('Synthetic feedback released.').waitFor();await shot('after-assessment');
+ await page.locator('textarea[name=strengths]').fill('Friendly tone and clear invitation.');await page.locator('textarea[name=priorities]').fill('Develop the explanation of why the club matters.');await page.locator('textarea[name=nextSteps]').fill('Add one more specific example.');await page.getByRole('button',{name:'Save draft'}).click();await page.getByText('Draft saved. Not yet visible to the student.').waitFor();await page.getByRole('button',{name:'Return marked work'}).click();await page.getByText('Marked work returned successfully.').waitFor();await shot('after-assessment');
  await page.getByRole('button',{name:'Submissions'}).click();await page.locator('[data-writing-back]').click();await page.getByRole('button',{name:'Student feedback'}).click();await page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();await shot('synthetic-student-feedback');
  await page.getByRole('button',{name:'AI cooldown'}).click();await page.locator('.sf-consent input').check();await page.getByRole('button',{name:'Get My Feedback'}).click();await page.getByText(/Try again in \d+s/).waitFor();await shot('after-ai-cooldown');
  await page.getByRole('button',{name:'AI unavailable'}).click();await page.locator('.sf-consent input').check();await page.getByRole('button',{name:'Get My Feedback'}).click();await page.locator('.sf-progress').getByText('AI service unavailable. Your writing is still here.',{exact:true}).waitFor();await shot('after-ai-unavailable');
@@ -43,15 +43,15 @@ try{
  await page.locator('textarea[name=strengths]').fill('Clear purpose.');await page.locator('textarea[name=priorities]').fill('Add detail.');await page.locator('textarea[name=nextSteps]').fill('Give an example.');
  await page.getByRole('button',{name:'Save draft'}).click();await page.getByText('Draft saved. Not yet visible to the student.').waitFor();
  await page.getByRole('button',{name:'Submissions'}).click();await page.locator('[data-writing-back]').click();
- await page.getByRole('button',{name:'Student',exact:true}).click();await page.getByRole('button',{name:'My teacher feedback'}).click();await page.getByText('No released teacher feedback for this writing category.').waitFor();
+ await page.getByRole('button',{name:'Student',exact:true}).click();await page.getByRole('button',{name:'My teacher feedback'}).click();await page.getByText('No returned teacher feedback for this writing category.').waitFor();
  await page.getByRole('button',{name:'Teacher',exact:true}).click();await page.locator('[data-submission-id]').first().click();
  await page.getByText('Draft',{exact:true}).waitFor();assert.equal(await page.locator('[data-total]').innerText(),'12 / 15');
  assert.equal(await page.locator('textarea[name=strengths]').inputValue(),'Clear purpose.');
- page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Release feedback'}).click();await page.getByText('Feedback released to the student.').waitFor();await shot('formative-released');
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Return marked work'}).click();await page.getByText('Marked work returned successfully.').waitFor();await shot('formative-released');
  assert.equal(await page.getByRole('button',{name:'Save draft'}).isDisabled(),true);
  await page.getByRole('button',{name:'Submissions'}).click();await page.locator('[data-writing-back]').click();
  await page.getByRole('button',{name:'Student',exact:true}).click();await page.getByRole('button',{name:'My teacher feedback'}).click();await page.getByText('Content 5/6 · Language 7/9 · Total 12/15').waitFor();await shot('formative-student');
- await page.getByRole('button',{name:'Other student'}).click();await page.getByRole('button',{name:'My teacher feedback'}).click();await page.getByText('No released teacher feedback for this writing category.').waitFor();
+ await page.getByRole('button',{name:'Other student'}).click();await page.getByRole('button',{name:'My teacher feedback'}).click();await page.getByText('No returned teacher feedback for this writing category.').waitFor();
  console.log('PASS: actual formative persistence adapter in Chrome with synthetic transport, draft reload, release, immutability, learner feedback and isolation.');
  console.log('PASS: Chrome synthetic actual-module navigation, category/class switching, zero data, multiple submissions, preserved paragraphs, mark validation, draft/release, student feedback, cooldown clear/click/expiry/retry, AI unavailable.');
 }finally{await browser?.close();server.close();}

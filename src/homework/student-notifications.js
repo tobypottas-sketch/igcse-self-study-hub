@@ -1,7 +1,7 @@
 import { escapeHtml as h } from '../views/html.js';
 
 const date = value => new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Shanghai'}).format(new Date(value));
-const headings = {assigned:'New homework assigned',due:'Homework due within 24 hours',overdue:'Homework overdue',completed:'Homework completed',merit:'School merit awarded'};
+const headings = {assigned:'New homework assigned',due:'Homework due within 24 hours',overdue:'Homework overdue',completed:'Homework completed',merit:'School merit awarded',writing_returned:'Marked work returned — open this writing activity and select My teacher feedback'};
 const glyphs={assigned:'<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>',due:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',overdue:'<path d="M12 3 2 20h20L12 3zm0 6v4m0 3v1"/>',completed:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',merit:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>'};
 const notificationArt={assigned:'assigned',due:'due',overdue:'overdue',completed:'completed',merit:'merit'};
 const glyph=kind=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+(glyphs[kind]??glyphs.assigned)+'</svg>';
@@ -13,7 +13,7 @@ function notificationCard({main:n,events,unread},index){
   const unreadLabel=unread.length?'<span class="sn-sr">Unread</span>':'';
   const deadline=n.due_at&&n.kind!=='completed'?'<span>Due '+h(date(n.due_at))+' · China time</span>':'';
   const received=(!n.due_at||n.kind==='completed'||Math.abs(Date.parse(n.due_at)-Date.parse(n.created_at))>=60000)?'<span>'+h(date(n.created_at))+'</span>':'';
-  const art=n.kind==='completed'?'assets/homework/artwork-v3/completed.svg':'assets/homework/artwork-v2/'+(notificationArt[n.kind]??'assigned')+'.png';
+  const art=['completed','writing_returned'].includes(n.kind)?'assets/homework/artwork-v3/completed.svg':'assets/homework/artwork-v2/'+(notificationArt[n.kind]??'assigned')+'.png';
   return '<article class="sn-item" data-kind="'+h(n.kind)+'" data-unread="'+Boolean(unread.length)+'" data-assignment="'+Boolean(n.assignment_id)+'" aria-labelledby="'+titleId+'">'+
     '<div class="sn-glyph" aria-hidden="true"><img class="sn-illustration" src="'+art+'" alt="" decoding="async"></div>'+
     '<div class="sn-copy"><strong id="'+titleId+'">'+h(title)+'</strong><p class="sn-kind">'+h(headings[n.kind]??'Update')+unreadLabel+'</p>'+
@@ -48,7 +48,7 @@ export function startStudentNotifications({root,client,isCurrent,autoOpen=true})
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(n);
     }
-    const priority={overdue:0,due:1,assigned:2,completed:3,merit:4};
+    const priority={overdue:0,due:1,assigned:2,writing_returned:3,completed:4,merit:5};
     return [...groups.values()].map(events=>{
       const unread=events.filter(n=>!n.read_at);
       const ranked=[...events].sort((a,b)=>(priority[a.kind]??9)-(priority[b.kind]??9));

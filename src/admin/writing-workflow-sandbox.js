@@ -15,7 +15,7 @@ export function createWritingSandbox(now=Date.now()){
  const requests=[];
  const client={from(table){if(!Object.hasOwn(tables,table))throw new Error('Synthetic read only');let rows=[...tables[table]];const q={select(){return q;},eq(k,v){if(k!=='active'&&k!=='role')rows=rows.filter(r=>r[k]===v);return q;},is(){return q;},in(k,v){rows=rows.filter(r=>v.includes(r[k]));return q;},gte(k,v){rows=rows.filter(r=>r[k]>=v);return q;},lt(k,v){rows=rows.filter(r=>r[k]<v);return q;},order(){return q;},async range(a,b){if(table==='student_writing_submissions')requests.push(rows.map(s=>s.id));return {data:rows.slice(a,b+1),error:null};}};return q;}};
  const marks=new Map();
- const assessment={get:id=>marks.get(id),async save(id,value){if(!submissions.some(s=>s.id===id))throw new Error('Unknown synthetic submission');marks.set(id,{...value});}};
+ const assessment={get:id=>marks.get(id),async save(id,value){if(!submissions.some(s=>s.id===id))throw new Error('Unknown synthetic submission');const result={...value,releasedAt:value.released?new Date().toISOString():null};marks.set(id,result);return result;}};
  const feedbackFor=studentId=>submissions.filter(s=>s.student_id===studentId&&marks.get(s.id)?.released).map(s=>({submission:s,assessment:marks.get(s.id)}));
  return {client,assessment,feedbackFor,classes,students,submissions,requests,context:{classId:classes[1].id,appKey:'email_writing',period:{start:now-7*86400000,end:now+1,asOf:now}}};
 }
