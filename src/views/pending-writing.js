@@ -72,6 +72,7 @@ export function resetPendingWriting(root){pendingState.delete(root);}
 export function getPendingWriting(root){return pendingState.get(root)??null;}
 export function paintPendingWriting(root){
  const state=pendingState.get(root),panel=root.querySelector('[data-pending-writing]');if(!state)return;
+ if(!panel&&!root.querySelector('[data-merit-dialog]')){setWritingUpdates(root,state);return;}
  install(root.ownerDocument);
  const {rows=[],status}=state,ready=status==='ready',n=rows.length;
  if(panel){panel.hidden=ready&&!n;

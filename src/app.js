@@ -742,7 +742,7 @@ export async function bootApp(clientOverride = null) {
   const refreshPendingWriting=async({quiet=false}={})=>{
     if(!staffProgress()||!eligibleForMerits())return;
     const actor=currentState.profile.id,mount=notificationMount();
-    if(!mount)return;
+    if(!mount?.querySelector('[data-merit-dialog]'))return;
     if(markingQueueActor!==actor){markingQueueActor=actor;markingQueueLoadedAt=0;markingQueueMount=null;}
     if(markingQueueMount)return;
     markingQueueMount=mount;const token=++markingQueueRequest;
@@ -757,6 +757,7 @@ export async function bootApp(clientOverride = null) {
   const applyHomework=(actor,state)=>{setHomeworkUpdates(root,actor,state);if(notificationMount()!==root&&meritMount)setHomeworkUpdates(meritMount,actor,state);};
   const refreshTeacherHomework=async(force=false)=>{
     if(!staffProgress()||!eligibleForMerits())return;
+    if(!notificationMount()?.querySelector('[data-merit-dialog]'))return;
     const actor=currentState.profile.id;
     if(homeworkUpdateActor!==actor){homeworkUpdateActor=actor;homeworkUpdateLoadedAt=0;homeworkUpdateRequest=null;}
     if(homeworkUpdateRequest)return homeworkUpdateRequest;
