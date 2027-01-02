@@ -110,12 +110,13 @@ const separateEntryModules = path => path.startsWith('src/demo/') || [
 // These feature-specific dependencies must remain absent until the user opens their workspace.
 const assessmentAndReviewOffStartup = [
   'src/assessor/email-feedback.js', 'src/assessor/essay-feedback.js', 'src/assessor/review-feedback.js',
-  'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/writing-app-adapters.js',
+  'src/assessor/student-client.js', 'src/assessor/student-feedback.js', 'src/assessor/student-privacy-notice.js', 'src/assessor/writing-app-adapters.js',
   'src/writing/teacher-workspace.js', 'src/writing/annotations.js', 'src/writing/formative-feedback.js', 'src/admin/writing-workflow-sandbox.js', 'src/writing/retained-review.js', 'src/writing/staff-notifications.js', 'src/writing/student-history.js',
   'src/admin/sandbox-daily-review.js', 'src/assessment/assessment.css', 'src/assessment/sandbox.js',
   'src/assessment/session.js', 'src/assessment/staff-centre.js', 'src/assessment/student-centre.js',
   // These are reached only from the lazy assessment/homework workspace or standalone studio entry.
   'src/assessment/impact-evidence.js', 'src/email-writing/router.js', 'src/homework/studio-assignment.js',
+  'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js',
   'src/homework/writing.js', 'src/tracking/essay-writing-wrapper.js', 'src/writing/first-draft-evidence.js',
   'src/assessment/student-view.js', 'src/assessment/teacher-view.js', 'src/assessment/writing-sandbox.js',
   'src/reporting/vocabulary-retention-report.js', 'src/reporting/retention-intelligence.js', 'src/vocabulary/daily-review-session.js',
@@ -158,6 +159,7 @@ for (const [label, previousRelease, priorHubVersion] of [
     const { changed, previous } = releaseFiles(previousRelease);
 
     let oldRelease = true;
+    let deployedBaseline = null;
     const requests = [];
     const server = createServer((req, res) => {
       const url = new URL(req.url, 'http://localhost');
@@ -170,7 +172,7 @@ for (const [label, previousRelease, priorHubVersion] of [
       try {
         const file = resolve(root, path);
         if (!file.startsWith(root + sep)) return res.writeHead(404).end();
-        const body = (oldRelease && previous.get(path)) || readFileSync(file);
+        const body = (oldRelease && previous.get(path)) || deployedBaseline?.get(path) || readFileSync(file);
         const script = path.endsWith('.js');
         res.writeHead(200, {
           'content-type': script ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html',
@@ -295,9 +297,37 @@ for (const [label, previousRelease, priorHubVersion] of [
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=' + adaptiveVersion));
     assert.ok(!requests.slice(requestCount).includes('/src/app.js?v=home-merits-ci-cache-v1'));
     if (previousRelease === currentProduction) {
+      // These dependencies are intentionally absent from the common startup graph.
+      // Verify their actual unversioned imports on feature entry, not a fabricated adaptive alias.
+      const features = await browser.newPage();
+      await features.goto(origin + '/fixture.html');
+      const featureHits = await features.evaluate(async () => {
+        await Promise.all([
+          import('/src/assessor/student-feedback.js'),
+          import('/src/homework/centre.js'),
+          import('/src/writing/task-presentation.js')
+        ]);
+        return performance.getEntriesByType('resource').map(entry => {
+          const url = new URL(entry.name);
+          return url.pathname + url.search;
+        });
+      });
+      for (const path of ['src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js']) {
+        assert.deepEqual([...new Set(featureHits.filter(url => url.split('?')[0] === '/' + path))], ['/' + path], path + ' loads with its feature');
+      }
+      await features.close();
       await exerciseMeritPopup(warm, origin);
       await exerciseMeritPopup(warm, origin, true);
       await exerciseAdaptiveStudent(warm, origin);
+      // Reproduce against the production source immediately preceding PR #998.
+      // Same loader, actual browser, unchanged lazy owners; no real accounts.
+      deployedBaseline = releaseFiles('b1f2d7814a6b762e1cfce9c3ef65cd97cc663ef5').previous;
+      const production = await browser.newPage();
+      const productionHits = await load(production);
+      for (const path of ['src/assessor/student-privacy-notice.js', 'src/homework/practice-marks.js', 'src/writing/exam-task.js', 'src/writing/task-presentation.js']) {
+        assert.ok(!productionHits.some(url => url.split('?')[0] === '/' + path), 'Deployed baseline also defers ' + path);
+      }
+      await production.close();
     }
   });
 }

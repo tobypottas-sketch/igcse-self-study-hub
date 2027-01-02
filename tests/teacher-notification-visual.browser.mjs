@@ -135,7 +135,7 @@ try {
    if(version==='before')baselineHeader=header;
    else {
     const heightReduction=1-header.height/baselineHeader.height, fontReduction=1-header.font/baselineHeader.font;
-    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth}));
+    console.log('WELCOME_METRICS '+JSON.stringify({before:baselineHeader.height,after:header.height,heightReduction,fontBefore:baselineHeader.font,fontAfter:header.font,fontReduction,cardBefore:baselineHeader.cardHeight,cardAfter:header.cardHeight,cardWidthBefore:baselineHeader.cardWidth,cardWidthAfter:header.cardWidth,queueBefore:baselineHeader.queueHeight,queueAfter:header.queueHeight}));
     // The compact banner is already live: its geometry must remain unchanged by the marking preview.
     for(const key of ['height','font','cardHeight','cardWidth'])assert.equal(header[key],baselineHeader[key],'Approved banner '+key+' unchanged');
     assert.ok(header.queueHeight<=baselineHeader.queueHeight,'Compact marking preview must not grow');

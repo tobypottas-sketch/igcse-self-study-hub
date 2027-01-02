@@ -44,10 +44,11 @@ const css=`
 .hw-marking-queue .hw-marking-icon{flex-basis:36px;height:36px;border-radius:10px}
 .hw-marking-queue .hw-marking-icon svg{width:21px;height:21px}
 .hw-marking-queue .hw-marking-count{min-width:34px;height:34px;font-size:1.1rem}
-.hw-marking-queue .hw-pending-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;padding:6px 0}
+.hw-marking-queue .hw-pending-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;padding:5px 0}
+.hw-marking-queue .hw-pending-row:last-child{padding-bottom:0}
 .hw-marking-queue .hw-mark-action{padding:7px 11px}
 .hw-marking-queue .hw-pending-draft{font-weight:700;color:#45616E}
-.hw-marking-queue .hw-marking-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #EADBC3;margin-top:4px;padding-top:4px}
+.hw-marking-queue .hw-marking-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid #EADBC3;margin-top:2px;padding-top:4px}
 .hw-marking-queue .hw-marking-footer small{font-size:.78rem;color:#45616E}
 .hw-marking-queue .hw-marking-footer .hw-mark-more{margin-left:auto;padding:6px 0;font-size:.84rem}
 @media(max-width:720px){.hw-marking-queue .hw-pending-row{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.hw-marking-queue .hw-mark-action{grid-column:2;grid-row:1/3}.hw-marking-queue .hw-pending-meta{grid-column:1}}
