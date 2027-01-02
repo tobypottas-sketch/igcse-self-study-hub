@@ -12,10 +12,10 @@ const admin=createClient(api,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persis
 const checked=async p=>{const r=await p;assert.ifError(r.error);return r.data;};
 const sql=q=>execFileSync('psql',[process.env.DB_URL,'-XAt','-v','ON_ERROR_STOP=1','-c',q],{encoding:'utf8'}).trim();
 const literal=v=>"'"+String(v).replaceAll("'","''")+"'";
-async function profile(name,role){
- const email='daily-review-'+name+'@synthetic.invalid',password='Synthetic-daily-review-5!';
- const {user}=await checked(admin.auth.admin.createUser({email,password,email_confirm:true}));
- await checked(admin.from('profiles').upsert({id:user.id,school_email:email,display_name:name,role,active:true,must_change_password:false}));
+async function profile(name,role,acceptanceId){
+ const email='daily-review-'+name+(acceptanceId?'@retention-acceptance.synthetic.invalid':'@synthetic.invalid'),password='Synthetic-daily-review-5!';
+ const {user}=await checked(admin.auth.admin.createUser({email,password,email_confirm:true,...(acceptanceId?{app_metadata:{retention_acceptance_id:acceptanceId}}:{})}));
+ if(role)await checked(admin.from('profiles').upsert({id:user.id,school_email:email,display_name:name,role,active:true,must_change_password:false}));
  const client=createClient(api,process.env.SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
  const {session}=await checked(client.auth.signInWithPassword({email,password}));
  return {id:user.id,client,token:session.access_token};
@@ -153,4 +153,115 @@ test('real Supabase Auth, actual Deno Edge handlers, PostgREST permissions and s
 
  sql(`update private.retention_genuine_enrolments set enabled=false where student_id=${literal(learner.id)}`);
  assert.equal((await post(action,learner,{action:'queue'})).status,403);
+
+ // Actual signed-in test accounts, separate private run, no changes to the genuine
+ // clock while acceptance is active. All fixture writes are runner-local.
+ const runId=crypto.randomUUID();
+ const synthetic=await profile('acceptance-learner','student',runId);
+ const missing=await profile('acceptance-missing','student',runId);
+ const impostor=await profile('acceptance-impostor','student');
+ const staff=await profile('acceptance-staff','teacher',runId);
+ const verifier=await profile('acceptance-verifier',null,runId);
+ const restricted=await profile('acceptance-restricted','teacher',runId);
+ const classes=await checked(admin.from('classes').insert(['A','B','C','D'].map(suffix=>({class_name:'Retention acceptance '+runId+' / '+suffix}))).select('id,class_name'));
+ const classA=classes.find(c=>c.class_name.endsWith('/ A')).id;
+ const classB=classes.find(c=>c.class_name.endsWith('/ B')).id;
+ await checked(admin.from('student_class_memberships').insert([{student_id:synthetic.id,class_id:classA},{student_id:missing.id,class_id:classA},{student_id:impostor.id,class_id:classA}]));
+ await checked(admin.from('teacher_classes').insert([...classes.map(c=>({teacher_id:staff.id,class_id:c.id})),{teacher_id:restricted.id,class_id:classB}]));
+ const aChallenge=crypto.randomUUID(),aQuestion=crypto.randomUUID(),aPrior=crypto.randomUUID();
+ sql(`begin;
+ update private.retention_genuine_control set enabled=false,activate_at=timestamptz '2027-01-10 16:00:00+00';
+ insert into private.retention_acceptance_runs(id,approval_reference,starts_at,expires_at)
+ values(${literal(runId)},'CI synthetic approval',now()-interval '1 hour',now()+interval '1 hour');
+ insert into private.retention_acceptance_actors(actor_id,acceptance_id,enabled,cohort_verifier)
+ values ${[synthetic,staff,restricted,verifier,impostor].map(a=>'('+literal(a.id)+','+literal(runId)+',true,'+(a===verifier?'true':'false')+')').join(',')};
+ insert into private.retention_genuine_classes(class_id,enabled,start_day,end_day,school_days,acceptance_id)
+ values ${classes.map(c=>'('+literal(c.id)+",true,(now() at time zone 'Asia/Shanghai')::date-1,(now() at time zone 'Asia/Shanghai')::date+1,array[(now() at time zone 'Asia/Shanghai')::date],"+literal(runId)+')').join(',')};
+ update public.student_class_memberships set started_at=now()-interval '10 days' where student_id in (${literal(synthetic.id)},${literal(missing.id)},${literal(impostor.id)});
+ insert into private.retention_genuine_enrolments(student_id,class_id,membership_id,enabled)
+ select student_id,class_id,id,true from public.student_class_memberships where student_id in (${literal(synthetic.id)},${literal(missing.id)},${literal(impostor.id)});
+ set local session_replication_role=replica;
+ insert into public.vocabulary_adaptive_challenges(challenge_id,student_id,unit_number,pathway_id,set_number,route_version,status,membership_snapshot,issued_at,expires_at,settled_at)
+ select ${literal(aChallenge)},${literal(synthetic.id)},unit_number,pathway_id,set_number,route_version,status,membership_snapshot,issued_at,expires_at,settled_at from public.vocabulary_adaptive_challenges where challenge_id=${literal(challenge)};
+ insert into public.vocabulary_adaptive_assignments(challenge_id,stage,position,question_id,occurrence_id,question_family,content_source,prompt_fingerprint)
+ select ${literal(aChallenge)},stage,position,${literal(aQuestion)},occurrence_id,question_family,content_source,prompt_fingerprint from public.vocabulary_adaptive_assignments where challenge_id=${literal(challenge)} and question_id=${literal(question)};
+ insert into public.vocabulary_adaptive_attempts(challenge_id,question_id,attempt_id,student_id,correct,typed,assisted,response_fingerprint,recorded_at)
+ select ${literal(aChallenge)},${literal(aQuestion)},${literal(aPrior)},${literal(synthetic.id)},correct,typed,assisted,response_fingerprint,recorded_at from public.vocabulary_adaptive_attempts where attempt_id=${literal(prior)};
+ insert into public.activity_events(user_id,class_id,app_key,event_type,attempt_id,occurred_at,metadata)
+ select ${literal(synthetic.id)},${literal(classA)},app_key,event_type,${literal(aPrior)},occurred_at,metadata from public.activity_events where attempt_id=${literal(prior)};
+ set local session_replication_role=origin;
+ commit;`);
+ const access=a=>checked(a.client.rpc('retention_genuine_access'));
+ const classReport=(a,id)=>a.client.rpc('retention_genuine_class_report',{p_class:id});
+ const control=()=>sql("select enabled::text||'|'||extract(epoch from activate_at)::text from private.retention_genuine_control");
+ const unchanged=control();
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ assert.deepEqual(await access(staff),{student:false,classes:[]});
+ sql(`update private.retention_acceptance_runs set enabled=true where id=${literal(runId)}`);
+ assert.deepEqual(await access(synthetic),{student:true,classes:[]});
+ assert.deepEqual(await access(missing),{student:false,classes:[]});
+ assert.deepEqual(await access(administrator),{student:false,classes:[]});
+ assert.equal((await post(action,learner,{action:'queue'})).status,403);
+ assert.equal((await post(action,missing,{action:'queue'})).status,403);
+ assert.equal((await post(action,impostor,{action:'queue'})).status,403);
+ assert.equal((await post(action,other,{action:'queue',acceptanceId:runId})).status,400);
+ assert.ok((await classReport(administrator,classA)).error);
+ assert.ok((await classReport(staff,klass.id)).error);
+ assert.ok((await classReport(restricted,classA)).error);
+ assert.equal((await access(staff)).classes.length,4);
+ assert.equal((await access(verifier)).classes.length,4);
+ assert.equal((await post(action,verifier,{action:'queue'})).status,403);
+ assert.ok((await classReport(verifier,klass.id)).error);
+ assert.deepEqual(await checked(verifier.client.from('profiles').select('id').eq('id',learner.id)),[]);
+ assert.deepEqual(await checked(verifier.client.from('classes').select('id').eq('id',klass.id)),[]);
+ assert.deepEqual(await checked(staff.client.from('profiles').select('id').eq('id',learner.id)),[]);
+ assert.deepEqual(await checked(staff.client.from('classes').select('id').eq('id',klass.id)),[]);
+ assert.equal((await access(restricted)).classes.length,1);
+ const concurrent=await Promise.all(Array.from({length:6},()=>post(action,synthetic,{action:'queue'})));
+ assert.equal(concurrent[0].status,200,JSON.stringify(concurrent[0].body));
+ assert.equal(concurrent[0].body.allocated,1);
+ assert.ok(concurrent.every(x=>JSON.stringify(x)===JSON.stringify(concurrent[0])));
+ const aReq={action:'respond',reviewId:concurrent[0].body.questions[0].reviewId,attemptId:crypto.randomUUID(),answer:'definitely incorrect'};
+ const race=await Promise.all([post(action,synthetic,aReq),post(action,synthetic,aReq)]);
+ assert.equal(race[0].status,200,JSON.stringify(race[0].body));assert.deepEqual(race[0],race[1]);assert.equal(race[0].body.correct,false);
+ assert.notEqual((await post(action,synthetic,{...aReq,attemptId:crypto.randomUUID(),answer})).status,200);
+ assert.equal((await post(action,missing,aReq)).status,403);
+ const ar=await checked(classReport(staff,classA));
+ assert.equal(ar.acceptanceId,runId);assert.equal(ar.learners.length,1);assert.equal(ar.records.length,1);assert.equal(ar.records[0].correct,false);
+ assert.ok(ar.records.every(r=>!('response' in r)&&!('accepted' in r)));
+ const ac=await checked(staff.client.rpc('retention_genuine_cohort_report'));
+ assert.equal(ac.acceptanceId,runId);assert.equal(ac.classIds.length,4);assert.equal(ac.records.length,1);
+ assert.deepEqual(await checked(verifier.client.rpc('retention_genuine_cohort_report')),ac);
+ assert.equal(sql(`select count(*) from private.retention_genuine_reviews where student_id=${literal(synthetic.id)} and acceptance_id=${literal(runId)} and correct=false`),'1');
+ assert.equal(sql(`select count(*) from private.retention_genuine_reviews where student_id=${literal(synthetic.id)} and acceptance_id is null`),'0');
+ // Private owner grant and Auth app_metadata are both necessary. User-controlled
+ // metadata cannot make a missing grant or mismatched server marker valid.
+ assert.ok((await synthetic.client.schema('private').from('retention_acceptance_actors').select('*')).error);
+ await checked(missing.client.auth.updateUser({data:{retention_acceptance_id:runId}}));
+ assert.equal((await post(action,missing,{action:'queue'})).status,403);
+ await checked(admin.auth.admin.updateUserById(synthetic.id,{app_metadata:{retention_acceptance_id:crypto.randomUUID()}}));
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ await checked(admin.auth.admin.updateUserById(synthetic.id,{app_metadata:{retention_acceptance_id:runId}}));
+ sql(`update private.retention_genuine_enrolments set enabled=false where student_id=${literal(synthetic.id)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ sql(`update private.retention_genuine_enrolments set enabled=true where student_id=${literal(synthetic.id)}`);
+ sql(`update private.retention_acceptance_actors set enabled=false where actor_id=${literal(synthetic.id)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ sql(`update private.retention_acceptance_actors set enabled=true where actor_id=${literal(synthetic.id)};
+ update private.retention_genuine_classes set enabled=false where class_id=${literal(classA)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);assert.ok((await classReport(staff,classA)).error);
+ sql(`update private.retention_genuine_classes set enabled=true where class_id=${literal(classA)};
+ update private.retention_acceptance_runs set starts_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where id=${literal(runId)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);assert.deepEqual(await access(staff),{student:false,classes:[]});
+ sql(`update private.retention_acceptance_runs set starts_at=now()+interval '1 hour',expires_at=now()+interval '2 hours' where id=${literal(runId)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ sql(`update private.retention_acceptance_runs set starts_at=now()-interval '1 hour',expires_at=now()+interval '1 hour',enabled=false where id=${literal(runId)}`);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);assert.equal(control(),unchanged);
+ // Genuine path still uses its original clock and rejects synthetic classes/
+ // actors even once armed in the disposable environment.
+ sql("update private.retention_genuine_control set enabled=true,activate_at=clock_timestamp()-interval '1 day'");
+ assert.equal((await access(administrator)).classes.length,4);
+ assert.ok((await classReport(administrator,classA)).error);
+ assert.equal((await post(action,synthetic,{action:'queue'})).status,403);
+ sql("update private.retention_genuine_control set enabled=false,activate_at=timestamptz '2027-01-10 16:00:00+00'");
 });

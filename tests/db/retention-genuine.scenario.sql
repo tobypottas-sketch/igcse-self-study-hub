@@ -6,6 +6,7 @@ do $$begin
 end$$;
 create schema private;
 create schema auth;
+create table auth.users(id uuid primary key,email text,raw_app_meta_data jsonb);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('app.test_actor',true),'')::uuid$$;
 create table public.profiles(id uuid primary key,role text,active boolean,must_change_password boolean default false,display_name text);
 create table public.classes(id uuid primary key,class_name text,active boolean);
@@ -113,3 +114,53 @@ begin
  if jsonb_array_length(public.retention_genuine_access()->'classes')<>0 or private.retention_genuine_eligible('00000000-0000-4000-8000-000000000015',(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Global override failed';end if;
  update private.retention_genuine_control set enabled=true;
 end $$;
+
+-- Independently authorised acceptance namespace, not a clock bypass. Existing
+-- disposable outside-pilot learner has twelve verified synthetic fixture seeds.
+do $$declare run_id uuid:=gen_random_uuid(); c uuid:='00000000-0000-4000-8000-000000000102'; s uuid:='00000000-0000-4000-8000-000000000014';
+ t uuid:='00000000-0000-4000-8000-000000000023'; genuine_teacher uuid:='00000000-0000-4000-8000-000000000021'; q jsonb; r jsonb; rid uuid; aid uuid:=gen_random_uuid(); original_time timestamptz;
+begin
+ update private.retention_genuine_control set enabled=false,activate_at=timestamptz '2027-01-10 16:00:00+00';
+ select activate_at into original_time from private.retention_genuine_control;
+ insert into private.retention_acceptance_runs(id,approval_reference,starts_at,expires_at) values(run_id,'Disposable CI approval',now()-interval '1 hour',now()+interval '1 hour');
+ update public.classes set class_name='Retention acceptance '||run_id||' / A' where id=c;
+ update private.retention_genuine_classes set acceptance_id=run_id where class_id=c;
+ insert into public.profiles values(t,'teacher',true,false,'Synthetic acceptance teacher');
+ insert into public.teacher_classes values(t,c);
+ insert into auth.users values(s,'learner@retention-acceptance.synthetic.invalid',jsonb_build_object('retention_acceptance_id',run_id)),(t,'teacher@retention-acceptance.synthetic.invalid',jsonb_build_object('retention_acceptance_id',run_id));
+ if private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Missing grant opened';end if;
+ insert into private.retention_acceptance_actors values(s,run_id,true),(t,run_id,true);
+ if private.retention_genuine_eligible(s,(now() at time zone 'Asia/Shanghai')::date) then raise exception 'Disabled run opened';end if;
+ update private.retention_acceptance_runs set enabled=true where id=run_id;
+ q:=public.retention_genuine_queue(s);
+ -- One target was revised in the previous scenario; eleven remain, cap still ten.
+ if (q->>'allocated')::int<>10 then raise exception 'Synthetic cap %',q;end if;
+ if q<>public.retention_genuine_queue(s) then raise exception 'Synthetic queue not idempotent';end if;
+ rid:=(q->'questions'->0->>'reviewId')::uuid;
+ r:=public.retention_genuine_respond(s,rid,aid,'incorrect');
+ if (r->>'correct')::boolean or r<>public.retention_genuine_respond(s,rid,aid,'incorrect') then raise exception 'Synthetic first response';end if;
+ begin perform public.retention_genuine_respond(s,rid,gen_random_uuid(),r->>'correctWord');raise exception 'Synthetic correction accepted';exception when others then if sqlerrm<>'REVIEW_ALREADY_SETTLED' then raise;end if;end;
+ perform set_config('app.test_actor',t::text,true);
+ r:=public.retention_genuine_class_report(c);
+ if r->>'acceptanceId'<>run_id::text or jsonb_array_length(r->'records')<>10 or (select count(*) from jsonb_array_elements(r->'records') x where x->>'correct'='false')<>1 then raise exception 'Synthetic report reconciliation %',r;end if;
+ if jsonb_array_length(public.retention_genuine_access()->'classes')<>1 then raise exception 'Synthetic class scope';end if;
+ perform set_config('app.test_actor',genuine_teacher::text,true);
+ begin perform public.retention_genuine_class_report(c);raise exception 'Genuine staff read synthetic';exception when insufficient_privilege then null;end;
+ if (select activate_at from private.retention_genuine_control)<>original_time or (select enabled from private.retention_genuine_control) then raise exception 'Genuine control changed';end if;
+ if exists(select 1 from private.retention_genuine_reviews where student_id=s and acceptance_id is distinct from run_id) then raise exception 'Synthetic evidence not labelled';end if;
+ if has_table_privilege('authenticated','private.retention_acceptance_runs','update') or has_table_privilege('service_role','private.retention_acceptance_actors','insert') or has_function_privilege('authenticated','private.retention_scope_open(uuid,uuid,text)','execute') then raise exception 'Acceptance grant exposed';end if;
+ update private.retention_acceptance_runs set enabled=false where id=run_id;
+ begin perform public.retention_genuine_queue(s);raise exception 'Disabled synthetic run opened';exception when insufficient_privilege then null;end;
+ -- Existing disposable browser and concurrency scenarios use normal genuine test fixtures.
+ update private.retention_genuine_control set enabled=true,activate_at=clock_timestamp()-interval '1 day';
+end$$;
+-- A fresh dedicated learner for simultaneous first allocations (not a cached queue).
+insert into public.profiles values('00000000-0000-4000-8000-000000000018','student',true,false,'Synthetic acceptance concurrent learner');
+insert into auth.users select '00000000-0000-4000-8000-000000000018','concurrent@retention-acceptance.synthetic.invalid',jsonb_build_object('retention_acceptance_id',id) from private.retention_acceptance_runs;
+insert into private.retention_acceptance_actors(actor_id,acceptance_id,enabled) select '00000000-0000-4000-8000-000000000018',id,true from private.retention_acceptance_runs;
+insert into public.student_class_memberships values(gen_random_uuid(),'00000000-0000-4000-8000-000000000018','00000000-0000-4000-8000-000000000102',now()-interval '30 days',null);
+insert into private.retention_genuine_enrolments(student_id,class_id,membership_id,enabled) select student_id,class_id,id,true from public.student_class_memberships where student_id='00000000-0000-4000-8000-000000000018';
+insert into public.vocabulary_adaptive_challenges values(gen_random_uuid(),'00000000-0000-4000-8000-000000000018','completed_verified',false);
+insert into public.vocabulary_adaptive_assignments select c.challenge_id,'q'||n,'recall','o'||n,'type_word_from_definition','item',encode(sha256(convert_to('recall|type_word_from_definition|Definition number '||n,'UTF8')),'hex') from public.vocabulary_adaptive_challenges c cross join generate_series(1,12)n where c.student_id='00000000-0000-4000-8000-000000000018';
+insert into public.vocabulary_adaptive_attempts select q.challenge_id,q.question_id,gen_random_uuid(),c.student_id,1,true,true,false,now()-interval '3 days' from public.vocabulary_adaptive_assignments q join public.vocabulary_adaptive_challenges c using(challenge_id) where c.student_id='00000000-0000-4000-8000-000000000018';
+insert into public.activity_events select a.attempt_id,a.student_id,m.class_id,'vocabulary_paraphrase','question_attempt',a.recorded_at,jsonb_build_object('occurrence_id',q.occurrence_id,'target_id','v'||substring(q.occurrence_id from 2),'question_type','type_word_from_definition','outcome','correct','attempt_number',1,'support_level','none','retry_used',false,'recovery',false) from public.vocabulary_adaptive_attempts a join public.vocabulary_adaptive_assignments q using(challenge_id,question_id) join public.student_class_memberships m on m.student_id=a.student_id where a.student_id='00000000-0000-4000-8000-000000000018';
